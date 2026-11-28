@@ -180,7 +180,7 @@ describe("requestReclaim", () => {
   it("files the direct licenses for approval and tells the other admins", async () => {
     const f1 = await seedUser("u1", [license(E3), license(E5, GROUP)]);
     const f2 = await seedUser("u2", [license(E3, GROUP)]);
-    const res = await requestReclaim(form([f1, f2], { note: "TICKET-1" }));
+    const res = await requestReclaim(form([f1, f2]));
     expect(res.ok).toBe(true);
     const [batch] = await currentDb.query.reclaimBatches.findMany();
     expect(batch).toMatchObject({
@@ -189,7 +189,6 @@ describe("requestReclaim", () => {
       requestedByOid: "alice",
       seats: 1,
       monthlyCents: 3600,
-      note: "TICKET-1",
       decidedByOid: null,
     });
     const actions = await currentDb.query.reclaimActions.findMany();
@@ -201,6 +200,11 @@ describe("requestReclaim", () => {
       status: "queued",
       licenses: [{ skuId: E3, monthlyCents: 3600 }],
     });
+    // Only the object id is stored, never a name or address.
+    expect(Object.keys(actions[0]!)).not.toEqual(
+      expect.arrayContaining(["upn", "displayName"]),
+    );
+    expect(JSON.stringify(actions[0])).not.toContain("@contoso.test");
     expect(noticeMock).toHaveBeenCalledTimes(1);
     expect(noticeMock.mock.calls[0]![1]).toMatchObject({
       requesterEmail: "alice@contoso.test",
@@ -311,7 +315,7 @@ describe("decisions", () => {
 
   it("lets the requester cancel and another admin reject, also after a downgrade", async () => {
     const id = await file();
-    expect(await closeReclaim(id, "")).toEqual({ ok: true });
+    expect(await closeReclaim(id)).toEqual({ ok: true });
     let [batch] = await currentDb.query.reclaimBatches.findMany();
     expect(batch?.status).toBe("cancelled");
     const [action] = await currentDb.query.reclaimActions.findMany();
@@ -321,22 +325,19 @@ describe("decisions", () => {
     const again = await requestReclaim(form([f]));
     if (!again.ok) throw new Error(again.error);
     member = { oid: "bob", role: "admin", isDemo: false, plan: "free" };
-    expect(await closeReclaim(again.batchId, "Not this quarter")).toEqual({
+    expect(await closeReclaim(again.batchId)).toEqual({
       ok: true,
     });
     batch = await currentDb.query.reclaimBatches.findFirst({
       where: eq(schema.reclaimBatches.id, again.batchId),
     });
-    expect(batch).toMatchObject({
-      status: "rejected",
-      decisionNote: "Not this quarter",
-    });
+    expect(batch).toMatchObject({ status: "rejected", decidedByOid: "bob" });
     expect(await audits()).toContain("reclaim_rejected");
   });
 
   it("cannot approve a closed request", async () => {
     const id = await file();
-    await closeReclaim(id, "");
+    await closeReclaim(id);
     member = { oid: "bob", role: "owner", isDemo: false, plan: "pro" };
     expect((await approveReclaim(id)).ok).toBe(false);
   });
@@ -347,7 +348,7 @@ describe("decisions", () => {
     const res = await requestReclaim(form([f], { confirmSeats: "1" }));
     if (!res.ok) throw new Error(res.error);
     member = { oid: "alice", role: "admin", isDemo: false, plan: "free" };
-    const closed = await closeReclaim(res.batchId, "");
+    const closed = await closeReclaim(res.batchId);
     expect(closed).toEqual({ ok: true });
     const [action] = await currentDb.query.reclaimActions.findMany();
     expect(action?.status).toBe("cancelled");
@@ -364,10 +365,8 @@ describe("decisions", () => {
     const batch = await currentDb.query.reclaimBatches.findFirst({
       where: eq(schema.reclaimBatches.id, id),
     });
-    expect(batch).toMatchObject({
-      status: "cancelled",
-      decisionNote: "Reclaim was disconnected.",
-    });
+    // A system cancellation names no decider.
+    expect(batch).toMatchObject({ status: "cancelled", decidedByOid: null });
   });
 
   it("refuses to approve a request past its time to live", async () => {
@@ -384,16 +383,41 @@ describe("decisions", () => {
   it("refuses requests of another workspace, viewers and the demo", async () => {
     const id = await file();
     member = { oid: "bob", role: "viewer", isDemo: false, plan: "pro" };
-    expect((await closeReclaim(id, "")).ok).toBe(false);
+    expect((await closeReclaim(id)).ok).toBe(false);
     member = { oid: "bob", role: "admin", isDemo: true, plan: "pro" };
-    expect((await closeReclaim(id, "")).ok).toBe(false);
+    expect((await closeReclaim(id)).ok).toBe(false);
     expect((await approveReclaim(id)).ok).toBe(false);
     // Bob is an admin of another workspace.
     tenant = await seedTenant(currentDb, 2, { tid: "other-tid" });
     member = { oid: "bob", role: "admin", isDemo: false, plan: "pro" };
-    expect((await closeReclaim(id, "")).ok).toBe(false);
+    expect((await closeReclaim(id)).ok).toBe(false);
     expect((await approveReclaim(id)).ok).toBe(false);
     const [batch] = await currentDb.query.reclaimBatches.findMany();
     expect(batch?.status).toBe("pending_approval");
+  });
+
+  it("refuses a request whose connection was replaced or removed meanwhile", async () => {
+    const f = await seedUser("u1", [license(E3)]);
+    // Disconnect and reconnect between the gate and the save: a new id.
+    const original = (await currentDb.query.reclaimConnections.findFirst())!;
+    const { createReclaimRequest } = await import("./requests");
+    await currentDb.delete(schema.reclaimConnections);
+    await currentDb.insert(schema.reclaimConnections).values({
+      tenantId: tenant.id,
+      mode: "managed",
+      tid: TID,
+      consentedAt: new Date(),
+    });
+    const ctx = {
+      user: { oid: "alice", upn: "alice@contoso.test", name: "A" },
+      tenant,
+      membership: { email: "alice@contoso.test" },
+    } as unknown as AccessContext;
+    const res = await createReclaimRequest(ctx, original, {
+      findingIds: [f],
+      confirmSeats: null,
+    });
+    expect(res.ok).toBe(false);
+    expect(await currentDb.query.reclaimBatches.findMany()).toEqual([]);
   });
 });

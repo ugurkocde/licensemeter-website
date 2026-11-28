@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { Button, buttonClass } from "~/components/ui";
+import { switchWorkspace } from "~/server/actions";
 import { PlanBadge } from "./FeatureLock";
 import { useSelectedCount } from "./FindingsSelectionBar";
 import {
@@ -38,28 +39,26 @@ export function ReclaimRequestForm({
   return (
     <form
       className="flex flex-col gap-3"
-      action={(formData) =>
+      onSubmit={(event) => {
+        // A plain submit handler: a form action would clear the typed count
+        // after a refused attempt.
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
         start(async () => {
           setMessage("");
-          const res = await requestReclaim(formData);
-          if (!res.ok) setMessage(res.error);
-          else router.push(`/app/reclaim/requests/${res.batchId}`);
-        })
-      }
+          try {
+            const res = await requestReclaim(formData);
+            if (!res.ok) setMessage(res.error);
+            else router.push(`/app/reclaim/requests/${res.batchId}`);
+          } catch {
+            setMessage("Could not reach LicenseMeter. Try again.");
+          }
+        });
+      }}
     >
       {findingIds.map((id) => (
         <input key={id} type="hidden" name="id" value={id} />
       ))}
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="text-ink-faint text-xs">Note (optional)</span>
-        <textarea
-          name="note"
-          maxLength={500}
-          rows={2}
-          placeholder="For example the ticket number or why these licenses go."
-          className={INPUT}
-        />
-      </label>
       {singleAdmin && (
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-ink-soft">
@@ -102,7 +101,6 @@ export function ReclaimDecision({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState("");
-  const [note, setNote] = useState("");
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       setMessage("");
@@ -112,20 +110,6 @@ export function ReclaimDecision({
     });
   return (
     <div className="flex flex-col gap-3">
-      {!isRequester && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-ink-faint text-xs">
-            Reason, if you reject (optional)
-          </span>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={500}
-            rows={2}
-            className={INPUT}
-          />
-        </label>
-      )}
       <div className="flex flex-wrap gap-3">
         {canApprove && !isRequester && (
           <Button
@@ -138,7 +122,7 @@ export function ReclaimDecision({
         )}
         <Button
           disabled={pending}
-          onClick={() => run(() => closeReclaim(batchId, note))}
+          onClick={() => run(() => closeReclaim(batchId))}
         >
           {isRequester ? "Cancel request" : "Reject"}
         </Button>
@@ -177,5 +161,37 @@ export function RequestReclaimButton({ locked }: { locked: boolean }) {
       Request reclaim
       {locked && <PlanBadge feature="reclaim" locked className="ml-1.5" />}
     </button>
+  );
+}
+
+/** Makes the request's own workspace active and stays on the request. */
+export function SwitchWorkspaceButton({
+  tenantId,
+  name,
+}: {
+  tenantId: string;
+  name: string;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState("");
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        variant="primary"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            setMessage("");
+            const res = await switchWorkspace(tenantId);
+            if (!res.ok) setMessage(res.error ?? "Could not switch.");
+            else router.refresh();
+          })
+        }
+      >
+        {pending ? "Switching…" : `Open in ${name}`}
+      </Button>
+      <ErrorText message={message} />
+    </div>
   );
 }

@@ -456,7 +456,7 @@ export const reclaimConsentStates = pgTable("reclaim_consent_states", {
 
 /**
  * One reclaim request: a set of users whose directly assigned licenses an
- * admin asked to remove. Under 'two_person' a different admin or owner must
+ * admin asked to remove. It stores no names or free text. Under 'two_person' a different admin or owner must
  * approve it; the check below makes that a database rule, not only an app
  * rule. The execution and undo columns of reclaim_actions are filled by the
  * removal and undo steps.
@@ -476,13 +476,14 @@ export const reclaimBatches = pgTable(
     approvalMode: text("approval_mode")
       .$type<"two_person" | "single_admin">()
       .notNull(),
+    /**
+     * Entra object ids of the members who asked and decided; names are
+     * looked up from the member list when shown, never stored here.
+     * A cancellation by the system (expiry, disconnect) has no decider.
+     */
     requestedByOid: text("requested_by_oid").notNull(),
-    requestedByName: text("requested_by_name"),
     decidedByOid: text("decided_by_oid"),
-    decidedByName: text("decided_by_name"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
-    note: text("note"),
-    decisionNote: text("decision_note"),
     seats: integer("seats").notNull(),
     monthlyCents: integer("monthly_cents").notNull(),
     currency: text("currency").notNull(),
@@ -527,10 +528,13 @@ export const reclaimActions = pgTable(
     findingId: uuid("finding_id").references(() => findings.id, {
       onDelete: "set null",
     }),
+    /**
+     * The user's Entra object id, the only identity stored: the name is
+     * looked up from the synced directory when shown. Retention replaces it
+     * with a one-way hash once the action is settled and its undo window
+     * has closed.
+     */
     graphUserId: text("graph_user_id").notNull(),
-    /** Display only; cleared by retention once the action is settled. */
-    upn: text("upn"),
-    displayName: text("display_name"),
     /** The directly assigned licenses to remove, priced when requested. */
     licenses: jsonb("licenses").$type<ReclaimLicense[]>().notNull(),
     monthlyCents: integer("monthly_cents").notNull(),

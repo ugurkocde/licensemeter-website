@@ -1,5 +1,6 @@
 import type { ReclaimLicense, UserLicense, WasteRuleId } from "~/server/types";
 import { findingLicenses } from "~/server/savings/resolution";
+import { uniqueLicenses } from "~/server/waste/engine";
 
 /** Per-user Microsoft license findings whose fix is removing the license. */
 export const RECLAIM_RULES: readonly WasteRuleId[] = [
@@ -164,7 +165,11 @@ export function planReclaim(input: {
     for (const f of list)
       for (const [skuId, cents] of findingLicenses(f))
         wanted.set(skuId, Math.max(cents, wanted.get(skuId) ?? 0));
-    const held = new Map(user?.licenses.map((l) => [l.skuId, l]));
+    // Older stored rows can list a SKU twice; merge them the way the sync
+    // does, so a group path is never lost to the order of the entries.
+    const held = new Map(
+      uniqueLicenses(user?.licenses ?? []).map((l) => [l.skuId, l]),
+    );
     const licenses: LicenseCheck[] = [...wanted].map(([skuId, cents]) => ({
       skuId,
       name: input.skuName(skuId),
@@ -184,10 +189,12 @@ export function planReclaim(input: {
             ? null
             : licenses.every((l) => l.state === "gone")
               ? "gone"
-              : licenses.some((l) => l.state === "group")
-                ? "no_direct"
-                : licenses.some((l) => l.state === "unknown")
-                  ? "unknown"
+              : // Unknown first: a sync can make it reclaimable, a group
+                // assignment cannot.
+                licenses.some((l) => l.state === "unknown")
+                ? "unknown"
+                : licenses.some((l) => l.state === "group")
+                  ? "no_direct"
                   : "gone";
     candidates.push({
       ...base,

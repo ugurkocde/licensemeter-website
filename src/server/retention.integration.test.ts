@@ -44,7 +44,7 @@ function makeDb(client: PGlite) {
 
 const {
   clearResolvedFindingNotes,
-  clearSettledReclaimNames,
+  hashSettledReclaimUsers,
   settleReclaimRequests,
   purgeSeenSignins,
   purgeRateLimits,
@@ -296,8 +296,8 @@ describe("clearResolvedFindingNotes", () => {
   });
 });
 
-describe("clearSettledReclaimNames", () => {
-  it("clears names 90 days after an action settles and keeps open ones", async () => {
+describe("hashSettledReclaimUsers", () => {
+  it("hashes the object id once nothing can need it, and keeps open removals", async () => {
     const [batch] = await currentDb
       .insert(schema.reclaimBatches)
       .values({
@@ -314,43 +314,37 @@ describe("clearSettledReclaimNames", () => {
     const add = (
       graphUserId: string,
       status: "queued" | "removed" | "cancelled" | "restored",
-      dates: { createdAt: Date; undoUntil?: Date; undoneAt?: Date },
+      undoUntil?: Date,
     ) =>
       currentDb.insert(schema.reclaimActions).values({
         tenantId,
         batchId: batch!.id,
         graphUserId,
-        upn: `${graphUserId}@contoso.test`,
-        displayName: graphUserId,
         licenses: [],
         monthlyCents: 100,
         status,
-        ...dates,
+        undoUntil,
       });
-    await add("old-cancelled", "cancelled", { createdAt: daysAgo(100) });
-    await add("old-queued", "queued", { createdAt: daysAgo(200) });
-    // Removed 95 days ago, undo window closed 81 days ago: not yet.
-    await add("recent-undo-end", "removed", {
-      createdAt: daysAgo(95),
-      undoUntil: daysAgo(81),
-    });
-    await add("old-restore", "restored", {
-      createdAt: daysAgo(120),
-      undoUntil: daysAgo(106),
-      undoneAt: daysAgo(110),
-    });
-    expect(await clearSettledReclaimNames(NOW)).toBe(2);
-    const named = (await currentDb.query.reclaimActions.findMany())
-      .filter((a) => a.upn !== null)
+    await add("cancelled-user", "cancelled");
+    await add("queued-user", "queued");
+    await add("undo-open", "removed", daysAgo(-3));
+    await add("undo-closed", "removed", daysAgo(1));
+    await add("restored-user", "restored", daysAgo(-10));
+    expect(await hashSettledReclaimUsers(NOW)).toBe(3);
+    const ids = (await currentDb.query.reclaimActions.findMany())
       .map((a) => a.graphUserId)
       .sort();
-    expect(named).toEqual(["old-queued", "recent-undo-end"]);
-    expect(await clearSettledReclaimNames(NOW)).toBe(0);
+    expect(ids.filter((id) => !id.startsWith("hash:"))).toEqual([
+      "queued-user",
+      "undo-open",
+    ]);
+    expect(ids.join()).not.toMatch(/cancelled-user|undo-closed|restored-user/);
+    expect(await hashSettledReclaimUsers(NOW)).toBe(0);
   });
 });
 
 describe("settleReclaimRequests", () => {
-  it("expires requests that did not run in 14 days and clears old notes", async () => {
+  it("expires requests that did not run in 14 days", async () => {
     const batch = (
       status: "pending_approval" | "approved" | "done",
       createdAt: Date,
@@ -363,7 +357,6 @@ describe("settleReclaimRequests", () => {
           requestedByOid: "a",
           decidedByOid: status === "pending_approval" ? null : "a",
           status,
-          note: "ticket for Jane Doe",
           seats: 1,
           monthlyCents: 100,
           currency: "EUR",
@@ -388,8 +381,7 @@ describe("settleReclaimRequests", () => {
     );
     expect(rows.get(stale.id)?.status).toBe("cancelled");
     expect(rows.get(fresh.id)?.status).toBe("pending_approval");
-    expect(rows.get(old.id)?.note).toBeNull();
-    expect(rows.get(fresh.id)?.note).toBe("ticket for Jane Doe");
+    expect(rows.get(old.id)?.status).toBe("done");
     const [action] = await currentDb.query.reclaimActions.findMany();
     expect(action?.status).toBe("cancelled");
   });
