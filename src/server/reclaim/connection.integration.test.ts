@@ -519,15 +519,34 @@ describe("binding checks after review", () => {
   });
 
   it("needs the Owner to confirm the app holds no Entra role, and logs it", async () => {
-    const res = await connectReclaimByo(byoForm({ noRoles: "" }));
-    expect(res.ok).toBe(false);
+    const unticked = byoForm();
+    unticked.delete("noRoles");
+    for (const form of [unticked, byoForm({ noRoles: "" })]) {
+      const res = await connectReclaimByo(form);
+      expect(res).toEqual({
+        ok: false,
+        error: "Confirm that the app has no Microsoft Entra role assignments.",
+      });
+    }
+    // Refused before Microsoft is asked or anything is stored.
     expect(verifyMock).not.toHaveBeenCalled();
     expect(await row()).toBeUndefined();
+    expect(await currentDb.query.auditLog.findMany()).toEqual([]);
+
+    const before = Date.now();
     expect(await connectReclaimByo(byoForm())).toEqual({ ok: true });
     const [entry] = await currentDb.query.auditLog.findMany();
+    // Who, when and for which app.
     expect(entry).toMatchObject({
       action: "reclaim_connected",
-      detail: { mode: "byo", noRoleAssignmentsConfirmed: true },
+      detail: {
+        mode: "byo",
+        credType: "secret",
+        appClientId: APP,
+        noRoleAssignmentsConfirmed: true,
+      },
     });
+    expect(entry!.actorOid.length).toBeGreaterThan(0);
+    expect(entry!.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1_000);
   });
 });
