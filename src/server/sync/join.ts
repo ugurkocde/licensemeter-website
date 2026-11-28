@@ -139,6 +139,7 @@ export const joinSignals = (args: {
             assignedByGroup: null,
             disabledPlans: l.disabledPlans,
             state: "Active",
+            pathUnknown: true as const,
           })),
     );
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
@@ -24,6 +24,10 @@ export type BatchRow = typeof reclaimBatches.$inferSelect;
 export type ActionRow = typeof reclaimActions.$inferSelect;
 
 export const NOTE_MAX = 500;
+/** A request not approved and run within this many days expires. */
+export const REQUEST_TTL_DAYS = 14;
+const expired = (batch: BatchRow, now = Date.now()) =>
+  now - batch.createdAt.getTime() > REQUEST_TTL_DAYS * 86_400_000;
 const OPEN_ACTIONS = ["queued", "removing", "restoring"] as const;
 
 /** The reclaim plan for findings of this workspace, from the stored data. */
@@ -200,6 +204,11 @@ export async function approveReclaimRequest(
       ok: false,
       error: "A different admin or owner must approve your request.",
     };
+  if (expired(batch))
+    return {
+      ok: false,
+      error: `This request is older than ${REQUEST_TTL_DAYS} days. Reject it and file a new one from the current findings.`,
+    };
   const [updated] = await db
     .update(reclaimBatches)
     .set({
@@ -234,11 +243,8 @@ export async function closeReclaimRequest(
   note: string,
 ): Promise<DecisionResult> {
   const batch = await loadBatch(ctx.tenant.id, batchId);
-  if (batch?.status !== "pending_approval")
-    return {
-      ok: false,
-      error: "This request is no longer waiting for approval.",
-    };
+  if (batch?.status !== "pending_approval" && batch?.status !== "approved")
+    return { ok: false, error: "This request can no longer be stopped." };
   const own = batch.requestedByOid === ctx.user.oid;
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx
@@ -254,7 +260,8 @@ export async function closeReclaimRequest(
         and(
           eq(reclaimBatches.id, batchId),
           eq(reclaimBatches.tenantId, ctx.tenant.id),
-          eq(reclaimBatches.status, "pending_approval"),
+          // An approved request that has not started can still be stopped.
+          inArray(reclaimBatches.status, ["pending_approval", "approved"]),
         ),
       )
       .returning();
@@ -271,10 +278,7 @@ export async function closeReclaimRequest(
     return row;
   });
   if (!updated)
-    return {
-      ok: false,
-      error: "This request is no longer waiting for approval.",
-    };
+    return { ok: false, error: "This request can no longer be stopped." };
   return { ok: true, batch: updated };
 }
 
@@ -298,9 +302,57 @@ export const loadBatchActions = (tenantId: string, batchId: string) =>
     orderBy: [desc(reclaimActions.monthlyCents), reclaimActions.upn],
   });
 
+/** Open requests first, so a pending one never drops off the list. */
 export const listBatches = (tenantId: string, limit = 50) =>
   db.query.reclaimBatches.findMany({
     where: eq(reclaimBatches.tenantId, tenantId),
-    orderBy: [desc(reclaimBatches.createdAt)],
+    orderBy: [
+      desc(
+        sql`${reclaimBatches.status} in ('pending_approval', 'approved', 'running')`,
+      ),
+      desc(reclaimBatches.createdAt),
+    ],
     limit,
   });
+
+/**
+ * Stops every request that has not started removing anything: on
+ * disconnect, and for requests past their time to live.
+ */
+export async function cancelOpenRequests(
+  tenantId: string | null,
+  reason: string,
+  olderThan?: Date,
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(reclaimBatches)
+      .set({
+        status: "cancelled",
+        decidedAt: new Date(),
+        decisionNote: reason,
+      })
+      .where(
+        and(
+          tenantId ? eq(reclaimBatches.tenantId, tenantId) : undefined,
+          inArray(reclaimBatches.status, ["pending_approval", "approved"]),
+          olderThan ? lt(reclaimBatches.createdAt, olderThan) : undefined,
+        ),
+      )
+      .returning({ id: reclaimBatches.id });
+    if (rows.length > 0)
+      await tx
+        .update(reclaimActions)
+        .set({ status: "cancelled" })
+        .where(
+          and(
+            inArray(
+              reclaimActions.batchId,
+              rows.map((r) => r.id),
+            ),
+            eq(reclaimActions.status, "queued"),
+          ),
+        );
+    return rows.length;
+  });
+}

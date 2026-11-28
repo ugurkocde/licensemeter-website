@@ -18,7 +18,11 @@ import { isComingSoon } from "~/components/billing/billingView";
 import { byoConnectorEnabled } from "~/env";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { APPROVAL_MODES, RECLAIM_DOCS, RECLAIM_ROLE } from "~/lib/reclaim";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+
 import { hasRole, requireAccess } from "~/server/access";
+import { db } from "~/server/db";
+import { memberships } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import {
   loadReclaimConnection,
@@ -131,6 +135,19 @@ export default async function ReclaimPage({
       : null;
   const connection = await loadReclaimConnection(ctx.tenant.id);
   const batches = await listBatches(ctx.tenant.id);
+  // Two-person approval needs a second admin or owner who has signed in.
+  const approvers = (
+    await db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.tenantId, ctx.tenant.id),
+          inArray(memberships.role, ["owner", "admin"]),
+          isNotNull(memberships.oid),
+        ),
+      )
+  ).length;
   const isOwner = hasRole(ctx, "owner");
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
@@ -357,6 +374,13 @@ export default async function ReclaimPage({
               ? "Choose who signs off a reclaim request before LicenseMeter removes any license."
               : `Current rule: ${APPROVAL_MODES[connection.approvalMode].label}. An Owner can change it.`}
           </p>
+          {connection.approvalMode === "two_person" && approvers < 2 && (
+            <p className="bg-gold-soft text-ink mb-3 rounded-xl p-3 text-sm">
+              Only one admin or owner has signed in to this workspace, so nobody
+              can approve a request yet. Invite a second admin, or choose One
+              admin.
+            </p>
+          )}
           <ReclaimApprovalModeForm
             current={connection.approvalMode}
             canEdit={isOwner && !demo}
