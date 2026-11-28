@@ -377,8 +377,11 @@ async function removeForUser(
     // Microsoft certainly changed nothing: try again later.
     if (err instanceof ReclaimWriteError && err.unchanged)
       return requeue(action, BUSY);
-    if (err instanceof ReclaimWriteError && !transient(err))
-      return settle("failed", err.message);
+    // A clear refusal, unless an earlier attempt (a 503) may have applied.
+    const refusal =
+      err instanceof ReclaimWriteError && !transient(err) ? err : null;
+    if (refusal && !refusal.maybeApplied)
+      return settle("failed", refusal.message);
     // Timed out, unavailable or the connection dropped after sending: the
     // change may or may not have been applied. Ask Microsoft.
     const verdict = await verifyRemoval(reader, action.graphUserId, remove);
@@ -391,7 +394,10 @@ async function removeForUser(
         skipped,
         notGone(remove, verdict.gone),
       );
-    if (verdict.state === "not_applied") return requeue(action, BUSY);
+    if (verdict.state === "not_applied")
+      return refusal
+        ? settle("failed", refusal.message)
+        : requeue(action, BUSY);
     // Still unclear: it stays removing, and the next run checks again.
     return "remaining";
   }

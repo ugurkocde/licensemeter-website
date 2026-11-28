@@ -945,6 +945,38 @@ describe("second review follow-ups", () => {
     );
   });
 
+  it("asks Microsoft after a 503 even when the retry is refused", async () => {
+    const f = await seedUser("u1", [E3]);
+    let calls = 0;
+    respond = () => {
+      if (++calls === 1) {
+        // The first attempt was applied, but answered 503.
+        liveUsers.set("u1", {
+          id: "u1",
+          accountEnabled: true,
+          assignedLicenses: [],
+          licenseAssignmentStates: [],
+        });
+        return new Response("{}", {
+          status: 503,
+          headers: { "retry-after": "1" },
+        });
+      }
+      return new Response(
+        JSON.stringify({ error: { message: "License not assigned." } }),
+        { status: 400 },
+      );
+    };
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(writes).toHaveLength(2);
+    expect(action).toMatchObject({
+      status: "removed",
+      removed: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+    });
+    expect(await ledger()).toHaveLength(1);
+  });
+
   it("credits the ledger without a finding that was deleted meanwhile", async () => {
     const f = await seedUser("u1", [E3]);
     const batchId = await fileOnly([f]);

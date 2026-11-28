@@ -241,6 +241,8 @@ export class ReclaimWriteError extends Error {
      * been applied, so it never counts.
      */
     public readonly unchanged = false,
+    /** True when an earlier attempt of the same change may have applied. */
+    public readonly maybeApplied = false,
   ) {
     super(message);
   }
@@ -299,6 +301,7 @@ export async function assignLicense(
         504,
         "The run reached its time limit before this user. Continue the request.",
         !maybeApplied,
+        maybeApplied,
       );
     const res = await fetch(
       `${GRAPH}/users/${encodeURIComponent(graphUserId)}/assignLicense`,
@@ -344,6 +347,7 @@ export async function assignLicense(
       res.status,
       writeErrorMessage(res.status, message),
       refused && !maybeApplied,
+      maybeApplied,
     );
   }
 }
