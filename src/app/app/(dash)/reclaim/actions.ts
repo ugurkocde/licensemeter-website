@@ -153,6 +153,12 @@ export async function connectReclaimByo(
     return fail("The application (client) ID must be a GUID.");
   if (credType !== "secret" && credType !== "cert")
     return fail("Choose a client secret or a certificate.");
+  // Custom and app-scoped Entra roles never appear in the token, so the
+  // Owner confirms there are none; the confirmation is audited below.
+  if (formData.get("noRoles") !== "on")
+    return fail(
+      "Confirm that the app has no Microsoft Entra role assignments.",
+    );
   // A separate app keeps the read-only promise of the base connector checkable.
   if (reservedClientIds().some((id) => id.toLowerCase() === appClientId))
     return fail(
@@ -279,7 +285,12 @@ export async function connectReclaimByo(
     return null;
   });
   if (saved) return fail(saved);
-  await audit(ctx, "reclaim_connected", { mode: "byo", credType });
+  await audit(ctx, "reclaim_connected", {
+    mode: "byo",
+    credType,
+    appClientId,
+    noRoleAssignmentsConfirmed: true,
+  });
   return done();
 }
 
