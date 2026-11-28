@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
