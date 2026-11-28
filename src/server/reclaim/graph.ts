@@ -235,6 +235,8 @@ export class ReclaimWriteError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** True when the request never reached Microsoft. */
+    public readonly notSent = false,
   ) {
     super(message);
   }
@@ -289,6 +291,7 @@ export async function assignLicense(
       throw new ReclaimWriteError(
         504,
         "The run reached its time limit before this user. Continue the request.",
+        true,
       );
     const res = await fetch(
       `${GRAPH}/users/${encodeURIComponent(graphUserId)}/assignLicense`,
@@ -315,11 +318,14 @@ export async function assignLicense(
     }
     if ((res.status === 429 || res.status === 503) && attempt < 3) {
       const header = Number(res.headers.get("retry-after"));
-      const wait = Math.min(
-        MAX_THROTTLE_WAIT_MS,
-        Number.isFinite(header) && header > 0 ? header * 1000 : 5_000,
-      );
-      if (Date.now() + wait < deadline - 1_000) {
+      const wait =
+        Number.isFinite(header) && header > 0 ? header * 1000 : 5_000;
+      // Never retry before Microsoft's Retry-After: when the full wait does
+      // not fit, give up now and let Continue try later.
+      if (
+        wait <= MAX_THROTTLE_WAIT_MS &&
+        Date.now() + wait < deadline - 1_000
+      ) {
         await sleepMs(wait);
         continue;
       }

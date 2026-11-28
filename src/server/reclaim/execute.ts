@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { AccessContext } from "~/server/access";
 import { audit } from "~/server/audit";
@@ -7,6 +7,7 @@ import {
   findings,
   reclaimActions,
   reclaimBatches,
+  reclaimConnections,
   savingsLedger,
   tenants,
   tenantUsers,
@@ -16,7 +17,10 @@ import { msGraphClientForTenant } from "~/server/graph/msConnection";
 import type { MsGraphClient } from "~/server/graph/msGraph";
 import { savingsSubjectKey } from "~/server/retention";
 import { findingLicenses } from "~/server/savings/resolution";
-import { lockTenantForWorkspaceUpdate } from "~/server/sync/lockTenant";
+import {
+  lockTenant,
+  lockTenantForWorkspaceUpdate,
+} from "~/server/sync/lockTenant";
 import type { RemovedLicense } from "~/server/types";
 import { vendorLabel } from "~/server/waste/spend";
 import {
@@ -165,7 +169,17 @@ export async function runReclaimBatch(
       result.remaining++;
       continue;
     }
-    result[await removeForUser(ctx, batch, action, reader, token, deadline)]++;
+    result[
+      await removeForUser(
+        ctx,
+        connection,
+        batch,
+        action,
+        reader,
+        token,
+        deadline,
+      )
+    ]++;
   }
 
   const open = await db
@@ -181,7 +195,11 @@ export async function runReclaimBatch(
     .update(reclaimBatches)
     .set(
       open.length === 0
-        ? { status: "done", finishedAt: new Date() }
+        ? {
+            status: "done",
+            // A Stop already recorded when it was asked for.
+            finishedAt: sql`coalesce(${reclaimBatches.finishedAt}, now())`,
+          }
         : // Release the lease so Continue can pick up the rest at once.
           { startedAt: staleBefore },
     )
@@ -201,17 +219,68 @@ const setAction = (
   values: Partial<typeof reclaimActions.$inferInsert>,
 ) => db.update(reclaimActions).set(values).where(eq(reclaimActions.id, id));
 
-const requeue = (id: string, error: string): Promise<Outcome> =>
-  setAction(id, { status: "queued", removed: null, error }).then(
-    () => "remaining" as const,
-  );
+/**
+ * Puts a user back in the queue after a try that changed nothing, unless an
+ * admin stopped the request meanwhile: then the user is cancelled, so a
+ * later Continue can never remove what Stop promised to leave alone.
+ */
+async function requeue(action: ActionRow, error: string): Promise<Outcome> {
+  const batch = await db.query.reclaimBatches.findFirst({
+    where: eq(reclaimBatches.id, action.batchId),
+    columns: { finishedAt: true },
+  });
+  const stopped = Boolean(batch?.finishedAt);
+  await setAction(action.id, {
+    status: stopped ? "cancelled" : "queued",
+    removed: null,
+    error: stopped ? null : error,
+  });
+  return stopped ? "skipped" : "remaining";
+}
 
 const BUSY =
   "Microsoft was busy, so this user was not changed yet. Continue the request to try again.";
 const STOPPED = "The run stopped before this user. Continue to try again.";
 
+/** Reclaim was disconnected or reconnected since the run started. */
+class StaleConnection extends Error {}
+
+/**
+ * Sends one removal while holding the workspace lock that disconnect also
+ * takes, after checking that this run's connection is still the current
+ * one for the workspace's tenant. A disconnect therefore never commits
+ * while a write under the old connection is in flight, and a write never
+ * starts after it.
+ */
+async function fencedWrite(
+  ctx: AccessContext,
+  connection: ReclaimConnectionRow,
+  write: () => Promise<void>,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockTenant(tx, ctx.tenant.id);
+    const [current] = await tx
+      .select({
+        id: reclaimConnections.id,
+        consentedAt: reclaimConnections.consentedAt,
+        tid: tenants.tid,
+      })
+      .from(reclaimConnections)
+      .innerJoin(tenants, eq(tenants.id, reclaimConnections.tenantId))
+      .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
+    if (
+      current?.id !== connection.id ||
+      !current.consentedAt ||
+      current.tid?.toLowerCase() !== connection.tid.toLowerCase()
+    )
+      throw new StaleConnection();
+    await write();
+  });
+}
+
 async function removeForUser(
   ctx: AccessContext,
+  connection: ReclaimConnectionRow,
   batch: BatchRow,
   action: ActionRow,
   reader: MsGraphClient,
@@ -240,7 +309,7 @@ async function removeForUser(
       "[reclaim] live read failed:",
       err instanceof Error ? err.message : String(err),
     );
-    if (transient(err)) return requeue(action.id, BUSY);
+    if (transient(err)) return requeue(action, BUSY);
     return settle(
       "failed",
       "The user's current licenses could not be read from Microsoft. Nothing was changed.",
@@ -262,44 +331,58 @@ async function removeForUser(
   await setAction(action.id, { removed: remove });
 
   try {
-    await assignLicense(
-      token,
-      action.graphUserId,
-      { addLicenses: [], removeLicenses: remove.map((l) => l.skuId) },
-      deadline,
+    await fencedWrite(ctx, connection, () =>
+      assignLicense(
+        token,
+        action.graphUserId,
+        { addLicenses: [], removeLicenses: remove.map((l) => l.skuId) },
+        deadline,
+      ),
     );
   } catch (err) {
+    if (err instanceof StaleConnection)
+      return settle(
+        "skipped",
+        "Reclaim was disconnected before this user. Nothing was changed.",
+      );
+    // Microsoft said no, or the request was never sent: nothing changed.
+    if (err instanceof ReclaimWriteError && (err.notSent || err.status === 429))
+      return requeue(action, BUSY);
     if (err instanceof ReclaimWriteError && !transient(err))
       return settle("failed", err.message);
-    // Timed out, throttled or the connection dropped: the change may or may
-    // not have been applied. Ask Microsoft.
+    // Timed out, unavailable or the connection dropped after sending: the
+    // change may or may not have been applied. Ask Microsoft.
     const verdict = await verifyRemoval(reader, action.graphUserId, remove);
-    if (verdict === "applied")
-      return finalize(ctx, batch, action, remove, skipped);
-    if (verdict === "not_applied") return requeue(action.id, BUSY);
+    if (verdict.state === "applied" || verdict.state === "partial")
+      return finalize(ctx, batch, action, verdict.gone, skipped);
+    if (verdict.state === "not_applied") return requeue(action, BUSY);
     // Still unclear: it stays removing, and the next run checks again.
     return "remaining";
   }
   return finalize(ctx, batch, action, remove, skipped);
 }
 
-/** Whether the licenses are gone now, per a fresh read. */
+type Verdict =
+  | { state: "applied" | "partial"; gone: RemovedLicense[] }
+  | { state: "not_applied" | "unknown" };
+
+/** Which of the licenses are gone now, per a fresh read. */
 async function verifyRemoval(
   reader: MsGraphClient,
   graphUserId: string,
   remove: RemovedLicense[],
-): Promise<"applied" | "not_applied" | "unknown"> {
+): Promise<Verdict> {
   try {
     const live = await reader.getUserLicenses(graphUserId);
-    if (!live) return "applied";
-    const held = remove.filter((r) =>
-      live.assignedLicenses.some((l) => same(l.skuId, r.skuId)),
+    if (!live) return { state: "applied", gone: remove };
+    const gone = remove.filter(
+      (r) => !live.assignedLicenses.some((l) => same(l.skuId, r.skuId)),
     );
-    if (held.length === 0) return "applied";
-    if (held.length === remove.length) return "not_applied";
-    return "unknown";
+    if (gone.length === remove.length) return { state: "applied", gone };
+    if (gone.length === 0) return { state: "not_applied" };
+    return { state: "partial", gone };
   } catch {
-    return "unknown";
+    return { state: "unknown" };
   }
 }
 
@@ -312,15 +395,18 @@ async function recoverOrphan(
 ): Promise<Outcome> {
   const planned = action.removed ?? [];
   // Cut off before the write: nothing was sent.
-  if (planned.length === 0) return requeue(action.id, STOPPED);
+  if (planned.length === 0) return requeue(action, STOPPED);
+  // What was requested but not planned stayed in place on purpose.
+  const leftOut = action.licenses
+    .map((l) => l.skuId)
+    .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
   const verdict = await verifyRemoval(reader, action.graphUserId, planned);
-  if (verdict === "applied") return finalize(ctx, batch, action, planned, []);
-  if (verdict === "not_applied") return requeue(action.id, STOPPED);
-  return setAction(action.id, {
-    status: "failed",
-    error:
-      "The run stopped while this user was being changed, and Microsoft's answer is unclear. Check the user's licenses in Microsoft 365.",
-  }).then(() => "failed" as const);
+  if (verdict.state === "applied" || verdict.state === "partial")
+    return finalize(ctx, batch, action, verdict.gone, leftOut);
+  if (verdict.state === "not_applied") return requeue(action, STOPPED);
+  // Microsoft could not be asked: keep it as it is, with what was planned,
+  // and ask again on the next run.
+  return "remaining";
 }
 
 /**
@@ -458,11 +544,34 @@ async function creditLedger(
       .filter((e) => e.subjectKey?.split(",").includes(subjectKey))
       .map((e) => e.skuId?.toLowerCase()),
   );
+  // A finding named when the request was made can be gone by now (for
+  // example after Microsoft 365 was disconnected); never reference it then.
+  const named = [
+    ...new Set(
+      [action.findingId, ...priced.map((l) => l.findingId)].filter(
+        (id): id is string => Boolean(id),
+      ),
+    ),
+  ];
+  const existing = new Set(
+    named.length === 0
+      ? []
+      : (
+          await tx
+            .select({ id: findings.id })
+            .from(findings)
+            .where(
+              and(eq(findings.tenantId, tenantId), inArray(findings.id, named)),
+            )
+        ).map((f) => f.id),
+  );
+  const live = (id: string | null | undefined) =>
+    id && existing.has(id) ? id : null;
   const rows = priced
     .filter((l) => l.monthlyCents > 0 && !credited.has(l.skuId.toLowerCase()))
     .map((l) => ({
       tenantId,
-      findingId: l.findingId ?? action.findingId,
+      findingId: live(l.findingId) ?? live(action.findingId),
       rule: l.rule ?? fallback?.rule ?? ("inactive_90d" as const),
       vendor,
       skuId: l.skuId,

@@ -372,22 +372,28 @@ describe("approving a request removes the licenses", () => {
   });
 
   it("retries a throttled write after Retry-After", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
-    try {
-      const f = await seedUser("u1", [E3]);
-      let calls = 0;
-      respond = () =>
-        ++calls === 1
-          ? new Response("{}", { status: 429, headers: { "retry-after": "1" } })
-          : new Response("{}", { status: 200 });
-      const run = fileAndApprove([f]);
-      await vi.runAllTimersAsync();
-      await run;
-      expect(writes).toHaveLength(2);
-      expect((await actions())[0]?.status).toBe("removed");
-    } finally {
-      vi.useRealTimers();
-    }
+    // Real timers: Retry-After is one second.
+    const f = await seedUser("u1", [E3]);
+    let calls = 0;
+    respond = () =>
+      ++calls === 1
+        ? new Response("{}", { status: 429, headers: { "retry-after": "1" } })
+        : new Response("{}", { status: 200 });
+    await fileAndApprove([f]);
+    expect(writes).toHaveLength(2);
+    expect((await actions())[0]?.status).toBe("removed");
+  });
+
+  it("queues a user again when Retry-After does not fit the run", async () => {
+    const f = await seedUser("u1", [E3]);
+    respond = () =>
+      new Response("{}", { status: 429, headers: { "retry-after": "120" } });
+    await fileAndApprove([f]);
+    expect(writes).toHaveLength(1);
+    expect((await actions())[0]).toMatchObject({
+      status: "queued",
+      removed: null,
+    });
   });
 
   it("never credits a subject and license that already has an active credit", async () => {
@@ -725,5 +731,99 @@ describe("review follow-ups", () => {
     member = { oid: "d", role: "admin", isDemo: true };
     expect((await continueReclaim(batchId)).ok).toBe(false);
     expect(writes).toEqual([]);
+  });
+});
+
+describe("second review follow-ups", () => {
+  const fileOnly = async (ids: string[]) => {
+    member = { oid: "alice", role: "admin" };
+    const res = await requestReclaim(form(ids));
+    if (!res.ok) throw new Error(res.error);
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ status: "approved", decidedByOid: "bob", decidedAt: new Date() })
+      .where(eq(schema.reclaimBatches.id, res.batchId));
+    member = { oid: "bob", role: "owner" };
+    return res.batchId;
+  };
+  const batchRow = async (id: string) =>
+    (await currentDb.query.reclaimBatches.findFirst({
+      where: eq(schema.reclaimBatches.id, id),
+    }))!;
+
+  it("keeps a user removing when Microsoft cannot say whether the write applied", async () => {
+    const f = await seedUser("u1", [E3]);
+    respond = () => {
+      liveUsers.set("u1", new Error("ECONNRESET"));
+      throw new TypeError("fetch failed");
+    };
+    const { batchId } = await fileAndApprove([f]);
+    expect((await actions())[0]?.status).toBe("removing");
+    expect(await ledger()).toEqual([]);
+    expect((await batchRow(batchId)).status).toBe("running");
+  });
+
+  it("writes nothing after Reclaim was disconnected mid-run", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    const connection = (await currentDb.query.reclaimConnections.findFirst())!;
+    await currentDb.delete(schema.reclaimConnections);
+    await runReclaimBatch(
+      context(),
+      connection,
+      await batchRow(batchId),
+      Date.now() + 60_000,
+    );
+    expect(writes).toEqual([]);
+    expect((await actions())[0]).toMatchObject({ status: "skipped" });
+  });
+
+  it("keeps a Stop even while a user is being removed", async () => {
+    const a = await seedUser("u1", [E3]);
+    const b = await seedUser("u2", [E3]);
+    const batchId = await fileOnly([a, b]);
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ status: "running", startedAt: new Date() })
+      .where(eq(schema.reclaimBatches.id, batchId));
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({ status: "removing" })
+      .where(eq(schema.reclaimActions.graphUserId, "u1"));
+    const { closeReclaim } = await import("~/app/app/(dash)/reclaim/actions");
+    expect(await closeReclaim(batchId)).toEqual({ ok: true });
+    const stopped = await batchRow(batchId);
+    expect(stopped.status).toBe("running");
+    expect(stopped.finishedAt).not.toBeNull();
+    // The run that held u1 died; Microsoft still shows the license, so the
+    // write never landed. The stop holds: u1 is cancelled, not queued.
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ startedAt: new Date(Date.now() - 11 * 60_000) })
+      .where(eq(schema.reclaimBatches.id, batchId));
+    await runReclaimBatch(
+      context(),
+      (await currentDb.query.reclaimConnections.findFirst())!,
+      await batchRow(batchId),
+      Date.now() + 60_000,
+    );
+    expect(writes).toEqual([]);
+    expect(
+      Object.fromEntries(
+        (await actions()).map((x) => [x.graphUserId, x.status]),
+      ),
+    ).toEqual({ u1: "cancelled", u2: "cancelled" });
+    expect((await batchRow(batchId)).status).toBe("done");
+  });
+
+  it("credits the ledger without a finding that was deleted meanwhile", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    await currentDb.delete(schema.findings).where(eq(schema.findings.id, f));
+    expect(await continueReclaim(batchId)).toEqual({ ok: true });
+    expect((await actions())[0]?.status).toBe("removed");
+    const entries = await ledger();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.findingId).toBeNull();
   });
 });

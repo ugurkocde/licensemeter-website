@@ -23,6 +23,7 @@ import {
   holdsJoinableDomain,
 } from "~/server/domainJoin";
 import { pendingApprovalLinks } from "~/server/consentState";
+import { cancelOpenRequestsIn } from "~/server/reclaim/requests";
 import { db } from "~/server/db";
 import {
   adobeConnections,
@@ -1941,6 +1942,8 @@ export const disconnectMicrosoft = async (): Promise<ActionResult> => {
     await tx
       .delete(reclaimConnections)
       .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
+    // Requests for the released tenant must never run later.
+    await cancelOpenRequestsIn(tx, ctx.tenant.id);
     await tx
       .delete(findings)
       .where(

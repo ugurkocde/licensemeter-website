@@ -353,9 +353,20 @@ async function stopRunning(tx: Tx, batchIds: string[]): Promise<void> {
         eq(reclaimActions.status, "queued"),
       ),
     );
+  // finishedAt on a running request records the stop durably: a user in
+  // flight that changed nothing is cancelled instead of queued again.
   await tx
     .update(reclaimBatches)
-    .set({ status: "done", finishedAt: new Date() })
+    .set({ finishedAt: sql`coalesce(${reclaimBatches.finishedAt}, now())` })
+    .where(
+      and(
+        inArray(reclaimBatches.id, batchIds),
+        eq(reclaimBatches.status, "running"),
+      ),
+    );
+  await tx
+    .update(reclaimBatches)
+    .set({ status: "done" })
     .where(
       and(
         inArray(reclaimBatches.id, batchIds),
