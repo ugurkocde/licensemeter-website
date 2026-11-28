@@ -397,50 +397,55 @@ export async function cancelOpenRequestsIn(
   tenantId: string | null,
   olderThan?: Date,
 ): Promise<number> {
-  const running = await tx
-    .select({ id: reclaimBatches.id })
+  // One locked read of every open request: a run claims its lease with an
+  // update on the same row, so it either commits first (and the request is
+  // stopped here as running) or waits and then finds it cancelled. Reading
+  // running and approved requests in two statements let a request that
+  // started in between escape both.
+  const open = await tx
+    .select({
+      id: reclaimBatches.id,
+      status: reclaimBatches.status,
+      createdAt: reclaimBatches.createdAt,
+      decidedAt: reclaimBatches.decidedAt,
+    })
     .from(reclaimBatches)
     .where(
       and(
         tenantId ? eq(reclaimBatches.tenantId, tenantId) : undefined,
-        eq(reclaimBatches.status, "running"),
-        olderThan
-          ? lt(
-              sql`coalesce(${reclaimBatches.decidedAt}, ${reclaimBatches.createdAt})`,
-              olderThan,
-            )
-          : undefined,
-      ),
-    );
-  await stopRunning(
-    tx,
-    running.map((r) => r.id),
-  );
-  const rows = await tx
-    .update(reclaimBatches)
-    .set({ status: "cancelled", decidedByOid: null, decidedAt: new Date() })
-    .where(
-      and(
-        tenantId ? eq(reclaimBatches.tenantId, tenantId) : undefined,
-        inArray(reclaimBatches.status, ["pending_approval", "approved"]),
-        olderThan ? lt(reclaimBatches.createdAt, olderThan) : undefined,
+        inArray(reclaimBatches.status, [
+          "pending_approval",
+          "approved",
+          "running",
+        ]),
       ),
     )
-    .returning({ id: reclaimBatches.id });
-  if (rows.length > 0)
+    .orderBy(reclaimBatches.id)
+    .for("update");
+  const old = (at: Date) => !olderThan || at < olderThan;
+  const running = open
+    .filter((b) => b.status === "running" && old(b.decidedAt ?? b.createdAt))
+    .map((b) => b.id);
+  const waiting = open
+    .filter((b) => b.status !== "running" && old(b.createdAt))
+    .map((b) => b.id);
+  await stopRunning(tx, running);
+  if (waiting.length > 0) {
+    await tx
+      .update(reclaimBatches)
+      .set({ status: "cancelled", decidedByOid: null, decidedAt: new Date() })
+      .where(inArray(reclaimBatches.id, waiting));
     await tx
       .update(reclaimActions)
       .set({ status: "cancelled" })
       .where(
         and(
-          inArray(
-            reclaimActions.batchId,
-            rows.map((r) => r.id),
-          ),
+          inArray(reclaimActions.batchId, waiting),
           eq(reclaimActions.status, "queued"),
         ),
       );
-  return rows.length + running.length;
+  }
+  return waiting.length + running.length;
 }
 
 /**

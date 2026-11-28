@@ -816,6 +816,49 @@ describe("second review follow-ups", () => {
     expect((await batchRow(batchId)).status).toBe("done");
   });
 
+  it("never starts a request that was cancelled while its run was getting ready", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    // The run read the request while it was still approved.
+    const seen = await batchRow(batchId);
+    const { cancelOpenRequests } = await import("./requests");
+    expect(await cancelOpenRequests(tenant.id)).toBe(1);
+    const res = await runReclaimBatch(
+      context(),
+      (await currentDb.query.reclaimConnections.findFirst())!,
+      seen,
+      Date.now() + 60_000,
+    );
+    expect(res.busy).toBe(true);
+    expect(writes).toEqual([]);
+    expect((await actions())[0]?.status).toBe("cancelled");
+    expect((await batchRow(batchId)).status).toBe("cancelled");
+  });
+
+  it("stops a request either before or after its run claims it, never in between", async () => {
+    const a = await seedUser("u1", [E3]);
+    const b = await seedUser("u2", [E3]);
+    const batchId = await fileOnly([a, b]);
+    const { cancelOpenRequests } = await import("./requests");
+    await Promise.all([
+      runReclaimBatch(
+        context(),
+        (await currentDb.query.reclaimConnections.findFirst())!,
+        await batchRow(batchId),
+        Date.now() + 60_000,
+      ),
+      cancelOpenRequests(tenant.id),
+    ]);
+    const statuses = (await actions()).map((x) => x.status);
+    // Every user was either reached by the run or cancelled: none is left
+    // queued under a request that no longer runs.
+    expect(statuses.every((s) => s === "removed" || s === "cancelled")).toBe(
+      true,
+    );
+    expect(writes).toHaveLength(statuses.filter((s) => s === "removed").length);
+    expect(["done", "cancelled"]).toContain((await batchRow(batchId)).status);
+  });
+
   it("credits the ledger without a finding that was deleted meanwhile", async () => {
     const f = await seedUser("u1", [E3]);
     const batchId = await fileOnly([f]);

@@ -127,23 +127,29 @@ export async function runReclaimBatch(
   // startedAt is the run's lease: one run at a time, and a run that was cut
   // off can be taken over once its lease is stale.
   const staleBefore = new Date(Date.now() - LEASE_MS);
-  const [started] = await db
-    .update(reclaimBatches)
-    .set({ status: "running", startedAt: new Date() })
-    .where(
-      and(
-        eq(reclaimBatches.id, batch.id),
-        eq(reclaimBatches.tenantId, ctx.tenant.id),
-        or(
-          eq(reclaimBatches.status, "approved"),
-          and(
-            eq(reclaimBatches.status, "running"),
-            lt(reclaimBatches.startedAt, staleBefore),
+  // Under the workspace lock that disconnecting and filing take, so a run
+  // never starts in the middle of a disconnect.
+  const started = await db.transaction(async (tx) => {
+    await lockTenant(tx, ctx.tenant.id);
+    const [row] = await tx
+      .update(reclaimBatches)
+      .set({ status: "running", startedAt: new Date() })
+      .where(
+        and(
+          eq(reclaimBatches.id, batch.id),
+          eq(reclaimBatches.tenantId, ctx.tenant.id),
+          or(
+            eq(reclaimBatches.status, "approved"),
+            and(
+              eq(reclaimBatches.status, "running"),
+              lt(reclaimBatches.startedAt, staleBefore),
+            ),
           ),
         ),
-      ),
-    )
-    .returning();
+      )
+      .returning();
+    return row;
+  });
   if (!started) return { ...result, busy: true };
 
   // With the lease held, a user still marked removing belongs to a run that
