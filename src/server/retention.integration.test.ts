@@ -44,6 +44,7 @@ function makeDb(client: PGlite) {
 
 const {
   clearResolvedFindingNotes,
+  clearSettledReclaimNames,
   purgeSeenSignins,
   purgeRateLimits,
   pseudonymiseResolvedFindings,
@@ -291,6 +292,59 @@ describe("clearResolvedFindingNotes", () => {
     expect(all.map((f) => f.ticketUrl).filter((n) => n !== null)).toEqual([
       "https://tickets.example/recent",
     ]);
+  });
+});
+
+describe("clearSettledReclaimNames", () => {
+  it("clears names 90 days after an action settles and keeps open ones", async () => {
+    const [batch] = await currentDb
+      .insert(schema.reclaimBatches)
+      .values({
+        tenantId,
+        approvalMode: "single_admin",
+        requestedByOid: "a",
+        decidedByOid: "a",
+        status: "done",
+        seats: 1,
+        monthlyCents: 100,
+        currency: "EUR",
+      })
+      .returning();
+    const add = (
+      graphUserId: string,
+      status: "queued" | "removed" | "cancelled" | "restored",
+      dates: { createdAt: Date; undoUntil?: Date; undoneAt?: Date },
+    ) =>
+      currentDb.insert(schema.reclaimActions).values({
+        tenantId,
+        batchId: batch!.id,
+        graphUserId,
+        upn: `${graphUserId}@contoso.test`,
+        displayName: graphUserId,
+        licenses: [],
+        monthlyCents: 100,
+        status,
+        ...dates,
+      });
+    await add("old-cancelled", "cancelled", { createdAt: daysAgo(100) });
+    await add("old-queued", "queued", { createdAt: daysAgo(200) });
+    // Removed 95 days ago, undo window closed 81 days ago: not yet.
+    await add("recent-undo-end", "removed", {
+      createdAt: daysAgo(95),
+      undoUntil: daysAgo(81),
+    });
+    await add("old-restore", "restored", {
+      createdAt: daysAgo(120),
+      undoUntil: daysAgo(106),
+      undoneAt: daysAgo(110),
+    });
+    expect(await clearSettledReclaimNames(NOW)).toBe(2);
+    const named = (await currentDb.query.reclaimActions.findMany())
+      .filter((a) => a.upn !== null)
+      .map((a) => a.graphUserId)
+      .sort();
+    expect(named).toEqual(["old-queued", "recent-undo-end"]);
+    expect(await clearSettledReclaimNames(NOW)).toBe(0);
   });
 });
 

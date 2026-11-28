@@ -154,6 +154,37 @@ export const joinRequestHtml = (args: {
     Owners can change who can join under Settings, Members.`,
   });
 
+/**
+ * To the other owners and admins: a reclaim request waits for approval. It
+ * names no users; approval happens only in the app, never from the email.
+ */
+export const reclaimRequestHtml = (args: {
+  requesterName: string;
+  tenantName: string;
+  users: number;
+  seats: number;
+  /** Formatted monthly amount, e.g. "€1,234". */
+  monthly: string;
+  requestPath: string;
+  appUrl: string;
+}): string =>
+  noticeShell({
+    appUrl: args.appUrl,
+    title: "A license reclaim waits for your approval",
+    heading: `License reclaim waiting for approval in ${escapeHtml(args.tenantName)}`,
+    body: `${emailStrong(args.requesterName)} asked to remove ${emailStrong(
+      `${args.seats} license${args.seats === 1 ? "" : "s"}`,
+    )} from ${args.users} user${args.users === 1 ? "" : "s"}, worth
+    ${emailStrong(args.monthly)} a month. Nothing changes in Microsoft 365 until
+    a different owner or admin approves the request in LicenseMeter.`,
+    cta: {
+      href: emailAppLink(args.appUrl, args.requestPath),
+      label: "Review the request",
+    },
+    footer: `You get this because you are an owner or admin of this workspace
+    and reclaim requests need a second person to approve them.`,
+  });
+
 /** To owners/admins: a colleague joined automatically by company email. */
 export const domainJoinedHtml = (args: {
   memberEmail: string;

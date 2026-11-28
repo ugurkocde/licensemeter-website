@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Card, Pill } from "~/components/ui";
+import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import {
   FeatureLockPanel,
   PlanBadge,
@@ -15,7 +16,7 @@ import {
 } from "~/components/workspace/ReclaimSetup";
 import { isComingSoon } from "~/components/billing/billingView";
 import { byoConnectorEnabled } from "~/env";
-import { fmtDate } from "~/lib/format";
+import { fmtDate, fmtMoney } from "~/lib/format";
 import { APPROVAL_MODES, RECLAIM_DOCS, RECLAIM_ROLE } from "~/lib/reclaim";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
@@ -25,6 +26,7 @@ import {
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
 import { RECLAIM_ERRORS, reclaimConfigured } from "~/server/reclaim/graph";
+import { listBatches, type BatchRow } from "~/server/reclaim/requests";
 
 export const metadata: Metadata = { title: "One-click reclaim" };
 
@@ -68,6 +70,39 @@ const Scope = () => (
   </ul>
 );
 
+/** Pending requests first, then the latest decisions and runs. */
+const Requests = ({ batches }: { batches: BatchRow[] }) => {
+  const sorted = [...batches].sort(
+    (a, b) =>
+      Number(b.status === "pending_approval") -
+        Number(a.status === "pending_approval") ||
+      b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+  return (
+    <ul className="divide-line -my-2 divide-y">
+      {sorted.map((b) => (
+        <li key={b.id}>
+          <Link
+            href={`/app/reclaim/requests/${b.id}`}
+            className="hover:bg-subtle -mx-2 flex flex-col gap-1 rounded-lg px-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          >
+            <span className="min-w-0">
+              <span className="text-ink font-medium">
+                {b.seats} license{b.seats === 1 ? "" : "s"},{" "}
+                {fmtMoney(b.monthlyCents, b.currency)}/mo
+              </span>
+              <span className="text-ink-faint block text-xs">
+                {b.requestedByName ?? "An admin"}, {fmtDate(b.createdAt)}
+              </span>
+            </span>
+            <ReclaimBatchPill status={b.status} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 const StatusPill = ({
   connection,
   ready,
@@ -95,6 +130,7 @@ export default async function ReclaimPage({
       ? ERRORS[sp.error]
       : null;
   const connection = await loadReclaimConnection(ctx.tenant.id);
+  const batches = await listBatches(ctx.tenant.id);
   const isOwner = hasRole(ctx, "owner");
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
@@ -109,6 +145,11 @@ export default async function ReclaimPage({
         <Card title="How it works">
           <Scope />
         </Card>
+        {batches.length > 0 && (
+          <Card title="Requests">
+            <Requests batches={batches} />
+          </Card>
+        )}
         {/* Write access from an earlier plan can always be taken away. */}
         {connection && isAdmin && !demo && (
           <Card title="Existing connection">
@@ -291,6 +332,23 @@ export default async function ReclaimPage({
           </div>
         )}
       </Card>
+
+      {(ready || batches.length > 0) && (
+        <Card title="Requests">
+          {batches.length > 0 ? (
+            <Requests batches={batches} />
+          ) : (
+            <p className="text-ink-soft text-sm">
+              No requests yet. On the{" "}
+              <Link className="underline" href="/app/findings">
+                Findings page
+              </Link>
+              , tick the users whose licenses should go and choose Request
+              reclaim.
+            </p>
+          )}
+        </Card>
+      )}
 
       {ready && (
         <Card title="Approval">

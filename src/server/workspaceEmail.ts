@@ -10,6 +10,7 @@ import {
   joinApprovedHtml,
   joinDeclinedHtml,
   joinRequestHtml,
+  reclaimRequestHtml,
   sendEmail,
   workspaceDeletedHtml,
 } from "~/server/email";
@@ -204,5 +205,43 @@ export const sendJoinDeclined = async (
       html: joinDeclinedHtml({ tenantName: name, appUrl: siteUrl() }),
     },
     "join-declined",
+  );
+};
+
+/**
+ * Tells the other owners and admins that a reclaim request needs approval.
+ * The requester is left out: they cannot approve it. Never throws.
+ */
+export const sendReclaimRequestNotice = async (
+  tenant: Tenant,
+  request: {
+    id: string;
+    requesterName: string;
+    requesterEmail: string;
+    users: number;
+    seats: number;
+    monthly: string;
+  },
+): Promise<void> => {
+  if (!emailEnabled() || tenant.isDemo) return;
+  const name = workspaceLabel(tenant);
+  const to = (await workspaceAdminEmails(tenant.id)).filter(
+    (email) => email.toLowerCase() !== request.requesterEmail.toLowerCase(),
+  );
+  await sendToEach(
+    to,
+    {
+      subject: `License reclaim waiting for approval: ${name}`,
+      html: reclaimRequestHtml({
+        requesterName: request.requesterName,
+        tenantName: name,
+        users: request.users,
+        seats: request.seats,
+        monthly: request.monthly,
+        requestPath: `/app/reclaim/requests/${request.id}`,
+        appUrl: siteUrl(),
+      }),
+    },
+    "reclaim-request",
   );
 };

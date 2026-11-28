@@ -29,6 +29,10 @@ import type {
   SavingsReason,
   JoinRequestStatus,
   MembershipRole,
+  ReclaimActionStatus,
+  ReclaimBatchStatus,
+  ReclaimLicense,
+  RemovedLicense,
   RemediationStatus,
   RenewalTerm,
   ReportRecipientKind,
@@ -449,6 +453,121 @@ export const reclaimConsentStates = pgTable("reclaim_consent_states", {
     .notNull()
     .defaultNow(),
 }).enableRLS();
+
+/**
+ * One reclaim request: a set of users whose directly assigned licenses an
+ * admin asked to remove. Under 'two_person' a different admin or owner must
+ * approve it; the check below makes that a database rule, not only an app
+ * rule. The execution and undo columns of reclaim_actions are filled by the
+ * removal and undo steps.
+ */
+export const reclaimBatches = pgTable(
+  "reclaim_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    status: text("status")
+      .$type<ReclaimBatchStatus>()
+      .notNull()
+      .default("pending_approval"),
+    /** The rule in force when the request was made; later changes do not apply. */
+    approvalMode: text("approval_mode")
+      .$type<"two_person" | "single_admin">()
+      .notNull(),
+    requestedByOid: text("requested_by_oid").notNull(),
+    requestedByName: text("requested_by_name"),
+    decidedByOid: text("decided_by_oid"),
+    decidedByName: text("decided_by_name"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    note: text("note"),
+    decisionNote: text("decision_note"),
+    seats: integer("seats").notNull(),
+    monthlyCents: integer("monthly_cents").notNull(),
+    currency: text("currency").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("reclaim_batches_tenant_idx").on(t.tenantId, t.createdAt),
+    check(
+      "reclaim_batches_status_check",
+      sql`${t.status} in ('pending_approval', 'approved', 'rejected', 'cancelled', 'running', 'done')`,
+    ),
+    check(
+      "reclaim_batches_approval_mode_check",
+      sql`${t.approvalMode} in ('two_person', 'single_admin')`,
+    ),
+    check("reclaim_batches_seats_positive", sql`${t.seats} > 0`),
+    check("reclaim_batches_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
+    // Anything past approval names who approved it; under two_person that is
+    // never the requester.
+    check(
+      "reclaim_batches_approver_check",
+      sql`${t.status} in ('pending_approval', 'rejected', 'cancelled') or (${t.decidedByOid} is not null and (${t.approvalMode} = 'single_admin' or ${t.decidedByOid} <> ${t.requestedByOid}))`,
+    ),
+  ],
+).enableRLS();
+
+/** One user in a reclaim request, and what happened to their licenses. */
+export const reclaimActions = pgTable(
+  "reclaim_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => reclaimBatches.id, { onDelete: "cascade" }),
+    findingId: uuid("finding_id").references(() => findings.id, {
+      onDelete: "set null",
+    }),
+    graphUserId: text("graph_user_id").notNull(),
+    /** Display only; cleared by retention once the action is settled. */
+    upn: text("upn"),
+    displayName: text("display_name"),
+    /** The directly assigned licenses to remove, priced when requested. */
+    licenses: jsonb("licenses").$type<ReclaimLicense[]>().notNull(),
+    monthlyCents: integer("monthly_cents").notNull(),
+    status: text("status")
+      .$type<ReclaimActionStatus>()
+      .notNull()
+      .default("queued"),
+    /** Short, redacted reason for a skip or failure; never a raw Graph body. */
+    error: text("error"),
+    /** What Microsoft had right before removal, so undo restores it exactly. */
+    removed: jsonb("removed").$type<RemovedLicense[]>(),
+    ledgerEntryIds: uuid("ledger_entry_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    undoUntil: timestamp("undo_until", { withTimezone: true }),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    undoneByOid: text("undone_by_oid"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("reclaim_actions_batch_idx").on(t.batchId),
+    index("reclaim_actions_tenant_status_idx").on(t.tenantId, t.status),
+    // A user is in at most one open request at a time.
+    uniqueIndex("reclaim_actions_open_user_idx")
+      .on(t.tenantId, t.graphUserId)
+      .where(sql`${t.status} in ('queued', 'removing', 'restoring')`),
+    check(
+      "reclaim_actions_status_check",
+      sql`${t.status} in ('queued', 'removing', 'removed', 'failed', 'skipped', 'cancelled', 'restoring', 'restored', 'restore_failed')`,
+    ),
+    check("reclaim_actions_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
+  ],
+).enableRLS();
 
 /** Who may sign in to which tenant workspace, and as what. */
 export const memberships = pgTable(

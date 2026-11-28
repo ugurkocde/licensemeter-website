@@ -1,12 +1,17 @@
 import { createHash, createHmac } from "node:crypto";
 
-import { and, eq, isNotNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 
 import { env } from "~/env";
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
 import { RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
-import { findings, rateLimits, seenSignins } from "~/server/db/schema";
+import {
+  findings,
+  rateLimits,
+  reclaimActions,
+  seenSignins,
+} from "~/server/db/schema";
 import type { WasteRuleId } from "~/server/types";
 
 /**
@@ -159,11 +164,42 @@ export const clearResolvedFindingNotes = async (
   return rows.length;
 };
 
+/**
+ * Removes names and user principal names from reclaim actions that are
+ * settled, the same period after they settled as for resolved findings: a
+ * cancelled, rejected, failed or skipped action from its creation, a removal
+ * once its undo window closed, an undo from when it ran. The Graph object id
+ * and the licenses stay, so the history still adds up.
+ */
+export const clearSettledReclaimNames = async (
+  now = new Date(),
+): Promise<number> => {
+  const cutoff = new Date(
+    now.getTime() - retentionMs(RETENTION_DAYS.resolvedFindingPersonData),
+  );
+  const rows = await db
+    .update(reclaimActions)
+    .set({ upn: null, displayName: null })
+    .where(
+      and(
+        notInArray(reclaimActions.status, ["queued", "removing", "restoring"]),
+        or(
+          isNotNull(reclaimActions.upn),
+          isNotNull(reclaimActions.displayName),
+        ),
+        sql`coalesce(${reclaimActions.undoneAt}, ${reclaimActions.undoUntil}, ${reclaimActions.createdAt}) < ${cutoff.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: reclaimActions.id });
+  return rows.length;
+};
+
 export type RetentionResult = {
   seenSignins: number;
   rateLimits: number;
   findingsPseudonymised: number;
   findingNotesCleared: number;
+  reclaimNamesCleared: number;
 };
 
 export const runRetention = async (
@@ -173,4 +209,5 @@ export const runRetention = async (
   rateLimits: await purgeRateLimits(now),
   findingsPseudonymised: await pseudonymiseResolvedFindings(now),
   findingNotesCleared: await clearResolvedFindingNotes(now),
+  reclaimNamesCleared: await clearSettledReclaimNames(now),
 });

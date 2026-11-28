@@ -13,12 +13,14 @@ import {
   SelectAllFindings,
 } from "~/components/workspace/FindingsSelectionBar";
 import { PriceAccuracyCard } from "~/components/workspace/PriceAccuracyCard";
+import { RequestReclaimButton } from "~/components/workspace/ReclaimRequests";
 import { ButtonAnchor, Pill, buttonClass } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { CONNECTOR_LABELS, CONNECTORS } from "~/lib/connectors";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { ALL_RULES, isWasteRule, RULE_META } from "~/lib/rules";
 import { hasRole, requireAccess } from "~/server/access";
+import { hasFeature } from "~/server/entitlement";
 import { bulkSetFindingStatus } from "~/server/actions";
 import { db } from "~/server/db";
 import { findings, priceBook } from "~/server/db/schema";
@@ -78,6 +80,11 @@ export default async function FindingsPage({
       : "impact";
   const isAdmin = hasRole(ctx, "admin");
   const canAct = isAdmin;
+  // Reclaim works on Microsoft 365 findings; without the plan the button
+  // opens the page that explains it.
+  const reclaimButton = !ctx.tenant.isDemo ? (
+    <RequestReclaimButton locked={!hasFeature(ctx.entitlement, "reclaim")} />
+  ) : null;
   const currency = ctx.tenant.currency;
 
   // Status + rule filtering, counts and pagination all run in Postgres so a
@@ -397,6 +404,7 @@ export default async function FindingsPage({
       <FindingsBulkForm
         action={bulkSetFindingStatus}
         showBar={canAct && !showResolved && rowCount > 0}
+        extra={reclaimButton}
       >
         <div className="border-line bg-card overflow-x-auto border">
           <table className="w-full text-sm">
@@ -531,6 +539,7 @@ export default async function FindingsPage({
       <FindingsBulkForm
         action={bulkSetFindingStatus}
         showBar={canAct && !showResolved && rowCount > 0}
+        extra={reclaimButton}
         className="rise rise-3 mt-5 mb-8 md:hidden"
       >
         {canAct && !showResolved && rowCount > 0 && (
