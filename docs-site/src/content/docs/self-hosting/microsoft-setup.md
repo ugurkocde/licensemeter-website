@@ -15,6 +15,7 @@ Everyone signs in with Microsoft Entra ID, using a work or school account. There
 | ------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sign-in      | `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_MICROSOFT_ENTRA_ID_SECRET` | OpenID Connect sign-in with the `openid`, `profile` and `email` scopes. It declares no Microsoft Graph permissions, needs no admin rights and reads nothing in the tenant. |
 | Connector    | `CONNECTOR_CLIENT_ID`, `CONNECTOR_CLIENT_SECRET`               | Read-only application permissions for the license data, granted later by an administrator through admin consent.                                                           |
+| Reclaim (optional) | `RECLAIM_CLIENT_ID`, `RECLAIM_CLIENT_SECRET` | Exactly one application permission, `LicenseAssignment.ReadWrite.All`, for [one-click reclaim](/findings/reclaim/). Granted per workspace by an Owner, only when they connect reclaim. |
 
 At sign-in Microsoft receives the usual OpenID Connect request: the sign-in app's client ID, the redirect URI and the three scopes. LicenseMeter receives an ID token with the person's name, their username, their email address when Microsoft releases it, their object ID and their tenant ID. Membership is keyed on the object ID and tenant ID. The name, username and email are display values and never grant access on their own.
 
@@ -114,3 +115,15 @@ Some activity signals require additional Microsoft licensing or identifiable rep
 ## Upgrading older account identities
 
 The previous identity fields and email recovery links have been retired. Before upgrading an existing installation, back up the database and stop application traffic. Follow the [identity upgrade procedure in the repository](https://github.com/ugurkocde/licensemeter-website/blob/main/docs/retire-legacy-identity.md). It covers unresolved memberships, MSP billing owners, guarded migrations and rollback. Do not use `db:push` for this upgrade.
+
+## One-click reclaim (optional)
+
+[One-click reclaim](/findings/reclaim/) uses a third, separate app registration, so the connector never gains write access. Without it, workspaces can still connect their own app registration (unless `MS_BYO_ENABLED=false`).
+
+1. Register a new multi-tenant app, for example "LicenseMeter reclaim".
+2. Add a **Web** redirect URI: `https://<your-host>/api/connect/reclaim/callback`.
+3. Under **API permissions**, add exactly one Microsoft Graph **application** permission, `LicenseAssignment.ReadWrite.All`, and no other. Assign the app no Microsoft Entra role.
+4. Create a client secret and set `RECLAIM_CLIENT_ID` and `RECLAIM_CLIENT_SECRET` in the deployment environment.
+
+The reclaim app ID must differ from the sign-in, connector and metering app IDs; LicenseMeter treats a reused ID as not configured. Never add `LicenseAssignment.ReadWrite.All` to the connector or sign-in registration.
+
