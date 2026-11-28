@@ -418,8 +418,10 @@ export default async function ReclaimPage({
                   </ol>
                   <p className="text-ink-faint text-xs">
                     LicenseMeter refuses an app that holds any other Microsoft
-                    Graph application permission or an Entra administrator role.
-                    The secret or private key is stored encrypted.{" "}
+                    Graph application permission or a built-in Entra
+                    administrator role. Custom and app-scoped roles are not
+                    visible to it, so you confirm them below. The secret or
+                    private key is stored encrypted.{" "}
                     <a
                       className="underline"
                       href={RECLAIM_DOCS}
