@@ -19,6 +19,7 @@ import { audit } from "~/server/audit";
 import { encryptSecret } from "~/server/crypto";
 import { db } from "~/server/db";
 import {
+  auditLog,
   msConnections,
   reclaimConnections,
   reclaimConsentStates,
@@ -245,52 +246,69 @@ export async function connectReclaimByo(
   };
   // Everything checked before the Microsoft round trip is checked again
   // under the workspace lock that Microsoft connect and disconnect take.
-  const saved = await db.transaction(async (tx) => {
-    await lockTenant(tx, ctx.tenant.id);
-    const [bound] = await tx
-      .select({ tid: tenants.tid })
-      .from(tenants)
-      .where(eq(tenants.id, ctx.tenant.id));
-    if (bound?.tid?.toLowerCase() !== tid)
-      return "Microsoft 365 was disconnected meanwhile. Nothing was saved.";
-    const [connector] = await tx
-      .select({ appClientId: msConnections.appClientId })
-      .from(msConnections)
-      .where(eq(msConnections.tenantId, ctx.tenant.id));
-    if (connector?.appClientId?.toLowerCase() === appClientId)
-      return "Use a separate app registration, not the one your Microsoft 365 connector uses. The connector stays read-only.";
-    const [current] = await tx
-      .select()
-      .from(reclaimConnections)
-      .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
-      .for("update");
-    if (current?.consentedAt && current.mode === "managed")
-      return "LicenseMeter's reclaim app is connected. Disconnect it before using your own app.";
-    // Replacing a connection that someone disconnected meanwhile would give
-    // write access back; that takes a new connect instead.
-    if (existing && current?.id !== existing.id)
-      return "Reclaim was changed or disconnected meanwhile. Reload and try again.";
-    // Pending managed consent ends here: its states point at the old id,
-    // which the new id below replaces.
-    await tx
-      .delete(reclaimConsentStates)
-      .where(eq(reclaimConsentStates.tenantId, ctx.tenant.id));
-    await tx
-      .insert(reclaimConnections)
-      .values({ tenantId: ctx.tenant.id, ...values })
-      .onConflictDoUpdate({
-        target: reclaimConnections.tenantId,
-        set: { ...values, id: sql`gen_random_uuid()` },
+  const saved = await db
+    .transaction(async (tx) => {
+      await lockTenant(tx, ctx.tenant.id);
+      const [bound] = await tx
+        .select({ tid: tenants.tid })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenant.id));
+      if (bound?.tid?.toLowerCase() !== tid)
+        return "Microsoft 365 was disconnected meanwhile. Nothing was saved.";
+      const [connector] = await tx
+        .select({ appClientId: msConnections.appClientId })
+        .from(msConnections)
+        .where(eq(msConnections.tenantId, ctx.tenant.id));
+      if (connector?.appClientId?.toLowerCase() === appClientId)
+        return "Use a separate app registration, not the one your Microsoft 365 connector uses. The connector stays read-only.";
+      const [current] = await tx
+        .select()
+        .from(reclaimConnections)
+        .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+        .for("update");
+      if (current?.consentedAt && current.mode === "managed")
+        return "LicenseMeter's reclaim app is connected. Disconnect it before using your own app.";
+      // Replacing a connection that someone disconnected meanwhile would give
+      // write access back; that takes a new connect instead.
+      if (existing && current?.id !== existing.id)
+        return "Reclaim was changed or disconnected meanwhile. Reload and try again.";
+      // Pending managed consent ends here: its states point at the old id,
+      // which the new id below replaces.
+      await tx
+        .delete(reclaimConsentStates)
+        .where(eq(reclaimConsentStates.tenantId, ctx.tenant.id));
+      await tx
+        .insert(reclaimConnections)
+        .values({ tenantId: ctx.tenant.id, ...values })
+        .onConflictDoUpdate({
+          target: reclaimConnections.tenantId,
+          set: { ...values, id: sql`gen_random_uuid()` },
+        });
+      // The Owner's no-roles confirmation is the only record of a check
+      // LicenseMeter cannot make itself: written in the same transaction, so
+      // the app is never connected without it.
+      await tx.insert(auditLog).values({
+        tenantId: ctx.tenant.id,
+        actorOid: ctx.user.oid,
+        actorEmail: ctx.membership.email,
+        action: "reclaim_connected",
+        detail: {
+          mode: "byo",
+          credType,
+          appClientId,
+          noRoleAssignmentsConfirmed: true,
+        },
       });
-    return null;
-  });
+      return null;
+    })
+    .catch((err: unknown) => {
+      console.error(
+        "[reclaim] saving the own app failed:",
+        err instanceof Error ? err.message : String(err),
+      );
+      return "Could not save the app. Nothing was saved. Try again.";
+    });
   if (saved) return fail(saved);
-  await audit(ctx, "reclaim_connected", {
-    mode: "byo",
-    credType,
-    appClientId,
-    noRoleAssignmentsConfirmed: true,
-  });
   return done();
 }
 

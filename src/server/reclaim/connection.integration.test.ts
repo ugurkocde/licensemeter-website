@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessContext } from "~/server/access";
@@ -539,6 +539,7 @@ describe("binding checks after review", () => {
     // Who, when and for which app.
     expect(entry).toMatchObject({
       action: "reclaim_connected",
+      actorEmail: "a@a.example",
       detail: {
         mode: "byo",
         credType: "secret",
@@ -548,5 +549,20 @@ describe("binding checks after review", () => {
     });
     expect(entry!.actorOid.length).toBeGreaterThan(0);
     expect(entry!.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1_000);
+  });
+
+  it("never connects the app without the confirmation record", async () => {
+    // The activity log refuses the write: the connection must roll back.
+    await currentDb.execute(sql`
+      create function refuse_audit() returns trigger language plpgsql as $$
+      begin raise exception 'audit unavailable'; end $$`);
+    await currentDb.execute(sql`
+      create trigger refuse_audit before insert on audit_log
+      for each row execute function refuse_audit()`);
+    expect(await connectReclaimByo(byoForm())).toEqual({
+      ok: false,
+      error: "Could not save the app. Nothing was saved. Try again.",
+    });
+    expect(await row()).toBeUndefined();
   });
 });
