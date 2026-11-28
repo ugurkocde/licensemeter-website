@@ -62,7 +62,42 @@ export type UserLicense = {
   assignedVia?: (string | null)[];
   disabledPlans: string[];
   state: string;
+  /**
+   * Graph returned no licenseAssignmentStates for the user, so whether the
+   * license is direct or comes through a group is unknown. Reclaim never
+   * treats such a license as direct.
+   */
+  pathUnknown?: true;
 };
+
+export type ReclaimBatchStatus =
+  | "pending_approval"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "running"
+  | "done";
+
+export type ReclaimActionStatus =
+  | "queued"
+  | "removing"
+  | "removed"
+  | "failed"
+  | "skipped"
+  | "cancelled"
+  | "restoring"
+  | "restored"
+  | "restore_failed";
+
+/** A license a reclaim request asks to remove, priced when requested. */
+export type ReclaimLicense = {
+  skuId: string;
+  name: string;
+  monthlyCents: number;
+};
+
+/** A license as Microsoft held it right before removal. */
+export type RemovedLicense = { skuId: string; disabledPlans: string[] };
 
 export type ActivitySignal = "full" | "none" | "unknown";
 
@@ -193,6 +228,10 @@ export type AuditAction =
   | "reclaim_connected"
   | "reclaim_disconnected"
   | "reclaim_approval_mode_changed"
+  | "reclaim_requested"
+  | "reclaim_approved"
+  | "reclaim_rejected"
+  | "reclaim_cancelled"
   | "connector_disconnected"
   | "workspace_switched"
   | "invite_resent"

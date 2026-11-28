@@ -4,8 +4,10 @@ import { X509Certificate } from "node:crypto";
 
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { byoConnectorEnabled } from "~/env";
+import { fmtMoney } from "~/lib/format";
 import { GUID } from "~/lib/metering";
 import type { ReclaimApprovalMode } from "~/lib/reclaim";
 import {
@@ -28,7 +30,17 @@ import {
   loadReclaimConnection,
   reclaimReady,
   reclaimSecretAad,
+  type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
+import { MAX_SELECTED } from "~/server/reclaim/plan";
+import {
+  approveReclaimRequest,
+  cancelOpenRequestsIn,
+  closeReclaimRequest,
+  createReclaimRequest,
+  loadBatch,
+} from "~/server/reclaim/requests";
+import { sendReclaimRequestNotice } from "~/server/workspaceEmail";
 import {
   reclaimErrorText,
   ReclaimError,
@@ -302,10 +314,139 @@ export async function disconnectReclaim(): Promise<ReclaimActionResult> {
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Only a workspace Admin can disconnect reclaim.");
   if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
-  const [removed] = await db
-    .delete(reclaimConnections)
-    .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
-    .returning({ mode: reclaimConnections.mode });
+  // Under the workspace lock that filing a request takes: a request lands
+  // either before this (and is cancelled here) or is refused after it.
+  const removed = await db.transaction(async (tx) => {
+    await lockTenant(tx, ctx.tenant.id);
+    const [row] = await tx
+      .delete(reclaimConnections)
+      .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+      .returning({ mode: reclaimConnections.mode });
+    // Nothing approved under the old connection runs after a reconnect.
+    await cancelOpenRequestsIn(tx, ctx.tenant.id);
+    return row;
+  });
   if (removed) await audit(ctx, "reclaim_disconnected", { mode: removed.mode });
+  return done();
+}
+
+type ReadyGate =
+  { ctx: AccessContext; connection: ReclaimConnectionRow } | { error: string };
+
+/**
+ * Requests and decisions: an admin or owner on a plan with reclaim, outside
+ * the demo, with write access connected for this workspace's tenant.
+ */
+const readyGate = async (): Promise<ReadyGate> => {
+  const access = await apiFeatureAccess("reclaim", "admin");
+  if (access.denied === "featureRequired")
+    return { error: "One-click reclaim is included in the Pro plan." };
+  if (!access.ctx)
+    return { error: "Only workspace admins and owners can reclaim licenses." };
+  const { ctx } = access;
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return { error: DEMO_ERROR };
+  const connection = await loadReclaimConnection(ctx.tenant.id);
+  if (!reclaimReady(connection, ctx.tenant.tid))
+    return { error: "Connect reclaim write access first." };
+  return { ctx, connection };
+};
+
+export type RequestReclaimResult =
+  { ok: true; batchId: string } | { ok: false; error: string };
+
+export async function requestReclaim(
+  formData: FormData,
+): Promise<RequestReclaimResult> {
+  const gate = await readyGate();
+  if ("error" in gate) return { ok: false, error: gate.error };
+  const { ctx, connection } = gate;
+  if (
+    !(await rateLimitDurable(`reclaim-request:${ctx.tenant.id}`, 20, 600_000))
+  )
+    return {
+      ok: false,
+      error: "Please wait a moment before filing another request.",
+    };
+  const findingIds = formData
+    .getAll("id")
+    .filter((v): v is string => typeof v === "string" && GUID.test(v))
+    .slice(0, MAX_SELECTED);
+  const confirm = formData.get("confirmSeats");
+  const confirmSeats =
+    typeof confirm === "string" && /^\d{1,4}$/.test(confirm.trim())
+      ? Number(confirm.trim())
+      : null;
+  const result = await createReclaimRequest(ctx, connection, {
+    findingIds,
+    confirmSeats,
+  });
+  if (!result.ok) return result;
+  const batch = await loadBatch(ctx.tenant.id, result.batchId);
+  await audit(ctx, "reclaim_requested", {
+    batchId: result.batchId,
+    approvalMode: connection.approvalMode,
+    users: result.users,
+    seats: batch?.seats ?? 0,
+    monthlyCents: batch?.monthlyCents ?? 0,
+  });
+  if (result.status === "approved")
+    await audit(ctx, "reclaim_approved", {
+      batchId: result.batchId,
+      approvalMode: "single_admin",
+    });
+  else if (batch)
+    after(() =>
+      sendReclaimRequestNotice(ctx.tenant, {
+        id: batch.id,
+        requesterEmail: ctx.membership.email,
+        users: result.users,
+        seats: batch.seats,
+        monthly: fmtMoney(batch.monthlyCents, batch.currency),
+      }),
+    );
+  revalidatePath("/app/reclaim");
+  revalidatePath("/app/findings");
+  return { ok: true, batchId: result.batchId };
+}
+
+export async function approveReclaim(
+  batchId: string,
+): Promise<ReclaimActionResult> {
+  if (!GUID.test(batchId)) return fail("Unknown request.");
+  const gate = await readyGate();
+  if ("error" in gate) return fail(gate.error);
+  const { ctx } = gate;
+  const result = await approveReclaimRequest(ctx, batchId);
+  if (!result.ok) return fail(result.error);
+  await audit(ctx, "reclaim_approved", {
+    batchId,
+    approvalMode: result.batch.approvalMode,
+  });
+  revalidatePath(`/app/reclaim/requests/${batchId}`);
+  return done();
+}
+
+/**
+ * Rejecting or cancelling only stops a change, so it needs neither the plan
+ * nor a working connection: it stays possible after a downgrade.
+ */
+export async function closeReclaim(
+  batchId: string,
+): Promise<ReclaimActionResult> {
+  if (!GUID.test(batchId)) return fail("Unknown request.");
+  const ctx = await apiAccess("admin");
+  if (!ctx) return fail("Only workspace admins and owners can do this.");
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
+  const result = await closeReclaimRequest(ctx, batchId);
+  if (!result.ok) return fail(result.error);
+  await audit(
+    ctx,
+    result.batch.status === "cancelled"
+      ? "reclaim_cancelled"
+      : "reclaim_rejected",
+    { batchId },
+  );
+  revalidatePath(`/app/reclaim/requests/${batchId}`);
+  revalidatePath("/app/findings");
   return done();
 }

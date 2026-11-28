@@ -44,6 +44,8 @@ function makeDb(client: PGlite) {
 
 const {
   clearResolvedFindingNotes,
+  hashSettledReclaimUsers,
+  settleReclaimRequests,
   purgeSeenSignins,
   purgeRateLimits,
   pseudonymiseResolvedFindings,
@@ -291,6 +293,97 @@ describe("clearResolvedFindingNotes", () => {
     expect(all.map((f) => f.ticketUrl).filter((n) => n !== null)).toEqual([
       "https://tickets.example/recent",
     ]);
+  });
+});
+
+describe("hashSettledReclaimUsers", () => {
+  it("hashes the object id once nothing can need it, and keeps open removals", async () => {
+    const [batch] = await currentDb
+      .insert(schema.reclaimBatches)
+      .values({
+        tenantId,
+        approvalMode: "single_admin",
+        requestedByOid: "a",
+        decidedByOid: "a",
+        status: "done",
+        seats: 1,
+        monthlyCents: 100,
+        currency: "EUR",
+      })
+      .returning();
+    const add = (
+      graphUserId: string,
+      status: "queued" | "removed" | "cancelled" | "restored",
+      undoUntil?: Date,
+    ) =>
+      currentDb.insert(schema.reclaimActions).values({
+        tenantId,
+        batchId: batch!.id,
+        graphUserId,
+        licenses: [],
+        monthlyCents: 100,
+        status,
+        undoUntil,
+      });
+    await add("cancelled-user", "cancelled");
+    await add("queued-user", "queued");
+    await add("undo-open", "removed", daysAgo(-3));
+    await add("undo-closed", "removed", daysAgo(1));
+    await add("restored-user", "restored", daysAgo(-10));
+    expect(await hashSettledReclaimUsers(NOW)).toBe(3);
+    const ids = (await currentDb.query.reclaimActions.findMany())
+      .map((a) => a.graphUserId)
+      .sort();
+    expect(ids.filter((id) => !id.startsWith("hash:"))).toEqual([
+      "queued-user",
+      "undo-open",
+    ]);
+    expect(ids.join()).not.toMatch(/cancelled-user|undo-closed|restored-user/);
+    expect(await hashSettledReclaimUsers(NOW)).toBe(0);
+  });
+});
+
+describe("settleReclaimRequests", () => {
+  it("expires requests that did not run in 14 days", async () => {
+    const batch = (
+      status: "pending_approval" | "approved" | "done",
+      createdAt: Date,
+    ) =>
+      currentDb
+        .insert(schema.reclaimBatches)
+        .values({
+          tenantId,
+          approvalMode: "single_admin",
+          requestedByOid: "a",
+          decidedByOid: status === "pending_approval" ? null : "a",
+          status,
+          seats: 1,
+          monthlyCents: 100,
+          currency: "EUR",
+          createdAt,
+          finishedAt: status === "done" ? createdAt : null,
+        })
+        .returning()
+        .then((r) => r[0]!);
+    const stale = await batch("approved", daysAgo(15));
+    const fresh = await batch("pending_approval", daysAgo(3));
+    const old = await batch("done", daysAgo(100));
+    await currentDb.insert(schema.reclaimActions).values({
+      tenantId,
+      batchId: stale.id,
+      graphUserId: "u1",
+      licenses: [],
+      monthlyCents: 100,
+    });
+    expect(await settleReclaimRequests(NOW)).toBe(1);
+    const rows = new Map(
+      (await currentDb.query.reclaimBatches.findMany()).map((b) => [b.id, b]),
+    );
+    expect(rows.get(stale.id)?.status).toBe("cancelled");
+    expect(rows.get(fresh.id)?.status).toBe("pending_approval");
+    expect(rows.get(old.id)?.status).toBe("done");
+    const [action] = await currentDb.query.reclaimActions.findMany();
+    expect(action?.status).toBe("cancelled");
   });
 });
 

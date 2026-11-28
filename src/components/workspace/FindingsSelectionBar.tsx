@@ -39,11 +39,14 @@ const rowCheckboxes = (form: HTMLFormElement | null): HTMLInputElement[] =>
 export const FindingsBulkForm = ({
   action,
   showBar,
+  extra,
   children,
   className = "rise rise-3 mt-5 mb-8 hidden md:block",
 }: {
   action: (formData: FormData) => Promise<ActionResult>;
   showBar: boolean;
+  /** More bulk actions, rendered after the status buttons. */
+  extra?: React.ReactNode;
   children: React.ReactNode;
   /** Visibility/spacing wrapper; defaults to the desktop-only table form. */
   className?: string;
@@ -83,7 +86,7 @@ export const FindingsBulkForm = ({
         className={className}
       >
         {showBar && (
-          <div className="mb-2 flex items-center justify-end gap-3">
+          <div className="mb-2 flex flex-wrap items-center justify-end gap-3">
             <p
               aria-live="polite"
               className={`text-xs ${
@@ -114,6 +117,7 @@ export const FindingsBulkForm = ({
             >
               Acknowledge selected
             </button>
+            {extra}
           </div>
         )}
         {children}
@@ -137,6 +141,9 @@ export const CheckboxHitArea = ({
     {children}
   </label>
 );
+
+/** How many rows of the surrounding bulk form are ticked. */
+export const useSelectedCount = () => useContext(SelectionContext).count;
 
 /** Header checkbox that toggles every row checkbox in the findings table. */
 export const SelectAllFindings = () => {
