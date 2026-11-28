@@ -68,17 +68,13 @@ export async function GET(req: NextRequest) {
       );
     return back(code);
   }
-  const accepted = await db.transaction(async (tx) => {
-    // Consume first, atomically: a replaced connection has a new id, so an
-    // old callback cannot resurrect it.
-    const [used] = await tx
-      .delete(reclaimConsentStates)
-      .where(where)
-      .returning();
-    if (!used) return false;
-    const [connected] = await tx
-      .update(reclaimConnections)
-      .set({ consentedAt: now, lastVerifiedAt: now, lastVerifyError: null })
+  const outcome = await db.transaction(async (tx) => {
+    // Lock the connection first, in the same order as disconnect (which
+    // deletes the states through the cascade), so the two never deadlock.
+    // A replaced connection has a new id, so an old callback cannot bind.
+    const [connection] = await tx
+      .select()
+      .from(reclaimConnections)
       .where(
         and(
           eq(reclaimConnections.id, state.connectionId),
@@ -87,10 +83,37 @@ export async function GET(req: NextRequest) {
           eq(reclaimConnections.mode, "managed"),
         ),
       )
+      .for("update");
+    if (!connection) return null;
+    // Consume atomically, judging the age now: verification can take long.
+    const [used] = await tx
+      .delete(reclaimConsentStates)
+      .where(
+        and(
+          eq(reclaimConsentStates.state, nonce),
+          eq(reclaimConsentStates.tenantId, ctx.tenant.id),
+          eq(reclaimConsentStates.oid, ctx.user.oid),
+          gt(
+            reclaimConsentStates.createdAt,
+            new Date(Date.now() - STATE_TTL_MS),
+          ),
+        ),
+      )
       .returning();
-    return Boolean(connected);
+    if (!used) return null;
+    await tx
+      .update(reclaimConnections)
+      .set({
+        // The first consent stays the connection date.
+        consentedAt: connection.consentedAt ?? now,
+        lastVerifiedAt: now,
+        lastVerifyError: null,
+      })
+      .where(eq(reclaimConnections.id, connection.id));
+    return { newlyConnected: !connection.consentedAt };
   });
-  if (!accepted) return back("invalid_state");
-  await audit(ctx, "reclaim_connected", { mode: "managed" });
+  if (!outcome) return back("invalid_state");
+  if (outcome.newlyConnected)
+    await audit(ctx, "reclaim_connected", { mode: "managed" });
   return back();
 }

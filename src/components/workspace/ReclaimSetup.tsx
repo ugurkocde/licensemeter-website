@@ -56,9 +56,13 @@ export function ReclaimVerifyButton() {
           onClick={() =>
             start(async () => {
               setMessage("");
-              const res = await verifyReclaimConsent();
-              if (!res.ok) setMessage(res.error);
-              else router.refresh();
+              try {
+                const res = await verifyReclaimConsent();
+                if (!res.ok) setMessage(res.error);
+                else router.refresh();
+              } catch {
+                setMessage("Could not reach LicenseMeter. Try again.");
+              }
             })
           }
         >
@@ -79,14 +83,22 @@ export function ReclaimByoForm({ tid }: { tid: string }) {
   return (
     <form
       className="flex flex-col gap-3"
-      action={(formData) =>
+      onSubmit={(event) => {
+        // A plain submit handler: a form action would clear the fields
+        // after a refused attempt, secret and key included.
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
         start(async () => {
           setMessage("");
-          const res = await connectReclaimByo(formData);
-          if (!res.ok) setMessage(res.error);
-          else router.refresh();
-        })
-      }
+          try {
+            const res = await connectReclaimByo(formData);
+            if (!res.ok) setMessage(res.error);
+            else router.refresh();
+          } catch {
+            setMessage("Could not reach LicenseMeter. Try again.");
+          }
+        });
+      }}
     >
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-ink-faint text-xs">Directory (tenant) ID</span>
@@ -216,9 +228,13 @@ export function ReclaimApprovalModeForm({
             onChange={() =>
               start(async () => {
                 setMessage("");
-                const res = await setReclaimApprovalMode(mode);
-                if (!res.ok) setMessage(res.error);
-                else router.refresh();
+                try {
+                  const res = await setReclaimApprovalMode(mode);
+                  if (!res.ok) setMessage(res.error);
+                  else router.refresh();
+                } catch {
+                  setMessage("Could not reach LicenseMeter. Try again.");
+                }
               })
             }
           />
