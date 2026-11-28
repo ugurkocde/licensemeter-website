@@ -344,6 +344,13 @@ export const listBatches = (tenantId: string, limit = 50) =>
  */
 async function stopRunning(tx: Tx, batchIds: string[]): Promise<void> {
   if (batchIds.length === 0) return;
+  // Request rows before user rows, the order a run's write and requeue use.
+  await tx
+    .select({ id: reclaimBatches.id })
+    .from(reclaimBatches)
+    .where(inArray(reclaimBatches.id, batchIds))
+    .orderBy(reclaimBatches.id)
+    .for("update");
   await tx
     .update(reclaimActions)
     .set({ status: "cancelled" })

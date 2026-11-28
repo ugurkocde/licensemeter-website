@@ -68,10 +68,15 @@ type Live = {
       }[];
 };
 const liveUsers = new Map<string, Live | Error>();
+/** Runs while a live read is in flight, before it answers. */
+let duringRead: ((id: string) => Promise<void>) | null = null;
 vi.mock("~/server/graph/msConnection", () => ({
   msGraphClientForTenant: () =>
     Promise.resolve({
-      getUserLicenses: (id: string) => {
+      getUserLicenses: async (id: string) => {
+        const hook = duringRead;
+        duringRead = null;
+        if (hook) await hook(id);
         const user = liveUsers.get(id);
         if (user instanceof Error) return Promise.reject(user);
         return Promise.resolve(user ?? null);
@@ -243,6 +248,7 @@ beforeEach(async () => {
     consentedAt: new Date(),
   });
   liveUsers.clear();
+  duringRead = null;
 });
 
 describe("approving a request removes the licenses", () => {
@@ -857,6 +863,86 @@ describe("second review follow-ups", () => {
     );
     expect(writes).toHaveLength(statuses.filter((s) => s === "removed").length);
     expect(["done", "cancelled"]).toContain((await batchRow(batchId)).status);
+  });
+
+  it("sends nothing when Stop lands while the user is being read", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    const { closeReclaim } = await import("~/app/app/(dash)/reclaim/actions");
+    duringRead = async () => {
+      expect(await closeReclaim(batchId)).toEqual({ ok: true });
+    };
+    await runReclaimBatch(
+      context(),
+      (await currentDb.query.reclaimConnections.findFirst())!,
+      await batchRow(batchId),
+      Date.now() + 60_000,
+    );
+    expect(writes).toEqual([]);
+    expect((await actions())[0]?.status).toBe("cancelled");
+    expect((await batchRow(batchId)).status).toBe("done");
+  });
+
+  it("says which licenses Microsoft did not remove", async () => {
+    const f = await seedUser("u1", [E3, E5]);
+    respond = () => {
+      // Only E3 went before the answer was lost.
+      liveUsers.set("u1", {
+        id: "u1",
+        accountEnabled: true,
+        assignedLicenses: [{ skuId: E5, disabledPlans: [] }],
+        licenseAssignmentStates: [
+          {
+            skuId: E5,
+            assignedByGroup: null,
+            disabledPlans: [],
+            state: "Active",
+          },
+        ],
+      });
+      throw new TypeError("fetch failed");
+    };
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(action?.status).toBe("removed");
+    expect(action?.removed).toEqual([
+      { skuId: E3, disabledPlans: [TEAMS_PLAN] },
+    ]);
+    expect(action?.error).toMatch(/did not remove/);
+  });
+
+  it("never counts a write after a 503 as unchanged", async () => {
+    const { assignLicense, ReclaimWriteError } = await import("./graph");
+    const body = { addLicenses: [], removeLicenses: [E3] };
+    let calls = 0;
+    respond = () =>
+      ++calls === 1
+        ? new Response("{}", { status: 503, headers: { "retry-after": "1" } })
+        : new Response("{}", {
+            status: 429,
+            headers: { "retry-after": "120" },
+          });
+    const afterBusy = await assignLicense(
+      "t",
+      "u1",
+      body,
+      Date.now() + 60_000,
+    ).catch((e: unknown) => e);
+    expect(afterBusy).toBeInstanceOf(ReclaimWriteError);
+    expect(
+      (afterBusy as InstanceType<typeof ReclaimWriteError>).unchanged,
+    ).toBe(false);
+    respond = () =>
+      new Response("{}", { status: 429, headers: { "retry-after": "120" } });
+    const refused = await assignLicense(
+      "t",
+      "u1",
+      body,
+      Date.now() + 60_000,
+    ).catch((e: unknown) => e);
+    expect((refused as InstanceType<typeof ReclaimWriteError>).unchanged).toBe(
+      true,
+    );
   });
 
   it("credits the ledger without a finding that was deleted meanwhile", async () => {

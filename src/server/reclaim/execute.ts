@@ -231,15 +231,25 @@ const setAction = (
  * later Continue can never remove what Stop promised to leave alone.
  */
 async function requeue(action: ActionRow, error: string): Promise<Outcome> {
-  const batch = await db.query.reclaimBatches.findFirst({
-    where: eq(reclaimBatches.id, action.batchId),
-    columns: { finishedAt: true },
-  });
-  const stopped = Boolean(batch?.finishedAt);
-  await setAction(action.id, {
-    status: stopped ? "cancelled" : "queued",
-    removed: null,
-    error: stopped ? null : error,
+  // The batch row is locked first, as Stop does, so a Stop either lands
+  // before this (and the user is cancelled) or after it (and Stop cancels
+  // the queued user itself).
+  const stopped = await db.transaction(async (tx) => {
+    const [batch] = await tx
+      .select({ finishedAt: reclaimBatches.finishedAt })
+      .from(reclaimBatches)
+      .where(eq(reclaimBatches.id, action.batchId))
+      .for("update");
+    const stop = Boolean(batch?.finishedAt);
+    await tx
+      .update(reclaimActions)
+      .set({
+        status: stop ? "cancelled" : "queued",
+        removed: null,
+        error: stop ? null : error,
+      })
+      .where(eq(reclaimActions.id, action.id));
+    return stop;
   });
   return stopped ? "skipped" : "remaining";
 }
@@ -251,6 +261,9 @@ const STOPPED = "The run stopped before this user. Continue to try again.";
 /** Reclaim was disconnected or reconnected since the run started. */
 class StaleConnection extends Error {}
 
+/** An admin stopped the request since the run started. */
+class StoppedRequest extends Error {}
+
 /**
  * Sends one removal while holding the workspace lock that disconnect also
  * takes, after checking that this run's connection is still the current
@@ -261,10 +274,19 @@ class StaleConnection extends Error {}
 async function fencedWrite(
   ctx: AccessContext,
   connection: ReclaimConnectionRow,
+  batchId: string,
   write: () => Promise<void>,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await lockTenant(tx, ctx.tenant.id);
+    // Holding the request row too: a Stop waits for this write, and a
+    // write never starts after a Stop.
+    const [batch] = await tx
+      .select({ finishedAt: reclaimBatches.finishedAt })
+      .from(reclaimBatches)
+      .where(eq(reclaimBatches.id, batchId))
+      .for("update");
+    if (!batch || batch.finishedAt) throw new StoppedRequest();
     const [current] = await tx
       .select({
         id: reclaimConnections.id,
@@ -337,7 +359,7 @@ async function removeForUser(
   await setAction(action.id, { removed: remove });
 
   try {
-    await fencedWrite(ctx, connection, () =>
+    await fencedWrite(ctx, connection, batch.id, () =>
       assignLicense(
         token,
         action.graphUserId,
@@ -351,8 +373,9 @@ async function removeForUser(
         "skipped",
         "Reclaim was disconnected before this user. Nothing was changed.",
       );
-    // Microsoft said no, or the request was never sent: nothing changed.
-    if (err instanceof ReclaimWriteError && (err.notSent || err.status === 429))
+    if (err instanceof StoppedRequest) return requeue(action, BUSY);
+    // Microsoft certainly changed nothing: try again later.
+    if (err instanceof ReclaimWriteError && err.unchanged)
       return requeue(action, BUSY);
     if (err instanceof ReclaimWriteError && !transient(err))
       return settle("failed", err.message);
@@ -360,13 +383,26 @@ async function removeForUser(
     // change may or may not have been applied. Ask Microsoft.
     const verdict = await verifyRemoval(reader, action.graphUserId, remove);
     if (verdict.state === "applied" || verdict.state === "partial")
-      return finalize(ctx, batch, action, verdict.gone, skipped);
+      return finalize(
+        ctx,
+        batch,
+        action,
+        verdict.gone,
+        skipped,
+        notGone(remove, verdict.gone),
+      );
     if (verdict.state === "not_applied") return requeue(action, BUSY);
     // Still unclear: it stays removing, and the next run checks again.
     return "remaining";
   }
   return finalize(ctx, batch, action, remove, skipped);
 }
+
+/** Licenses that were sent for removal but are still assigned. */
+const notGone = (sent: RemovedLicense[], gone: RemovedLicense[]) =>
+  sent
+    .filter((s) => !gone.some((g) => same(g.skuId, s.skuId)))
+    .map((s) => s.skuId);
 
 type Verdict =
   | { state: "applied" | "partial"; gone: RemovedLicense[] }
@@ -408,7 +444,14 @@ async function recoverOrphan(
     .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
   const verdict = await verifyRemoval(reader, action.graphUserId, planned);
   if (verdict.state === "applied" || verdict.state === "partial")
-    return finalize(ctx, batch, action, verdict.gone, leftOut);
+    return finalize(
+      ctx,
+      batch,
+      action,
+      verdict.gone,
+      leftOut,
+      notGone(planned, verdict.gone),
+    );
   if (verdict.state === "not_applied") return requeue(action, STOPPED);
   // Microsoft could not be asked: keep it as it is, with what was planned,
   // and ask again on the next run.
@@ -428,15 +471,28 @@ async function finalize(
   action: ActionRow,
   removed: RemovedLicense[],
   leftOut: string[],
+  /** Sent for removal, but Microsoft still shows them assigned. */
+  stillAssigned: string[] = [],
 ): Promise<Outcome> {
   const now = new Date();
   const removedIds = new Set(removed.map((l) => l.skuId.toLowerCase()));
   const priced = action.licenses.filter((l) =>
     removedIds.has(l.skuId.toLowerCase()),
   );
-  const leftNames = action.licenses
-    .filter((l) => leftOut.some((s) => same(s, l.skuId)))
-    .map((l) => l.name);
+  const namesOf = (ids: string[]) =>
+    action.licenses
+      .filter((l) => ids.some((s) => same(s, l.skuId)))
+      .map((l) => l.name);
+  const leftNames = namesOf(leftOut);
+  const stillNames = namesOf(stillAssigned);
+  const notes = [
+    leftNames.length > 0
+      ? `Left in place: ${leftNames.join(", ")}. It now comes through a group or is no longer assigned directly.`
+      : null,
+    stillNames.length > 0
+      ? `Microsoft did not remove: ${stillNames.join(", ")}. File a new request to try again.`
+      : null,
+  ].filter(Boolean);
   try {
     await db.transaction(async (tx) => {
       await lockTenantForWorkspaceUpdate(tx, ctx.tenant.id);
@@ -454,10 +510,7 @@ async function finalize(
         .update(reclaimActions)
         .set({
           status: "removed",
-          error:
-            leftNames.length > 0
-              ? `Left in place: ${leftNames.join(", ")}. It now comes through a group or is no longer assigned directly.`
-              : null,
+          error: notes.length > 0 ? notes.join(" ") : null,
           removed,
           monthlyCents: priced.reduce((n, l) => n + l.monthlyCents, 0),
           ledgerEntryIds: ledgerIds,
