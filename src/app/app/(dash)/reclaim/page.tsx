@@ -410,6 +410,10 @@ export default async function ReclaimPage({
                       <code className="text-ink text-xs">{RECLAIM_ROLE}</code>{" "}
                       and no other permission, then grant admin consent.
                     </li>
+                    <li>
+                      Assign the app no Microsoft Entra role, built-in, custom
+                      or app-scoped.
+                    </li>
                     <li>Create a client secret or upload a certificate.</li>
                   </ol>
                   <p className="text-ink-faint text-xs">

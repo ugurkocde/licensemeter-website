@@ -189,6 +189,29 @@ export function ReclaimByoForm({ tid }: { tid: string }) {
           </label>
         </>
       )}
+      <label className="flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          name="noRoles"
+          required
+          className="mt-1"
+          aria-describedby="reclaim-no-roles-help"
+        />
+        <span>
+          <span className="text-ink">
+            This app has no Microsoft Entra role assignments.
+          </span>
+          <span
+            id="reclaim-no-roles-help"
+            className="text-ink-faint block text-xs"
+          >
+            No built-in, custom or app-scoped administrator role. LicenseMeter
+            checks the built-in roles itself, but Microsoft does not show custom
+            or app-scoped roles in the token. Your confirmation is recorded in
+            the activity log.
+          </span>
+        </span>
+      </label>
       <div>
         <Button variant="primary" type="submit" disabled={pending}>
           {pending ? "Testing the app…" : "Test and connect"}

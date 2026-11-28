@@ -132,6 +132,7 @@ const byoForm = (overrides: Record<string, string> = {}) => {
   data.set("appClientId", APP);
   data.set("credType", "secret");
   data.set("secret", "s3cret-value");
+  data.set("noRoles", "on");
   for (const [k, v] of Object.entries(overrides)) data.set(k, v);
   return data;
 };
@@ -515,5 +516,18 @@ describe("binding checks after review", () => {
     const res = await connectReclaimByo(byoForm({ secret: "rotated" }));
     expect(res.ok).toBe(false);
     expect(await row()).toBeUndefined();
+  });
+
+  it("needs the Owner to confirm the app holds no Entra role, and logs it", async () => {
+    const res = await connectReclaimByo(byoForm({ noRoles: "" }));
+    expect(res.ok).toBe(false);
+    expect(verifyMock).not.toHaveBeenCalled();
+    expect(await row()).toBeUndefined();
+    expect(await connectReclaimByo(byoForm())).toEqual({ ok: true });
+    const [entry] = await currentDb.query.auditLog.findMany();
+    expect(entry).toMatchObject({
+      action: "reclaim_connected",
+      detail: { mode: "byo", noRoleAssignmentsConfirmed: true },
+    });
   });
 });
