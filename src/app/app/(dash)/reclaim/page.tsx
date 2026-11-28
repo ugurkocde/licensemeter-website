@@ -30,7 +30,11 @@ import {
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
 import { RECLAIM_ERRORS, reclaimConfigured } from "~/server/reclaim/graph";
-import { listBatches, type BatchRow } from "~/server/reclaim/requests";
+import {
+  listBatches,
+  reclaimNames,
+  type BatchRow,
+} from "~/server/reclaim/requests";
 
 export const metadata: Metadata = { title: "One-click reclaim" };
 
@@ -75,7 +79,13 @@ const Scope = () => (
 );
 
 /** Pending requests first, then the latest decisions and runs. */
-const Requests = ({ batches }: { batches: BatchRow[] }) => {
+const Requests = ({
+  batches,
+  requester,
+}: {
+  batches: BatchRow[];
+  requester: (oid: string) => string | null;
+}) => {
   const sorted = [...batches].sort(
     (a, b) =>
       Number(b.status === "pending_approval") -
@@ -96,7 +106,7 @@ const Requests = ({ batches }: { batches: BatchRow[] }) => {
                 {fmtMoney(b.monthlyCents, b.currency)}/mo
               </span>
               <span className="text-ink-faint block text-xs">
-                {b.requestedByName ?? "An admin"}, {fmtDate(b.createdAt)}
+                {requester(b.requestedByOid)}, {fmtDate(b.createdAt)}
               </span>
             </span>
             <ReclaimBatchPill status={b.status} />
@@ -135,6 +145,11 @@ export default async function ReclaimPage({
       : null;
   const connection = await loadReclaimConnection(ctx.tenant.id);
   const batches = await listBatches(ctx.tenant.id);
+  const names = await reclaimNames(
+    ctx.tenant.id,
+    [],
+    batches.map((b) => b.requestedByOid),
+  );
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
     await db
@@ -170,7 +185,7 @@ export default async function ReclaimPage({
         </Card>
         {batches.length > 0 && (
           <Card title="Requests">
-            <Requests batches={batches} />
+            <Requests batches={batches} requester={names.member} />
           </Card>
         )}
         {/* Write access from an earlier plan can always be taken away. */}
@@ -359,7 +374,7 @@ export default async function ReclaimPage({
       {(ready || batches.length > 0) && (
         <Card title="Requests">
           {batches.length > 0 ? (
-            <Requests batches={batches} />
+            <Requests batches={batches} requester={names.member} />
           ) : (
             <p className="text-ink-soft text-sm">
               No requests yet. On the{" "}

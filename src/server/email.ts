@@ -156,10 +156,10 @@ export const joinRequestHtml = (args: {
 
 /**
  * To the other owners and admins: a reclaim request waits for approval. It
- * names no users; approval happens only in the app, never from the email.
+ * names nobody, neither the users nor the requester; approval happens only
+ * in the app, never from the email.
  */
 export const reclaimRequestHtml = (args: {
-  requesterName: string;
   tenantName: string;
   users: number;
   seats: number;
@@ -172,7 +172,7 @@ export const reclaimRequestHtml = (args: {
     appUrl: args.appUrl,
     title: "A license reclaim waits for your approval",
     heading: `License reclaim waiting for approval in ${escapeHtml(args.tenantName)}`,
-    body: `${emailStrong(args.requesterName)} asked to remove ${emailStrong(
+    body: `An admin of ${emailStrong(args.tenantName)} asked to remove ${emailStrong(
       `${args.seats} license${args.seats === 1 ? "" : "s"}`,
     )} from ${args.users} user${args.users === 1 ? "" : "s"}, worth
     ${emailStrong(args.monthly)} a month. Nothing changes in Microsoft 365 until

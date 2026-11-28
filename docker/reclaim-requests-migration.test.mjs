@@ -63,19 +63,17 @@ test("self-host migration and hosted script produce the same reclaim request sch
   const dockerColumns = await columnsOf(docker);
   const dockerConstraints = await constraintsOf(docker);
   const dockerIndexes = await indexesOf(docker);
-  assert.equal(dockerColumns.length, 35);
+  assert.equal(dockerColumns.length, 29);
   assert.deepEqual(await policiesOf(docker), EXPECTED_POLICIES);
   assert.deepEqual(await rlsOf(docker), [true, true]);
 
-  // A hosted database before this release: drop what 0026 added, then run
-  // the standalone script twice to prove it is idempotent.
-  const hosted = await readFile(
-    "scripts/db-add-reclaim-connection.sql",
-    "utf8",
-  );
-  await docker.exec(
-    "DROP TABLE reclaim_consent_states; DROP TABLE reclaim_connections;",
-  );
+  // A hosted database before this release: drop what 0027 and 0028 created,
+  // then run both standalone scripts twice to prove they are idempotent.
+  const hosted =
+    (await readFile("scripts/db-add-reclaim-requests.sql", "utf8")) +
+    "\n" +
+    (await readFile("scripts/db-reclaim-ids-only.sql", "utf8"));
+  await docker.exec("DROP TABLE reclaim_actions; DROP TABLE reclaim_batches;");
   await docker.exec(hosted);
   await docker.exec(hosted);
   assert.deepEqual(await columnsOf(docker), dockerColumns);
@@ -153,7 +151,7 @@ test("the two-person rule and one open request per user are database rules", asy
   );
 });
 
-test("existing 0026 installation upgrades cleanly to 0027", async (t) => {
+test("existing 0026 installation upgrades cleanly to 0028", async (t) => {
   const client = new PGlite();
   t.after(() => client.close());
   const folder = "docker/migrations";
@@ -176,7 +174,7 @@ test("existing 0026 installation upgrades cleanly to 0027", async (t) => {
   await client.query("INSERT INTO tenants (name) VALUES ('Existing')");
   await migrate(db, { migrationsFolder: folder });
   await migrate(db, { migrationsFolder: folder });
-  assert.equal((await columnsOf(client)).length, 35);
+  assert.equal((await columnsOf(client)).length, 29);
   assert.equal(
     (await client.query("SELECT name FROM tenants")).rows[0].name,
     "Existing",

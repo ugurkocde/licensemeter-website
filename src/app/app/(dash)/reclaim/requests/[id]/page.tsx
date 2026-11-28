@@ -7,13 +7,18 @@ import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import {
   ReclaimContinue,
   ReclaimDecision,
+  SwitchWorkspaceButton,
 } from "~/components/workspace/ReclaimRequests";
 import { fmtDateTime, fmtMoney } from "~/lib/format";
 import { GUID } from "~/lib/metering";
 import { APPROVAL_MODES } from "~/lib/reclaim";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
-import { loadBatch, loadBatchActions } from "~/server/reclaim/requests";
+import {
+  loadBatch,
+  loadBatchActions,
+  reclaimNames,
+} from "~/server/reclaim/requests";
 import { RECLAIM_ACTION_LABELS } from "~/lib/reclaimStatus";
 
 export const metadata: Metadata = { title: "Reclaim request" };
@@ -32,8 +37,36 @@ export default async function ReclaimRequestPage({
   const { id } = await params;
   if (!GUID.test(id)) notFound();
   const batch = await loadBatch(ctx.tenant.id, id);
-  if (!batch) notFound();
+  if (!batch) {
+    // The approval email names its workspace. When another workspace is
+    // active, offer to switch, if this person belongs to that workspace.
+    const wanted = (await searchParams).workspace;
+    const other = ctx.workspaces.find(
+      (w) => w.id === wanted && w.id !== ctx.tenant.id,
+    );
+    if (!other) notFound();
+    return (
+      <div className="mx-auto flex max-w-xl flex-col gap-4 pb-8">
+        <Card title="Reclaim request">
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-ink-soft">
+              This request belongs to the workspace{" "}
+              <strong className="text-ink">{other.name}</strong>.
+            </p>
+            <div>
+              <SwitchWorkspaceButton tenantId={other.id} name={other.name} />
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
   const actions = await loadBatchActions(ctx.tenant.id, id);
+  const names = await reclaimNames(
+    ctx.tenant.id,
+    actions.map((a) => a.graphUserId),
+    [batch.requestedByOid, batch.decidedByOid ?? ""].filter(Boolean),
+  );
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
@@ -52,8 +85,8 @@ export default async function ReclaimRequestPage({
           {batch.seats} license{batch.seats === 1 ? "" : "s"} from{" "}
           {actions.length} user{actions.length === 1 ? "" : "s"},{" "}
           {fmtMoney(batch.monthlyCents, batch.currency)} a month. Requested by{" "}
-          {batch.requestedByName ?? "an admin"} on{" "}
-          {fmtDateTime(batch.createdAt)}.
+          {names.member(batch.requestedByOid)} on {fmtDateTime(batch.createdAt)}
+          .
         </p>
       </header>
 
@@ -73,31 +106,22 @@ export default async function ReclaimRequestPage({
           <dd className="text-ink">
             {APPROVAL_MODES[batch.approvalMode].label}
           </dd>
-          {batch.note && (
-            <>
-              <dt className="text-ink-faint">Note</dt>
-              <dd className="text-ink break-words">{batch.note}</dd>
-            </>
-          )}
           {batch.decidedAt && (
             <>
               <dt className="text-ink-faint">
                 {batch.status === "rejected"
                   ? "Rejected by"
                   : batch.status === "cancelled"
-                    ? "Cancelled by"
+                    ? "Cancelled"
                     : "Approved by"}
               </dt>
               <dd className="text-ink">
-                {batch.decidedByName ?? "an admin"},{" "}
+                {batch.decidedByOid
+                  ? `${names.member(batch.decidedByOid)}, `
+                  : // Expired, or reclaim was disconnected.
+                    "Automatically, "}
                 {fmtDateTime(batch.decidedAt)}
               </dd>
-            </>
-          )}
-          {batch.decisionNote && (
-            <>
-              <dt className="text-ink-faint">Reason</dt>
-              <dd className="text-ink break-words">{batch.decisionNote}</dd>
             </>
           )}
         </dl>
@@ -169,10 +193,12 @@ export default async function ReclaimRequestPage({
             >
               <div className="min-w-0">
                 <p className="text-ink font-medium break-all">
-                  {a.displayName ?? a.upn ?? "Former user"}
+                  {names.user(a.graphUserId).name}
                 </p>
-                {a.displayName && a.upn && (
-                  <p className="text-ink-faint text-xs break-all">{a.upn}</p>
+                {names.user(a.graphUserId).upn && (
+                  <p className="text-ink-faint text-xs break-all">
+                    {names.user(a.graphUserId).upn}
+                  </p>
                 )}
                 <p className="text-ink-soft mt-1">
                   {(a.removed
