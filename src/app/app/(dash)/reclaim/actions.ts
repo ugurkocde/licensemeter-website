@@ -37,7 +37,7 @@ import { undoReclaimAction } from "~/server/reclaim/undo";
 import { MAX_SELECTED } from "~/server/reclaim/plan";
 import {
   approveReclaimRequest,
-  cancelOpenRequests,
+  cancelOpenRequestsIn,
   closeReclaimRequest,
   createReclaimRequest,
   loadBatch,
@@ -317,12 +317,18 @@ export async function disconnectReclaim(): Promise<ReclaimActionResult> {
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Only a workspace Admin can disconnect reclaim.");
   if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
-  const [removed] = await db
-    .delete(reclaimConnections)
-    .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
-    .returning({ mode: reclaimConnections.mode });
-  // Nothing approved under the old connection runs after a reconnect.
-  await cancelOpenRequests(ctx.tenant.id, "Reclaim was disconnected.");
+  // Under the workspace lock that filing a request takes: a request lands
+  // either before this (and is cancelled here) or is refused after it.
+  const removed = await db.transaction(async (tx) => {
+    await lockTenant(tx, ctx.tenant.id);
+    const [row] = await tx
+      .delete(reclaimConnections)
+      .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+      .returning({ mode: reclaimConnections.mode });
+    // Nothing approved under the old connection runs after a reconnect.
+    await cancelOpenRequestsIn(tx, ctx.tenant.id);
+    return row;
+  });
   if (removed) await audit(ctx, "reclaim_disconnected", { mode: removed.mode });
   return done();
 }
@@ -369,7 +375,6 @@ export async function requestReclaim(
     .getAll("id")
     .filter((v): v is string => typeof v === "string" && GUID.test(v))
     .slice(0, MAX_SELECTED);
-  const note = formData.get("note");
   const confirm = formData.get("confirmSeats");
   const confirmSeats =
     typeof confirm === "string" && /^\d{1,4}$/.test(confirm.trim())
@@ -377,7 +382,6 @@ export async function requestReclaim(
       : null;
   const result = await createReclaimRequest(ctx, connection, {
     findingIds,
-    note: typeof note === "string" ? note : "",
     confirmSeats,
   });
   if (!result.ok) return result;
@@ -401,7 +405,6 @@ export async function requestReclaim(
     after(() =>
       sendReclaimRequestNotice(ctx.tenant, {
         id: batch.id,
-        requesterName: batch.requestedByName ?? ctx.user.upn,
         requesterEmail: ctx.membership.email,
         users: result.users,
         seats: batch.seats,
@@ -491,13 +494,12 @@ async function runSafely(
  */
 export async function closeReclaim(
   batchId: string,
-  note: string,
 ): Promise<ReclaimActionResult> {
   if (!GUID.test(batchId)) return fail("Unknown request.");
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Only workspace admins and owners can do this.");
   if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
-  const result = await closeReclaimRequest(ctx, batchId, note);
+  const result = await closeReclaimRequest(ctx, batchId);
   if (!result.ok) return fail(result.error);
   await audit(
     ctx,

@@ -712,7 +712,7 @@ describe("review follow-ups", () => {
     // A run with no time left takes the request and releases it.
     await runReclaimBatch(context(), connection, batch, Date.now());
     const { closeReclaim } = await import("~/app/app/(dash)/reclaim/actions");
-    expect(await closeReclaim(batchId, "")).toEqual({ ok: true });
+    expect(await closeReclaim(batchId)).toEqual({ ok: true });
     expect((await actions()).map((x) => x.status)).toEqual([
       "cancelled",
       "cancelled",

@@ -217,4 +217,30 @@ describe("planReclaim", () => {
     });
     expect(unknown.candidates[0]?.licenses[0]?.state).toBe("unknown");
   });
+
+  it("merges a SKU listed twice before deciding, so a group path wins", () => {
+    const result = plan(
+      [finding("f1", "u1", [[E3, 3600]])],
+      [
+        user("u1", [
+          { ...viaGroup(E3), assignedVia: [GROUP] },
+          { ...direct(E3), assignedVia: [null] },
+        ]),
+      ],
+    );
+    expect(result.candidates[0]?.blocked).toBe("no_direct");
+  });
+
+  it("explains a mix of group and unknown licenses as unknown", () => {
+    const result = plan(
+      [
+        finding("f1", "u1", [
+          [E3, 3600],
+          [E5, 5700],
+        ]),
+      ],
+      [user("u1", [viaGroup(E3), { ...direct(E5), pathUnknown: true }])],
+    );
+    expect(result.candidates[0]?.blocked).toBe("unknown");
+  });
 });

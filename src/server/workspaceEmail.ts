@@ -216,7 +216,6 @@ export const sendReclaimRequestNotice = async (
   tenant: Tenant,
   request: {
     id: string;
-    requesterName: string;
     requesterEmail: string;
     users: number;
     seats: number;
@@ -233,12 +232,13 @@ export const sendReclaimRequestNotice = async (
     {
       subject: `License reclaim waiting for approval: ${name}`,
       html: reclaimRequestHtml({
-        requesterName: request.requesterName,
         tenantName: name,
         users: request.users,
         seats: request.seats,
         monthly: request.monthly,
-        requestPath: `/app/reclaim/requests/${request.id}`,
+        // The workspace travels in the link, so an admin whose active
+        // workspace is another one can switch to it from the page.
+        requestPath: `/app/reclaim/requests/${request.id}?workspace=${tenant.id}`,
         appUrl: siteUrl(),
       }),
     },

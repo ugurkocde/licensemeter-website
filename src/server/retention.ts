@@ -1,6 +1,16 @@
 import { createHash, createHmac } from "node:crypto";
 
-import { and, eq, isNotNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { env } from "~/env";
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
@@ -10,7 +20,6 @@ import {
   findings,
   rateLimits,
   reclaimActions,
-  reclaimBatches,
   seenSignins,
 } from "~/server/db/schema";
 import {
@@ -169,80 +178,70 @@ export const clearResolvedFindingNotes = async (
   return rows.length;
 };
 
+/** Marks an object id replaced by its keyed hash. */
+export const RECLAIM_HASH_PREFIX = "hash:";
+
 /**
- * Removes names and user principal names from reclaim actions that are
- * settled, the same period after they settled as for resolved findings: a
- * cancelled, rejected, failed or skipped action from its creation, a removal
- * once its undo window closed, an undo from when it ran. The Graph object id
- * and the licenses stay, so the history still adds up.
+ * Replaces the Entra object id of settled reclaim actions with a keyed,
+ * one-way hash once nothing can need the real id again: a cancelled,
+ * skipped, failed or restored action at once, a removal once its 14-day
+ * undo window has closed. Licenses and amounts stay, so the history still
+ * adds up; the user can no longer be looked up from it.
  */
-export const clearSettledReclaimNames = async (
+export const hashSettledReclaimUsers = async (
   now = new Date(),
 ): Promise<number> => {
-  const cutoff = new Date(
-    now.getTime() - retentionMs(RETENTION_DAYS.resolvedFindingPersonData),
-  );
   const rows = await db
-    .update(reclaimActions)
-    .set({ upn: null, displayName: null })
+    .select({
+      id: reclaimActions.id,
+      tenantId: reclaimActions.tenantId,
+      graphUserId: reclaimActions.graphUserId,
+    })
+    .from(reclaimActions)
     .where(
       and(
         notInArray(reclaimActions.status, ["queued", "removing", "restoring"]),
+        sql`${reclaimActions.graphUserId} not like ${`${RECLAIM_HASH_PREFIX}%`}`,
         or(
-          isNotNull(reclaimActions.upn),
-          isNotNull(reclaimActions.displayName),
+          isNull(reclaimActions.undoUntil),
+          lt(reclaimActions.undoUntil, now),
+          notInArray(reclaimActions.status, ["removed"]),
         ),
-        sql`coalesce(${reclaimActions.undoneAt}, ${reclaimActions.undoUntil}, ${reclaimActions.createdAt}) < ${cutoff.toISOString()}::timestamptz`,
       ),
-    )
-    .returning({ id: reclaimActions.id });
+    );
+  for (const row of rows)
+    await db
+      .update(reclaimActions)
+      .set({
+        graphUserId: `${RECLAIM_HASH_PREFIX}${savingsSubjectKey(row.tenantId, "reclaim", row.graphUserId)}`,
+      })
+      .where(
+        and(
+          eq(reclaimActions.id, row.id),
+          eq(reclaimActions.graphUserId, row.graphUserId),
+        ),
+      );
   return rows.length;
 };
 
 /**
  * Ends reclaim requests that were neither approved and run nor stopped
  * within their time to live, so old approvals never run against today's
- * licenses, and clears the free-text notes of requests settled longer ago
- * than the person-data period.
+ * licenses.
  */
-export const settleReclaimRequests = async (
-  now = new Date(),
-): Promise<number> => {
-  const expired = await cancelOpenRequests(
+export const settleReclaimRequests = (now = new Date()): Promise<number> =>
+  cancelOpenRequests(
     null,
-    `Expired after ${REQUEST_TTL_DAYS} days without running.`,
     new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
   );
-  const cutoff = new Date(
-    now.getTime() - retentionMs(RETENTION_DAYS.resolvedFindingPersonData),
-  );
-  await db
-    .update(reclaimBatches)
-    .set({ note: null, decisionNote: null })
-    .where(
-      and(
-        notInArray(reclaimBatches.status, [
-          "pending_approval",
-          "approved",
-          "running",
-        ]),
-        or(
-          isNotNull(reclaimBatches.note),
-          isNotNull(reclaimBatches.decisionNote),
-        ),
-        sql`coalesce(${reclaimBatches.finishedAt}, ${reclaimBatches.decidedAt}, ${reclaimBatches.createdAt}) < ${cutoff.toISOString()}::timestamptz`,
-      ),
-    );
-  return expired;
-};
 
 export type RetentionResult = {
   seenSignins: number;
   rateLimits: number;
   findingsPseudonymised: number;
   findingNotesCleared: number;
-  reclaimNamesCleared: number;
   reclaimRequestsExpired: number;
+  reclaimUsersHashed: number;
 };
 
 export const runRetention = async (
@@ -253,5 +252,5 @@ export const runRetention = async (
   findingsPseudonymised: await pseudonymiseResolvedFindings(now),
   findingNotesCleared: await clearResolvedFindingNotes(now),
   reclaimRequestsExpired: await settleReclaimRequests(now),
-  reclaimNamesCleared: await clearSettledReclaimNames(now),
+  reclaimUsersHashed: await hashSettledReclaimUsers(now),
 });

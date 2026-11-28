@@ -31,8 +31,12 @@ import {
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
 import { RECLAIM_ERRORS, reclaimConfigured } from "~/server/reclaim/graph";
-import { listBatches, type BatchRow } from "~/server/reclaim/requests";
 import { listUndoable } from "~/server/reclaim/undo";
+import {
+  listBatches,
+  reclaimNames,
+  type BatchRow,
+} from "~/server/reclaim/requests";
 
 export const metadata: Metadata = { title: "One-click reclaim" };
 // An undo runs in the same request: a token, two reads and one write.
@@ -85,10 +89,13 @@ const Undoable = ({
   rows,
   canUndo,
   now,
+  userName,
 }: {
   rows: UndoRow[];
   canUndo: boolean;
   now: number;
+  /** Looked up from the synced directory; never stored with the removal. */
+  userName: (graphUserId: string) => string;
 }) => (
   <ul className="divide-line -my-2 divide-y">
     {rows.map((a) => (
@@ -98,7 +105,7 @@ const Undoable = ({
       >
         <span className="min-w-0">
           <span className="text-ink block font-medium break-all">
-            {a.displayName ?? a.upn ?? "Former user"}
+            {userName(a.graphUserId)}
           </span>
           <span className="text-ink-faint block text-xs">
             {a.licenses.map((l) => l.name).join(", ")}, removed{" "}
@@ -120,7 +127,13 @@ const Undoable = ({
 );
 
 /** Pending requests first, then the latest decisions and runs. */
-const Requests = ({ batches }: { batches: BatchRow[] }) => {
+const Requests = ({
+  batches,
+  requester,
+}: {
+  batches: BatchRow[];
+  requester: (oid: string) => string | null;
+}) => {
   const sorted = [...batches].sort(
     (a, b) =>
       Number(b.status === "pending_approval") -
@@ -141,7 +154,7 @@ const Requests = ({ batches }: { batches: BatchRow[] }) => {
                 {fmtMoney(b.monthlyCents, b.currency)}/mo
               </span>
               <span className="text-ink-faint block text-xs">
-                {b.requestedByName ?? "An admin"}, {fmtDate(b.createdAt)}
+                {requester(b.requestedByOid)}, {fmtDate(b.createdAt)}
               </span>
             </span>
             <ReclaimBatchPill status={b.status} />
@@ -184,6 +197,11 @@ export default async function ReclaimPage({
   // Undo needs working write access, on any plan.
   const undoReady = reclaimReady(connection, ctx.tenant.tid);
   const now = Date.now();
+  const names = await reclaimNames(
+    ctx.tenant.id,
+    undoable.map((a) => a.graphUserId),
+    batches.map((b) => b.requestedByOid),
+  );
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
     await db
@@ -228,12 +246,13 @@ export default async function ReclaimPage({
               rows={undoable}
               canUndo={isAdmin && !demo && undoReady}
               now={now}
+              userName={(id) => names.user(id).name}
             />
           </Card>
         )}
         {batches.length > 0 && (
           <Card title="Requests">
-            <Requests batches={batches} />
+            <Requests batches={batches} requester={names.member} />
           </Card>
         )}
         {/* Write access from an earlier plan can always be taken away. */}
@@ -430,6 +449,7 @@ export default async function ReclaimPage({
             rows={undoable}
             canUndo={isAdmin && !demo && undoReady}
             now={now}
+            userName={(id) => names.user(id).name}
           />
         </Card>
       )}
@@ -437,7 +457,7 @@ export default async function ReclaimPage({
       {(ready || batches.length > 0) && (
         <Card title="Requests">
           {batches.length > 0 ? (
-            <Requests batches={batches} />
+            <Requests batches={batches} requester={names.member} />
           ) : (
             <p className="text-ink-soft text-sm">
               No requests yet. On the{" "}
