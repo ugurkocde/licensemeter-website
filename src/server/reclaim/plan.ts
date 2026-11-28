@@ -159,21 +159,36 @@ export function planReclaim(input: {
       findingId: primary.id,
       findingIds: list.map((f) => f.id),
     };
-    // Every license any selected finding of this user asks to remove.
-    const wanted = new Map<string, number>();
+    // Every license any selected finding of this user asks to remove, with
+    // the finding that prices it highest.
+    const wanted = new Map<
+      string,
+      { cents: number; findingId: string; rule: WasteRuleId }
+    >();
     for (const f of list)
-      for (const [skuId, cents] of findingLicenses(f))
-        wanted.set(skuId, Math.max(cents, wanted.get(skuId) ?? 0));
+      for (const [skuId, cents] of findingLicenses(f)) {
+        const seen = wanted.get(skuId);
+        if (!seen || cents > seen.cents)
+          wanted.set(skuId, { cents, findingId: f.id, rule: f.rule });
+      }
     const held = new Map(user?.licenses.map((l) => [l.skuId, l]));
-    const licenses: LicenseCheck[] = [...wanted].map(([skuId, cents]) => ({
+    const licenses: LicenseCheck[] = [...wanted].map(([skuId, w]) => ({
       skuId,
       name: input.skuName(skuId),
-      monthlyCents: cents,
+      monthlyCents: w.cents,
+      findingId: w.findingId,
+      rule: w.rule,
       ...licenseState(held.get(skuId)),
     }));
     const reclaimable = licenses
       .filter((l) => l.state === "direct")
-      .map(({ skuId, name, monthlyCents }) => ({ skuId, name, monthlyCents }));
+      .map(({ skuId, name, monthlyCents, findingId, rule }) => ({
+        skuId,
+        name,
+        monthlyCents,
+        findingId,
+        rule,
+      }));
     const blocked: BlockReason | null = !user
       ? "user_missing"
       : input.excluded(user)

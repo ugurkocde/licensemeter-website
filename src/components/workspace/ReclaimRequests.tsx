@@ -44,7 +44,10 @@ export function ReclaimRequestForm({
           setMessage("");
           const res = await requestReclaim(formData);
           if (!res.ok) setMessage(res.error);
-          else router.push(`/app/reclaim/requests/${res.batchId}`);
+          else
+            router.push(
+              `/app/reclaim/requests/${res.batchId}${res.runError ? "?run=stalled" : ""}`,
+            );
         })
       }
     >
@@ -125,10 +128,12 @@ export function ReclaimDecision({
   batchId,
   isRequester,
   canApprove,
+  cancelLabel,
 }: {
   batchId: string;
   isRequester: boolean;
   canApprove: boolean;
+  cancelLabel?: string;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -172,7 +177,7 @@ export function ReclaimDecision({
           disabled={pending}
           onClick={() => run(() => closeReclaim(batchId, note))}
         >
-          {isRequester ? "Cancel request" : "Reject"}
+          {cancelLabel ?? (isRequester ? "Cancel request" : "Reject")}
         </Button>
       </div>
       <ErrorText message={message} />

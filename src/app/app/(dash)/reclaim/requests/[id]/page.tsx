@@ -22,9 +22,12 @@ export const maxDuration = 300;
 
 export default async function ReclaimRequestPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const stalled = (await searchParams).run === "stalled";
   const ctx = await requireAccess("viewer");
   const { id } = await params;
   if (!GUID.test(id)) notFound();
@@ -53,6 +56,16 @@ export default async function ReclaimRequestPage({
           {fmtDateTime(batch.createdAt)}.
         </p>
       </header>
+
+      {stalled && batch.status !== "done" && (
+        <p
+          role="alert"
+          className="bg-gold-soft text-ink rounded-xl p-4 text-sm"
+        >
+          The request is approved, but LicenseMeter could not start removing
+          licenses. Check that reclaim is still connected, then Continue.
+        </p>
+      )}
 
       <Card title="Decision">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -88,22 +101,31 @@ export default async function ReclaimRequestPage({
             </>
           )}
         </dl>
-        {(pending || batch.status === "approved") && isAdmin && !demo && (
-          <div className="border-line mt-4 border-t pt-4">
-            <p className="text-ink-soft mb-3 text-sm">
-              {!pending
-                ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
-                : isRequester
-                  ? "A different admin or owner approves this request. You can cancel it until then."
-                  : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
-            </p>
-            <ReclaimDecision
-              batchId={batch.id}
-              isRequester={isRequester || !pending}
-              canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
-            />
-          </div>
-        )}
+        {(pending ||
+          batch.status === "approved" ||
+          batch.status === "running") &&
+          isAdmin &&
+          !demo && (
+            <div className="border-line mt-4 border-t pt-4">
+              <p className="text-ink-soft mb-3 text-sm">
+                {batch.status === "running"
+                  ? "Removal has started. Stopping leaves the users not reached yet as they are; removals already done stay undoable."
+                  : !pending
+                    ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
+                    : isRequester
+                      ? "A different admin or owner approves this request. You can cancel it until then."
+                      : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
+              </p>
+              <ReclaimDecision
+                batchId={batch.id}
+                isRequester={isRequester || !pending}
+                cancelLabel={
+                  batch.status === "running" ? "Stop the rest" : undefined
+                }
+                canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
+              />
+            </div>
+          )}
       </Card>
 
       {(batch.status === "approved" || batch.status === "running") && (
@@ -112,7 +134,7 @@ export default async function ReclaimRequestPage({
             <p className="text-ink-soft">
               {actions.some((a) => a.status === "queued")
                 ? "Some users were not reached yet, for example because Microsoft was busy or the run hit its time limit. Continue to remove the rest."
-                : "LicenseMeter is removing the licenses. Reload this page in a minute."}
+                : "LicenseMeter is removing the licenses. Reload this page in a minute. If a run was cut off, Continue works again 10 minutes after it started."}
             </p>
             {isAdmin && !demo && hasFeature(ctx.entitlement, "reclaim") && (
               <ReclaimContinue batchId={batch.id} />
@@ -153,7 +175,17 @@ export default async function ReclaimRequestPage({
                   <p className="text-ink-faint text-xs break-all">{a.upn}</p>
                 )}
                 <p className="text-ink-soft mt-1">
-                  {a.licenses.map((l) => l.name).join(", ")}
+                  {(a.removed
+                    ? a.licenses.filter((l) =>
+                        a.removed!.some(
+                          (r) =>
+                            r.skuId.toLowerCase() === l.skuId.toLowerCase(),
+                        ),
+                      )
+                    : a.licenses
+                  )
+                    .map((l) => l.name)
+                    .join(", ")}
                 </p>
                 {a.error && (
                   <p

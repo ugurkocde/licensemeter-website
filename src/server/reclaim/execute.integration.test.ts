@@ -22,7 +22,12 @@ const TEAMS_PLAN = "57ff2da0-773e-42df-b2af-ffb7a2317929";
 
 let currentDb: TestDb;
 let tenant: schema.TenantRow;
-let member: { oid: string; role: "admin" | "owner" };
+let member: {
+  oid: string;
+  role: "viewer" | "admin" | "owner";
+  plan?: "free" | "pro";
+  isDemo?: boolean;
+};
 
 vi.mock("~/env", () => ({
   env: { NODE_ENV: "test", AUTH_SECRET: "test-secret-test-secret-test-secret" },
@@ -53,12 +58,14 @@ type Live = {
   id: string;
   accountEnabled: boolean;
   assignedLicenses: { skuId: string; disabledPlans: string[] }[];
-  licenseAssignmentStates: {
-    skuId: string;
-    assignedByGroup: string | null;
-    disabledPlans: string[] | null;
-    state: string;
-  }[];
+  licenseAssignmentStates:
+    | null
+    | {
+        skuId: string;
+        assignedByGroup: string | null;
+        disabledPlans: string[] | null;
+        state: string;
+      }[];
 };
 const liveUsers = new Map<string, Live | Error>();
 vi.mock("~/server/graph/msConnection", () => ({
@@ -106,29 +113,43 @@ const context = () =>
       tid: TID,
       upn: `${member.oid}@contoso.test`,
       name: member.oid,
-      isDemo: false,
+      isDemo: member.isDemo ?? false,
     },
-    tenant,
+    tenant: { ...tenant, isDemo: member.isDemo ?? false },
     membership: { id: "m", role: member.role, email: `${member.oid}@x.test` },
     workspaces: [],
     entitlement: entitlementOf({
       tenant: { isDemo: false },
-      record: {
-        plan: "pro",
-        source: "polar",
-        status: "active",
-        trialEnd: null,
-        currentPeriodEnd: new Date(Date.now() + 86_400_000),
-        cancelAtPeriodEnd: false,
-      },
+      record:
+        member.plan === "free"
+          ? null
+          : {
+              plan: "pro",
+              source: "polar",
+              status: "active",
+              trialEnd: null,
+              currentPeriodEnd: new Date(Date.now() + 86_400_000),
+              cancelAtPeriodEnd: false,
+            },
       covered: true,
       billingEnabled: true,
       now: new Date(),
     }),
   }) as unknown as AccessContext;
 vi.mock("~/server/access", () => ({
-  apiAccess: async () => context(),
-  apiFeatureAccess: async () => ({ ctx: context(), denied: null }),
+  apiAccess: async (minRole: "viewer" | "admin" | "owner") =>
+    minRole !== "viewer" && member.role === "viewer" ? null : context(),
+  apiFeatureAccess: async () =>
+    member.role === "viewer"
+      ? { ctx: null, denied: "unauthorized" }
+      : member.plan === "free"
+        ? {
+            ctx: null,
+            denied: "featureRequired",
+            feature: "reclaim",
+            plan: "pro",
+          }
+        : { ctx: context(), denied: null },
 }));
 
 const { approveReclaim, continueReclaim, requestReclaim } =
@@ -522,5 +543,187 @@ describe("a refused reclaim token", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("review follow-ups", () => {
+  const fileOnly = async (ids: string[]) => {
+    member = { oid: "alice", role: "admin" };
+    const res = await requestReclaim(form(ids));
+    if (!res.ok) throw new Error(res.error);
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ status: "approved", decidedByOid: "bob", decidedAt: new Date() })
+      .where(eq(schema.reclaimBatches.id, res.batchId));
+    member = { oid: "bob", role: "owner" };
+    return res.batchId;
+  };
+
+  it("records a removal Microsoft applied although the write timed out", async () => {
+    const f = await seedUser("u1", [E3]);
+    respond = () => {
+      // Microsoft applies the change, then the answer is lost.
+      liveUsers.set("u1", {
+        id: "u1",
+        accountEnabled: true,
+        assignedLicenses: [],
+        licenseAssignmentStates: [],
+      });
+      throw new TypeError("fetch failed");
+    };
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(action).toMatchObject({
+      status: "removed",
+      removed: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+    });
+    expect(await ledger()).toHaveLength(1);
+  });
+
+  it("puts a user back in the queue when a failed write changed nothing", async () => {
+    const f = await seedUser("u1", [E3]);
+    respond = () => {
+      throw new TypeError("fetch failed");
+    };
+    const { batchId } = await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(action).toMatchObject({ status: "queued", removed: null });
+    expect(action?.error).toMatch(/Continue/);
+    respond = () => new Response("{}", { status: 200 });
+    // The lease was released, so Continue runs at once.
+    expect(await continueReclaim(batchId)).toEqual({ ok: true });
+    expect((await actions())[0]?.status).toBe("removed");
+  });
+
+  it("finishes or requeues users a cut-off run left behind", async () => {
+    const a = await seedUser("u1", [E3]);
+    const b = await seedUser("u2", [E3]);
+    const batchId = await fileOnly([a, b]);
+    // A run took the lease long ago and died: u1 mid-write (Microsoft did
+    // remove it), u2 claimed before any write.
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({
+        status: "running",
+        startedAt: new Date(Date.now() - 11 * 60_000),
+      })
+      .where(eq(schema.reclaimBatches.id, batchId));
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({
+        status: "removing",
+        removed: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+      })
+      .where(eq(schema.reclaimActions.graphUserId, "u1"));
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({ status: "removing" })
+      .where(eq(schema.reclaimActions.graphUserId, "u2"));
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [],
+      licenseAssignmentStates: [],
+    });
+    expect(await continueReclaim(batchId)).toEqual({ ok: true });
+    const byUser = Object.fromEntries(
+      (await actions()).map((x) => [x.graphUserId, x.status]),
+    );
+    expect(byUser).toEqual({ u1: "removed", u2: "removed" });
+    // u1 was recorded from Microsoft's answer, without a second write.
+    expect(writes.map((w) => w.user)).toEqual(["u2"]);
+  });
+
+  it("removes only the direct license and says which one stayed", async () => {
+    const f = await seedUser("u1", [E3, E5], {
+      licenseAssignmentStates: [
+        {
+          skuId: E3,
+          assignedByGroup: null,
+          disabledPlans: [],
+          state: "Active",
+        },
+        {
+          skuId: E5,
+          assignedByGroup: GROUP,
+          disabledPlans: [],
+          state: "Active",
+        },
+      ],
+    });
+    await fileAndApprove([f]);
+    expect(writes[0]?.body).toEqual({ addLicenses: [], removeLicenses: [E3] });
+    const [action] = await actions();
+    expect(action?.removed).toEqual([
+      { skuId: E3, disabledPlans: [TEAMS_PLAN] },
+    ]);
+    expect(action?.error).toMatch(/Left in place/);
+    // The finding still prices E5, so it stays open.
+    const finding = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, f),
+    });
+    expect(finding?.status).toBe("open");
+  });
+
+  it("skips a user whose assignment states Microsoft does not report", async () => {
+    const f = await seedUser("u1", [E3], { licenseAssignmentStates: null });
+    await fileAndApprove([f]);
+    expect(writes).toEqual([]);
+    expect((await actions())[0]?.status).toBe("skipped");
+  });
+
+  it("runs the removal when one admin files and confirms", async () => {
+    await currentDb
+      .update(schema.reclaimConnections)
+      .set({ approvalMode: "single_admin" });
+    const f = await seedUser("u1", [E3]);
+    member = { oid: "alice", role: "admin" };
+    const res = await requestReclaim(form([f], { confirmSeats: "1" }));
+    expect(res.ok).toBe(true);
+    expect((await actions())[0]?.status).toBe("removed");
+  });
+
+  it("refuses to continue an approval older than 14 days", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ decidedAt: new Date(Date.now() - 15 * 86_400_000) })
+      .where(eq(schema.reclaimBatches.id, batchId));
+    const res = await continueReclaim(batchId);
+    expect(res.ok).toBe(false);
+    expect(writes).toEqual([]);
+  });
+
+  it("lets a request part-way through be stopped", async () => {
+    const a = await seedUser("u1", [E3]);
+    const b = await seedUser("u2", [E3]);
+    const batchId = await fileOnly([a, b]);
+    const batch = (await currentDb.query.reclaimBatches.findFirst({
+      where: eq(schema.reclaimBatches.id, batchId),
+    }))!;
+    const connection = (await currentDb.query.reclaimConnections.findFirst())!;
+    // A run with no time left takes the request and releases it.
+    await runReclaimBatch(context(), connection, batch, Date.now());
+    const { closeReclaim } = await import("~/app/app/(dash)/reclaim/actions");
+    expect(await closeReclaim(batchId, "")).toEqual({ ok: true });
+    expect((await actions()).map((x) => x.status)).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    const after = await currentDb.query.reclaimBatches.findFirst({
+      where: eq(schema.reclaimBatches.id, batchId),
+    });
+    expect(after?.status).toBe("done");
+  });
+
+  it("refuses runs for viewers and in the demo", async () => {
+    const f = await seedUser("u1", [E3]);
+    const batchId = await fileOnly([f]);
+    member = { oid: "v", role: "viewer" };
+    expect((await continueReclaim(batchId)).ok).toBe(false);
+    member = { oid: "d", role: "admin", isDemo: true };
+    expect((await continueReclaim(batchId)).ok).toBe(false);
+    expect(writes).toEqual([]);
   });
 });

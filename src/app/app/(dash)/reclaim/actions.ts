@@ -316,7 +316,8 @@ const readyGate = async (): Promise<ReadyGate> => {
 };
 
 export type RequestReclaimResult =
-  { ok: true; batchId: string } | { ok: false; error: string };
+  | { ok: true; batchId: string; runError?: string }
+  | { ok: false; error: string };
 
 export async function requestReclaim(
   formData: FormData,
@@ -355,12 +356,14 @@ export async function requestReclaim(
     seats: batch?.seats ?? 0,
     monthlyCents: batch?.monthlyCents ?? 0,
   });
+  let runError: string | undefined;
   if (result.status === "approved" && batch) {
     await audit(ctx, "reclaim_approved", {
       batchId: result.batchId,
       approvalMode: "single_admin",
     });
-    await runSafely(ctx, connection, batch);
+    const run = await runSafely(ctx, connection, batch);
+    if (!run.ok) runError = run.error;
   } else if (batch)
     after(() =>
       sendReclaimRequestNotice(ctx.tenant, {
@@ -374,7 +377,7 @@ export async function requestReclaim(
     );
   revalidatePath("/app/reclaim");
   revalidatePath("/app/findings");
-  return { ok: true, batchId: result.batchId };
+  return { ok: true, batchId: result.batchId, runError };
 }
 
 export async function approveReclaim(
@@ -432,7 +435,9 @@ async function runSafely(
       Date.now() + RUN_BUDGET_MS,
     );
     if (run.busy)
-      return fail("This request is already running. Reload in a minute.");
+      return fail(
+        "Another run of this request started less than 10 minutes ago. Reload the page; if nothing changes, Continue again after those 10 minutes.",
+      );
     return done();
   } catch (err) {
     console.error(
@@ -463,9 +468,9 @@ export async function closeReclaim(
   if (!result.ok) return fail(result.error);
   await audit(
     ctx,
-    result.batch.status === "cancelled"
-      ? "reclaim_cancelled"
-      : "reclaim_rejected",
+    result.batch.status === "rejected"
+      ? "reclaim_rejected"
+      : "reclaim_cancelled",
     { batchId },
   );
   revalidatePath(`/app/reclaim/requests/${batchId}`);

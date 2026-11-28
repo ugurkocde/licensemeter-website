@@ -105,6 +105,7 @@ import {
   type WasteInput,
 } from "~/server/waste/engine";
 
+import { applyReclaimed, reclaimedSince } from "~/server/reclaim/syncView";
 import { reconcileSavings, savingsSubjects } from "~/server/savings/reconcile";
 import { resolutionOf } from "~/server/savings/resolution";
 import {
@@ -406,6 +407,9 @@ export const runSync = async (
     let skuTerms: Map<string, SkuTerms> | null = new Map();
     let concealmentSetting: boolean | null = null;
     let graphUsers: GraphUser[] = [];
+    /** When this sync began reading Microsoft, and when the SKU read returned. */
+    const graphReadStart = new Date();
+    let skusReadAt = graphReadStart;
     let hasP1 = true;
     let usageRows: UsageReportRow[] = [];
     let usageReportUnavailable = false;
@@ -438,6 +442,7 @@ export const runSync = async (
           ...s,
           skuPartNumber: cleanPartNumber(s.skuPartNumber),
         }));
+        skusReadAt = new Date();
         record({
           step: "subscribedSkus",
           status: "ok",
@@ -875,6 +880,16 @@ export const runSync = async (
         });
       }
     }
+
+    // A reclaim that removed licenses while this sync was reading Microsoft
+    // is not in the view above yet; apply it so the analysis does not undo it.
+    if (graphUsers.length > 0)
+      applyReclaimed(
+        graphUsers,
+        skus,
+        await reclaimedSince(tenantId, graphReadStart),
+        skusReadAt,
+      );
 
     // --- Join + analyze ---------------------------------------------------
     const analysisStarted = Date.now();
