@@ -10,6 +10,7 @@ import {
   tenantUsers,
 } from "~/server/db/schema";
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
+import { lockTenantForWorkspaceUpdate } from "~/server/sync/lockTenant";
 import type { UserLicense } from "~/server/types";
 import {
   loadReclaimConnection,
@@ -122,12 +123,30 @@ export async function undoReclaimAction(
         return back(
           "No free license is available to restore. Free or buy one seat in Microsoft 365, then undo again.",
         );
-      await assignLicense(
-        token,
-        action.graphUserId,
-        { addLicenses, removeLicenses: [] },
-        deadline,
-      );
+      try {
+        await assignLicense(
+          token,
+          action.graphUserId,
+          { addLicenses, removeLicenses: [] },
+          deadline,
+        );
+      } catch (err) {
+        // A definite refusal stands. Otherwise the answer may have been
+        // lost after Microsoft applied it: ask again.
+        if (
+          err instanceof ReclaimWriteError &&
+          ![429, 503, 504].includes(err.status)
+        )
+          throw err;
+        const again = await reader
+          .getUserLicenses(action.graphUserId)
+          .catch(() => null);
+        const back = new Set(
+          again?.assignedLicenses.map((l) => l.skuId.toLowerCase()),
+        );
+        if (!addLicenses.every((l) => back.has(l.skuId.toLowerCase())))
+          throw err;
+      }
     }
   } catch (err) {
     console.error(
@@ -141,8 +160,88 @@ export async function undoReclaimAction(
     );
   }
 
-  await db.transaction(async (tx) => {
-    await tx
+  const save = async () => {
+    await db.transaction(async (tx) => {
+      // The lock the sync's analysis takes, so a sync and an undo never
+      // reconcile the same seat at once.
+      await lockTenantForWorkspaceUpdate(tx, ctx.tenant.id);
+      await tx
+        .update(reclaimActions)
+        .set({
+          status: "restored",
+          error: null,
+          undoneAt: now,
+          undoneByOid: ctx.user.oid,
+        })
+        .where(eq(reclaimActions.id, action.id));
+      // The saving did not happen after all.
+      if (action.ledgerEntryIds.length > 0)
+        await tx
+          .update(savingsLedger)
+          .set({
+            reversedAt: sql`greatest(${savingsLedger.realizedAt}, ${now.toISOString()}::timestamptz)`,
+          })
+          .where(
+            and(
+              eq(savingsLedger.tenantId, ctx.tenant.id),
+              inArray(savingsLedger.id, action.ledgerEntryIds),
+              sql`${savingsLedger.reversedAt} is null`,
+            ),
+          );
+      // Findings this removal resolved are open again until the next sync.
+      if (action.executedAt)
+        await tx
+          .update(findings)
+          .set({ status: "open", resolvedAt: null, resolutionReason: null })
+          .where(
+            and(
+              eq(findings.tenantId, ctx.tenant.id),
+              eq(findings.graphUserId, action.graphUserId),
+              eq(findings.status, "resolved"),
+              eq(findings.resolutionReason, "license_removed"),
+              eq(findings.resolvedAt, action.executedAt),
+            ),
+          );
+      const stored = await tx.query.tenantUsers.findFirst({
+        where: and(
+          eq(tenantUsers.tenantId, ctx.tenant.id),
+          eq(tenantUsers.graphId, action.graphUserId),
+        ),
+        columns: { licenses: true },
+      });
+      if (stored) {
+        const has = new Set(stored.licenses.map((l) => l.skuId.toLowerCase()));
+        const restored: UserLicense[] = removed
+          .filter((l) => !has.has(l.skuId.toLowerCase()))
+          .map((l) => ({
+            skuId: l.skuId,
+            assignedByGroup: null,
+            assignedVia: [null],
+            disabledPlans: l.disabledPlans,
+            state: "Active",
+          }));
+        await tx
+          .update(tenantUsers)
+          .set({ licenses: [...stored.licenses, ...restored] })
+          .where(
+            and(
+              eq(tenantUsers.tenantId, ctx.tenant.id),
+              eq(tenantUsers.graphId, action.graphUserId),
+            ),
+          );
+      }
+    });
+  };
+  try {
+    await save().catch(save);
+  } catch (err) {
+    // Microsoft has the license back. Record that much; the next sync sees
+    // the returned seat and reverses the saving on its own.
+    console.error(
+      "[reclaim] saving an undo failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+    await db
       .update(reclaimActions)
       .set({
         status: "restored",
@@ -151,63 +250,7 @@ export async function undoReclaimAction(
         undoneByOid: ctx.user.oid,
       })
       .where(eq(reclaimActions.id, action.id));
-    // The saving did not happen after all.
-    if (action.ledgerEntryIds.length > 0)
-      await tx
-        .update(savingsLedger)
-        .set({
-          reversedAt: sql`greatest(${savingsLedger.realizedAt}, ${now.toISOString()}::timestamptz)`,
-        })
-        .where(
-          and(
-            eq(savingsLedger.tenantId, ctx.tenant.id),
-            inArray(savingsLedger.id, action.ledgerEntryIds),
-            sql`${savingsLedger.reversedAt} is null`,
-          ),
-        );
-    // Findings this removal resolved are open again until the next sync.
-    if (action.executedAt)
-      await tx
-        .update(findings)
-        .set({ status: "open", resolvedAt: null, resolutionReason: null })
-        .where(
-          and(
-            eq(findings.tenantId, ctx.tenant.id),
-            eq(findings.graphUserId, action.graphUserId),
-            eq(findings.status, "resolved"),
-            eq(findings.resolutionReason, "license_removed"),
-            eq(findings.resolvedAt, action.executedAt),
-          ),
-        );
-    const stored = await tx.query.tenantUsers.findFirst({
-      where: and(
-        eq(tenantUsers.tenantId, ctx.tenant.id),
-        eq(tenantUsers.graphId, action.graphUserId),
-      ),
-      columns: { licenses: true },
-    });
-    if (stored) {
-      const has = new Set(stored.licenses.map((l) => l.skuId.toLowerCase()));
-      const restored: UserLicense[] = removed
-        .filter((l) => !has.has(l.skuId.toLowerCase()))
-        .map((l) => ({
-          skuId: l.skuId,
-          assignedByGroup: null,
-          assignedVia: [null],
-          disabledPlans: l.disabledPlans,
-          state: "Active",
-        }));
-      await tx
-        .update(tenantUsers)
-        .set({ licenses: [...stored.licenses, ...restored] })
-        .where(
-          and(
-            eq(tenantUsers.tenantId, ctx.tenant.id),
-            eq(tenantUsers.graphId, action.graphUserId),
-          ),
-        );
-    }
-  });
+  }
   await audit(ctx, "reclaim_undone", {
     actionId: action.id,
     batchId: action.batchId,
