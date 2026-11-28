@@ -32,7 +32,8 @@ LicenseMeter refuses a reclaim token that holds any other Microsoft Graph applic
 - Approving a request (or filing it under one-admin approval) removes the licenses right away, one user at a time. Each user is read live through the read-only connector first; only licenses that are still assigned purely directly are removed, and the exact `disabledPlans` are stored. A user whose licenses changed is skipped, Graph errors become short messages, throttling honours Retry-After, and Continue picks up users a run did not reach.
 - Each removed, priced license gets one savings-ledger credit with the same pseudonymous subject key the nightly sync uses. The sync skips findings that are already resolved and refuses a second credit for a tracked subject, and it reverses the credit if the seat comes back, as for a license removed by hand.
 - Undo is available for 14 days on every plan (also after a downgrade), as long as the reclaim connection exists. It checks for a free seat, re-assigns the same licenses with the same disabled plans, reverses the ledger credit and reopens the findings. A failed undo stays undoable.
-- Requests that were not approved and run within 14 days expire. Retention clears user names on settled actions and request notes after 90 days.
+- Requests that were not approved and run within 14 days expire.
+- Reclaim stores Entra object ids only, never names, addresses or free text (decided by Ugur on 2026-11-28). Names are looked up from the synced directory and the member list when a page is shown. Retention replaces the object id with a keyed one-way hash once an action is settled and its undo window has closed. `scripts/db-reclaim-ids-only.sql` drops the earlier, never-written name and note columns on production.
 
 ## Launch steps
 
