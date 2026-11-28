@@ -31,6 +31,7 @@ import {
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
 import { runReclaimBatch } from "~/server/reclaim/execute";
+import { undoReclaimAction } from "~/server/reclaim/undo";
 import { MAX_SELECTED } from "~/server/reclaim/plan";
 import {
   approveReclaimRequest,
@@ -471,4 +472,24 @@ export async function closeReclaim(
   revalidatePath(`/app/reclaim/requests/${batchId}`);
   revalidatePath("/app/findings");
   return done();
+}
+
+/**
+ * Restores a removal within its 14 days. Any admin, on any plan: a downgrade
+ * must never trap a license that was taken away. The demo never changes
+ * anything.
+ */
+export async function undoReclaim(
+  actionId: string,
+): Promise<ReclaimActionResult> {
+  if (!GUID.test(actionId)) return fail("Unknown removal.");
+  const ctx = await apiAccess("admin");
+  if (!ctx) return fail("Only workspace admins and owners can undo a removal.");
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
+  if (!(await rateLimitDurable(`reclaim-undo:${ctx.tenant.id}`, 30, 600_000)))
+    return fail("Please wait a moment before trying again.");
+  const result = await undoReclaimAction(ctx, actionId);
+  revalidatePath("/app/reclaim", "layout");
+  revalidatePath("/app/findings");
+  return result.ok ? done() : fail(result.error);
 }

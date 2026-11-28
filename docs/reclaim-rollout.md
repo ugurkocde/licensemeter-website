@@ -1,6 +1,6 @@
 # One-click reclaim rollout
 
-Status: in review as a stack of four PRs (connection, requests and approval, license removal, 14-day undo). No tenant writes were made while building it.
+Status: in review as a stack of four PRs (connection #193, requests and approval #194, license removal, 14-day undo). No tenant writes were made while building it; the Microsoft calls are covered by tests against a faked Graph.
 
 ## Permission decision
 
@@ -26,6 +26,13 @@ LicenseMeter refuses a reclaim token that holds any other Microsoft Graph applic
 - **Approval rule:** `two_person` (default) or `single_admin`, per workspace, audited.
 - **Plan:** feature flag `reclaim`, Pro and MSP. No Free feature moved.
 - Disconnecting Microsoft 365 also deletes the reclaim connection.
+
+## Removal and undo
+
+- Approving a request (or filing it under one-admin approval) removes the licenses right away, one user at a time. Each user is read live through the read-only connector first; only licenses that are still assigned purely directly are removed, and the exact `disabledPlans` are stored. A user whose licenses changed is skipped, Graph errors become short messages, throttling honours Retry-After, and Continue picks up users a run did not reach.
+- Each removed, priced license gets one savings-ledger credit with the same pseudonymous subject key the nightly sync uses. The sync skips findings that are already resolved and refuses a second credit for a tracked subject, and it reverses the credit if the seat comes back, as for a license removed by hand.
+- Undo is available for 14 days on every plan (also after a downgrade), as long as the reclaim connection exists. It checks for a free seat, re-assigns the same licenses with the same disabled plans, reverses the ledger credit and reopens the findings. A failed undo stays undoable.
+- Requests that were not approved and run within 14 days expire. Retention clears user names on settled actions and request notes after 90 days.
 
 ## Launch steps
 

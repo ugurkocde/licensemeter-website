@@ -22,7 +22,12 @@ const TEAMS_PLAN = "57ff2da0-773e-42df-b2af-ffb7a2317929";
 
 let currentDb: TestDb;
 let tenant: schema.TenantRow;
-let member: { oid: string; role: "admin" | "owner" };
+let member: {
+  oid: string;
+  role: "viewer" | "admin" | "owner";
+  plan?: "free" | "pro";
+  isDemo?: boolean;
+};
 
 vi.mock("~/env", () => ({
   env: { NODE_ENV: "test", AUTH_SECRET: "test-secret-test-secret-test-secret" },
@@ -69,8 +74,14 @@ vi.mock("~/server/graph/msConnection", () => ({
         if (user instanceof Error) return Promise.reject(user);
         return Promise.resolve(user ?? null);
       },
+      getSubscribedSkus: () => Promise.resolve(subscribedSkus),
     }),
 }));
+let subscribedSkus: {
+  skuId: string;
+  consumedUnits: number;
+  prepaidUnits: { enabled: number; suspended: number; warning: number };
+}[] = [];
 vi.mock("./graph", async (original) => ({
   ...(await original<typeof GraphModule>()),
   reclaimToken: () => Promise.resolve("reclaim-token"),
@@ -106,32 +117,36 @@ const context = () =>
       tid: TID,
       upn: `${member.oid}@contoso.test`,
       name: member.oid,
-      isDemo: false,
+      isDemo: member.isDemo ?? false,
     },
-    tenant,
+    tenant: { ...tenant, isDemo: member.isDemo ?? false },
     membership: { id: "m", role: member.role, email: `${member.oid}@x.test` },
     workspaces: [],
     entitlement: entitlementOf({
       tenant: { isDemo: false },
-      record: {
-        plan: "pro",
-        source: "polar",
-        status: "active",
-        trialEnd: null,
-        currentPeriodEnd: new Date(Date.now() + 86_400_000),
-        cancelAtPeriodEnd: false,
-      },
+      record:
+        member.plan === "free"
+          ? null
+          : {
+              plan: "pro",
+              source: "polar",
+              status: "active",
+              trialEnd: null,
+              currentPeriodEnd: new Date(Date.now() + 86_400_000),
+              cancelAtPeriodEnd: false,
+            },
       covered: true,
       billingEnabled: true,
       now: new Date(),
     }),
   }) as unknown as AccessContext;
 vi.mock("~/server/access", () => ({
-  apiAccess: async () => context(),
+  apiAccess: async (minRole: "viewer" | "admin" | "owner") =>
+    minRole !== "viewer" && member.role === "viewer" ? null : context(),
   apiFeatureAccess: async () => ({ ctx: context(), denied: null }),
 }));
 
-const { approveReclaim, continueReclaim, requestReclaim } =
+const { approveReclaim, continueReclaim, requestReclaim, undoReclaim } =
   await import("~/app/app/(dash)/reclaim/actions");
 const { removableNow, runReclaimBatch } = await import("./execute");
 
@@ -522,5 +537,109 @@ describe("a refused reclaim token", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("undo within 14 days", () => {
+  const removeOne = async () => {
+    const f = await seedUser("u1", [E3]);
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(action?.status).toBe("removed");
+    // Microsoft now shows the license gone, with a seat free again.
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [],
+      licenseAssignmentStates: [],
+    });
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 9,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    writes.length = 0;
+    return { finding: f, action: action! };
+  };
+
+  it("restores the same licenses and plans, reverses the credit and reopens the finding, also on Free", async () => {
+    const { finding, action } = await removeOne();
+    member = { oid: "carol", role: "admin", plan: "free" };
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect(writes).toEqual([
+      {
+        user: "u1",
+        body: {
+          addLicenses: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+          removeLicenses: [],
+        },
+        auth: "Bearer reclaim-token",
+      },
+    ]);
+    const [after] = await actions();
+    expect(after).toMatchObject({ status: "restored", undoneByOid: "carol" });
+    const [entry] = await ledger();
+    expect(entry?.reversedAt).toBeInstanceOf(Date);
+    const f = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, finding),
+    });
+    expect(f).toMatchObject({ status: "open", resolutionReason: null });
+    const stored = await currentDb.query.tenantUsers.findFirst({
+      where: eq(schema.tenantUsers.graphId, "u1"),
+    });
+    expect(stored?.licenses.map((l) => l.skuId)).toEqual([E3]);
+    expect(
+      (await currentDb.query.auditLog.findMany()).map((a) => a.action),
+    ).toContain("reclaim_undone");
+    // Undo runs once.
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+  });
+
+  it("keeps the removal undoable when no seat is free", async () => {
+    const { action } = await removeOne();
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 10,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/No free license/);
+    expect(writes).toEqual([]);
+    const [after] = await actions();
+    expect(after?.status).toBe("removed");
+    expect((await ledger())[0]?.reversedAt).toBeNull();
+  });
+
+  it("does not assign a license someone already gave back by hand", async () => {
+    const { action } = await removeOne();
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [{ skuId: E3, disabledPlans: [] }],
+      licenseAssignmentStates: [],
+    });
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect(writes).toEqual([]);
+    expect((await actions())[0]?.status).toBe("restored");
+  });
+
+  it("refuses after 14 days, for viewers and in the demo", async () => {
+    const { action } = await removeOne();
+    member = { oid: "v", role: "viewer" };
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    member = { oid: "d", role: "admin", isDemo: true };
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    member = { oid: "carol", role: "admin" };
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({ undoUntil: new Date(Date.now() - 1000) })
+      .where(eq(schema.reclaimActions.id, action.id));
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    expect(writes).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import {
   ReclaimContinue,
   ReclaimDecision,
+  ReclaimUndoButton,
 } from "~/components/workspace/ReclaimRequests";
 import { fmtDateTime, fmtMoney } from "~/lib/format";
 import { GUID } from "~/lib/metering";
@@ -35,6 +36,7 @@ export default async function ReclaimRequestPage({
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
   const pending = batch.status === "pending_approval";
+  const now = Date.now();
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
@@ -175,6 +177,24 @@ export default async function ReclaimRequestPage({
                     ? ` ${fmtDateTime(a.executedAt)}`
                     : ""}
                 </span>
+                {a.status === "removed" &&
+                  a.undoUntil &&
+                  a.undoUntil.getTime() > now &&
+                  isAdmin &&
+                  !demo && (
+                    <ReclaimUndoButton
+                      actionId={a.id}
+                      daysLeft={Math.max(
+                        1,
+                        Math.ceil((a.undoUntil.getTime() - now) / 86_400_000),
+                      )}
+                    />
+                  )}
+                {a.status === "restored" && a.undoneAt && (
+                  <span className="text-ink-faint text-xs">
+                    Restored {fmtDateTime(a.undoneAt)}
+                  </span>
+                )}
               </div>
             </li>
           ))}

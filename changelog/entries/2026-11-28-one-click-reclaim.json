@@ -1,0 +1,7 @@
+{
+  "title": "Reclaim unused Microsoft 365 licenses in one click",
+  "summary": "Pro can now remove unused Microsoft 365 licenses straight from the Findings page. Reclaim is opt-in and uses its own Microsoft app with a single permission to manage license assignments, so the Microsoft 365 connector stays read-only. Requests need approval from a second admin, or a typed confirmation in one-admin workspaces. Before removing anything, LicenseMeter checks each user live and only removes licenses assigned directly to that user. Group-assigned licenses are shown as not reclaimable. Every removal counts once in the savings ledger and can be undone for 14 days with the same disabled service plans, even after a downgrade.",
+  "type": "new",
+  "publishedOn": "2026-11-28",
+  "idempotencyKey": "licensemeter:one-click-reclaim"
+}

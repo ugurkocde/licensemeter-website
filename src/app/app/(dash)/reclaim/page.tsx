@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Card, Pill } from "~/components/ui";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
+import { ReclaimUndoButton } from "~/components/workspace/ReclaimRequests";
 import {
   FeatureLockPanel,
   PlanBadge,
@@ -31,6 +32,7 @@ import {
 } from "~/server/reclaim/connection";
 import { RECLAIM_ERRORS, reclaimConfigured } from "~/server/reclaim/graph";
 import { listBatches, type BatchRow } from "~/server/reclaim/requests";
+import { listUndoable } from "~/server/reclaim/undo";
 
 export const metadata: Metadata = { title: "One-click reclaim" };
 
@@ -71,6 +73,47 @@ const Scope = () => (
       A removal can be undone for 14 days, with the same disabled service plans
       the user had before.
     </li>
+  </ul>
+);
+
+type UndoRow = Awaited<ReturnType<typeof listUndoable>>[number];
+
+/** Removals that can still be undone, with the days left. */
+const Undoable = ({
+  rows,
+  canUndo,
+  now,
+}: {
+  rows: UndoRow[];
+  canUndo: boolean;
+  now: number;
+}) => (
+  <ul className="divide-line -my-2 divide-y">
+    {rows.map((a) => (
+      <li
+        key={a.id}
+        className="flex flex-col gap-2 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+      >
+        <span className="min-w-0">
+          <span className="text-ink block font-medium break-all">
+            {a.displayName ?? a.upn ?? "Former user"}
+          </span>
+          <span className="text-ink-faint block text-xs">
+            {a.licenses.map((l) => l.name).join(", ")}, removed{" "}
+            {fmtDate(a.executedAt)}
+          </span>
+        </span>
+        {canUndo && a.undoUntil && (
+          <ReclaimUndoButton
+            actionId={a.id}
+            daysLeft={Math.max(
+              1,
+              Math.ceil((a.undoUntil.getTime() - now) / 86_400_000),
+            )}
+          />
+        )}
+      </li>
+    ))}
   </ul>
 );
 
@@ -135,6 +178,8 @@ export default async function ReclaimPage({
       : null;
   const connection = await loadReclaimConnection(ctx.tenant.id);
   const batches = await listBatches(ctx.tenant.id);
+  const undoable = await listUndoable(ctx.tenant.id);
+  const now = Date.now();
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
     await db
@@ -162,6 +207,14 @@ export default async function ReclaimPage({
         <Card title="How it works">
           <Scope />
         </Card>
+        {undoable.length > 0 && (
+          <Card title="Undo available">
+            <p className="text-ink-soft mb-3 text-sm">
+              Removals stay undoable for 14 days on every plan.
+            </p>
+            <Undoable rows={undoable} canUndo={isAdmin && !demo} now={now} />
+          </Card>
+        )}
         {batches.length > 0 && (
           <Card title="Requests">
             <Requests batches={batches} />
@@ -350,6 +403,16 @@ export default async function ReclaimPage({
         )}
       </Card>
 
+      {undoable.length > 0 && (
+        <Card title="Undo available">
+          <p className="text-ink-soft mb-3 text-sm">
+            Undo gives the user the same licenses back, with the same disabled
+            service plans, if a seat is free.
+          </p>
+          <Undoable rows={undoable} canUndo={isAdmin && !demo} now={now} />
+        </Card>
+      )}
+
       {(ready || batches.length > 0) && (
         <Card title="Requests">
           {batches.length > 0 ? (
@@ -403,6 +466,14 @@ export default async function ReclaimPage({
                 : "your app registration"}{" "}
               under Enterprise applications in Microsoft Entra.
             </p>
+            {undoable.length > 0 && (
+              <p className="bg-gold-soft text-ink rounded-xl p-3">
+                {undoable.length} removal
+                {undoable.length === 1 ? " is" : "s are"} still undoable here.
+                After disconnecting, restore licenses in the Microsoft 365 admin
+                center instead.
+              </p>
+            )}
             <div>
               <ReclaimDisconnectButton />
             </div>

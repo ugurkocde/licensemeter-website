@@ -97,6 +97,7 @@ const COMPARISON_GROUPS = [
       { id: "metering", cells: PAID, isNew: true },
       { id: "renewalPlan", cells: PAID, isNew: true },
       { id: "execReport", cells: PAID, isNew: true },
+      { id: "reclaim", cells: PAID, isNew: true },
     ],
   },
   {
@@ -397,6 +398,11 @@ const en: PricingContent = {
             "A one-page PDF of spend, open waste, realized savings and the renewal actions due in the next 90 days, with read-only CFO share links and a monthly email to finance",
         },
         {
+          text: "One-click reclaim",
+          detail:
+            "Remove unused Microsoft 365 licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in app. The connector stays read-only",
+        },
+        {
           text: "White-label PDF reports",
           detail: "Your logo, name and colour on every report",
         },
@@ -513,6 +519,8 @@ const en: PricingContent = {
       renewalPlan: "Renewal savings plan with reminders and calendar export",
       execReport:
         "One-page executive savings report (PDF), CFO share links and monthly email to finance",
+      reclaim:
+        "One-click reclaim of unused Microsoft 365 licenses, with approval and 14-day undo",
       portfolio: "Portfolio across client tenants",
       whiteLabel: "White-label PDF reports",
       tenantsCovered: "Managed client tenants",
@@ -758,6 +766,11 @@ const de: PricingContent = {
             "Ein einseitiges PDF mit Ausgaben, offener Verschwendung, realisierten Einsparungen und den Verlängerungsaktionen der nächsten 90 Tage, mit Freigabelinks für Ihre Finanzleitung und monatlichem Versand an die Finanzabteilung",
         },
         {
+          text: "Lizenzen mit einem Klick zurückholen",
+          detail:
+            "Ungenutzte Microsoft-365-Lizenzen direkt in LicenseMeter entfernen, mit Freigabe und 14 Tagen zum Rückgängigmachen, über eine eigene, optionale App. Der Connector bleibt rein lesend",
+        },
+        {
           text: "White-Label-PDF-Berichte",
           detail: "Ihr Logo, Name und Ihre Farbe auf jedem Bericht",
         },
@@ -878,6 +891,8 @@ const de: PricingContent = {
         "Sparplan für Verlängerungen mit Erinnerungen und Kalenderexport",
       execReport:
         "Einseitiger Management-Bericht zu Einsparungen (PDF), Freigabelinks für die Finanzleitung und monatlicher Versand an die Finanzabteilung",
+      reclaim:
+        "Ungenutzte Microsoft-365-Lizenzen mit einem Klick zurückholen, mit Freigabe und 14 Tagen Rückgängig",
       portfolio: "Portfolio über alle Kunden-Tenants",
       whiteLabel: "White-Label-PDF-Berichte",
       tenantsCovered: "Verwaltete Kunden-Tenants",
