@@ -787,6 +787,37 @@ export class MsGraphClient implements GraphClient {
   }
 
   /**
+   * One user's current license assignments, read live right before a reclaim
+   * removes or restores anything (User.Read.All, read-only like every
+   * connector call). Null when the user no longer exists.
+   */
+  async getUserLicenses(graphUserId: string): Promise<{
+    id: string;
+    accountEnabled: boolean;
+    assignedLicenses: { skuId: string; disabledPlans: string[] }[];
+    licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
+  } | null> {
+    const url = `${GRAPH}/users/${encodeURIComponent(graphUserId)}?$select=id,accountEnabled,assignedLicenses,licenseAssignmentStates`;
+    return settleBy(
+      this.withAppIdentityRetry(async (token) => {
+        try {
+          const res = await graphFetch(token, url, this.deadline);
+          return (await res.json()) as {
+            id: string;
+            accountEnabled: boolean;
+            assignedLicenses: { skuId: string; disabledPlans: string[] }[];
+            licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
+          };
+        } catch (err) {
+          if (err instanceof GraphHttpError && err.status === 404) return null;
+          throw err;
+        }
+      }),
+      this.deadline,
+    );
+  }
+
+  /**
    * Readable with the connector's existing directory permissions (verified
    * app-only). The caller treats every failure as non-critical and passes a
    * short deadline so neither throttling nor a slow token refresh can use up

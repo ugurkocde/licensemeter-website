@@ -9,6 +9,7 @@ import { useSelectedCount } from "./FindingsSelectionBar";
 import {
   approveReclaim,
   closeReclaim,
+  continueReclaim,
   requestReclaim,
 } from "~/app/app/(dash)/reclaim/actions";
 
@@ -78,7 +79,9 @@ export function ReclaimRequestForm({
       <div>
         <Button variant="primary" type="submit" disabled={pending}>
           {pending
-            ? "Filing the request…"
+            ? singleAdmin
+              ? "Removing licenses…"
+              : "Filing the request…"
             : singleAdmin
               ? `Approve removal of ${seats} license${seats === 1 ? "" : "s"}`
               : "Send for approval"}
@@ -86,6 +89,34 @@ export function ReclaimRequestForm({
       </div>
       <ErrorText message={message} />
     </form>
+  );
+}
+
+/** Runs the users of an approved request that were not reached yet. */
+export function ReclaimContinue({ batchId }: { batchId: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState("");
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <Button
+          variant="primary"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              setMessage("");
+              const res = await continueReclaim(batchId);
+              if (!res.ok) setMessage(res.error);
+              router.refresh();
+            })
+          }
+        >
+          {pending ? "Removing licenses…" : "Continue"}
+        </Button>
+      </div>
+      <ErrorText message={message} />
+    </div>
   );
 }
 
@@ -108,7 +139,8 @@ export function ReclaimDecision({
       setMessage("");
       const res = await fn();
       if (!res.ok) setMessage(res.error ?? "Something went wrong.");
-      else router.refresh();
+      // An approval that ran into an error still changed the request.
+      router.refresh();
     });
   return (
     <div className="flex flex-col gap-3">
@@ -133,7 +165,7 @@ export function ReclaimDecision({
             disabled={pending}
             onClick={() => run(() => approveReclaim(batchId))}
           >
-            Approve
+            {pending ? "Removing licenses…" : "Approve and remove"}
           </Button>
         )}
         <Button

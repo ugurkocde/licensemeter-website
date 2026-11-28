@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 
 import { Card } from "~/components/ui";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
-import { ReclaimDecision } from "~/components/workspace/ReclaimRequests";
+import {
+  ReclaimContinue,
+  ReclaimDecision,
+} from "~/components/workspace/ReclaimRequests";
 import { fmtDateTime, fmtMoney } from "~/lib/format";
 import { GUID } from "~/lib/metering";
 import { APPROVAL_MODES } from "~/lib/reclaim";
@@ -14,6 +17,8 @@ import { loadBatch, loadBatchActions } from "~/server/reclaim/requests";
 import { RECLAIM_ACTION_LABELS } from "~/lib/reclaimStatus";
 
 export const metadata: Metadata = { title: "Reclaim request" };
+// Approving runs the removal in the same request.
+export const maxDuration = 300;
 
 export default async function ReclaimRequestPage({
   params,
@@ -92,8 +97,9 @@ export default async function ReclaimRequestPage({
               </p>
             ) : (
               <p className="text-ink-soft mb-3 text-sm">
-                Approving lets LicenseMeter remove the licenses below. It checks
-                each user in Microsoft again first.
+                Approving removes the licenses below right away. LicenseMeter
+                checks each user in Microsoft again first and skips anyone whose
+                licenses changed. Each removal can be undone for 14 days.
               </p>
             )}
             <ReclaimDecision
@@ -104,6 +110,21 @@ export default async function ReclaimRequestPage({
           </div>
         )}
       </Card>
+
+      {(batch.status === "approved" || batch.status === "running") && (
+        <Card title="Removal">
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-ink-soft">
+              {actions.some((a) => a.status === "queued")
+                ? "Some users were not reached yet, for example because Microsoft was busy or the run hit its time limit. Continue to remove the rest."
+                : "LicenseMeter is removing the licenses. Reload this page in a minute."}
+            </p>
+            {isAdmin && !demo && hasFeature(ctx.entitlement, "reclaim") && (
+              <ReclaimContinue batchId={batch.id} />
+            )}
+          </div>
+        </Card>
+      )}
 
       <Card title="Users">
         <ul className="divide-line -my-2 divide-y">

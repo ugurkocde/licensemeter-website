@@ -30,11 +30,13 @@ import {
   reclaimSecretAad,
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
+import { runReclaimBatch } from "~/server/reclaim/execute";
 import {
   approveReclaimRequest,
   closeReclaimRequest,
   createReclaimRequest,
   loadBatch,
+  type BatchRow,
 } from "~/server/reclaim/requests";
 import { sendReclaimRequestNotice } from "~/server/workspaceEmail";
 import {
@@ -348,12 +350,13 @@ export async function requestReclaim(
     seats: batch?.seats ?? 0,
     monthlyCents: batch?.monthlyCents ?? 0,
   });
-  if (result.status === "approved")
+  if (result.status === "approved" && batch) {
     await audit(ctx, "reclaim_approved", {
       batchId: result.batchId,
       approvalMode: "single_admin",
     });
-  else if (batch)
+    await runSafely(ctx, connection, batch);
+  } else if (batch)
     after(() =>
       sendReclaimRequestNotice(ctx.tenant, {
         id: batch.id,
@@ -382,8 +385,61 @@ export async function approveReclaim(
     batchId,
     approvalMode: result.batch.approvalMode,
   });
+  const run = await runSafely(ctx, gate.connection, result.batch);
   revalidatePath(`/app/reclaim/requests/${batchId}`);
-  return done();
+  revalidatePath("/app/findings");
+  return run;
+}
+
+/** Picks up the users a run did not reach before its time limit. */
+export async function continueReclaim(
+  batchId: string,
+): Promise<ReclaimActionResult> {
+  if (!GUID.test(batchId)) return fail("Unknown request.");
+  const gate = await readyGate();
+  if ("error" in gate) return fail(gate.error);
+  const batch = await loadBatch(gate.ctx.tenant.id, batchId);
+  if (batch?.status !== "running" && batch?.status !== "approved")
+    return fail("This request is not waiting to run.");
+  const run = await runSafely(gate.ctx, gate.connection, batch);
+  revalidatePath(`/app/reclaim/requests/${batchId}`);
+  revalidatePath("/app/findings");
+  return run;
+}
+
+/** Room for the run inside the page's maxDuration of 300 seconds. */
+const RUN_BUDGET_MS = 240_000;
+
+/**
+ * Runs an approved request now. An error here never undoes the approval:
+ * every finished user is saved, and Continue picks up the rest.
+ */
+async function runSafely(
+  ctx: AccessContext,
+  connection: ReclaimConnectionRow,
+  batch: BatchRow,
+): Promise<ReclaimActionResult> {
+  try {
+    const run = await runReclaimBatch(
+      ctx,
+      connection,
+      batch,
+      Date.now() + RUN_BUDGET_MS,
+    );
+    if (run.busy)
+      return fail("This request is already running. Reload in a minute.");
+    return done();
+  } catch (err) {
+    console.error(
+      "[reclaim] run failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+    return fail(
+      err instanceof ReclaimError
+        ? `Approved, but nothing was removed yet: ${err.message}`
+        : "Approved, but LicenseMeter could not reach Microsoft. Continue the request in a minute.",
+    );
+  }
 }
 
 /**
