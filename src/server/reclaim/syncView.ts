@@ -1,20 +1,23 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, or } from "drizzle-orm";
 
 import { db } from "~/server/db";
 import { reclaimActions } from "~/server/db/schema";
 import type { GraphSubscribedSku, GraphUser } from "~/server/graph/types";
 
 export type ReclaimChange = {
+  kind: "removed" | "restored";
   graphUserId: string;
-  skuIds: string[];
-  executedAt: Date;
+  /** With the disabled plans, for a restore. */
+  licenses: { skuId: string; disabledPlans: string[] }[];
+  /** When the change finished in Microsoft. */
+  at: Date;
 };
 
 /**
- * Licenses a reclaim removed after a sync started reading Microsoft. That
- * sync's view still shows them, and without this it would reopen the
- * findings the reclaim resolved and treat the reclaim credit as a returned
- * seat.
+ * License changes a reclaim made after a sync started reading Microsoft,
+ * oldest first. That sync's view does not show them; without this it would
+ * reopen findings a removal resolved and reverse its credit, or credit a
+ * removal an undo already took back.
  */
 export async function reclaimedSince(
   tenantId: string,
@@ -23,29 +26,50 @@ export async function reclaimedSince(
   const rows = await db
     .select({
       graphUserId: reclaimActions.graphUserId,
+      status: reclaimActions.status,
       removed: reclaimActions.removed,
       executedAt: reclaimActions.executedAt,
+      undoneAt: reclaimActions.undoneAt,
     })
     .from(reclaimActions)
     .where(
       and(
         eq(reclaimActions.tenantId, tenantId),
-        inArray(reclaimActions.status, ["removed"]),
-        gte(reclaimActions.executedAt, since),
+        // A restore still in flight has not changed anything yet.
+        inArray(reclaimActions.status, ["removed", "restoring", "restored"]),
+        or(
+          gte(reclaimActions.executedAt, since),
+          gte(reclaimActions.undoneAt, since),
+        ),
       ),
     );
-  return rows.map((r) => ({
-    graphUserId: r.graphUserId,
-    skuIds: (r.removed ?? []).map((l) => l.skuId),
-    executedAt: r.executedAt ?? since,
-  }));
+  const changes: ReclaimChange[] = [];
+  for (const r of rows) {
+    const licenses = r.removed ?? [];
+    if (r.executedAt && r.executedAt >= since)
+      changes.push({
+        kind: "removed",
+        graphUserId: r.graphUserId,
+        licenses,
+        at: r.executedAt,
+      });
+    if (r.status === "restored" && r.undoneAt && r.undoneAt >= since)
+      changes.push({
+        kind: "restored",
+        graphUserId: r.graphUserId,
+        licenses,
+        at: r.undoneAt,
+      });
+  }
+  return changes.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /**
- * Applies those removals to the sync's Graph view in place. A user read
- * before the removal still shows the license, so it leaves the user. The
- * subscriptions were read once; a removal that finished after that read
- * returned is not in their counts, so its seat counts as free.
+ * Applies those changes to the sync's Graph view in place, in order. A user
+ * read before a removal still shows the license, so it leaves the user; a
+ * user read before an undo lacks it, so it comes back. The subscriptions
+ * were read once; a change that finished after that read returned is not in
+ * their counts, so it moves one seat.
  */
 export function applyReclaimed(
   users: GraphUser[],
@@ -54,32 +78,51 @@ export function applyReclaimed(
   skusReadAt: Date,
 ): void {
   if (changes.length === 0) return;
-  // One user can be in several requests during a sync: union their SKUs.
-  const byUser = new Map<string, Set<string>>();
-  for (const c of changes) {
-    const set = byUser.get(c.graphUserId) ?? new Set<string>();
-    for (const s of c.skuIds) set.add(s.toLowerCase());
-    byUser.set(c.graphUserId, set);
-  }
-  const freed = new Map<string, number>();
+  // Every change is applied on its own, in order, so a user in several
+  // requests during one sync loses every license any of them removed.
+  const usersById = new Map(users.map((u) => [u.id, u]));
+  const skusById = new Map(skus.map((s) => [s.skuId.toLowerCase(), s]));
   for (const change of changes) {
-    if (change.executedAt < skusReadAt) continue;
-    for (const skuId of change.skuIds)
-      freed.set(skuId.toLowerCase(), (freed.get(skuId.toLowerCase()) ?? 0) + 1);
-  }
-  for (const user of users) {
-    const gone = byUser.get(user.id);
-    if (!gone) continue;
-    user.assignedLicenses = user.assignedLicenses.filter(
-      (l) => !gone.has(l.skuId.toLowerCase()),
-    );
-    user.licenseAssignmentStates =
-      user.licenseAssignmentStates?.filter(
-        (s) => !gone.has(s.skuId.toLowerCase()),
-      ) ?? null;
-  }
-  for (const sku of skus) {
-    const n = freed.get(sku.skuId.toLowerCase());
-    if (n) sku.consumedUnits = Math.max(0, sku.consumedUnits - n);
+    const ids = new Set(change.licenses.map((l) => l.skuId.toLowerCase()));
+    const user = usersById.get(change.graphUserId);
+    if (user && change.kind === "removed") {
+      user.assignedLicenses = user.assignedLicenses.filter(
+        (l) => !ids.has(l.skuId.toLowerCase()),
+      );
+      user.licenseAssignmentStates =
+        user.licenseAssignmentStates?.filter(
+          (s) => !ids.has(s.skuId.toLowerCase()),
+        ) ?? null;
+    }
+    if (user && change.kind === "restored") {
+      const held = new Set(
+        user.assignedLicenses.map((l) => l.skuId.toLowerCase()),
+      );
+      for (const l of change.licenses) {
+        if (held.has(l.skuId.toLowerCase())) continue;
+        user.assignedLicenses.push({
+          skuId: l.skuId,
+          disabledPlans: l.disabledPlans,
+        });
+        user.licenseAssignmentStates = [
+          ...(user.licenseAssignmentStates ?? []),
+          {
+            skuId: l.skuId,
+            assignedByGroup: null,
+            disabledPlans: l.disabledPlans,
+            state: "Active",
+          },
+        ];
+      }
+    }
+    if (change.at < skusReadAt) continue;
+    for (const id of ids) {
+      const sku = skusById.get(id);
+      if (!sku) continue;
+      sku.consumedUnits = Math.max(
+        0,
+        sku.consumedUnits + (change.kind === "removed" ? -1 : 1),
+      );
+    }
   }
 }

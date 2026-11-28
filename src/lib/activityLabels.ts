@@ -40,6 +40,7 @@ const ACTION_LABELS: Record<string, string> = {
   reclaim_rejected: "License reclaim rejected",
   reclaim_cancelled: "License reclaim cancelled",
   reclaim_executed: "License reclaim ran",
+  reclaim_undone: "Reclaimed license restored",
   adobe_connected: "Adobe connected",
   adobe_disconnected: "Adobe disconnected",
   member_added: "Member invited",

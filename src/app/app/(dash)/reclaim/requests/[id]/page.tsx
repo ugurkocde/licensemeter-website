@@ -7,6 +7,7 @@ import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import {
   ReclaimContinue,
   ReclaimDecision,
+  ReclaimUndoButton,
   SwitchWorkspaceButton,
 } from "~/components/workspace/ReclaimRequests";
 import { fmtDateTime, fmtMoney } from "~/lib/format";
@@ -14,6 +15,10 @@ import { GUID } from "~/lib/metering";
 import { APPROVAL_MODES } from "~/lib/reclaim";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
+import {
+  loadReclaimConnection,
+  reclaimReady,
+} from "~/server/reclaim/connection";
 import {
   loadBatch,
   loadBatchActions,
@@ -71,6 +76,11 @@ export default async function ReclaimRequestPage({
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
   const pending = batch.status === "pending_approval";
+  const now = Date.now();
+  const undoReady = reclaimReady(
+    await loadReclaimConnection(ctx.tenant.id),
+    ctx.tenant.tid,
+  );
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
@@ -233,6 +243,25 @@ export default async function ReclaimRequestPage({
                     ? ` ${fmtDateTime(a.executedAt)}`
                     : ""}
                 </span>
+                {a.status === "removed" &&
+                  a.undoUntil &&
+                  a.undoUntil.getTime() > now &&
+                  isAdmin &&
+                  !demo &&
+                  undoReady && (
+                    <ReclaimUndoButton
+                      actionId={a.id}
+                      daysLeft={Math.max(
+                        1,
+                        Math.ceil((a.undoUntil.getTime() - now) / 86_400_000),
+                      )}
+                    />
+                  )}
+                {a.status === "restored" && a.undoneAt && (
+                  <span className="text-ink-faint text-xs">
+                    Restored {fmtDateTime(a.undoneAt)}
+                  </span>
+                )}
               </div>
             </li>
           ))}

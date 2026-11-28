@@ -40,9 +40,10 @@ describe("applyReclaimed", () => {
       skus,
       [
         {
+          kind: "removed",
           graphUserId: "u1",
-          skuIds: [E3.toUpperCase()],
-          executedAt: new Date("2026-11-28T10:00:05Z"),
+          licenses: [{ skuId: E3.toUpperCase(), disabledPlans: [] }],
+          at: new Date("2026-11-28T10:00:05Z"),
         },
       ],
       skusReadAt,
@@ -63,13 +64,61 @@ describe("applyReclaimed", () => {
       skus,
       [
         {
+          kind: "removed",
           graphUserId: "u1",
-          skuIds: [E3],
-          executedAt: new Date("2026-11-28T09:59:00Z"),
+          licenses: [{ skuId: E3, disabledPlans: [] }],
+          at: new Date("2026-11-28T09:59:00Z"),
         },
       ],
       skusReadAt,
     );
     expect(skus[0]!.consumedUnits).toBe(7);
+  });
+
+  it("removes every license when one user is in several requests", () => {
+    const users = [user("u1", [E3, COPILOT])];
+    applyReclaimed(
+      users,
+      [sku(8)],
+      [
+        {
+          kind: "removed",
+          graphUserId: "u1",
+          licenses: [{ skuId: E3, disabledPlans: [] }],
+          at: new Date("2026-11-28T10:00:05Z"),
+        },
+        {
+          kind: "removed",
+          graphUserId: "u1",
+          licenses: [{ skuId: COPILOT, disabledPlans: [] }],
+          at: new Date("2026-11-28T10:00:09Z"),
+        },
+      ],
+      skusReadAt,
+    );
+    expect(users[0]!.assignedLicenses).toEqual([]);
+    expect(users[0]!.licenseAssignmentStates).toEqual([]);
+  });
+
+  it("gives a license back that an undo restored during the sync", () => {
+    const users = [user("u1", [])];
+    const skus = [sku(7)];
+    applyReclaimed(
+      users,
+      skus,
+      [
+        {
+          kind: "restored",
+          graphUserId: "u1",
+          licenses: [{ skuId: E3, disabledPlans: ["plan"] }],
+          at: new Date("2026-11-28T10:00:05Z"),
+        },
+      ],
+      skusReadAt,
+    );
+    expect(users[0]!.assignedLicenses).toEqual([
+      { skuId: E3, disabledPlans: ["plan"] },
+    ]);
+    expect(skus[0]!.consumedUnits).toBe(8);
   });
 });

@@ -236,6 +236,7 @@ export type AuditAction =
   | "reclaim_rejected"
   | "reclaim_cancelled"
   | "reclaim_executed"
+  | "reclaim_undone"
   | "connector_disconnected"
   | "workspace_switched"
   | "invite_resent"

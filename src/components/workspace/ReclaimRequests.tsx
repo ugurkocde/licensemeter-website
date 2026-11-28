@@ -11,6 +11,7 @@ import {
   approveReclaim,
   closeReclaim,
   continueReclaim,
+  undoReclaim,
   requestReclaim,
 } from "~/app/app/(dash)/reclaim/actions";
 
@@ -198,6 +199,56 @@ export function RequestReclaimButton({ locked }: { locked: boolean }) {
       Request reclaim
       {locked && <PlanBadge feature="reclaim" locked className="ml-1.5" />}
     </button>
+  );
+}
+
+/** Restores one removal within its undo window. */
+export function ReclaimUndoButton({
+  actionId,
+  daysLeft,
+}: {
+  actionId: string;
+  daysLeft: number;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [armed, setArmed] = useState(false);
+  const [message, setMessage] = useState("");
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        className={buttonClass("micro")}
+        onClick={() => {
+          if (!armed) {
+            setArmed(true);
+            return;
+          }
+          setArmed(false);
+          start(async () => {
+            setMessage("");
+            const res = await undoReclaim(actionId);
+            if (!res.ok) setMessage(res.error);
+            router.refresh();
+          });
+        }}
+      >
+        {pending
+          ? "Restoring…"
+          : armed
+            ? "Click again to restore"
+            : `Undo (${daysLeft} day${daysLeft === 1 ? "" : "s"} left)`}
+      </button>
+      {message && (
+        <span
+          role="alert"
+          className="text-danger-text max-w-64 text-right text-xs"
+        >
+          {message}
+        </span>
+      )}
+    </span>
   );
 }
 

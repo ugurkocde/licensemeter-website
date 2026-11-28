@@ -81,8 +81,14 @@ vi.mock("~/server/graph/msConnection", () => ({
         if (user instanceof Error) return Promise.reject(user);
         return Promise.resolve(user ?? null);
       },
+      getSubscribedSkus: () => Promise.resolve(subscribedSkus),
     }),
 }));
+let subscribedSkus: {
+  skuId: string;
+  consumedUnits: number;
+  prepaidUnits: { enabled: number; suspended: number; warning: number };
+}[] = [];
 vi.mock("./graph", async (original) => ({
   ...(await original<typeof GraphModule>()),
   reclaimToken: () => Promise.resolve("reclaim-token"),
@@ -157,7 +163,7 @@ vi.mock("~/server/access", () => ({
         : { ctx: context(), denied: null },
 }));
 
-const { approveReclaim, continueReclaim, requestReclaim } =
+const { approveReclaim, continueReclaim, requestReclaim, undoReclaim } =
   await import("~/app/app/(dash)/reclaim/actions");
 const { removableNow, runReclaimBatch } = await import("./execute");
 
@@ -736,6 +742,246 @@ describe("review follow-ups", () => {
     expect((await continueReclaim(batchId)).ok).toBe(false);
     member = { oid: "d", role: "admin", isDemo: true };
     expect((await continueReclaim(batchId)).ok).toBe(false);
+    expect(writes).toEqual([]);
+  });
+});
+
+describe("undo within 14 days", () => {
+  const removeOne = async () => {
+    const f = await seedUser("u1", [E3]);
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    expect(action?.status).toBe("removed");
+    // Microsoft now shows the license gone, with a seat free again.
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [],
+      licenseAssignmentStates: [],
+    });
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 9,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    writes.length = 0;
+    return { finding: f, action: action! };
+  };
+
+  it("restores the same licenses and plans, reverses the credit and reopens the finding, also on Free", async () => {
+    const { finding, action } = await removeOne();
+    member = { oid: "carol", role: "admin", plan: "free" };
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect(writes).toEqual([
+      {
+        user: "u1",
+        body: {
+          addLicenses: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+          removeLicenses: [],
+        },
+        auth: "Bearer reclaim-token",
+      },
+    ]);
+    const [after] = await actions();
+    expect(after).toMatchObject({ status: "restored", undoneByOid: "carol" });
+    const [entry] = await ledger();
+    expect(entry?.reversedAt).toBeInstanceOf(Date);
+    const f = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, finding),
+    });
+    expect(f).toMatchObject({ status: "open", resolutionReason: null });
+    const stored = await currentDb.query.tenantUsers.findFirst({
+      where: eq(schema.tenantUsers.graphId, "u1"),
+    });
+    expect(stored?.licenses.map((l) => l.skuId)).toEqual([E3]);
+    expect(
+      (await currentDb.query.auditLog.findMany()).map((a) => a.action),
+    ).toContain("reclaim_undone");
+    // Undo runs once.
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+  });
+
+  it("keeps the removal undoable when no seat is free", async () => {
+    const { action } = await removeOne();
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 10,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/No free license/);
+    expect(writes).toEqual([]);
+    const [after] = await actions();
+    expect(after?.status).toBe("removed");
+    expect((await ledger())[0]?.reversedAt).toBeNull();
+  });
+
+  it("does not assign a license someone already gave back by hand", async () => {
+    const { action } = await removeOne();
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [{ skuId: E3, disabledPlans: [] }],
+      licenseAssignmentStates: [],
+    });
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect(writes).toEqual([]);
+    expect((await actions())[0]?.status).toBe("restored");
+  });
+
+  it("refuses after 14 days, for viewers and in the demo", async () => {
+    const { action } = await removeOne();
+    member = { oid: "v", role: "viewer" };
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    member = { oid: "d", role: "admin", isDemo: true };
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    member = { oid: "carol", role: "admin" };
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({ undoUntil: new Date(Date.now() - 1000) })
+      .where(eq(schema.reclaimActions.id, action.id));
+    expect((await undoReclaim(action.id)).ok).toBe(false);
+    expect(writes).toEqual([]);
+  });
+});
+
+describe("undo review follow-ups", () => {
+  const removeOne = async () => {
+    const f = await seedUser("u1", [E3]);
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [],
+      licenseAssignmentStates: [],
+    });
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 9,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    writes.length = 0;
+    return { finding: f, action: action! };
+  };
+
+  it("marks reopened findings as seen at the restore, so an older sync skips them", async () => {
+    const { finding, action } = await removeOne();
+    const before = Date.now();
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    const f = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, finding),
+    });
+    expect(f?.lastSeenAt.getTime()).toBeGreaterThanOrEqual(before);
+    const [after] = await actions();
+    expect(after?.undoneAt?.getTime()).toBe(f?.lastSeenAt.getTime());
+  });
+
+  it("refuses while the user is in another open request, with a clear message", async () => {
+    const { action } = await removeOne();
+    // A second request for the same user is waiting.
+    const [other] = await currentDb
+      .insert(schema.reclaimBatches)
+      .values({
+        tenantId: tenant.id,
+        approvalMode: "two_person",
+        requestedByOid: "alice",
+        seats: 1,
+        monthlyCents: 100,
+        currency: "EUR",
+      })
+      .returning();
+    await currentDb.insert(schema.reclaimActions).values({
+      tenantId: tenant.id,
+      batchId: other!.id,
+      graphUserId: "u1",
+      licenses: [],
+      monthlyCents: 100,
+    });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/open reclaim request/);
+    expect(writes).toEqual([]);
+  });
+
+  it("restores once when two undos race", async () => {
+    const { action } = await removeOne();
+    const [a, b] = await Promise.all([
+      undoReclaim(action.id),
+      undoReclaim(action.id),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("keeps the removal undoable and the ledger untouched when Microsoft refuses", async () => {
+    const { action } = await removeOne();
+    respond = () =>
+      new Response(JSON.stringify({ error: { message: "Forbidden" } }), {
+        status: 403,
+      });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    const [after] = await actions();
+    expect(after).toMatchObject({ status: "removed", undoneAt: null });
+    expect((await ledger())[0]?.reversedAt).toBeNull();
+  });
+
+  it("records a restore Microsoft applied before refusing the retry", async () => {
+    const { action } = await removeOne();
+    let calls = 0;
+    respond = () => {
+      if (++calls === 1) {
+        // The first attempt restored the license, but answered 503.
+        liveUsers.set("u1", {
+          id: "u1",
+          accountEnabled: true,
+          assignedLicenses: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
+          licenseAssignmentStates: [],
+        });
+        return new Response("{}", {
+          status: 503,
+          headers: { "retry-after": "1" },
+        });
+      }
+      return new Response(
+        JSON.stringify({ error: { message: "License already assigned." } }),
+        { status: 400 },
+      );
+    };
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect(writes).toHaveLength(2);
+    expect((await actions())[0]?.status).toBe("restored");
+    expect((await ledger())[0]?.reversedAt).toBeInstanceOf(Date);
+  });
+
+  it("lets an undo that was cut off be tried again", async () => {
+    const { action } = await removeOne();
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({
+        status: "restoring",
+        undoneAt: new Date(Date.now() - 11 * 60_000),
+      })
+      .where(eq(schema.reclaimActions.id, action.id));
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect((await actions())[0]?.status).toBe("restored");
+  });
+
+  it("does not offer or run undo while write access needs attention", async () => {
+    const { action } = await removeOne();
+    await currentDb
+      .update(schema.reclaimConnections)
+      .set({ lastVerifyError: "consent" });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
     expect(writes).toEqual([]);
   });
 });

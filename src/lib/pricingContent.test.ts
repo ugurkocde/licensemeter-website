@@ -161,6 +161,26 @@ describe("pricing content", () => {
     }
   });
 
+  it("lists one-click reclaim on Pro only, with the read-only connector", () => {
+    for (const lang of PRICING_LANGS) {
+      const { plans } = PRICING_CONTENT[lang];
+      const reclaim = /one-click reclaim|mit einem klick zurückholen/i;
+      expect(plans.pro.items.some((item) => reclaim.test(item.text))).toBe(
+        true,
+      );
+      expect(plans.free.items.some((item) => reclaim.test(item.text))).toBe(
+        false,
+      );
+      const pro = plans.pro.items.find((item) => reclaim.test(item.text))!;
+      expect(pro.detail).toMatch(/14/);
+      expect(pro.detail).toMatch(/read-only|rein lesend/i);
+      const row = comparisonGroups(lang, ALL_CHANNELS)
+        .flatMap((g) => g.rows)
+        .find((r) => r.id === "reclaim")!;
+      expect(row.cells.map((cell) => cell.kind)).toEqual(["no", "yes", "yes"]);
+    }
+  });
+
   it("sells Free on what it does, not as the full product", () => {
     for (const lang of PRICING_LANGS) {
       const text = allStrings(lang).join("\n");
