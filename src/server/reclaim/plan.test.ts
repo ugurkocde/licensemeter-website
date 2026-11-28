@@ -203,4 +203,18 @@ describe("planReclaim", () => {
     );
     expect(result.candidates[0]!.reclaimable.map((l) => l.skuId)).toEqual([E5]);
   });
+
+  it("names a gone license and an unknown assignment for what they are", () => {
+    const gone = plan([finding("f1", "u1", [[E3, 3600]])], [user("u1", [])]);
+    expect(gone.candidates[0]?.blocked).toBe("gone");
+    const unknown = plan(
+      [finding("f1", "u1", [[E3, 3600]])],
+      [user("u1", [{ ...direct(E3), pathUnknown: true }])],
+    );
+    expect(unknown.candidates[0]).toMatchObject({
+      blocked: "unknown",
+      reclaimable: [],
+    });
+    expect(unknown.candidates[0]?.licenses[0]?.state).toBe("unknown");
+  });
 });

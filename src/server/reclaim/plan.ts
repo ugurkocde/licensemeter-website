@@ -14,6 +14,9 @@ export const RECLAIM_RULES: readonly WasteRuleId[] = [
 /** At most this many users per request, so one run fits a request budget. */
 export const MAX_RECLAIM_USERS = 50;
 
+/** Findings read from one selection; more are ignored. */
+export const MAX_SELECTED = 200;
+
 export type ReclaimFinding = {
   id: string;
   rule: WasteRuleId;
@@ -37,7 +40,9 @@ export type LicenseState =
   /** Comes through a group (also when also assigned directly). */
   | "group"
   /** The user no longer holds it. */
-  | "gone";
+  | "gone"
+  /** The last sync could not tell direct from group assignment. */
+  | "unknown";
 
 export type LicenseCheck = ReclaimLicense & {
   state: LicenseState;
@@ -51,7 +56,9 @@ export type BlockReason =
   | "excluded"
   | "user_missing"
   | "open_request"
-  | "no_direct";
+  | "no_direct"
+  | "gone"
+  | "unknown";
 
 export const BLOCK_REASONS: Record<BlockReason, string> = {
   rule: "Not a per-user Microsoft 365 license finding. Fix it in Microsoft 365 or with the PowerShell script.",
@@ -61,6 +68,9 @@ export const BLOCK_REASONS: Record<BlockReason, string> = {
   open_request: "The user is already in an open reclaim request.",
   no_direct:
     "Every license here comes through a group. Remove the user from the group in Microsoft Entra instead.",
+  gone: "The user no longer holds these licenses. The next sync closes the finding.",
+  unknown:
+    "Microsoft did not say how these licenses are assigned in the last sync. Try again after the next sync.",
 };
 
 export type ReclaimCandidate = {
@@ -94,6 +104,7 @@ export function licenseState(license: UserLicense | undefined): {
   groups: string[];
 } {
   if (!license) return { state: "gone", groups: [] };
+  if (license.pathUnknown) return { state: "unknown", groups: [] };
   const paths = license.assignedVia ?? [license.assignedByGroup];
   const groups = paths.filter((p): p is string => typeof p === "string");
   return { state: groups.length > 0 ? "group" : "direct", groups };
@@ -169,9 +180,15 @@ export function planReclaim(input: {
         ? "excluded"
         : input.openUsers.has(graphUserId)
           ? "open_request"
-          : reclaimable.length === 0
-            ? "no_direct"
-            : null;
+          : reclaimable.length > 0
+            ? null
+            : licenses.every((l) => l.state === "gone")
+              ? "gone"
+              : licenses.some((l) => l.state === "group")
+                ? "no_direct"
+                : licenses.some((l) => l.state === "unknown")
+                  ? "unknown"
+                  : "gone";
     candidates.push({
       ...base,
       licenses,

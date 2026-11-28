@@ -45,6 +45,7 @@ function makeDb(client: PGlite) {
 const {
   clearResolvedFindingNotes,
   clearSettledReclaimNames,
+  settleReclaimRequests,
   purgeSeenSignins,
   purgeRateLimits,
   pseudonymiseResolvedFindings,
@@ -345,6 +346,52 @@ describe("clearSettledReclaimNames", () => {
       .sort();
     expect(named).toEqual(["old-queued", "recent-undo-end"]);
     expect(await clearSettledReclaimNames(NOW)).toBe(0);
+  });
+});
+
+describe("settleReclaimRequests", () => {
+  it("expires requests that did not run in 14 days and clears old notes", async () => {
+    const batch = (
+      status: "pending_approval" | "approved" | "done",
+      createdAt: Date,
+    ) =>
+      currentDb
+        .insert(schema.reclaimBatches)
+        .values({
+          tenantId,
+          approvalMode: "single_admin",
+          requestedByOid: "a",
+          decidedByOid: status === "pending_approval" ? null : "a",
+          status,
+          note: "ticket for Jane Doe",
+          seats: 1,
+          monthlyCents: 100,
+          currency: "EUR",
+          createdAt,
+          finishedAt: status === "done" ? createdAt : null,
+        })
+        .returning()
+        .then((r) => r[0]!);
+    const stale = await batch("approved", daysAgo(15));
+    const fresh = await batch("pending_approval", daysAgo(3));
+    const old = await batch("done", daysAgo(100));
+    await currentDb.insert(schema.reclaimActions).values({
+      tenantId,
+      batchId: stale.id,
+      graphUserId: "u1",
+      licenses: [],
+      monthlyCents: 100,
+    });
+    expect(await settleReclaimRequests(NOW)).toBe(1);
+    const rows = new Map(
+      (await currentDb.query.reclaimBatches.findMany()).map((b) => [b.id, b]),
+    );
+    expect(rows.get(stale.id)?.status).toBe("cancelled");
+    expect(rows.get(fresh.id)?.status).toBe("pending_approval");
+    expect(rows.get(old.id)?.note).toBeNull();
+    expect(rows.get(fresh.id)?.note).toBe("ticket for Jane Doe");
+    const [action] = await currentDb.query.reclaimActions.findMany();
+    expect(action?.status).toBe("cancelled");
   });
 });
 

@@ -88,24 +88,19 @@ export default async function ReclaimRequestPage({
             </>
           )}
         </dl>
-        {pending && isAdmin && !demo && (
+        {(pending || batch.status === "approved") && isAdmin && !demo && (
           <div className="border-line mt-4 border-t pt-4">
-            {isRequester ? (
-              <p className="text-ink-soft mb-3 text-sm">
-                A different admin or owner approves this request. You can cancel
-                it until then.
-              </p>
-            ) : (
-              <p className="text-ink-soft mb-3 text-sm">
-                Approving removes the licenses below right away. LicenseMeter
-                checks each user in Microsoft again first and skips anyone whose
-                licenses changed. Each removal can be undone for 14 days.
-              </p>
-            )}
+            <p className="text-ink-soft mb-3 text-sm">
+              {!pending
+                ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
+                : isRequester
+                  ? "A different admin or owner approves this request. You can cancel it until then."
+                  : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
+            </p>
             <ReclaimDecision
               batchId={batch.id}
-              isRequester={isRequester}
-              canApprove={hasFeature(ctx.entitlement, "reclaim")}
+              isRequester={isRequester || !pending}
+              canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
             />
           </div>
         )}

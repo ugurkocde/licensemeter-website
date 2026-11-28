@@ -62,6 +62,12 @@ export type UserLicense = {
   assignedVia?: (string | null)[];
   disabledPlans: string[];
   state: string;
+  /**
+   * Graph returned no licenseAssignmentStates for the user, so whether the
+   * license is direct or comes through a group is unknown. Reclaim never
+   * treats such a license as direct.
+   */
+  pathUnknown?: true;
 };
 
 export type ReclaimBatchStatus =

@@ -103,7 +103,7 @@ vi.mock("~/server/access", () => ({
   },
 }));
 
-const { approveReclaim, closeReclaim, requestReclaim } =
+const { approveReclaim, closeReclaim, disconnectReclaim, requestReclaim } =
   await import("~/app/app/(dash)/reclaim/actions");
 
 const license = (skuId: string, group?: string) => ({
@@ -247,6 +247,7 @@ describe("requestReclaim", () => {
     expect((await requestReclaim(form([f], { confirmSeats: "2" }))).ok).toBe(
       false,
     );
+    expect(await currentDb.query.reclaimBatches.findMany()).toEqual([]);
     expect((await requestReclaim(form([f], { confirmSeats: "1" }))).ok).toBe(
       true,
     );
@@ -338,5 +339,61 @@ describe("decisions", () => {
     await closeReclaim(id, "");
     member = { oid: "bob", role: "owner", isDemo: false, plan: "pro" };
     expect((await approveReclaim(id)).ok).toBe(false);
+  });
+
+  it("lets an approved request that has not run be stopped, also after a downgrade", async () => {
+    await setMode("single_admin");
+    const f = await seedUser("u1", [license(E3)]);
+    const res = await requestReclaim(form([f], { confirmSeats: "1" }));
+    if (!res.ok) throw new Error(res.error);
+    member = { oid: "alice", role: "admin", isDemo: false, plan: "free" };
+    const closed = await closeReclaim(res.batchId, "");
+    expect(closed).toEqual({ ok: true });
+    const [action] = await currentDb.query.reclaimActions.findMany();
+    expect(action?.status).toBe("cancelled");
+    // The user can be requested again.
+    member.plan = "pro";
+    expect((await requestReclaim(form([f], { confirmSeats: "1" }))).ok).toBe(
+      true,
+    );
+  });
+
+  it("cancels open requests when reclaim is disconnected", async () => {
+    const id = await file();
+    expect(await disconnectReclaim()).toEqual({ ok: true });
+    const batch = await currentDb.query.reclaimBatches.findFirst({
+      where: eq(schema.reclaimBatches.id, id),
+    });
+    expect(batch).toMatchObject({
+      status: "cancelled",
+      decisionNote: "Reclaim was disconnected.",
+    });
+  });
+
+  it("refuses to approve a request past its time to live", async () => {
+    const id = await file();
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ createdAt: new Date(Date.now() - 15 * 86_400_000) })
+      .where(eq(schema.reclaimBatches.id, id));
+    member = { oid: "bob", role: "admin", isDemo: false, plan: "pro" };
+    const res = await approveReclaim(id);
+    expect(res.ok).toBe(false);
+  });
+
+  it("refuses requests of another workspace, viewers and the demo", async () => {
+    const id = await file();
+    member = { oid: "bob", role: "viewer", isDemo: false, plan: "pro" };
+    expect((await closeReclaim(id, "")).ok).toBe(false);
+    member = { oid: "bob", role: "admin", isDemo: true, plan: "pro" };
+    expect((await closeReclaim(id, "")).ok).toBe(false);
+    expect((await approveReclaim(id)).ok).toBe(false);
+    // Bob is an admin of another workspace.
+    tenant = await seedTenant(currentDb, 2, { tid: "other-tid" });
+    member = { oid: "bob", role: "admin", isDemo: false, plan: "pro" };
+    expect((await closeReclaim(id, "")).ok).toBe(false);
+    expect((await approveReclaim(id)).ok).toBe(false);
+    const [batch] = await currentDb.query.reclaimBatches.findMany();
+    expect(batch?.status).toBe("pending_approval");
   });
 });

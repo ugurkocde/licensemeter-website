@@ -16,6 +16,7 @@ import {
 import {
   BLOCK_REASONS,
   MAX_RECLAIM_USERS,
+  MAX_SELECTED,
   planTotals,
   type LicenseCheck,
 } from "~/server/reclaim/plan";
@@ -44,6 +45,11 @@ const LicenseLine = ({ license }: { license: LicenseCheck }) => (
     {license.state === "gone" && (
       <span className="text-ink-soft text-xs">no longer assigned</span>
     )}
+    {license.state === "unknown" && (
+      <span className="text-ink-soft text-xs">
+        assignment not known yet, not reclaimable here
+      </span>
+    )}
   </li>
 );
 
@@ -59,9 +65,13 @@ export default async function NewReclaimPage({
   if (!reclaimReady(connection, ctx.tenant.tid)) redirect("/app/reclaim");
   const sp = await searchParams;
   const raw = Array.isArray(sp.id) ? sp.id : sp.id ? [sp.id] : [];
-  const ids = raw.filter((id) => GUID.test(id)).slice(0, 200);
+  const valid = raw.filter((id) => GUID.test(id));
+  const ids = valid.slice(0, MAX_SELECTED);
+  const cut = valid.length - ids.length;
   const plan = await loadReclaimPlan(ctx.tenant, ids);
   const totals = planTotals(plan);
+  const otherRule = plan.rejected.filter((r) => r.reason === "rule").length;
+  const closed = plan.rejected.filter((r) => r.reason === "closed").length;
   const currency = ctx.tenant.currency;
   const singleAdmin = connection.approvalMode === "single_admin";
   const tooMany = totals.users > MAX_RECLAIM_USERS;
@@ -88,7 +98,9 @@ export default async function NewReclaimPage({
           <p className="text-ink-soft text-sm">
             {ids.length === 0
               ? "Select findings on the Findings page first."
-              : "None of the selected findings is a per-user Microsoft 365 license finding."}
+              : plan.rejected.every((r) => r.reason === "closed")
+                ? "The selected findings are no longer open."
+                : "None of the selected findings is an open, per-user Microsoft 365 license finding."}
           </p>
         </Card>
       ) : (
@@ -155,13 +167,28 @@ export default async function NewReclaimPage({
                 </li>
               ))}
             </ul>
-            {plan.rejected.length > 0 && (
+            {otherRule > 0 && (
               <p className="text-ink-soft border-line mt-3 border-t pt-3 text-xs">
-                {plan.rejected.length} selected finding
-                {plan.rejected.length === 1 ? " is" : "s are"} not about a
-                user&rsquo;s Microsoft 365 license (for example unused purchased
-                seats or other vendors) and stay
-                {plan.rejected.length === 1 ? "s" : ""} as they are.
+                {otherRule === 1
+                  ? "1 selected finding is"
+                  : `${otherRule} selected findings are`}{" "}
+                not about a user&rsquo;s Microsoft 365 license (for example
+                unused purchased seats or other vendors) and{" "}
+                {otherRule === 1 ? "stays" : "stay"} as{" "}
+                {otherRule === 1 ? "it is" : "they are"}.
+              </p>
+            )}
+            {closed > 0 && (
+              <p className="text-ink-soft border-line mt-3 border-t pt-3 text-xs">
+                {closed === 1
+                  ? "1 selected finding is"
+                  : `${closed} selected findings are`}{" "}
+                no longer open and {closed === 1 ? "is" : "are"} left out.
+              </p>
+            )}
+            {cut > 0 && (
+              <p className="text-ink-soft border-line mt-3 border-t pt-3 text-xs">
+                Only the first {MAX_SELECTED} selected findings are included.
               </p>
             )}
           </Card>

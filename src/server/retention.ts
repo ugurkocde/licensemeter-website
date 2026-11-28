@@ -10,8 +10,13 @@ import {
   findings,
   rateLimits,
   reclaimActions,
+  reclaimBatches,
   seenSignins,
 } from "~/server/db/schema";
+import {
+  cancelOpenRequests,
+  REQUEST_TTL_DAYS,
+} from "~/server/reclaim/requests";
 import type { WasteRuleId } from "~/server/types";
 
 /**
@@ -194,12 +199,50 @@ export const clearSettledReclaimNames = async (
   return rows.length;
 };
 
+/**
+ * Ends reclaim requests that were neither approved and run nor stopped
+ * within their time to live, so old approvals never run against today's
+ * licenses, and clears the free-text notes of requests settled longer ago
+ * than the person-data period.
+ */
+export const settleReclaimRequests = async (
+  now = new Date(),
+): Promise<number> => {
+  const expired = await cancelOpenRequests(
+    null,
+    `Expired after ${REQUEST_TTL_DAYS} days without running.`,
+    new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
+  );
+  const cutoff = new Date(
+    now.getTime() - retentionMs(RETENTION_DAYS.resolvedFindingPersonData),
+  );
+  await db
+    .update(reclaimBatches)
+    .set({ note: null, decisionNote: null })
+    .where(
+      and(
+        notInArray(reclaimBatches.status, [
+          "pending_approval",
+          "approved",
+          "running",
+        ]),
+        or(
+          isNotNull(reclaimBatches.note),
+          isNotNull(reclaimBatches.decisionNote),
+        ),
+        sql`coalesce(${reclaimBatches.finishedAt}, ${reclaimBatches.decidedAt}, ${reclaimBatches.createdAt}) < ${cutoff.toISOString()}::timestamptz`,
+      ),
+    );
+  return expired;
+};
+
 export type RetentionResult = {
   seenSignins: number;
   rateLimits: number;
   findingsPseudonymised: number;
   findingNotesCleared: number;
   reclaimNamesCleared: number;
+  reclaimRequestsExpired: number;
 };
 
 export const runRetention = async (
@@ -209,5 +252,6 @@ export const runRetention = async (
   rateLimits: await purgeRateLimits(now),
   findingsPseudonymised: await pseudonymiseResolvedFindings(now),
   findingNotesCleared: await clearResolvedFindingNotes(now),
+  reclaimRequestsExpired: await settleReclaimRequests(now),
   reclaimNamesCleared: await clearSettledReclaimNames(now),
 });

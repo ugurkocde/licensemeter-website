@@ -31,8 +31,10 @@ import {
   type ReclaimConnectionRow,
 } from "~/server/reclaim/connection";
 import { runReclaimBatch } from "~/server/reclaim/execute";
+import { MAX_SELECTED } from "~/server/reclaim/plan";
 import {
   approveReclaimRequest,
+  cancelOpenRequests,
   closeReclaimRequest,
   createReclaimRequest,
   loadBatch,
@@ -286,6 +288,8 @@ export async function disconnectReclaim(): Promise<ReclaimActionResult> {
     .delete(reclaimConnections)
     .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
     .returning({ mode: reclaimConnections.mode });
+  // Nothing approved under the old connection runs after a reconnect.
+  await cancelOpenRequests(ctx.tenant.id, "Reclaim was disconnected.");
   if (removed) await audit(ctx, "reclaim_disconnected", { mode: removed.mode });
   return done();
 }
@@ -329,7 +333,8 @@ export async function requestReclaim(
     };
   const findingIds = formData
     .getAll("id")
-    .filter((v): v is string => typeof v === "string" && GUID.test(v));
+    .filter((v): v is string => typeof v === "string" && GUID.test(v))
+    .slice(0, MAX_SELECTED);
   const note = formData.get("note");
   const confirm = formData.get("confirmSeats");
   const confirmSeats =
