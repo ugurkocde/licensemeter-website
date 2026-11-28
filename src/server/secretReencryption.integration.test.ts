@@ -1,3 +1,4 @@
+import { reclaimSecretAad } from "~/server/reclaim/secret";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
@@ -23,7 +24,7 @@ const OLD = deriveKey("auth-secret-old-auth-secret-old-auth-secret-old");
 const NEW = deriveKey("data-key-new-data-key-new-data-key-new-data-key");
 const OTHER = deriveKey("unrelated-key-unrelated-key-unrelated-key-xx");
 const KEYS = { oldKey: OLD, newKey: NEW };
-const [ms, adobe, saas, reclaim] = SECRET_COLUMNS;
+const [ms, adobe, saas] = SECRET_COLUMNS;
 
 let cachedDdl: string[] | null = null;
 const schemaDdl = async () =>
@@ -91,7 +92,8 @@ const seed = async (adobeKey: Buffer) => {
       tid: "tid-1",
       appClientId: "reclaim-app",
       credType: "secret",
-      secretEnc: enc(reclaim, T1, "reclaim", OLD),
+      // Encrypted the way the app stores it, not via the rotation entry.
+      secretEnc: encryptWithKey("plain-reclaim-1", reclaimSecretAad(T1), OLD),
     },
     { tenantId: T2, mode: "managed", tid: "tid-2" },
   ]);
@@ -187,13 +189,9 @@ describe("reencryptSecrets", () => {
         [NEW],
       ),
     ).toBe("plain-zoom-1");
-    expect(
-      decryptWithKeys(
-        after.reclaim,
-        aadFor(reclaim, { tenantId: T1, provider: "reclaim", value: "" }),
-        [NEW],
-      ),
-    ).toBe("plain-reclaim-1");
+    expect(decryptWithKeys(after.reclaim, reclaimSecretAad(T1), [NEW])).toBe(
+      "plain-reclaim-1",
+    );
 
     const rerun = await reencryptSecrets(database, KEYS, { dryRun: false });
     expect(rerun.reencrypted).toBe(0);

@@ -106,6 +106,12 @@ export default async function ReclaimPage({
           feature="reclaim"
           overQuantity={ctx.entitlement.state === "overQuantity"}
         />
+        {isComingSoon("reclaim") && (
+          <p className="bg-gold-soft text-ink rounded-xl p-3 text-sm">
+            Coming soon: connecting write access is available now. Requesting,
+            approving and undoing removals arrive with the next release.
+          </p>
+        )}
         <Card title="How it works">
           <Scope />
         </Card>
