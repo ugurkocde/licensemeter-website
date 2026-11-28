@@ -243,6 +243,22 @@ export async function closeReclaimRequest(
   note: string,
 ): Promise<DecisionResult> {
   const batch = await loadBatch(ctx.tenant.id, batchId);
+  if (batch?.status === "running") {
+    // Part-way through: the users not reached yet are left as they are.
+    const stopped = await db.transaction(async (tx) => {
+      await stopRunning(
+        tx,
+        [batchId],
+        note.trim().slice(0, NOTE_MAX) || "Stopped.",
+      );
+      return tx.query.reclaimBatches.findFirst({
+        where: eq(reclaimBatches.id, batchId),
+      });
+    });
+    return stopped
+      ? { ok: true, batch: stopped }
+      : { ok: false, error: "This request can no longer be stopped." };
+  }
   if (batch?.status !== "pending_approval" && batch?.status !== "approved")
     return { ok: false, error: "This request can no longer be stopped." };
   const own = batch.requestedByOid === ctx.user.oid;
@@ -319,12 +335,66 @@ export const listBatches = (tenantId: string, limit = 50) =>
  * Stops every request that has not started removing anything: on
  * disconnect, and for requests past their time to live.
  */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Stops requests that are part-way through: users not reached yet are
+ * cancelled, and a request with no user mid-change is done. A run still
+ * holding the request finds nothing left to claim and finishes it.
+ */
+async function stopRunning(
+  tx: Tx,
+  batchIds: string[],
+  note: string,
+): Promise<void> {
+  if (batchIds.length === 0) return;
+  await tx
+    .update(reclaimActions)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        inArray(reclaimActions.batchId, batchIds),
+        eq(reclaimActions.status, "queued"),
+      ),
+    );
+  await tx
+    .update(reclaimBatches)
+    .set({ status: "done", finishedAt: new Date(), decisionNote: note })
+    .where(
+      and(
+        inArray(reclaimBatches.id, batchIds),
+        eq(reclaimBatches.status, "running"),
+        sql`not exists (select 1 from ${reclaimActions} where ${reclaimActions.batchId} = ${reclaimBatches.id} and ${reclaimActions.status} = 'removing')`,
+      ),
+    );
+}
+
 export async function cancelOpenRequests(
   tenantId: string | null,
   reason: string,
   olderThan?: Date,
 ): Promise<number> {
   return db.transaction(async (tx) => {
+    const running = await tx
+      .select({ id: reclaimBatches.id })
+      .from(reclaimBatches)
+      .where(
+        and(
+          tenantId ? eq(reclaimBatches.tenantId, tenantId) : undefined,
+          eq(reclaimBatches.status, "running"),
+          olderThan
+            ? lt(
+                sql`coalesce(${reclaimBatches.decidedAt}, ${reclaimBatches.createdAt})`,
+                olderThan,
+              )
+            : undefined,
+        ),
+      );
+    await stopRunning(
+      tx,
+      running.map((r) => r.id),
+      reason,
+    );
     const rows = await tx
       .update(reclaimBatches)
       .set({
@@ -353,6 +423,6 @@ export async function cancelOpenRequests(
             eq(reclaimActions.status, "queued"),
           ),
         );
-    return rows.length;
+    return rows.length + running.length;
   });
 }

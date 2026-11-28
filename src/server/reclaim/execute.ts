@@ -8,12 +8,15 @@ import {
   reclaimActions,
   reclaimBatches,
   savingsLedger,
+  tenants,
   tenantUsers,
 } from "~/server/db/schema";
+import { GraphHttpError } from "~/server/graph/types";
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
 import type { MsGraphClient } from "~/server/graph/msGraph";
 import { savingsSubjectKey } from "~/server/retention";
 import { findingLicenses } from "~/server/savings/resolution";
+import { lockTenantForWorkspaceUpdate } from "~/server/sync/lockTenant";
 import type { RemovedLicense } from "~/server/types";
 import { vendorLabel } from "~/server/waste/spend";
 import {
@@ -28,12 +31,12 @@ import {
   ReclaimWriteError,
 } from "./graph";
 import { RECLAIM_RULES } from "./plan";
-import type { ActionRow, BatchRow } from "./requests";
+import { REQUEST_TTL_DAYS, type ActionRow, type BatchRow } from "./requests";
 
 export const UNDO_DAYS = 14;
 const DAY_MS = 86_400_000;
-/** An action left in 'removing' this long was cut off mid-run. */
-const STALE_MS = 10 * 60_000;
+/** A run holds its request this long; after that another run may take over. */
+export const LEASE_MS = 10 * 60_000;
 /** Leave room to record the last outcome before the route is stopped. */
 const RESERVE_MS = 20_000;
 
@@ -41,10 +44,13 @@ type LiveUser = NonNullable<
   Awaited<ReturnType<MsGraphClient["getUserLicenses"]>>
 >;
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * What can be removed for one user right now, from Microsoft's live view.
  * A license that is gone, or that comes through a group (also next to a
- * direct assignment), is left alone; disabledPlans are kept for undo.
+ * direct assignment), or whose assignment path Microsoft does not report,
+ * is left alone; disabledPlans are kept for undo.
  */
 export function removableNow(
   requested: readonly string[],
@@ -53,11 +59,9 @@ export function removableNow(
   const remove: RemovedLicense[] = [];
   const skipped: string[] = [];
   for (const skuId of requested) {
-    const assigned = live.assignedLicenses.find(
-      (l) => l.skuId.toLowerCase() === skuId.toLowerCase(),
-    );
-    const paths = (live.licenseAssignmentStates ?? []).filter(
-      (s) => s.skuId.toLowerCase() === skuId.toLowerCase(),
+    const assigned = live.assignedLicenses.find((l) => same(l.skuId, skuId));
+    const paths = (live.licenseAssignmentStates ?? []).filter((s) =>
+      same(s.skuId, skuId),
     );
     const viaGroup = paths.some((s) => s.assignedByGroup);
     const direct = paths.some((s) => !s.assignedByGroup);
@@ -79,16 +83,25 @@ export type RunResult = {
   removed: number;
   skipped: number;
   failed: number;
-  /** Users not reached before the time limit; the request can continue. */
+  /** Users not reached or to be retried; Continue picks them up. */
   remaining: number;
 };
+
+type Outcome = "removed" | "skipped" | "failed" | "remaining";
+
+/** Errors after which Microsoft certainly changed nothing and a retry helps. */
+const transient = (err: unknown) =>
+  (err instanceof ReclaimWriteError && [429, 503, 504].includes(err.status)) ||
+  (err instanceof GraphHttpError && [429, 503, 504].includes(err.status));
 
 /**
  * Removes the licenses of an approved request, one user at a time. Each
  * user is claimed atomically (queued to removing), read live through the
  * read-only connector, and changed through the reclaim app only for the
  * licenses that are still directly assigned. Every outcome is saved before
- * the next user, so a partial run stays partial and can be continued.
+ * the next user, so a partial run stays partial and can be continued. When
+ * the outcome of a write is unclear, Microsoft is asked again rather than
+ * guessing.
  */
 export async function runReclaimBatch(
   ctx: AccessContext,
@@ -99,13 +112,17 @@ export async function runReclaimBatch(
   const result: RunResult = { removed: 0, skipped: 0, failed: 0, remaining: 0 };
   if (!reclaimReady(connection, ctx.tenant.tid))
     throw new ReclaimError("consent");
-  // Credentials first: a refused token leaves the request approved and free
-  // to retry, instead of holding the run lease.
+  // An approval is for the licenses as they were then, not months later.
+  const approvedAt = batch.decidedAt ?? batch.createdAt;
+  if (Date.now() - approvedAt.getTime() > REQUEST_TTL_DAYS * DAY_MS)
+    throw new ReclaimError("expired");
+  // Credentials first: a refused token leaves the request free to retry,
+  // instead of holding the run lease.
   const token = await reclaimToken(reclaimCredentialOf(connection));
   const reader = await msGraphClientForTenant(ctx.tenant, deadline);
   // startedAt is the run's lease: one run at a time, and a run that was cut
   // off can be taken over once its lease is stale.
-  const staleBefore = new Date(Date.now() - STALE_MS);
+  const staleBefore = new Date(Date.now() - LEASE_MS);
   const [started] = await db
     .update(reclaimBatches)
     .set({ status: "running", startedAt: new Date() })
@@ -125,21 +142,16 @@ export async function runReclaimBatch(
     .returning();
   if (!started) return { ...result, busy: true };
 
-  // Users claimed by the run whose lease ran out: their outcome is unknown.
-  if (batch.status === "running")
-    await db
-      .update(reclaimActions)
-      .set({
-        status: "failed",
-        error:
-          "The run stopped while this user was being changed. Check the user's licenses in Microsoft 365.",
-      })
-      .where(
-        and(
-          eq(reclaimActions.batchId, batch.id),
-          eq(reclaimActions.status, "removing"),
-        ),
-      );
+  // With the lease held, a user still marked removing belongs to a run that
+  // was cut off. Ask Microsoft what happened instead of assuming.
+  const orphans = await db.query.reclaimActions.findMany({
+    where: and(
+      eq(reclaimActions.batchId, batch.id),
+      eq(reclaimActions.status, "removing"),
+    ),
+  });
+  for (const orphan of orphans)
+    result[await recoverOrphan(ctx, batch, orphan, reader)]++;
 
   const queued = await db.query.reclaimActions.findMany({
     where: and(
@@ -148,22 +160,12 @@ export async function runReclaimBatch(
       eq(reclaimActions.status, "queued"),
     ),
   });
-  if (queued.length > 0) {
-    for (const action of queued) {
-      if (Date.now() > deadline - RESERVE_MS) {
-        result.remaining++;
-        continue;
-      }
-      const outcome = await removeForUser(
-        ctx,
-        batch,
-        action,
-        reader,
-        token,
-        deadline,
-      );
-      result[outcome]++;
+  for (const action of queued) {
+    if (Date.now() > deadline - RESERVE_MS) {
+      result.remaining++;
+      continue;
     }
+    result[await removeForUser(ctx, batch, action, reader, token, deadline)]++;
   }
 
   const open = await db
@@ -194,6 +196,20 @@ export async function runReclaimBatch(
   return result;
 }
 
+const setAction = (
+  id: string,
+  values: Partial<typeof reclaimActions.$inferInsert>,
+) => db.update(reclaimActions).set(values).where(eq(reclaimActions.id, id));
+
+const requeue = (id: string, error: string): Promise<Outcome> =>
+  setAction(id, { status: "queued", removed: null, error }).then(
+    () => "remaining" as const,
+  );
+
+const BUSY =
+  "Microsoft was busy, so this user was not changed yet. Continue the request to try again.";
+const STOPPED = "The run stopped before this user. Continue to try again.";
+
 async function removeForUser(
   ctx: AccessContext,
   batch: BatchRow,
@@ -201,7 +217,7 @@ async function removeForUser(
   reader: MsGraphClient,
   token: string,
   deadline: number,
-): Promise<"removed" | "skipped" | "failed"> {
+): Promise<Outcome> {
   const [claimed] = await db
     .update(reclaimActions)
     .set({ status: "removing" })
@@ -213,15 +229,8 @@ async function removeForUser(
     )
     .returning();
   if (!claimed) return "skipped";
-  const settle = (
-    status: "skipped" | "failed",
-    error: string,
-  ): Promise<"skipped" | "failed"> =>
-    db
-      .update(reclaimActions)
-      .set({ status, error })
-      .where(eq(reclaimActions.id, action.id))
-      .then(() => status);
+  const settle = (status: "skipped" | "failed", error: string) =>
+    setAction(action.id, { status, error, removed: null }).then(() => status);
 
   let live: LiveUser | null;
   try {
@@ -231,6 +240,7 @@ async function removeForUser(
       "[reclaim] live read failed:",
       err instanceof Error ? err.message : String(err),
     );
+    if (transient(err)) return requeue(action.id, BUSY);
     return settle(
       "failed",
       "The user's current licenses could not be read from Microsoft. Nothing was changed.",
@@ -238,7 +248,7 @@ async function removeForUser(
   }
   if (!live)
     return settle("skipped", "The user no longer exists in Microsoft Entra.");
-  const { remove } = removableNow(
+  const { remove, skipped } = removableNow(
     action.licenses.map((l) => l.skuId),
     live,
   );
@@ -247,6 +257,9 @@ async function removeForUser(
       "skipped",
       "The licenses are no longer assigned directly to this user. Nothing was changed.",
     );
+  // Record what is about to go before writing, so a run cut off mid-write
+  // can still finish the record from Microsoft's answer.
+  await setAction(action.id, { removed: remove });
 
   try {
     await assignLicense(
@@ -256,90 +269,172 @@ async function removeForUser(
       deadline,
     );
   } catch (err) {
-    return settle(
-      "failed",
-      err instanceof ReclaimWriteError
-        ? err.message
-        : "Microsoft could not be reached. Nothing was changed for this user.",
-    );
+    if (err instanceof ReclaimWriteError && !transient(err))
+      return settle("failed", err.message);
+    // Timed out, throttled or the connection dropped: the change may or may
+    // not have been applied. Ask Microsoft.
+    const verdict = await verifyRemoval(reader, action.graphUserId, remove);
+    if (verdict === "applied")
+      return finalize(ctx, batch, action, remove, skipped);
+    if (verdict === "not_applied") return requeue(action.id, BUSY);
+    // Still unclear: it stays removing, and the next run checks again.
+    return "remaining";
   }
+  return finalize(ctx, batch, action, remove, skipped);
+}
 
+/** Whether the licenses are gone now, per a fresh read. */
+async function verifyRemoval(
+  reader: MsGraphClient,
+  graphUserId: string,
+  remove: RemovedLicense[],
+): Promise<"applied" | "not_applied" | "unknown"> {
+  try {
+    const live = await reader.getUserLicenses(graphUserId);
+    if (!live) return "applied";
+    const held = remove.filter((r) =>
+      live.assignedLicenses.some((l) => same(l.skuId, r.skuId)),
+    );
+    if (held.length === 0) return "applied";
+    if (held.length === remove.length) return "not_applied";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/** A user a cut-off run left as removing. */
+async function recoverOrphan(
+  ctx: AccessContext,
+  batch: BatchRow,
+  action: ActionRow,
+  reader: MsGraphClient,
+): Promise<Outcome> {
+  const planned = action.removed ?? [];
+  // Cut off before the write: nothing was sent.
+  if (planned.length === 0) return requeue(action.id, STOPPED);
+  const verdict = await verifyRemoval(reader, action.graphUserId, planned);
+  if (verdict === "applied") return finalize(ctx, batch, action, planned, []);
+  if (verdict === "not_applied") return requeue(action.id, STOPPED);
+  return setAction(action.id, {
+    status: "failed",
+    error:
+      "The run stopped while this user was being changed, and Microsoft's answer is unclear. Check the user's licenses in Microsoft 365.",
+  }).then(() => "failed" as const);
+}
+
+/**
+ * Saves a removal Microsoft applied: the action, one ledger credit per
+ * removed priced license, the resolved findings and the stored directory
+ * row, in one transaction under the workspace lock the sync's analysis also
+ * takes, so the two never credit the same license at once. If saving fails,
+ * the user stays removing and the next run records it from Microsoft.
+ */
+async function finalize(
+  ctx: AccessContext,
+  batch: BatchRow,
+  action: ActionRow,
+  removed: RemovedLicense[],
+  leftOut: string[],
+): Promise<Outcome> {
   const now = new Date();
-  const removedIds = new Set(remove.map((l) => l.skuId.toLowerCase()));
+  const removedIds = new Set(removed.map((l) => l.skuId.toLowerCase()));
   const priced = action.licenses.filter((l) =>
     removedIds.has(l.skuId.toLowerCase()),
   );
-  await db.transaction(async (tx) => {
-    const ledgerIds = await creditLedger(tx, ctx, batch, action, priced, now);
-    await tx
-      .update(reclaimActions)
-      .set({
-        status: "removed",
-        error: null,
-        removed: remove,
-        monthlyCents: priced.reduce((n, l) => n + l.monthlyCents, 0),
-        ledgerEntryIds: ledgerIds,
-        executedAt: now,
-        undoUntil: new Date(now.getTime() + UNDO_DAYS * DAY_MS),
-      })
-      .where(eq(reclaimActions.id, action.id));
-    // Show the change before the next sync re-reads the directory.
-    const stored = await tx.query.tenantUsers.findFirst({
-      where: and(
+  const leftNames = action.licenses
+    .filter((l) => leftOut.some((s) => same(s, l.skuId)))
+    .map((l) => l.name);
+  try {
+    await db.transaction(async (tx) => {
+      await lockTenantForWorkspaceUpdate(tx, ctx.tenant.id);
+      const [tenant] = await tx
+        .select({ currency: tenants.currency })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenant.id));
+      // Prices were taken in the request's currency. After a currency
+      // change the sync credits the saving in the new currency instead.
+      const sameCurrency = tenant?.currency === batch.currency;
+      const ledgerIds = sameCurrency
+        ? await creditLedger(tx, ctx.tenant.id, batch, action, priced, now)
+        : [];
+      await tx
+        .update(reclaimActions)
+        .set({
+          status: "removed",
+          error:
+            leftNames.length > 0
+              ? `Left in place: ${leftNames.join(", ")}. It now comes through a group or is no longer assigned directly.`
+              : null,
+          removed,
+          monthlyCents: priced.reduce((n, l) => n + l.monthlyCents, 0),
+          ledgerEntryIds: ledgerIds,
+          executedAt: now,
+          undoUntil: new Date(now.getTime() + UNDO_DAYS * DAY_MS),
+        })
+        .where(eq(reclaimActions.id, action.id));
+      // Show the change before the next sync re-reads the directory.
+      const where = and(
         eq(tenantUsers.tenantId, ctx.tenant.id),
         eq(tenantUsers.graphId, action.graphUserId),
-      ),
-      columns: { licenses: true },
-    });
-    if (stored)
-      await tx
-        .update(tenantUsers)
-        .set({
-          licenses: stored.licenses.filter(
-            (l) => !removedIds.has(l.skuId.toLowerCase()),
-          ),
-        })
-        .where(
-          and(
-            eq(tenantUsers.tenantId, ctx.tenant.id),
-            eq(tenantUsers.graphId, action.graphUserId),
-          ),
+      );
+      const stored = await tx.query.tenantUsers.findFirst({
+        where,
+        columns: { licenses: true },
+      });
+      if (stored)
+        await tx
+          .update(tenantUsers)
+          .set({
+            licenses: stored.licenses.filter(
+              (l) => !removedIds.has(l.skuId.toLowerCase()),
+            ),
+          })
+          .where(where);
+      if (sameCurrency)
+        await resolveFindings(
+          tx,
+          ctx.tenant.id,
+          action.graphUserId,
+          removedIds,
+          now,
         );
-    await resolveFindings(
-      tx,
-      ctx.tenant.id,
-      action.graphUserId,
-      removedIds,
-      now,
+    });
+    return "removed";
+  } catch (err) {
+    console.error(
+      "[reclaim] saving a removal failed:",
+      err instanceof Error ? err.message : String(err),
     );
-  });
-  return "removed";
+    return "remaining";
+  }
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * One savings-ledger credit per removed, priced license, keyed by the same
- * pseudonymous subject as the nightly sync uses. The sync skips findings that
- * are already resolved and refuses a second credit for a subject it already
- * tracks, so a reclaimed license is never counted twice; and it reverses the
- * credit if the seat comes back, exactly like a license removed by hand.
+ * pseudonymous subject as the nightly sync uses and filed under the finding
+ * that priced it. The sync skips findings that are already resolved and
+ * refuses a second credit for a subject it already tracks, so a reclaimed
+ * license is never counted twice; and it reverses the credit if the seat
+ * comes back, exactly like a license removed by hand.
  */
 async function creditLedger(
   tx: Tx,
-  ctx: AccessContext,
+  tenantId: string,
   batch: BatchRow,
   action: ActionRow,
   priced: ActionRow["licenses"],
   now: Date,
 ): Promise<string[]> {
   const subjectKey = savingsSubjectKey(
-    ctx.tenant.id,
+    tenantId,
     "directory",
     action.graphUserId,
   );
   const vendor = vendorLabel("microsoft");
-  const finding = action.findingId
+  const fallback = action.findingId
     ? await tx.query.findings.findFirst({
         where: eq(findings.id, action.findingId),
         columns: { rule: true },
@@ -353,7 +448,7 @@ async function creditLedger(
     .from(savingsLedger)
     .where(
       and(
-        eq(savingsLedger.tenantId, ctx.tenant.id),
+        eq(savingsLedger.tenantId, tenantId),
         eq(savingsLedger.vendor, vendor),
         isNull(savingsLedger.reversedAt),
       ),
@@ -366,9 +461,9 @@ async function creditLedger(
   const rows = priced
     .filter((l) => l.monthlyCents > 0 && !credited.has(l.skuId.toLowerCase()))
     .map((l) => ({
-      tenantId: ctx.tenant.id,
-      findingId: action.findingId,
-      rule: finding?.rule ?? "inactive_90d",
+      tenantId,
+      findingId: l.findingId ?? action.findingId,
+      rule: l.rule ?? fallback?.rule ?? ("inactive_90d" as const),
       vendor,
       skuId: l.skuId,
       product: l.name,

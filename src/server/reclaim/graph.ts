@@ -35,6 +35,8 @@ export const RECLAIM_ERRORS: Record<string, string> = {
   directory_role:
     "The reclaim app is assigned a Microsoft Entra administrator role. Remove the role assignment from the app, then verify again.",
   unavailable: "Microsoft could not be reached. Try again in a minute.",
+  expired:
+    "This approval is older than 14 days. Stop the request and file a new one from the current findings.",
 };
 
 export class ReclaimError extends Error {

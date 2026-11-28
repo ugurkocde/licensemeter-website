@@ -22,7 +22,9 @@ import {
   msConnections,
   reclaimConnections,
   reclaimConsentStates,
+  tenants,
 } from "~/server/db/schema";
+import { lockTenant } from "~/server/sync/lockTenant";
 import { rateLimitDurable } from "~/server/rateLimit";
 import {
   loadReclaimConnection,
@@ -235,7 +237,33 @@ export async function connectReclaimByo(
     lastVerifiedAt: now,
     lastVerifyError: null,
   };
-  await db.transaction(async (tx) => {
+  // Everything checked before the Microsoft round trip is checked again
+  // under the workspace lock that Microsoft connect and disconnect take.
+  const saved = await db.transaction(async (tx) => {
+    await lockTenant(tx, ctx.tenant.id);
+    const [bound] = await tx
+      .select({ tid: tenants.tid })
+      .from(tenants)
+      .where(eq(tenants.id, ctx.tenant.id));
+    if (bound?.tid?.toLowerCase() !== tid)
+      return "Microsoft 365 was disconnected meanwhile. Nothing was saved.";
+    const [connector] = await tx
+      .select({ appClientId: msConnections.appClientId })
+      .from(msConnections)
+      .where(eq(msConnections.tenantId, ctx.tenant.id));
+    if (connector?.appClientId?.toLowerCase() === appClientId)
+      return "Use a separate app registration, not the one your Microsoft 365 connector uses. The connector stays read-only.";
+    const [current] = await tx
+      .select()
+      .from(reclaimConnections)
+      .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+      .for("update");
+    if (current?.consentedAt && current.mode === "managed")
+      return "LicenseMeter's reclaim app is connected. Disconnect it before using your own app.";
+    // Replacing a connection that someone disconnected meanwhile would give
+    // write access back; that takes a new connect instead.
+    if (existing && current?.id !== existing.id)
+      return "Reclaim was changed or disconnected meanwhile. Reload and try again.";
     // Pending managed consent ends here: its states point at the old id,
     // which the new id below replaces.
     await tx
@@ -248,7 +276,9 @@ export async function connectReclaimByo(
         target: reclaimConnections.tenantId,
         set: { ...values, id: sql`gen_random_uuid()` },
       });
+    return null;
   });
+  if (saved) return fail(saved);
   await audit(ctx, "reclaim_connected", { mode: "byo", credType });
   return done();
 }
@@ -265,10 +295,12 @@ export async function setReclaimApprovalMode(
   if (!reclaimReady(connection, ctx.tenant.tid))
     return fail("Connect reclaim first.");
   if (connection.approvalMode === mode) return done();
-  await db
+  const [changed] = await db
     .update(reclaimConnections)
     .set({ approvalMode: mode })
-    .where(eq(reclaimConnections.id, connection.id));
+    .where(eq(reclaimConnections.id, connection.id))
+    .returning({ id: reclaimConnections.id });
+  if (!changed) return fail("The connection changed. Reload and try again.");
   await audit(ctx, "reclaim_approval_mode_changed", {
     from: connection.approvalMode,
     to: mode,
@@ -317,7 +349,8 @@ const readyGate = async (): Promise<ReadyGate> => {
 };
 
 export type RequestReclaimResult =
-  { ok: true; batchId: string } | { ok: false; error: string };
+  | { ok: true; batchId: string; runError?: string }
+  | { ok: false; error: string };
 
 export async function requestReclaim(
   formData: FormData,
@@ -356,12 +389,14 @@ export async function requestReclaim(
     seats: batch?.seats ?? 0,
     monthlyCents: batch?.monthlyCents ?? 0,
   });
+  let runError: string | undefined;
   if (result.status === "approved" && batch) {
     await audit(ctx, "reclaim_approved", {
       batchId: result.batchId,
       approvalMode: "single_admin",
     });
-    await runSafely(ctx, connection, batch);
+    const run = await runSafely(ctx, connection, batch);
+    if (!run.ok) runError = run.error;
   } else if (batch)
     after(() =>
       sendReclaimRequestNotice(ctx.tenant, {
@@ -375,7 +410,7 @@ export async function requestReclaim(
     );
   revalidatePath("/app/reclaim");
   revalidatePath("/app/findings");
-  return { ok: true, batchId: result.batchId };
+  return { ok: true, batchId: result.batchId, runError };
 }
 
 export async function approveReclaim(
@@ -433,7 +468,9 @@ async function runSafely(
       Date.now() + RUN_BUDGET_MS,
     );
     if (run.busy)
-      return fail("This request is already running. Reload in a minute.");
+      return fail(
+        "Another run of this request started less than 10 minutes ago. Reload the page; if nothing changes, Continue again after those 10 minutes.",
+      );
     return done();
   } catch (err) {
     console.error(
@@ -464,9 +501,9 @@ export async function closeReclaim(
   if (!result.ok) return fail(result.error);
   await audit(
     ctx,
-    result.batch.status === "cancelled"
-      ? "reclaim_cancelled"
-      : "reclaim_rejected",
+    result.batch.status === "rejected"
+      ? "reclaim_rejected"
+      : "reclaim_cancelled",
     { batchId },
   );
   revalidatePath(`/app/reclaim/requests/${batchId}`);
