@@ -97,6 +97,8 @@ const DETAIL_LABELS: Record<string, string> = {
   credType: "Credential type",
   grantedTid: "Microsoft tenant ID",
   to: "Workspace",
+  appClientId: "Application ID",
+  noRoleAssignmentsConfirmed: "No Entra roles confirmed by the Owner",
 };
 
 const words = (value: string) =>

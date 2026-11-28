@@ -34,8 +34,9 @@ If your security policy requires an app you own, register one yourself:
 3. Do not assign the app any Microsoft Entra role (built-in, custom or scoped to an application).
 4. Under **Certificates & secrets**, create a client secret or upload a certificate.
 5. In LicenseMeter, open **Reclaim**, expand **Use your own app registration**, and enter the application (client) ID and the secret, or the certificate and private key.
+6. Tick **This app has no Microsoft Entra role assignments**. LicenseMeter does not connect the app without it.
 
-LicenseMeter tests the app before saving anything. It refuses an app whose token carries any other Microsoft Graph application permission or a built-in Entra administrator role. The secret or private key is stored encrypted.
+LicenseMeter tests the app before saving anything. It refuses an app whose token carries any other Microsoft Graph application permission or a built-in Entra administrator role. Microsoft does not include custom or app-scoped roles in the token, so LicenseMeter cannot check those itself: that is what your confirmation covers. The activity log records who confirmed it, when, and for which application ID. The secret or private key is stored encrypted.
 
 ## Choose who approves
 

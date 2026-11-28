@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessContext } from "~/server/access";
@@ -132,6 +132,7 @@ const byoForm = (overrides: Record<string, string> = {}) => {
   data.set("appClientId", APP);
   data.set("credType", "secret");
   data.set("secret", "s3cret-value");
+  data.set("noRoles", "on");
   for (const [k, v] of Object.entries(overrides)) data.set(k, v);
   return data;
 };
@@ -514,6 +515,54 @@ describe("binding checks after review", () => {
     });
     const res = await connectReclaimByo(byoForm({ secret: "rotated" }));
     expect(res.ok).toBe(false);
+    expect(await row()).toBeUndefined();
+  });
+
+  it("needs the Owner to confirm the app holds no Entra role, and logs it", async () => {
+    const unticked = byoForm();
+    unticked.delete("noRoles");
+    for (const form of [unticked, byoForm({ noRoles: "" })]) {
+      const res = await connectReclaimByo(form);
+      expect(res).toEqual({
+        ok: false,
+        error: "Confirm that the app has no Microsoft Entra role assignments.",
+      });
+    }
+    // Refused before Microsoft is asked or anything is stored.
+    expect(verifyMock).not.toHaveBeenCalled();
+    expect(await row()).toBeUndefined();
+    expect(await currentDb.query.auditLog.findMany()).toEqual([]);
+
+    const before = Date.now();
+    expect(await connectReclaimByo(byoForm())).toEqual({ ok: true });
+    const [entry] = await currentDb.query.auditLog.findMany();
+    // Who, when and for which app.
+    expect(entry).toMatchObject({
+      action: "reclaim_connected",
+      actorEmail: "a@a.example",
+      detail: {
+        mode: "byo",
+        credType: "secret",
+        appClientId: APP,
+        noRoleAssignmentsConfirmed: true,
+      },
+    });
+    expect(entry!.actorOid.length).toBeGreaterThan(0);
+    expect(entry!.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1_000);
+  });
+
+  it("never connects the app without the confirmation record", async () => {
+    // The activity log refuses the write: the connection must roll back.
+    await currentDb.execute(sql`
+      create function refuse_audit() returns trigger language plpgsql as $$
+      begin raise exception 'audit unavailable'; end $$`);
+    await currentDb.execute(sql`
+      create trigger refuse_audit before insert on audit_log
+      for each row execute function refuse_audit()`);
+    expect(await connectReclaimByo(byoForm())).toEqual({
+      ok: false,
+      error: "Could not save the app. Nothing was saved. Try again.",
+    });
     expect(await row()).toBeUndefined();
   });
 });

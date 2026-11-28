@@ -410,12 +410,18 @@ export default async function ReclaimPage({
                       <code className="text-ink text-xs">{RECLAIM_ROLE}</code>{" "}
                       and no other permission, then grant admin consent.
                     </li>
+                    <li>
+                      Assign the app no Microsoft Entra role, built-in, custom
+                      or app-scoped.
+                    </li>
                     <li>Create a client secret or upload a certificate.</li>
                   </ol>
                   <p className="text-ink-faint text-xs">
                     LicenseMeter refuses an app that holds any other Microsoft
-                    Graph application permission or an Entra administrator role.
-                    The secret or private key is stored encrypted.{" "}
+                    Graph application permission or a built-in Entra
+                    administrator role. Custom and app-scoped roles are not
+                    visible to it, so you confirm them below. The secret or
+                    private key is stored encrypted.{" "}
                     <a
                       className="underline"
                       href={RECLAIM_DOCS}
