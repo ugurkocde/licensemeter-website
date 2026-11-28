@@ -454,3 +454,66 @@ describe("managed consent edge cases", () => {
     expect((await row())?.approvalMode).toBe("two_person");
   });
 });
+
+describe("binding checks after review", () => {
+  const post = async () =>
+    (
+      await start(
+        new Request("https://licensemeter.test/x", { method: "POST" }),
+      )
+    ).headers.get("location") ?? "";
+
+  it("never sends the connector's own app to write consent", async () => {
+    await currentDb.insert(schema.msConnections).values({
+      tenantId: tenant.id,
+      mode: "byo",
+      tid: TID,
+      appClientId: "12121212-3434-5656-7878-909090909090",
+      credType: "secret",
+      secretEnc: "enc",
+    });
+    expect(await post()).toContain("error=configuration");
+    expect(await currentDb.query.reclaimConsentStates.findMany()).toEqual([]);
+  });
+
+  it("keeps the first connection date and logs one connect for two consents", async () => {
+    await post();
+    await post();
+    const states = await currentDb.query.reclaimConsentStates.findMany();
+    expect(states).toHaveLength(2);
+    const call = (state: string) =>
+      callback({
+        nextUrl: new URL(
+          `https://licensemeter.test/api/connect/reclaim/callback?${new URLSearchParams({ state, tenant: TID, admin_consent: "True" })}`,
+        ),
+      } as never);
+    await call(states[0]!.state);
+    const first = (await row())?.consentedAt;
+    await call(states[1]!.state);
+    expect((await row())?.consentedAt).toEqual(first);
+    expect(await audits()).toEqual(["reclaim_connected"]);
+  });
+
+  it("treats a connection whose last check found extra power as not ready", async () => {
+    await connectReclaimByo(byoForm());
+    await currentDb
+      .update(schema.reclaimConnections)
+      .set({ lastVerifyError: "directory_role" });
+    expect((await setReclaimApprovalMode("single_admin")).ok).toBe(false);
+    await currentDb
+      .update(schema.reclaimConnections)
+      .set({ lastVerifyError: "unavailable" });
+    expect(await setReclaimApprovalMode("single_admin")).toEqual({ ok: true });
+  });
+
+  it("does not bring back a connection disconnected while the new app was checked", async () => {
+    await connectReclaimByo(byoForm());
+    verifyMock.mockImplementationOnce(async () => {
+      // An Admin disconnects while Microsoft is being asked.
+      await currentDb.delete(schema.reclaimConnections);
+    });
+    const res = await connectReclaimByo(byoForm({ secret: "rotated" }));
+    expect(res.ok).toBe(false);
+    expect(await row()).toBeUndefined();
+  });
+});

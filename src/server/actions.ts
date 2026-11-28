@@ -1819,6 +1819,13 @@ export const connectMicrosoftByo = async (
         .for("no key update");
       if (!current || (current.tid && current.tid.toLowerCase() !== tid))
         return false;
+      // Under the same lock as the reclaim save: never the write app.
+      const [reclaimRow] = await tx
+        .select({ appClientId: reclaimConnections.appClientId })
+        .from(reclaimConnections)
+        .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
+      if (reclaimRow?.appClientId?.toLowerCase() === appClientId.toLowerCase())
+        return "reclaim_app" as const;
 
       await tx
         .insert(msConnections)
@@ -1861,6 +1868,12 @@ export const connectMicrosoftByo = async (
         .where(eq(tenants.id, ctx.tenant.id));
       return true;
     });
+    if (connected === "reclaim_app")
+      return {
+        ok: false,
+        error:
+          "Use a separate app registration for the connector, not the reclaim app.",
+      };
     if (!connected)
       return {
         ok: false,
