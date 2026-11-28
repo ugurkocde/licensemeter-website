@@ -54,12 +54,13 @@ export function applyReclaimed(
   skusReadAt: Date,
 ): void {
   if (changes.length === 0) return;
-  const byUser = new Map(
-    changes.map((c) => [
-      c.graphUserId,
-      new Set(c.skuIds.map((s) => s.toLowerCase())),
-    ]),
-  );
+  // One user can be in several requests during a sync: union their SKUs.
+  const byUser = new Map<string, Set<string>>();
+  for (const c of changes) {
+    const set = byUser.get(c.graphUserId) ?? new Set<string>();
+    for (const s of c.skuIds) set.add(s.toLowerCase());
+    byUser.set(c.graphUserId, set);
+  }
   const freed = new Map<string, number>();
   for (const change of changes) {
     if (change.executedAt < skusReadAt) continue;

@@ -235,6 +235,14 @@ export class ReclaimWriteError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /**
+     * True when Microsoft certainly changed nothing: no attempt was sent, or
+     * every attempt was refused with 429. A 503 or a lost answer may have
+     * been applied, so it never counts.
+     */
+    public readonly unchanged = false,
+    /** True when an earlier attempt of the same change may have applied. */
+    public readonly maybeApplied = false,
   ) {
     super(message);
   }
@@ -283,12 +291,17 @@ export async function assignLicense(
   },
   deadline: number,
 ): Promise<void> {
+  // Set once an earlier attempt got an answer other than a clear 429
+  // refusal (a 503 may still have been applied).
+  let maybeApplied = false;
   for (let attempt = 0; ; attempt++) {
     const left = deadline - Date.now();
     if (left <= 1_000)
       throw new ReclaimWriteError(
         504,
         "The run reached its time limit before this user. Continue the request.",
+        !maybeApplied,
+        maybeApplied,
       );
     const res = await fetch(
       `${GRAPH}/users/${encodeURIComponent(graphUserId)}/assignLicense`,
@@ -306,6 +319,7 @@ export async function assignLicense(
       await res.arrayBuffer().catch(() => undefined);
       return;
     }
+    const refused = res.status === 429;
     let message = "";
     try {
       const parsed = (await res.json()) as { error?: { message?: string } };
@@ -315,11 +329,15 @@ export async function assignLicense(
     }
     if ((res.status === 429 || res.status === 503) && attempt < 3) {
       const header = Number(res.headers.get("retry-after"));
-      const wait = Math.min(
-        MAX_THROTTLE_WAIT_MS,
-        Number.isFinite(header) && header > 0 ? header * 1000 : 5_000,
-      );
-      if (Date.now() + wait < deadline - 1_000) {
+      const wait =
+        Number.isFinite(header) && header > 0 ? header * 1000 : 5_000;
+      // Never retry before Microsoft's Retry-After: when the full wait does
+      // not fit, give up now and let Continue try later.
+      if (
+        wait <= MAX_THROTTLE_WAIT_MS &&
+        Date.now() + wait < deadline - 1_000
+      ) {
+        if (!refused) maybeApplied = true;
         await sleepMs(wait);
         continue;
       }
@@ -328,6 +346,8 @@ export async function assignLicense(
     throw new ReclaimWriteError(
       res.status,
       writeErrorMessage(res.status, message),
+      refused && !maybeApplied,
+      maybeApplied,
     );
   }
 }
