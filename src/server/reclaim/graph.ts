@@ -35,6 +35,8 @@ export const RECLAIM_ERRORS: Record<string, string> = {
   directory_role:
     "The reclaim app is assigned a Microsoft Entra administrator role. Remove the role assignment from the app, then verify again.",
   unavailable: "Microsoft could not be reached. Try again in a minute.",
+  expired:
+    "This approval is older than 14 days. Stop the request and file a new one from the current findings.",
 };
 
 export class ReclaimError extends Error {
@@ -221,5 +223,111 @@ export async function verifyReclaimCredential(
         throw err;
       await sleep(wait);
     }
+  }
+}
+
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const WRITE_TIMEOUT_MS = 30_000;
+const MAX_THROTTLE_WAIT_MS = 30_000;
+
+/** A failed license change, with a message safe to show and store. */
+export class ReclaimWriteError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Turns a Graph error into a short message for the admin. The raw body never
+ * leaves this function: it can name other users or internal ids.
+ */
+export function writeErrorMessage(
+  status: number,
+  graphMessage: string,
+): string {
+  if (status === 404) return "The user no longer exists in Microsoft Entra.";
+  if (status === 401 || status === 403)
+    return "Microsoft refused the change. Check that the reclaim app still has its permission.";
+  if (status === 429 || status === 503)
+    return "Microsoft is limiting requests right now. Try this user again later.";
+  if (/dependent|depend/i.test(graphMessage))
+    return "Another license on this user depends on this one (for example an add-on). Remove the add-on first or include it in the request.";
+  if (/group/i.test(graphMessage))
+    return "The license now comes through a group. Remove the user from the group in Microsoft Entra instead.";
+  if (
+    /(insufficient|not enough|no available).*(license|unit|seat)/i.test(
+      graphMessage,
+    )
+  )
+    return "No free license is available to restore. Free or buy one seat, then try again.";
+  if (status >= 500)
+    return "Microsoft returned a server error. Try again later.";
+  return "Microsoft did not accept the change.";
+}
+
+const sleepMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * POST /users/{id}/assignLicense with the reclaim app's token. Retries a
+ * throttled request after Retry-After while the deadline allows.
+ */
+export async function assignLicense(
+  token: string,
+  graphUserId: string,
+  body: {
+    addLicenses: { skuId: string; disabledPlans: string[] }[];
+    removeLicenses: string[];
+  },
+  deadline: number,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const left = deadline - Date.now();
+    if (left <= 1_000)
+      throw new ReclaimWriteError(
+        504,
+        "The run reached its time limit before this user. Continue the request.",
+      );
+    const res = await fetch(
+      `${GRAPH}/users/${encodeURIComponent(graphUserId)}/assignLicense`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(Math.min(WRITE_TIMEOUT_MS, left)),
+      },
+    );
+    if (res.ok) {
+      await res.arrayBuffer().catch(() => undefined);
+      return;
+    }
+    let message = "";
+    try {
+      const parsed = (await res.json()) as { error?: { message?: string } };
+      message = parsed.error?.message ?? "";
+    } catch {
+      // non-JSON body
+    }
+    if ((res.status === 429 || res.status === 503) && attempt < 3) {
+      const header = Number(res.headers.get("retry-after"));
+      const wait = Math.min(
+        MAX_THROTTLE_WAIT_MS,
+        Number.isFinite(header) && header > 0 ? header * 1000 : 5_000,
+      );
+      if (Date.now() + wait < deadline - 1_000) {
+        await sleepMs(wait);
+        continue;
+      }
+    }
+    console.error("[reclaim] assignLicense failed:", res.status);
+    throw new ReclaimWriteError(
+      res.status,
+      writeErrorMessage(res.status, message),
+    );
   }
 }

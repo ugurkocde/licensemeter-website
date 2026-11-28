@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Card } from "~/components/ui";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import {
+  ReclaimContinue,
   ReclaimDecision,
   SwitchWorkspaceButton,
 } from "~/components/workspace/ReclaimRequests";
@@ -21,6 +22,8 @@ import {
 import { RECLAIM_ACTION_LABELS } from "~/lib/reclaimStatus";
 
 export const metadata: Metadata = { title: "Reclaim request" };
+// Approving runs the removal in the same request.
+export const maxDuration = 300;
 
 export default async function ReclaimRequestPage({
   params,
@@ -29,6 +32,7 @@ export default async function ReclaimRequestPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const stalled = (await searchParams).run === "stalled";
   const ctx = await requireAccess("viewer");
   const { id } = await params;
   if (!GUID.test(id)) notFound();
@@ -86,6 +90,16 @@ export default async function ReclaimRequestPage({
         </p>
       </header>
 
+      {stalled && batch.status !== "done" && (
+        <p
+          role="alert"
+          className="bg-gold-soft text-ink rounded-xl p-4 text-sm"
+        >
+          The request is approved, but LicenseMeter could not start removing
+          licenses. Check that reclaim is still connected, then Continue.
+        </p>
+      )}
+
       <Card title="Decision">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-ink-faint">Approval rule</dt>
@@ -111,23 +125,64 @@ export default async function ReclaimRequestPage({
             </>
           )}
         </dl>
-        {(pending || batch.status === "approved") && isAdmin && !demo && (
-          <div className="border-line mt-4 border-t pt-4">
-            <p className="text-ink-soft mb-3 text-sm">
-              {!pending
-                ? "Approved, but no license has been removed yet. You can still stop it."
-                : isRequester
-                  ? "A different admin or owner approves this request. You can cancel it until then."
-                  : "Approving lets LicenseMeter remove the licenses below. It checks each user in Microsoft again first."}
-            </p>
-            <ReclaimDecision
-              batchId={batch.id}
-              isRequester={isRequester || !pending}
-              canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
-            />
-          </div>
-        )}
+        {(pending ||
+          batch.status === "approved" ||
+          batch.status === "running") &&
+          isAdmin &&
+          !demo && (
+            <div className="border-line mt-4 border-t pt-4">
+              <p className="text-ink-soft mb-3 text-sm">
+                {batch.status === "running"
+                  ? "Removal has started. Stopping leaves the users not reached yet as they are; removals already done stay undoable."
+                  : !pending
+                    ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
+                    : isRequester
+                      ? "A different admin or owner approves this request. You can cancel it until then."
+                      : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
+              </p>
+              <ReclaimDecision
+                batchId={batch.id}
+                isRequester={isRequester || !pending}
+                cancelLabel={
+                  batch.status === "running" ? "Stop the rest" : undefined
+                }
+                canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
+              />
+            </div>
+          )}
       </Card>
+
+      {(batch.status === "approved" || batch.status === "running") && (
+        <Card title="Removal">
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-ink-soft">
+              {actions.some((a) => a.status === "queued")
+                ? "Some users were not reached yet, for example because Microsoft was busy or the run hit its time limit. Continue to remove the rest."
+                : "LicenseMeter is removing the licenses. Reload this page in a minute. If a run was cut off, Continue works again 10 minutes after it started."}
+            </p>
+            {isAdmin && !demo && hasFeature(ctx.entitlement, "reclaim") && (
+              <ReclaimContinue batchId={batch.id} />
+            )}
+          </div>
+        </Card>
+      )}
+
+      {batch.status === "done" && (
+        <p className="text-ink-soft -mt-2 text-sm">
+          {[
+            ["removed", "removed"],
+            ["skipped", "skipped"],
+            ["failed", "failed"],
+          ]
+            .map(([status, label]) => {
+              const n = actions.filter((a) => a.status === status).length;
+              return n > 0 ? `${n} ${label}` : null;
+            })
+            .filter(Boolean)
+            .join(", ")}
+          . Savings from removed licenses are in the savings ledger.
+        </p>
+      )}
 
       <Card title="Users">
         <ul className="divide-line -my-2 divide-y">
@@ -146,18 +201,37 @@ export default async function ReclaimRequestPage({
                   </p>
                 )}
                 <p className="text-ink-soft mt-1">
-                  {a.licenses.map((l) => l.name).join(", ")}
+                  {(a.removed
+                    ? a.licenses.filter((l) =>
+                        a.removed!.some(
+                          (r) =>
+                            r.skuId.toLowerCase() === l.skuId.toLowerCase(),
+                        ),
+                      )
+                    : a.licenses
+                  )
+                    .map((l) => l.name)
+                    .join(", ")}
                 </p>
                 {a.error && (
-                  <p className="text-danger-text mt-1 text-xs">{a.error}</p>
+                  <p
+                    className={`mt-1 text-xs ${a.status === "failed" || a.status === "restore_failed" ? "text-danger-text" : "text-ink-soft"}`}
+                  >
+                    {a.error}
+                  </p>
                 )}
               </div>
               <div className="flex shrink-0 flex-col gap-1 sm:items-end">
                 <span className="tnum text-ink">
                   {fmtMoney(a.monthlyCents, batch.currency)}/mo
                 </span>
-                <span className="text-ink-faint text-xs">
+                <span
+                  className={`text-xs ${a.status === "removed" ? "text-good-text font-medium" : a.status === "failed" ? "text-danger-text font-medium" : "text-ink-faint"}`}
+                >
                   {RECLAIM_ACTION_LABELS[a.status]}
+                  {a.executedAt && a.status === "removed"
+                    ? ` ${fmtDateTime(a.executedAt)}`
+                    : ""}
                 </span>
               </div>
             </li>

@@ -94,6 +94,9 @@ export type ReclaimLicense = {
   skuId: string;
   name: string;
   monthlyCents: number;
+  /** The finding that priced this license, for the savings ledger. */
+  findingId?: string;
+  rule?: WasteRuleId;
 };
 
 /** A license as Microsoft held it right before removal. */
@@ -232,6 +235,7 @@ export type AuditAction =
   | "reclaim_approved"
   | "reclaim_rejected"
   | "reclaim_cancelled"
+  | "reclaim_executed"
   | "connector_disconnected"
   | "workspace_switched"
   | "invite_resent"

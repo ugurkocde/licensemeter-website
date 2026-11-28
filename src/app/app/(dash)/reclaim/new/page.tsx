@@ -23,6 +23,8 @@ import {
 import { loadReclaimPlan } from "~/server/reclaim/requests";
 
 export const metadata: Metadata = { title: "Request reclaim" };
+// Under one-admin approval, filing the request runs the removal.
+export const maxDuration = 300;
 
 const LicenseLine = ({ license }: { license: LicenseCheck }) => (
   <li className="flex flex-wrap items-baseline gap-x-2">

@@ -255,6 +255,18 @@ export async function closeReclaimRequest(
   batchId: string,
 ): Promise<DecisionResult> {
   const batch = await loadBatch(ctx.tenant.id, batchId);
+  if (batch?.status === "running") {
+    // Part-way through: the users not reached yet are left as they are.
+    const stopped = await db.transaction(async (tx) => {
+      await stopRunning(tx, [batchId]);
+      return tx.query.reclaimBatches.findFirst({
+        where: eq(reclaimBatches.id, batchId),
+      });
+    });
+    return stopped
+      ? { ok: true, batch: stopped }
+      : { ok: false, error: "This request can no longer be stopped." };
+  }
   if (batch?.status !== "pending_approval" && batch?.status !== "approved")
     return { ok: false, error: "This request can no longer be stopped." };
   const own = batch.requestedByOid === ctx.user.oid;
@@ -326,8 +338,36 @@ export const listBatches = (tenantId: string, limit = 50) =>
   });
 
 /**
- * Stops every request that has not started removing anything: on
- * disconnect, and for requests past their time to live.
+ * Stops requests that are part-way through: users not reached yet are
+ * cancelled, and a request with no user mid-change is done. A run still
+ * holding the request finds nothing left to claim and finishes it.
+ */
+async function stopRunning(tx: Tx, batchIds: string[]): Promise<void> {
+  if (batchIds.length === 0) return;
+  await tx
+    .update(reclaimActions)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        inArray(reclaimActions.batchId, batchIds),
+        eq(reclaimActions.status, "queued"),
+      ),
+    );
+  await tx
+    .update(reclaimBatches)
+    .set({ status: "done", finishedAt: new Date() })
+    .where(
+      and(
+        inArray(reclaimBatches.id, batchIds),
+        eq(reclaimBatches.status, "running"),
+        sql`not exists (select 1 from ${reclaimActions} where ${reclaimActions.batchId} = ${reclaimBatches.id} and ${reclaimActions.status} = 'removing')`,
+      ),
+    );
+}
+
+/**
+ * Stops every request that is still open, on disconnect and for requests
+ * past their time to live.
  */
 export async function cancelOpenRequests(
   tenantId: string | null,
@@ -337,14 +377,34 @@ export async function cancelOpenRequests(
 }
 
 /**
- * The same inside a caller's transaction. A system cancellation names no
- * decider, so the request is never shown as cancelled by its approver.
+ * The same inside a caller's transaction. Requests part-way through are
+ * stopped too. A system cancellation names no decider, so the request is
+ * never shown as cancelled by its approver.
  */
 export async function cancelOpenRequestsIn(
   tx: Tx,
   tenantId: string | null,
   olderThan?: Date,
 ): Promise<number> {
+  const running = await tx
+    .select({ id: reclaimBatches.id })
+    .from(reclaimBatches)
+    .where(
+      and(
+        tenantId ? eq(reclaimBatches.tenantId, tenantId) : undefined,
+        eq(reclaimBatches.status, "running"),
+        olderThan
+          ? lt(
+              sql`coalesce(${reclaimBatches.decidedAt}, ${reclaimBatches.createdAt})`,
+              olderThan,
+            )
+          : undefined,
+      ),
+    );
+  await stopRunning(
+    tx,
+    running.map((r) => r.id),
+  );
   const rows = await tx
     .update(reclaimBatches)
     .set({ status: "cancelled", decidedByOid: null, decidedAt: new Date() })
@@ -369,7 +429,7 @@ export async function cancelOpenRequestsIn(
           eq(reclaimActions.status, "queued"),
         ),
       );
-  return rows.length;
+  return rows.length + running.length;
 }
 
 /**
