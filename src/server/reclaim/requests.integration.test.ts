@@ -46,6 +46,11 @@ vi.mock("~/server/db", () => ({
   ),
   schema,
 }));
+// Removal itself is covered in execute.integration.test.ts.
+vi.mock("~/server/reclaim/execute", () => ({
+  runReclaimBatch: () =>
+    Promise.resolve({ removed: 0, skipped: 0, failed: 0, remaining: 0 }),
+}));
 vi.mock("~/server/rateLimit", () => ({
   rateLimitDurable: () => Promise.resolve(true),
 }));

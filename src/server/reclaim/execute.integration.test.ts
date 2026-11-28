@@ -7,6 +7,7 @@ import { entitlementOf } from "~/server/entitlement";
 import { freshDb, seedTenant, type TestDb } from "~/server/mcp/testHarness";
 import { savingsSubjectKey } from "~/server/retention";
 import { reconcileSavings, savingsSubjects } from "~/server/savings/reconcile";
+import type * as GraphModule from "./graph";
 
 /**
  * License removal against a real database. Microsoft is a fixture: the live
@@ -71,7 +72,7 @@ vi.mock("~/server/graph/msConnection", () => ({
     }),
 }));
 vi.mock("./graph", async (original) => ({
-  ...(await original<typeof import("./graph")>()),
+  ...(await original<typeof GraphModule>()),
   reclaimToken: () => Promise.resolve("reclaim-token"),
 }));
 
@@ -88,7 +89,7 @@ beforeEach(() => {
     const user = decodeURIComponent(match[1]!);
     writes.push({
       user,
-      body: JSON.parse(String(init?.body)),
+      body: JSON.parse(init?.body as string) as unknown,
       auth: new Headers(init?.headers).get("authorization"),
     });
     return respond(user);
@@ -258,6 +259,10 @@ describe("approving a request removes the licenses", () => {
       reversedAt: null,
     });
     expect(action!.ledgerEntryIds).toEqual([entries[0]!.id]);
+    const stored = await currentDb.query.tenantUsers.findFirst({
+      where: eq(schema.tenantUsers.graphId, "u1"),
+    });
+    expect(stored?.licenses).toEqual([]);
     const finding = await currentDb.query.findings.findFirst({
       where: eq(schema.findings.id, f),
     });
@@ -494,5 +499,28 @@ describe("removableNow", () => {
     ).toEqual([]);
     expect(removableNow([E3], live([state(GROUP)])).remove).toEqual([]);
     expect(removableNow([E5], live([state(null)])).skipped).toEqual([E5]);
+  });
+});
+
+describe("a refused reclaim token", () => {
+  it("leaves the request approved and free to continue", async () => {
+    const graph = await import("./graph");
+    const spy = vi
+      .spyOn(graph, "reclaimToken")
+      .mockRejectedValueOnce(new graph.ReclaimError("consent"));
+    try {
+      const f = await seedUser("u1", [E3]);
+      const { batchId, approved } = await fileAndApprove([f]);
+      expect(approved.ok).toBe(false);
+      const batch = await currentDb.query.reclaimBatches.findFirst({
+        where: eq(schema.reclaimBatches.id, batchId),
+      });
+      expect(batch?.status).toBe("approved");
+      expect(writes).toEqual([]);
+      expect(await continueReclaim(batchId)).toEqual({ ok: true });
+      expect((await actions())[0]?.status).toBe("removed");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

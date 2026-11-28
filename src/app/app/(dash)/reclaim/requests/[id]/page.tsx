@@ -121,6 +121,23 @@ export default async function ReclaimRequestPage({
         </Card>
       )}
 
+      {batch.status === "done" && (
+        <p className="text-ink-soft -mt-2 text-sm">
+          {[
+            ["removed", "removed"],
+            ["skipped", "skipped"],
+            ["failed", "failed"],
+          ]
+            .map(([status, label]) => {
+              const n = actions.filter((a) => a.status === status).length;
+              return n > 0 ? `${n} ${label}` : null;
+            })
+            .filter(Boolean)
+            .join(", ")}
+          . Savings from removed licenses are in the savings ledger.
+        </p>
+      )}
+
       <Card title="Users">
         <ul className="divide-line -my-2 divide-y">
           {actions.map((a) => (
@@ -139,15 +156,24 @@ export default async function ReclaimRequestPage({
                   {a.licenses.map((l) => l.name).join(", ")}
                 </p>
                 {a.error && (
-                  <p className="text-danger-text mt-1 text-xs">{a.error}</p>
+                  <p
+                    className={`mt-1 text-xs ${a.status === "failed" || a.status === "restore_failed" ? "text-danger-text" : "text-ink-soft"}`}
+                  >
+                    {a.error}
+                  </p>
                 )}
               </div>
               <div className="flex shrink-0 flex-col gap-1 sm:items-end">
                 <span className="tnum text-ink">
                   {fmtMoney(a.monthlyCents, batch.currency)}/mo
                 </span>
-                <span className="text-ink-faint text-xs">
+                <span
+                  className={`text-xs ${a.status === "removed" ? "text-good-text font-medium" : a.status === "failed" ? "text-danger-text font-medium" : "text-ink-faint"}`}
+                >
                   {RECLAIM_ACTION_LABELS[a.status]}
+                  {a.executedAt && a.status === "removed"
+                    ? ` ${fmtDateTime(a.executedAt)}`
+                    : ""}
                 </span>
               </div>
             </li>

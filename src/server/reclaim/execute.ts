@@ -8,7 +8,7 @@ import {
   reclaimActions,
   reclaimBatches,
   savingsLedger,
-  type TenantRow,
+  tenantUsers,
 } from "~/server/db/schema";
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
 import type { MsGraphClient } from "~/server/graph/msGraph";
@@ -99,6 +99,10 @@ export async function runReclaimBatch(
   const result: RunResult = { removed: 0, skipped: 0, failed: 0, remaining: 0 };
   if (!reclaimReady(connection, ctx.tenant.tid))
     throw new ReclaimError("consent");
+  // Credentials first: a refused token leaves the request approved and free
+  // to retry, instead of holding the run lease.
+  const token = await reclaimToken(reclaimCredentialOf(connection));
+  const reader = await msGraphClientForTenant(ctx.tenant, deadline);
   // startedAt is the run's lease: one run at a time, and a run that was cut
   // off can be taken over once its lease is stale.
   const staleBefore = new Date(Date.now() - STALE_MS);
@@ -145,11 +149,6 @@ export async function runReclaimBatch(
     ),
   });
   if (queued.length > 0) {
-    const token = await reclaimToken(reclaimCredentialOf(connection));
-    const reader = await msGraphClientForTenant(
-      ctx.tenant as TenantRow,
-      deadline,
-    );
     for (const action of queued) {
       if (Date.now() > deadline - RESERVE_MS) {
         result.remaining++;
@@ -284,6 +283,28 @@ async function removeForUser(
         undoUntil: new Date(now.getTime() + UNDO_DAYS * DAY_MS),
       })
       .where(eq(reclaimActions.id, action.id));
+    // Show the change before the next sync re-reads the directory.
+    const stored = await tx.query.tenantUsers.findFirst({
+      where: and(
+        eq(tenantUsers.tenantId, ctx.tenant.id),
+        eq(tenantUsers.graphId, action.graphUserId),
+      ),
+      columns: { licenses: true },
+    });
+    if (stored)
+      await tx
+        .update(tenantUsers)
+        .set({
+          licenses: stored.licenses.filter(
+            (l) => !removedIds.has(l.skuId.toLowerCase()),
+          ),
+        })
+        .where(
+          and(
+            eq(tenantUsers.tenantId, ctx.tenant.id),
+            eq(tenantUsers.graphId, action.graphUserId),
+          ),
+        );
     await resolveFindings(
       tx,
       ctx.tenant.id,
