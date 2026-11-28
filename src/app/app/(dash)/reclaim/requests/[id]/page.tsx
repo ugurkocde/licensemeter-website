@@ -14,6 +14,10 @@ import { GUID } from "~/lib/metering";
 import { APPROVAL_MODES } from "~/lib/reclaim";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
+import {
+  loadReclaimConnection,
+  reclaimReady,
+} from "~/server/reclaim/connection";
 import { loadBatch, loadBatchActions } from "~/server/reclaim/requests";
 import { RECLAIM_ACTION_LABELS } from "~/lib/reclaimStatus";
 
@@ -40,6 +44,10 @@ export default async function ReclaimRequestPage({
   const isRequester = batch.requestedByOid === ctx.user.oid;
   const pending = batch.status === "pending_approval";
   const now = Date.now();
+  const undoReady = reclaimReady(
+    await loadReclaimConnection(ctx.tenant.id),
+    ctx.tenant.tid,
+  );
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
@@ -213,7 +221,8 @@ export default async function ReclaimRequestPage({
                   a.undoUntil &&
                   a.undoUntil.getTime() > now &&
                   isAdmin &&
-                  !demo && (
+                  !demo &&
+                  undoReady && (
                     <ReclaimUndoButton
                       actionId={a.id}
                       daysLeft={Math.max(

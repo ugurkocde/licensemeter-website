@@ -837,3 +837,111 @@ describe("undo within 14 days", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("undo review follow-ups", () => {
+  const removeOne = async () => {
+    const f = await seedUser("u1", [E3]);
+    await fileAndApprove([f]);
+    const [action] = await actions();
+    liveUsers.set("u1", {
+      id: "u1",
+      accountEnabled: true,
+      assignedLicenses: [],
+      licenseAssignmentStates: [],
+    });
+    subscribedSkus = [
+      {
+        skuId: E3,
+        consumedUnits: 9,
+        prepaidUnits: { enabled: 10, suspended: 0, warning: 0 },
+      },
+    ];
+    writes.length = 0;
+    return { finding: f, action: action! };
+  };
+
+  it("marks reopened findings as seen at the restore, so an older sync skips them", async () => {
+    const { finding, action } = await removeOne();
+    const before = Date.now();
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    const f = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, finding),
+    });
+    expect(f?.lastSeenAt.getTime()).toBeGreaterThanOrEqual(before);
+    const [after] = await actions();
+    expect(after?.undoneAt?.getTime()).toBe(f?.lastSeenAt.getTime());
+  });
+
+  it("refuses while the user is in another open request, with a clear message", async () => {
+    const { action } = await removeOne();
+    // A second request for the same user is waiting.
+    const [other] = await currentDb
+      .insert(schema.reclaimBatches)
+      .values({
+        tenantId: tenant.id,
+        approvalMode: "two_person",
+        requestedByOid: "alice",
+        seats: 1,
+        monthlyCents: 100,
+        currency: "EUR",
+      })
+      .returning();
+    await currentDb.insert(schema.reclaimActions).values({
+      tenantId: tenant.id,
+      batchId: other!.id,
+      graphUserId: "u1",
+      licenses: [],
+      monthlyCents: 100,
+    });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/open reclaim request/);
+    expect(writes).toEqual([]);
+  });
+
+  it("restores once when two undos race", async () => {
+    const { action } = await removeOne();
+    const [a, b] = await Promise.all([
+      undoReclaim(action.id),
+      undoReclaim(action.id),
+    ]);
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    expect(writes).toHaveLength(1);
+  });
+
+  it("keeps the removal undoable and the ledger untouched when Microsoft refuses", async () => {
+    const { action } = await removeOne();
+    respond = () =>
+      new Response(JSON.stringify({ error: { message: "Forbidden" } }), {
+        status: 403,
+      });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    const [after] = await actions();
+    expect(after).toMatchObject({ status: "removed", undoneAt: null });
+    expect((await ledger())[0]?.reversedAt).toBeNull();
+  });
+
+  it("lets an undo that was cut off be tried again", async () => {
+    const { action } = await removeOne();
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({
+        status: "restoring",
+        undoneAt: new Date(Date.now() - 11 * 60_000),
+      })
+      .where(eq(schema.reclaimActions.id, action.id));
+    expect(await undoReclaim(action.id)).toEqual({ ok: true });
+    expect((await actions())[0]?.status).toBe("restored");
+  });
+
+  it("does not offer or run undo while write access needs attention", async () => {
+    const { action } = await removeOne();
+    await currentDb
+      .update(schema.reclaimConnections)
+      .set({ lastVerifyError: "consent" });
+    const res = await undoReclaim(action.id);
+    expect(res.ok).toBe(false);
+    expect(writes).toEqual([]);
+  });
+});

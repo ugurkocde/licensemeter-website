@@ -35,7 +35,8 @@ export async function reclaimedSince(
     .where(
       and(
         eq(reclaimActions.tenantId, tenantId),
-        inArray(reclaimActions.status, ["removed", "restored"]),
+        // A restore still in flight has not changed anything yet.
+        inArray(reclaimActions.status, ["removed", "restoring", "restored"]),
         or(
           gte(reclaimActions.executedAt, since),
           gte(reclaimActions.undoneAt, since),

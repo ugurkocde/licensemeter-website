@@ -35,6 +35,8 @@ import { listBatches, type BatchRow } from "~/server/reclaim/requests";
 import { listUndoable } from "~/server/reclaim/undo";
 
 export const metadata: Metadata = { title: "One-click reclaim" };
+// An undo runs in the same request: a token, two reads and one write.
+export const maxDuration = 300;
 
 const ERRORS: Record<string, string> = {
   ...RECLAIM_ERRORS,
@@ -179,6 +181,8 @@ export default async function ReclaimPage({
   const connection = await loadReclaimConnection(ctx.tenant.id);
   const batches = await listBatches(ctx.tenant.id);
   const undoable = await listUndoable(ctx.tenant.id);
+  // Undo needs working write access, on any plan.
+  const undoReady = reclaimReady(connection, ctx.tenant.tid);
   const now = Date.now();
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
@@ -216,9 +220,15 @@ export default async function ReclaimPage({
         {undoable.length > 0 && (
           <Card title="Undo available">
             <p className="text-ink-soft mb-3 text-sm">
-              Removals stay undoable for 14 days on every plan.
+              {undoReady
+                ? "Removals stay undoable for 14 days on every plan, as long as reclaim stays connected and a seat is free."
+                : "Reclaim write access is not connected, so these removals cannot be undone here. Assign the licenses again in the Microsoft 365 admin center, or reconnect reclaim."}
             </p>
-            <Undoable rows={undoable} canUndo={isAdmin && !demo} now={now} />
+            <Undoable
+              rows={undoable}
+              canUndo={isAdmin && !demo && undoReady}
+              now={now}
+            />
           </Card>
         )}
         {batches.length > 0 && (
@@ -412,10 +422,15 @@ export default async function ReclaimPage({
       {undoable.length > 0 && (
         <Card title="Undo available">
           <p className="text-ink-soft mb-3 text-sm">
-            Undo gives the user the same licenses back, with the same disabled
-            service plans, if a seat is free.
+            {undoReady
+              ? "Undo gives the user the same licenses back, with the same disabled service plans, if a seat is free."
+              : "Reclaim write access needs attention (see above), so these removals cannot be undone until it is verified again."}
           </p>
-          <Undoable rows={undoable} canUndo={isAdmin && !demo} now={now} />
+          <Undoable
+            rows={undoable}
+            canUndo={isAdmin && !demo && undoReady}
+            now={now}
+          />
         </Card>
       )}
 

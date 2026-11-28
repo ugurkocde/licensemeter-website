@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 
 import type { AccessContext } from "~/server/access";
 import { audit } from "~/server/audit";
@@ -12,6 +12,8 @@ import {
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
 import { lockTenantForWorkspaceUpdate } from "~/server/sync/lockTenant";
 import type { UserLicense } from "~/server/types";
+import { isUniqueViolation } from "~/server/db/errors";
+import { LEASE_MS } from "./execute";
 import {
   loadReclaimConnection,
   reclaimCredentialOf,
@@ -28,13 +30,31 @@ export type UndoResult = { ok: true } | { ok: false; error: string };
 
 const UNDO_BUDGET_MS = 60_000;
 
+/** The write's answer was lost and Microsoft does not show the result yet. */
+class UnclearRestore extends Error {}
+
+const staleRestore = (
+  row: { status: string; undoneAt: Date | null },
+  now: Date,
+) =>
+  row.status === "restoring" &&
+  row.undoneAt !== null &&
+  row.undoneAt.getTime() < now.getTime() - LEASE_MS;
+
 /** Removals of this workspace that can still be undone, newest first. */
 export const listUndoable = (tenantId: string, now = new Date()) =>
   db.query.reclaimActions.findMany({
     where: and(
       eq(reclaimActions.tenantId, tenantId),
-      eq(reclaimActions.status, "removed"),
       gt(reclaimActions.undoUntil, now),
+      or(
+        eq(reclaimActions.status, "removed"),
+        // An undo that was cut off can be tried again.
+        and(
+          eq(reclaimActions.status, "restoring"),
+          lt(reclaimActions.undoneAt, new Date(now.getTime() - LEASE_MS)),
+        ),
+      ),
     ),
     orderBy: [desc(reclaimActions.executedAt)],
     limit: 100,
@@ -62,18 +82,66 @@ export async function undoReclaimAction(
       error:
         "Reclaim write access is not connected, so LicenseMeter cannot restore the license. Assign it again in the Microsoft 365 admin center.",
     };
-  const [action] = await db
-    .update(reclaimActions)
-    .set({ status: "restoring", error: null })
-    .where(
-      and(
-        eq(reclaimActions.id, actionId),
-        eq(reclaimActions.tenantId, ctx.tenant.id),
-        eq(reclaimActions.status, "removed"),
-        gt(reclaimActions.undoUntil, now),
-      ),
-    )
-    .returning();
+  const target = await db.query.reclaimActions.findFirst({
+    where: and(
+      eq(reclaimActions.id, actionId),
+      eq(reclaimActions.tenantId, ctx.tenant.id),
+    ),
+    columns: { graphUserId: true },
+  });
+  if (!target)
+    return { ok: false, error: "This removal can no longer be undone here." };
+  // One open change per user: a queued removal in another request would
+  // collide with this restore.
+  const busy = await db.query.reclaimActions.findFirst({
+    where: and(
+      eq(reclaimActions.tenantId, ctx.tenant.id),
+      eq(reclaimActions.graphUserId, target.graphUserId),
+      inArray(reclaimActions.status, ["queued", "removing", "restoring"]),
+    ),
+    columns: { id: true, status: true, undoneAt: true },
+  });
+  if (busy && !(busy.id === actionId && staleRestore(busy, now)))
+    return {
+      ok: false,
+      error:
+        busy.id === actionId
+          ? "This undo is already running. Reload the page in a minute."
+          : "This user is in an open reclaim request. Finish or cancel it first.",
+    };
+  let claimed;
+  try {
+    // undoneAt holds the claim time while restoring, so an undo cut off
+    // mid-way can be taken over; it gets its final value once Microsoft
+    // confirmed the restore.
+    [claimed] = await db
+      .update(reclaimActions)
+      .set({ status: "restoring", error: null, undoneAt: now })
+      .where(
+        and(
+          eq(reclaimActions.id, actionId),
+          eq(reclaimActions.tenantId, ctx.tenant.id),
+          gt(reclaimActions.undoUntil, now),
+          or(
+            eq(reclaimActions.status, "removed"),
+            and(
+              eq(reclaimActions.status, "restoring"),
+              lt(reclaimActions.undoneAt, new Date(now.getTime() - LEASE_MS)),
+            ),
+          ),
+        ),
+      )
+      .returning();
+  } catch (err) {
+    if (isUniqueViolation(err))
+      return {
+        ok: false,
+        error:
+          "This user is in an open reclaim request. Finish or cancel it first.",
+      };
+    throw err;
+  }
+  const action = claimed;
   if (!action)
     return {
       ok: false,
@@ -82,7 +150,7 @@ export async function undoReclaimAction(
   const back = async (error: string): Promise<UndoResult> => {
     await db
       .update(reclaimActions)
-      .set({ status: "removed", error })
+      .set({ status: "removed", error, undoneAt: null })
       .where(eq(reclaimActions.id, action.id));
     return { ok: false, error };
   };
@@ -145,7 +213,9 @@ export async function undoReclaimAction(
           again?.assignedLicenses.map((l) => l.skuId.toLowerCase()),
         );
         if (!addLicenses.every((l) => back.has(l.skuId.toLowerCase())))
-          throw err;
+          throw err instanceof ReclaimWriteError && err.status === 504
+            ? err
+            : new UnclearRestore();
       }
     }
   } catch (err) {
@@ -154,11 +224,17 @@ export async function undoReclaimAction(
       err instanceof Error ? err.message : String(err),
     );
     return back(
-      err instanceof ReclaimWriteError
-        ? err.message
-        : `Nothing was restored: ${reclaimErrorText(err)}`,
+      err instanceof UnclearRestore
+        ? "The restore may not have finished. Check the user in Microsoft 365, or undo again."
+        : err instanceof ReclaimWriteError
+          ? err.status === 504
+            ? "The undo reached its time limit before Microsoft answered. Undo again."
+            : err.message
+          : `Nothing was restored: ${reclaimErrorText(err)}`,
     );
   }
+  // From here the license is back in Microsoft.
+  const restoredAt = new Date();
 
   const save = async () => {
     await db.transaction(async (tx) => {
@@ -170,7 +246,7 @@ export async function undoReclaimAction(
         .set({
           status: "restored",
           error: null,
-          undoneAt: now,
+          undoneAt: restoredAt,
           undoneByOid: ctx.user.oid,
         })
         .where(eq(reclaimActions.id, action.id));
@@ -179,7 +255,7 @@ export async function undoReclaimAction(
         await tx
           .update(savingsLedger)
           .set({
-            reversedAt: sql`greatest(${savingsLedger.realizedAt}, ${now.toISOString()}::timestamptz)`,
+            reversedAt: sql`greatest(${savingsLedger.realizedAt}, ${restoredAt.toISOString()}::timestamptz)`,
           })
           .where(
             and(
@@ -192,7 +268,14 @@ export async function undoReclaimAction(
       if (action.executedAt)
         await tx
           .update(findings)
-          .set({ status: "open", resolvedAt: null, resolutionReason: null })
+          .set({
+            status: "open",
+            resolvedAt: null,
+            resolutionReason: null,
+            // A sync that read Microsoft before the restore must not
+            // resolve these again from its stale view.
+            lastSeenAt: restoredAt,
+          })
           .where(
             and(
               eq(findings.tenantId, ctx.tenant.id),
@@ -246,10 +329,17 @@ export async function undoReclaimAction(
       .set({
         status: "restored",
         error: null,
-        undoneAt: now,
+        undoneAt: restoredAt,
         undoneByOid: ctx.user.oid,
       })
-      .where(eq(reclaimActions.id, action.id));
+      .where(eq(reclaimActions.id, action.id))
+      .catch((e: unknown) =>
+        // Left restoring: the next undo of this row takes it over.
+        console.error(
+          "[reclaim] recording an undo failed:",
+          e instanceof Error ? e.message : String(e),
+        ),
+      );
   }
   await audit(ctx, "reclaim_undone", {
     actionId: action.id,
