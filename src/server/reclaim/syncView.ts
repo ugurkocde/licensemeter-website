@@ -78,6 +78,8 @@ export function applyReclaimed(
   skusReadAt: Date,
 ): void {
   if (changes.length === 0) return;
+  // Every change is applied on its own, in order, so a user in several
+  // requests during one sync loses every license any of them removed.
   const usersById = new Map(users.map((u) => [u.id, u]));
   const skusById = new Map(skus.map((s) => [s.skuId.toLowerCase(), s]));
   for (const change of changes) {

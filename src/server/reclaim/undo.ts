@@ -199,11 +199,13 @@ export async function undoReclaimAction(
           deadline,
         );
       } catch (err) {
-        // A definite refusal stands. Otherwise the answer may have been
-        // lost after Microsoft applied it: ask again.
+        // A definite refusal stands, unless an earlier attempt (a 503) may
+        // have applied. Otherwise the answer may have been lost after
+        // Microsoft applied it: ask again.
         if (
           err instanceof ReclaimWriteError &&
-          ![429, 503, 504].includes(err.status)
+          ![429, 503, 504].includes(err.status) &&
+          !err.maybeApplied
         )
           throw err;
         const again = await reader
