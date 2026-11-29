@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 
 import { db } from "~/server/db";
 import { reclaimActions, reclaimBatches, tenants } from "~/server/db/schema";
@@ -31,6 +31,9 @@ export async function cancelPendingWithoutReclaim(
       where: eq(tenants.id, tenantId),
     });
     if (!tenant) continue;
+    // Taken before the plan is read: a request filed after this moment was
+    // filed on a plan with reclaim (an upgrade in between), so it is kept.
+    const checkedAt = new Date();
     if (hasFeature(await entitlementFor(tenant, now), "reclaim")) continue;
     cancelled += await db.transaction(async (tx) => {
       // Only rows still pending: an approval that committed first wins.
@@ -41,6 +44,7 @@ export async function cancelPendingWithoutReclaim(
           and(
             eq(reclaimBatches.tenantId, tenantId),
             eq(reclaimBatches.status, "pending_approval"),
+            lt(reclaimBatches.createdAt, checkedAt),
           ),
         )
         .returning({ id: reclaimBatches.id });

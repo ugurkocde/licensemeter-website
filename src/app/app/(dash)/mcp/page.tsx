@@ -101,7 +101,8 @@ export default async function McpPage() {
             The MCP endpoint refuses{" "}
             {activeCount === 1 ? "this token" : `these ${activeCount} tokens`}{" "}
             while the plan does not include the MCP server. Nothing was deleted:
-            they work again after an upgrade, unless you revoke them.
+            after an upgrade, tokens that have not expired or been revoked work
+            again.
           </PausedNotice>
         )}
         <FeatureLockPanel

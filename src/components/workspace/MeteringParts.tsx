@@ -20,8 +20,10 @@ export function MeteringLocked({
       {view.connection && (
         <PausedNotice>
           LicenseMeter does not read metering results from Intune while the plan
-          does not include Software Metering. The setup is kept and reading
-          resumes after an upgrade.
+          does not include Software Metering. The setup is kept.{" "}
+          {view.connection.consentedAt
+            ? "Reading resumes after an upgrade."
+            : "After an upgrade, an admin still completes Microsoft consent before reading starts."}
         </PausedNotice>
       )}
       <FeatureLockPanel feature="metering" overQuantity={overQuantity} />

@@ -56,7 +56,7 @@ export function downgradeChanges(
     const parts = ["New reclaim requests and approvals pause."];
     if (setup.reclaimPending > 0)
       parts.push(
-        `${plural(setup.reclaimPending, "request")} waiting for approval ${setup.reclaimPending === 1 ? "is" : "are"} cancelled.`,
+        `${plural(setup.reclaimPending, "request")} waiting for approval ${setup.reclaimPending === 1 ? "is" : "are"} cancelled within a day.`,
       );
     if (setup.reclaimApproved > 0)
       parts.push(

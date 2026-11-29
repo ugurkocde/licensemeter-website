@@ -46,7 +46,7 @@ Each step is its own pull request and waits for Ugur's release gate.
 | One-click reclaim | New requests and approvals pause. Pending requests are cancelled within a day. Approved and running requests can finish. Undo works for 14 days on every plan; write access can always be disconnected. |
 | Savings ledger | The full ledger locks. The realized total stays visible. |
 | Renewals | The savings plan and the 90/60/30-day reminders stop. Tracked contract dates stay. |
-| Executive report | PDF and the monthly finance email stop. Share links answer "not found" until Pro is back and can still be revoked. |
+| Executive report | PDF and the monthly finance email stop. Live share links answer "not found" until Pro is back; snapshot links keep serving their copy until they expire. Both can still be revoked. |
 | MCP server | Tokens are refused until Pro is back and can still be revoked. |
 | Software Metering | Reading from Intune stops. The setup is kept. |
 | History | Charts and exports show 12 months instead of 24. No snapshot is deleted. |

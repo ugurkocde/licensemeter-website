@@ -67,7 +67,7 @@ describe("downgradeChanges", () => {
       "reclaim",
     );
     expect(reclaim).toBe(
-      "New reclaim requests and approvals pause. 1 request waiting for approval is cancelled. 2 approved requests can still finish. 1 removal stays undoable for 14 days, and write access can be disconnected at any time.",
+      "New reclaim requests and approvals pause. 1 request waiting for approval is cancelled within a day. 2 approved requests can still finish. 1 removal stays undoable for 14 days, and write access can be disconnected at any time.",
     );
   });
 

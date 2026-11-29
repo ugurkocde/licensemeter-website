@@ -127,6 +127,22 @@ describe("cancelPendingWithoutReclaim", () => {
     expect(await statusOf(b)).toBe("pending_approval");
   });
 
+  it("keeps a request filed after the plan was checked", async () => {
+    const free = await seedTenant(currentDb, 1);
+    const old = await batch(free.id, "pending_approval");
+    let late = "";
+    const filedDuringCheck = async (tenant: schema.TenantRow) => {
+      // An upgrade and a new request land while the job reads the plan.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      late = await batch(free.id, "pending_approval");
+      return entitlementFor(tenant);
+    };
+
+    expect(await cancelPendingWithoutReclaim(NOW, filedDuringCheck)).toBe(1);
+    expect(await statusOf(old)).toBe("cancelled");
+    expect(await statusOf(late)).toBe("pending_approval");
+  });
+
   it("does nothing when no request is waiting", async () => {
     const free = await seedTenant(currentDb, 1);
     await batch(free.id, "approved");

@@ -179,9 +179,9 @@ export default async function BillingPage({
 
               {entitlement.state === "free" && (
                 <p className="text-ink-soft text-sm">
-                  Free keeps working as it does today. A paid plan only adds
-                  features, and nothing is ever locked or deleted if you go
-                  back.
+                  Free keeps every feature it has today, and your data is never
+                  deleted if you go back. Features from a paid plan pause until
+                  you upgrade again.
                 </p>
               )}
 
