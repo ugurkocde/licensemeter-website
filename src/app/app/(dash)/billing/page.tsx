@@ -17,12 +17,15 @@ import {
   stateLabel,
 } from "~/components/billing/billingView";
 import { Card, Pill } from "~/components/ui";
+import { DowngradeList } from "~/components/workspace/Downgrade";
 import { billingEnabled, env, polarEnabled } from "~/env";
 import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
 import { BILLING_EMAIL, INVOICE_MAILTO } from "~/lib/support";
 import { hasRole, requireAccess } from "~/server/access";
 import { listCoverage } from "~/server/billing/mspAccount";
+import { downgradeChanges } from "~/server/downgrade";
+import { loadDowngradeSetup } from "~/server/downgradeStore";
 import { hasFeature } from "~/server/entitlement";
 
 export const metadata = { title: "Plan and billing" };
@@ -98,6 +101,35 @@ export default async function BillingPage({
   };
   const neverPaid = entitlement.state === "free" && !accountPlanRunning;
 
+  // What this workspace would lose when its plan ends, or what is paused now
+  // that it has. A comp does not end, so it gets no list.
+  const downgradeMode = isDemo
+    ? null
+    : running
+      ? ("pro" as const)
+      : entitlement.state === "free" || overQuantity
+        ? ("free" as const)
+        : null;
+  const downgradeSetup = downgradeMode
+    ? await loadDowngradeSetup(ctx.tenant)
+    : null;
+  // Share links and finance recipients are for owners and admins, as on the
+  // executive report page.
+  const downgradeItems =
+    downgradeMode && downgradeSetup
+      ? downgradeChanges(
+          hasRole(ctx, "admin")
+            ? downgradeSetup
+            : {
+                ...downgradeSetup,
+                shareLinks: 0,
+                snapshotLinks: 0,
+                financeRecipients: 0,
+              },
+          downgradeMode,
+        )
+      : [];
+
   return (
     <Shell>
       {notice && (
@@ -147,9 +179,9 @@ export default async function BillingPage({
 
               {entitlement.state === "free" && (
                 <p className="text-ink-soft text-sm">
-                  Free keeps working as it does today. A paid plan only adds
-                  features, and nothing is ever locked or deleted if you go
-                  back.
+                  Free keeps every feature it has today, and your data is never
+                  deleted if you go back. Features from a paid plan pause until
+                  you upgrade again.
                 </p>
               )}
 
@@ -200,6 +232,14 @@ export default async function BillingPage({
             </div>
           )}
         </Card>
+
+        {downgradeMode && (
+          <DowngradeList
+            items={downgradeItems}
+            mode={downgradeMode}
+            planName={planName(entitlement.plan)}
+          />
+        )}
 
         <section
           aria-labelledby="plans-heading"

@@ -27,6 +27,22 @@ let coverage: MspCoverage;
 
 const listCoverage = vi.fn(async () => coverage);
 
+const EMPTY_SETUP = {
+  currency: "EUR",
+  reclaimConnected: false,
+  reclaimPending: 0,
+  reclaimApproved: 0,
+  reclaimUndoable: 0,
+  realizedMonthlyCents: 0,
+  shareLinks: 0,
+  snapshotLinks: 0,
+  financeRecipients: 0,
+  mcpTokens: 0,
+  meteringConnected: false,
+};
+let setup = EMPTY_SETUP;
+const loadDowngradeSetup = vi.fn(async () => setup);
+
 vi.mock("~/env", () => ({
   env: {
     get MARKETPLACE_OFFER_URL() {
@@ -44,6 +60,7 @@ vi.mock("~/server/access", () => ({
   },
 }));
 vi.mock("~/server/billing/mspAccount", () => ({ listCoverage }));
+vi.mock("~/server/downgradeStore", () => ({ loadDowngradeSetup }));
 vi.mock("~/app/app/(dash)/billing/actions", () => ({
   attachWorkspaceAction: vi.fn(),
   detachWorkspaceAction: vi.fn(),
@@ -123,7 +140,49 @@ beforeEach(() => {
   offerUrl = OFFER_URL;
   coverage = NO_ACCOUNT;
   ctx = ctxWith("owner", null);
+  setup = EMPTY_SETUP;
   listCoverage.mockClear();
+  loadDowngradeSetup.mockClear();
+});
+
+describe.skipIf(BillingPage === null)("what changes when the plan ends", () => {
+  it("lists what changes while Pro runs, also when it is ending", async () => {
+    ctx = ctxWith("owner", record({ cancelAtPeriodEnd: true }));
+    const html = await render();
+    expect(html).toContain("What changes when Pro ends");
+    expect(html).toContain("The full ledger locks.");
+    expect(html).toContain("No snapshot is deleted.");
+  });
+
+  it("shows nothing on Free when nothing from a paid plan is left", async () => {
+    const html = await render();
+    expect(html).not.toContain("Paused on Free");
+    expect(html).not.toContain("What changes when");
+  });
+
+  it("lists what is paused on Free after the plan ended", async () => {
+    setup = { ...EMPTY_SETUP, mcpTokens: 2, shareLinks: 1 };
+    const html = await render();
+    expect(html).toContain("Paused on Free");
+    expect(html).toContain("2 tokens are refused until Pro is back.");
+    expect(html).toContain("1 CFO share link shows");
+  });
+
+  it("hides share link and finance counts from viewers", async () => {
+    ctx = ctxWith("viewer", null);
+    setup = { ...EMPTY_SETUP, shareLinks: 1, financeRecipients: 2 };
+    const html = await render();
+    expect(html).not.toContain("Paused on Free");
+  });
+
+  it("shows no list in the demo or for a comped plan", async () => {
+    setup = { ...EMPTY_SETUP, mcpTokens: 2 };
+    ctx = ctxWith("owner", null, { isDemo: true });
+    expect(await render()).not.toContain("Paused on Free");
+    ctx = ctxWith("owner", record({ source: "comped" }));
+    expect(await render()).not.toContain("What changes when");
+    expect(loadDowngradeSetup).not.toHaveBeenCalled();
+  });
 });
 
 describe.skipIf(BillingPage === null)("billing page", () => {

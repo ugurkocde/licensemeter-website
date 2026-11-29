@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Card, Pill } from "~/components/ui";
+import { PausedNotice } from "~/components/workspace/Downgrade";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
 import { ReclaimUndoButton } from "~/components/workspace/ReclaimRequests";
 import {
@@ -226,6 +227,14 @@ export default async function ReclaimPage({
   if (!hasFeature(ctx.entitlement, "reclaim"))
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-6 pb-8">
+        {(connection !== null || batches.length > 0 || undoable.length > 0) && (
+          <PausedNotice>
+            New reclaim requests and approvals pause. Requests waiting for
+            approval are cancelled within a day; approved requests can still
+            finish. Every removal stays undoable for 14 days, and write access
+            can be disconnected at any time.
+          </PausedNotice>
+        )}
         <FeatureLockPanel
           feature="reclaim"
           overQuantity={ctx.entitlement.state === "overQuantity"}
@@ -264,8 +273,9 @@ export default async function ReclaimPage({
         {connection && isAdmin && !demo && (
           <Card title="Existing connection">
             <p className="text-ink-soft mb-2 text-sm">
-              LicenseMeter does not change licenses while your plan does not
-              include reclaim. You can still remove its write access.
+              New requests and approvals pause while your plan does not include
+              reclaim; requests already approved can still finish. You can
+              remove write access at any time.
             </p>
             <ReclaimDisconnectButton />
           </Card>

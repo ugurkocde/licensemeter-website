@@ -77,6 +77,7 @@ export default async function ReclaimRequestPage({
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
+  const planIncludesReclaim = hasFeature(ctx.entitlement, "reclaim");
   const pending = batch.status === "pending_approval";
   const now = Date.now();
   const undoReady = reclaimReady(
@@ -148,9 +149,11 @@ export default async function ReclaimRequestPage({
                   ? "Removal has started. Stopping leaves the users not reached yet as they are; removals already done stay undoable."
                   : !pending
                     ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
-                    : isRequester
-                      ? "A different admin or owner approves this request. You can cancel it until then."
-                      : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
+                    : !planIncludesReclaim
+                      ? "Paused on Free: this request can no longer be approved and is cancelled within a day. You can cancel it now."
+                      : isRequester
+                        ? "A different admin or owner approves this request. You can cancel it until then."
+                        : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
               </p>
               <ReclaimDecision
                 batchId={batch.id}
@@ -158,7 +161,7 @@ export default async function ReclaimRequestPage({
                 cancelLabel={
                   batch.status === "running" ? "Stop the rest" : undefined
                 }
-                canApprove={pending && hasFeature(ctx.entitlement, "reclaim")}
+                canApprove={pending && planIncludesReclaim}
               />
             </div>
           )}
@@ -172,9 +175,8 @@ export default async function ReclaimRequestPage({
                 ? "Some users were not reached yet, for example because Microsoft was busy or the run hit its time limit. Continue to remove the rest."
                 : "LicenseMeter is removing the licenses. Reload this page in a minute. If a run was cut off, Continue works again 10 minutes after it started."}
             </p>
-            {isAdmin && !demo && hasFeature(ctx.entitlement, "reclaim") && (
-              <ReclaimContinue batchId={batch.id} />
-            )}
+            {/* An approved request may finish after the plan ends. */}
+            {isAdmin && !demo && <ReclaimContinue batchId={batch.id} />}
           </div>
         </Card>
       )}

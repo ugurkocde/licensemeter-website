@@ -154,18 +154,12 @@ const monthPosition = (date: ReturnType<typeof sql>) => {
       / extract(epoch from (${start} + interval '1 month' - ${start})))`;
 };
 
-/** Call only after checking the workspace's savingsLedger entitlement. */
-export async function loadSavingsLedger(
-  tenantId: string,
-  currency: string,
-  now = new Date(),
-) {
-  const months = Array.from({ length: 24 }, (_, i) =>
-    monthStart(now, i - 23)
-      .toISOString()
-      .slice(0, 7),
-  );
-  const since = monthStart(now, -23);
+/**
+ * The ledger rows of one workspace and currency that accrue by `now`, and the
+ * select of their totals: the monthly run-rate still active and the value
+ * accrued so far.
+ */
+function ledgerTotals(tenantId: string, currency: string, now: Date) {
   // A successor keeps the realization date but accrues from the transaction
   // that reversed the original. No calendar time is counted in both rows.
   const accruesAt = sql`case when ${savingsLedger.replacesEntryId} is null
@@ -179,6 +173,42 @@ export async function loadSavingsLedger(
     eq(savingsLedger.currency, currency),
     sql`(${accruesAt}) <= ${now.toISOString()}::timestamptz`,
   );
+  const columns = {
+    runRate: sql<number>`coalesce(sum(${savingsLedger.monthlyCents}) filter (
+        where ${savingsLedger.reversedAt} is null or ${savingsLedger.reversedAt} > ${now.toISOString()}::timestamptz
+      ), 0)::float8`,
+    cumulative: sql<number>`coalesce(round(sum(${savingsLedger.monthlyCents} * (${end} - ${start}))), 0)::float8`,
+  };
+  return { scope, columns };
+}
+
+/**
+ * Only the two totals, never an entry. Free shows these read-only (decided
+ * 2026-11-29); the full ledger needs the savingsLedger feature.
+ */
+export async function loadSavingsTotals(
+  tenantId: string,
+  currency: string,
+  now = new Date(),
+): Promise<{ runRate: number; cumulative: number }> {
+  const { scope, columns } = ledgerTotals(tenantId, currency, now);
+  const [totals] = await db.select(columns).from(savingsLedger).where(scope);
+  return { runRate: totals?.runRate ?? 0, cumulative: totals?.cumulative ?? 0 };
+}
+
+/** Call only after checking the workspace's savingsLedger entitlement. */
+export async function loadSavingsLedger(
+  tenantId: string,
+  currency: string,
+  now = new Date(),
+) {
+  const months = Array.from({ length: 24 }, (_, i) =>
+    monthStart(now, i - 23)
+      .toISOString()
+      .slice(0, 7),
+  );
+  const since = monthStart(now, -23);
+  const { scope, columns } = ledgerTotals(tenantId, currency, now);
   const [entries, resolved, [totals]] = await db.transaction(
     async (tx) =>
       [
@@ -199,15 +229,7 @@ export async function loadSavingsLedger(
           orderBy: [desc(savingsLedger.realizedAt), desc(savingsLedger.id)],
         }),
         await noLongerFlagged(tx, tenantId, since, now),
-        await tx
-          .select({
-            runRate: sql<number>`coalesce(sum(${savingsLedger.monthlyCents}) filter (
-        where ${savingsLedger.reversedAt} is null or ${savingsLedger.reversedAt} > ${now.toISOString()}::timestamptz
-      ), 0)::float8`,
-            cumulative: sql<number>`coalesce(round(sum(${savingsLedger.monthlyCents} * (${end} - ${start}))), 0)::float8`,
-          })
-          .from(savingsLedger)
-          .where(scope),
+        await tx.select(columns).from(savingsLedger).where(scope),
       ] as const,
     ledgerSnapshot,
   );

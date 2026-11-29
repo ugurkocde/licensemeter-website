@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ButtonAnchor, ButtonLink, Card } from "~/components/ui";
+import { PausedNotice } from "~/components/workspace/Downgrade";
 import { ExecutiveReportPreview } from "~/components/workspace/ExecutiveReportPreview";
 import { PlanBadge } from "~/components/workspace/FeatureLock";
 import { savingsTrialLabel } from "~/components/workspace/PriceConfidence";
@@ -38,6 +39,11 @@ export default async function ExecutiveReportPage() {
   ]);
   const now = Date.now();
   const activeLinks = links.filter((l) => l.expiresAt.getTime() > now).length;
+  // Live links need the plan; snapshot links keep serving their copy on Free.
+  const liveLinks = links.filter(
+    (l) => l.mode === "live" && l.expiresAt.getTime() > now,
+  ).length;
+  const snapshotLinks = activeLinks - liveLinks;
   const createBlocked = full
     ? null
     : "Creating share links is included in Pro. Existing links can still be revoked here.";
@@ -80,6 +86,23 @@ export default async function ExecutiveReportPage() {
           This workspace is not covered by your MSP plan.
         </p>
       )}
+      {canManage &&
+        !full &&
+        (activeLinks > 0 || financeRecipients.length > 0) && (
+          <PausedNotice>
+            {[
+              liveLinks > 0 &&
+                `${liveLinks === 1 ? "Your live share link shows" : `Your ${liveLinks} live share links show`} "not found" until Pro is back.`,
+              snapshotLinks > 0 &&
+                `${snapshotLinks === 1 ? "Your snapshot link keeps" : `Your ${snapshotLinks} snapshot links keep`} working until ${snapshotLinks === 1 ? "it expires" : "they expire"}; revoke ${snapshotLinks === 1 ? "it" : "them"} below to stop sharing.`,
+              financeRecipients.length > 0 &&
+                `The monthly email to ${financeRecipients.length} finance ${financeRecipients.length === 1 ? "recipient" : "recipients"} is not sent.`,
+              "Nothing was deleted.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </PausedNotice>
+        )}
       {canManage && (full || links.length > 0) && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card

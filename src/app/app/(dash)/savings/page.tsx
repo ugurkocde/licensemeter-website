@@ -13,7 +13,10 @@ import { RULE_META } from "~/lib/rules";
 import { requireAccess } from "~/server/access";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import { RESOLUTION_LABELS } from "~/server/savings/ledger";
-import { loadSavingsPageData } from "~/server/savings/pageData";
+import {
+  loadSavingsPageData,
+  loadSavingsTotal,
+} from "~/server/savings/pageData";
 
 export const metadata: Metadata = { title: "Savings ledger" };
 
@@ -31,13 +34,40 @@ export default async function SavingsPage() {
 
   const data = await loadSavingsPageData(entitlement, tenant);
   if (!data) {
+    // Free keeps the read-only total of what was already realized.
+    const total = await loadSavingsTotal(tenant);
+    const hasTotal = total.runRate > 0 || total.cumulative > 0;
     return (
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
         {heading}
         <FeatureLockPanel
           feature="savingsLedger"
-          actionLabel={savingsTrialLabel}
+          actionLabel={hasTotal ? "Buy Pro" : savingsTrialLabel}
           overQuantity={entitlement.state === "overQuantity"}
+          summary={
+            hasTotal ? (
+              <div className="mt-4 w-full text-left">
+                <dl className="border-line bg-canvas grid grid-cols-2 gap-3 rounded-xl border p-4">
+                  <div>
+                    <dt className="text-ink-faint text-xs">Realized savings</dt>
+                    <dd className="tnum text-ink mt-0.5 text-lg font-medium">
+                      {fmtMoney(total.runRate, tenant.currency)}/mo
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-faint text-xs">Saved so far</dt>
+                    <dd className="tnum text-ink mt-0.5 text-lg font-medium">
+                      {fmtMoney(total.cumulative, tenant.currency)}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-ink-soft mt-2 text-xs text-pretty">
+                  Read-only on Free. Pro shows every entry, the monthly trend
+                  and the executive report.
+                </p>
+              </div>
+            ) : undefined
+          }
         />
       </div>
     );
