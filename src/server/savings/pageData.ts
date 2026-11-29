@@ -1,7 +1,7 @@
 import { hasFeature, type Entitlement } from "~/server/entitlement";
 import { priceConfidence, type licenseSpend } from "~/server/waste/spend";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
-import { loadSavingsLedger } from "./ledger";
+import { loadSavingsLedger, loadSavingsTotals } from "./ledger";
 
 type Tenant = { id: string; currency: string; currencyRatePpm: number };
 
@@ -26,3 +26,10 @@ export async function loadSavingsPageData(
   ]);
   return { ledger, confidence: priceConfidence(spend, tenant.currencyRatePpm) };
 }
+
+/**
+ * The read-only totals a workspace keeps without the savings ledger feature:
+ * the realized monthly run-rate and the value saved so far. No entries.
+ */
+export const loadSavingsTotal = (tenant: Tenant) =>
+  loadSavingsTotals(tenant.id, tenant.currency);

@@ -22,6 +22,7 @@ import {
   reclaimActions,
   seenSignins,
 } from "~/server/db/schema";
+import { cancelPendingWithoutReclaim } from "~/server/reclaim/planEnded";
 import {
   cancelOpenRequests,
   REQUEST_TTL_DAYS,
@@ -241,6 +242,8 @@ export type RetentionResult = {
   findingsPseudonymised: number;
   findingNotesCleared: number;
   reclaimRequestsExpired: number;
+  /** Pending requests of workspaces whose plan no longer includes reclaim. */
+  reclaimRequestsPlanEnded: number;
   reclaimUsersHashed: number;
 };
 
@@ -252,5 +255,6 @@ export const runRetention = async (
   findingsPseudonymised: await pseudonymiseResolvedFindings(now),
   findingNotesCleared: await clearResolvedFindingNotes(now),
   reclaimRequestsExpired: await settleReclaimRequests(now),
+  reclaimRequestsPlanEnded: await cancelPendingWithoutReclaim(now),
   reclaimUsersHashed: await hashSettledReclaimUsers(now),
 });

@@ -1,0 +1,7 @@
+{
+  "title": "See what changes before a paid plan ends, and keep your savings total on Free",
+  "summary": "Plan and billing now lists what would change for your workspace when Pro ends, based on what you have set up: reclaim, share links, finance emails, MCP tokens and metering. After a plan ends, each affected page says what is paused instead of going quiet, nothing is deleted, and it all works again after an upgrade. Reclaim requests that were already approved can still finish, requests waiting for approval are cancelled, and every removal stays undoable for 14 days. The savings ledger page on Free keeps showing your realized savings total.",
+  "type": "improved",
+  "publishedOn": "2026-11-29",
+  "idempotencyKey": "licensemeter:soft-downgrade-paused-on-free"
+}

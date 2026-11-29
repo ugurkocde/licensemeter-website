@@ -514,6 +514,32 @@ describe("runs that stop early", () => {
     expect(result.ok).toBe(false);
     expect(writes).toEqual([]);
   });
+
+  it("finishes a request approved on Pro after the plan ends, but approves nothing on Free", async () => {
+    const a = await seedUser("u1", [E3]);
+    const b = await seedUser("u2", [E3]);
+    member = { oid: "alice", role: "admin" };
+    const approved = await requestReclaim(form([a]));
+    const pending = await requestReclaim(form([b]));
+    if (!approved.ok || !pending.ok) throw new Error("request failed");
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({ status: "approved", decidedByOid: "bob", decidedAt: new Date() })
+      .where(eq(schema.reclaimBatches.id, approved.batchId));
+
+    member = { oid: "bob", role: "owner", plan: "free" };
+    expect((await approveReclaim(pending.batchId)).ok).toBe(false);
+    expect(await continueReclaim(approved.batchId)).toEqual({ ok: true });
+    expect(writes.map((w) => w.user)).toEqual(["u1"]);
+    const status = async (id: string) =>
+      (
+        await currentDb.query.reclaimBatches.findFirst({
+          where: eq(schema.reclaimBatches.id, id),
+        })
+      )?.status;
+    expect(await status(approved.batchId)).toBe("done");
+    expect(await status(pending.batchId)).toBe("pending_approval");
+  });
 });
 
 describe("removableNow", () => {

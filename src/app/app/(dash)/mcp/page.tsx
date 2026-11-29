@@ -4,6 +4,7 @@ import { CopyBlock } from "~/components/mcp/CopyBlock";
 import { CreateTokenForm } from "~/components/mcp/CreateTokenForm";
 import { RevokeTokenButton } from "~/components/mcp/RevokeTokenButton";
 import { Card } from "~/components/ui";
+import { PausedNotice } from "~/components/workspace/Downgrade";
 import { FeatureLockPanel } from "~/components/workspace/FeatureLock";
 import { siteUrl } from "~/env";
 import { fmtAgo, fmtDate } from "~/lib/format";
@@ -95,6 +96,14 @@ export default async function McpPage() {
   if (!hasFeature(ctx.entitlement, "mcp")) {
     return (
       <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
+        {activeCount > 0 && (
+          <PausedNotice>
+            The MCP endpoint refuses{" "}
+            {activeCount === 1 ? "this token" : `these ${activeCount} tokens`}{" "}
+            while the plan does not include the MCP server. Nothing was deleted:
+            they work again after an upgrade, unless you revoke them.
+          </PausedNotice>
+        )}
         <FeatureLockPanel
           feature="mcp"
           overQuantity={ctx.entitlement.state === "overQuantity"}
@@ -103,11 +112,6 @@ export default async function McpPage() {
             still be revoked here. */}
         {tokens.length > 0 && (
           <Card title="Existing tokens">
-            <p className="text-ink-soft mb-3 text-sm">
-              The endpoint refuses these tokens while the plan does not include
-              the MCP server. They work again after an upgrade, unless you
-              revoke them.
-            </p>
             <TokenTable tokens={tokens} canManage={canManage} now={now} />
           </Card>
         )}

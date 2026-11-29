@@ -1172,11 +1172,16 @@ it("renders Free overview and savings without Pro confidence or ledger rows, and
     );
     const savings = renderToStaticMarkup(await SavingsPage());
     for (const html of [overview, savings]) {
-      expect(html).toContain("Start 30-day trial");
       expect(html).not.toMatch(
         /from your prices|List estimates|Fixture vendor|Ledger entries/,
       );
     }
+    expect(overview).toContain("Start 30-day trial");
+    // Free keeps only the read-only realized total, never the entries.
+    expect(savings).toContain("Read-only on Free");
+    const { fmtMoney: money } = await import("~/lib/format");
+    expect(savings).toContain(`${money(1000, "EUR")}/mo`);
+    expect(savings).toContain("Buy Pro");
     expect(ledgerSpy).not.toHaveBeenCalled();
     expect(overview).toContain("Price accuracy");
     expect(overview).toContain("More than recorded spend");

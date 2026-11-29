@@ -1,0 +1,144 @@
+import { fmtMoney } from "~/lib/format";
+import { FREE_HISTORY_MONTHS, FULL_HISTORY_MONTHS } from "~/server/history";
+
+/**
+ * What a workspace has set up that a paid plan runs. Counted from its own
+ * data, so the list of what changes when the plan ends names only what this
+ * workspace would notice. Pure; the reads live in downgradeStore.ts.
+ */
+export type DowngradeSetup = {
+  currency: string;
+  reclaimConnected: boolean;
+  /** Reclaim requests waiting for a second admin. */
+  reclaimPending: number;
+  /** Approved requests that have not finished removing yet. */
+  reclaimApproved: number;
+  /** Removals still inside their 14-day undo window. */
+  reclaimUndoable: number;
+  /** Monthly value of realized savings that are still active. */
+  realizedMonthlyCents: number;
+  /** Unrevoked live share links that have not expired. Live links need the plan. */
+  shareLinks: number;
+  /** Unrevoked snapshot links that have not expired. They keep working on Free. */
+  snapshotLinks: number;
+  /** Confirmed finance recipients of the monthly report. */
+  financeRecipients: number;
+  /** Unrevoked MCP tokens that have not expired. */
+  mcpTokens: number;
+  meteringConnected: boolean;
+};
+
+export type DowngradeItem = { key: string; title: string; text: string };
+
+/**
+ * "pro": the workspace has a paid plan; list everything that changes when it
+ * ends. "free": the plan has ended; list only what is still set up and now
+ * paused, so a workspace that never paid sees nothing.
+ */
+export type DowngradeMode = "pro" | "free";
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
+
+export function downgradeChanges(
+  setup: DowngradeSetup,
+  mode: DowngradeMode,
+): DowngradeItem[] {
+  const items: DowngradeItem[] = [];
+  const pro = mode === "pro";
+
+  const reclaimUsed =
+    setup.reclaimConnected ||
+    setup.reclaimPending > 0 ||
+    setup.reclaimApproved > 0 ||
+    setup.reclaimUndoable > 0;
+  if (reclaimUsed) {
+    const parts = ["New reclaim requests and approvals pause."];
+    if (setup.reclaimPending > 0)
+      parts.push(
+        `${plural(setup.reclaimPending, "request")} waiting for approval ${setup.reclaimPending === 1 ? "is" : "are"} cancelled.`,
+      );
+    if (setup.reclaimApproved > 0)
+      parts.push(
+        `${plural(setup.reclaimApproved, "approved request")} can still finish.`,
+      );
+    parts.push(
+      setup.reclaimUndoable > 0
+        ? `${plural(setup.reclaimUndoable, "removal")} stay${setup.reclaimUndoable === 1 ? "s" : ""} undoable for 14 days, and write access can be disconnected at any time.`
+        : "Every removal stays undoable for 14 days, and write access can be disconnected at any time.",
+    );
+    items.push({
+      key: "reclaim",
+      title: "One-click reclaim",
+      text: parts.join(" "),
+    });
+  }
+
+  if (pro)
+    items.push({
+      key: "savingsLedger",
+      title: "Savings ledger",
+      text:
+        setup.realizedMonthlyCents > 0
+          ? `The full ledger locks. The total of ${fmtMoney(setup.realizedMonthlyCents, setup.currency)}/mo in realized savings stays visible.`
+          : "The full ledger locks. The realized savings total stays visible.",
+    });
+
+  if (pro)
+    items.push({
+      key: "renewalPlans",
+      title: "Renewals",
+      text: "The renewal savings plan and the reminder emails 90, 60 and 30 days before each paid renewal stop. Contract dates you track stay.",
+    });
+
+  if (
+    pro ||
+    setup.shareLinks > 0 ||
+    setup.snapshotLinks > 0 ||
+    setup.financeRecipients > 0
+  ) {
+    const parts = pro
+      ? ["The PDF download and the monthly email to finance stop."]
+      : [];
+    if (setup.shareLinks > 0)
+      parts.push(
+        `${plural(setup.shareLinks, "CFO share link")} show${setup.shareLinks === 1 ? "s" : ""} "not found" until Pro is back. You can still revoke ${setup.shareLinks === 1 ? "it" : "them"}.`,
+      );
+    if (setup.snapshotLinks > 0)
+      parts.push(
+        `${plural(setup.snapshotLinks, "snapshot link")} keep${setup.snapshotLinks === 1 ? "s" : ""} working until ${setup.snapshotLinks === 1 ? "it expires" : "they expire"}. Revoke ${setup.snapshotLinks === 1 ? "it" : "them"} to stop sharing.`,
+      );
+    if (setup.financeRecipients > 0)
+      parts.push(
+        `${plural(setup.financeRecipients, "finance recipient")} stop${setup.financeRecipients === 1 ? "s" : ""} getting the monthly report.`,
+      );
+    items.push({
+      key: "execReport",
+      title: "Executive report",
+      text: parts.join(" "),
+    });
+  }
+
+  if (setup.mcpTokens > 0)
+    items.push({
+      key: "mcp",
+      title: "MCP server",
+      text: `${plural(setup.mcpTokens, "token")} ${setup.mcpTokens === 1 ? "is" : "are"} refused until Pro is back. You can still revoke ${setup.mcpTokens === 1 ? "it" : "them"}.`,
+    });
+
+  if (setup.meteringConnected)
+    items.push({
+      key: "metering",
+      title: "Software Metering",
+      text: "LicenseMeter stops reading metering results from Intune. The setup is kept and reading resumes after an upgrade.",
+    });
+
+  if (pro)
+    items.push({
+      key: "history24",
+      title: "History",
+      text: `Charts and exports show ${FREE_HISTORY_MONTHS} months instead of ${FULL_HISTORY_MONTHS}. No snapshot is deleted.`,
+    });
+
+  return items;
+}

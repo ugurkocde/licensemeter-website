@@ -1,0 +1,64 @@
+import { and, eq, inArray } from "drizzle-orm";
+
+import { db } from "~/server/db";
+import { reclaimActions, reclaimBatches, tenants } from "~/server/db/schema";
+import { hasFeature, type Entitlement } from "~/server/entitlement";
+import { loadEntitlement } from "~/server/entitlementStore";
+
+type EntitlementFor = (
+  tenant: typeof tenants.$inferSelect,
+  now: Date,
+) => Promise<Entitlement>;
+
+/**
+ * Cancels reclaim requests still waiting for approval in workspaces whose
+ * plan no longer includes reclaim: they can no longer be approved, so they
+ * should not sit as pending. Approved and running requests are left alone,
+ * because an approval given on Pro may finish after a downgrade. A system
+ * cancellation names no decider. Returns the number of requests cancelled.
+ */
+export async function cancelPendingWithoutReclaim(
+  now = new Date(),
+  entitlementFor: EntitlementFor = loadEntitlement,
+): Promise<number> {
+  const waiting = await db
+    .selectDistinct({ tenantId: reclaimBatches.tenantId })
+    .from(reclaimBatches)
+    .where(eq(reclaimBatches.status, "pending_approval"));
+  let cancelled = 0;
+  for (const { tenantId } of waiting) {
+    const tenant = await db.query.tenants.findFirst({
+      where: eq(tenants.id, tenantId),
+    });
+    if (!tenant) continue;
+    if (hasFeature(await entitlementFor(tenant, now), "reclaim")) continue;
+    cancelled += await db.transaction(async (tx) => {
+      // Only rows still pending: an approval that committed first wins.
+      const rows = await tx
+        .update(reclaimBatches)
+        .set({ status: "cancelled", decidedByOid: null, decidedAt: now })
+        .where(
+          and(
+            eq(reclaimBatches.tenantId, tenantId),
+            eq(reclaimBatches.status, "pending_approval"),
+          ),
+        )
+        .returning({ id: reclaimBatches.id });
+      if (rows.length > 0)
+        await tx
+          .update(reclaimActions)
+          .set({ status: "cancelled" })
+          .where(
+            and(
+              inArray(
+                reclaimActions.batchId,
+                rows.map((r) => r.id),
+              ),
+              eq(reclaimActions.status, "queued"),
+            ),
+          );
+      return rows.length;
+    });
+  }
+  return cancelled;
+}

@@ -383,6 +383,22 @@ const readyGate = async (): Promise<ReadyGate> => {
   return { ctx, connection };
 };
 
+/**
+ * Finishing a request that was already approved: an admin or owner with
+ * write access connected, on any plan. An approval given on Pro may finish
+ * after the plan ends; new requests and approvals still need readyGate.
+ */
+const finishGate = async (): Promise<ReadyGate> => {
+  const ctx = await apiAccess("admin");
+  if (!ctx)
+    return { error: "Only workspace admins and owners can reclaim licenses." };
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return { error: DEMO_ERROR };
+  const connection = await loadReclaimConnection(ctx.tenant.id);
+  if (!reclaimReady(connection, ctx.tenant.tid))
+    return { error: "Connect reclaim write access first." };
+  return { ctx, connection };
+};
+
 export type RequestReclaimResult =
   | { ok: true; batchId: string; runError?: string }
   | { ok: false; error: string };
@@ -464,12 +480,15 @@ export async function approveReclaim(
   return run;
 }
 
-/** Picks up the users a run did not reach before its time limit. */
+/**
+ * Picks up the users a run did not reach before its time limit. Needs no
+ * plan: the request was approved while the plan included reclaim.
+ */
 export async function continueReclaim(
   batchId: string,
 ): Promise<ReclaimActionResult> {
   if (!GUID.test(batchId)) return fail("Unknown request.");
-  const gate = await readyGate();
+  const gate = await finishGate();
   if ("error" in gate) return fail(gate.error);
   const batch = await loadBatch(gate.ctx.tenant.id, batchId);
   if (batch?.status !== "running" && batch?.status !== "approved")
