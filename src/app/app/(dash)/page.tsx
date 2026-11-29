@@ -39,6 +39,7 @@ import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
 import { requireAccess, hasRole, type AccessContext } from "~/server/access";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { reverseTrialEnabled } from "~/env";
 import {
   TrialEndedCard,
@@ -50,7 +51,8 @@ import {
   trialCardKey,
 } from "~/lib/trialCard";
 import { canExtendTrial, EXTEND_CLOSES_DAYS_AFTER_END } from "~/server/trial";
-import { loadTrial } from "~/server/trialStore";
+import { tenantHasPaid } from "~/server/trialDigest";
+import { loadTrial, startTrialOnVisit } from "~/server/trialStore";
 import { hasFeature } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
@@ -760,6 +762,15 @@ export default async function OverviewPage({
 async function trialCardFor(ctx: AccessContext) {
   if (ctx.tenant.isDemo || ctx.user.isDemo) return null;
   const trial = await loadTrial(ctx.tenant);
+  // An owner or admin with a session from before the trial existed starts it
+  // by opening the app, as a fresh sign-in would. The reload picks up Pro.
+  if (
+    !trial &&
+    hasRole(ctx, "admin") &&
+    ctx.entitlement.state === "free" &&
+    (await startTrialOnVisit(ctx.tenant))
+  )
+    redirect("/app");
   if (!trial) return null;
   const now = new Date();
   const dismissed = (await cookies()).get(TRIAL_CARD_COOKIE)?.value;
@@ -784,18 +795,23 @@ async function trialCardFor(ctx: AccessContext) {
   }
   const key = trialCardKey(trial.startedAt, "ended");
   const since = now.getTime() - trial.endsAt.getTime();
+  // Only while the one extension is still on offer, and never for a
+  // workspace that has paid since: those see the regular plan prompts.
   if (
     ctx.entitlement.state !== "free" ||
     trial.endedEarlyAt !== null ||
     dismissed === key ||
     since < 0 ||
-    since > EXTEND_CLOSES_DAYS_AFTER_END * day
+    since > EXTEND_CLOSES_DAYS_AFTER_END * day ||
+    !reverseTrialEnabled() ||
+    !canExtendTrial(trial, now) ||
+    (await tenantHasPaid(ctx.tenant))
   )
     return null;
   return (
     <TrialEndedCard
       endedOn={fmtDate(trial.endsAt)}
-      canExtend={reverseTrialEnabled() && canExtendTrial(trial, now)}
+      canExtend
       canAct={hasRole(ctx, "owner")}
       cardKey={key}
     />

@@ -325,3 +325,17 @@ describe("ending early", () => {
     expect(await store.endTrialEarly(tenant, at(1))).toBe("ended");
   });
 });
+
+describe("starting on a visit", () => {
+  it("starts for a synced workspace with the switch on, once", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    expect(await store.startTrialOnVisit(tenant, NOW)).toBe(false);
+    await finishSync(tenant.id);
+    enabled = false;
+    expect(await store.startTrialOnVisit(tenant, NOW)).toBe(false);
+    enabled = true;
+    expect(await store.startTrialOnVisit(tenant, NOW)).toBe(true);
+    expect(await store.startTrialOnVisit(tenant, at(1))).toBe(false);
+    expect((await trialRows())[0]?.source).toBe("sign_in");
+  });
+});

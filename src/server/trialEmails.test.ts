@@ -69,21 +69,37 @@ describe("which trial email is due", () => {
 });
 
 describe("the cap and the gap", () => {
-  const base = { key: "k", now: at(10) };
-  it("allows at most 5 emails per trial", () => {
+  const base = { key: "k", step: "ending" as const, now: at(10) };
+  it("allows at most 5 emails per trial and keeps the last one for the ended email", () => {
     const sent = new Set(
-      Array.from({ length: MAX_TRIAL_EMAILS }, (_, i) => `s${i}`),
+      Array.from({ length: MAX_TRIAL_EMAILS - 1 }, (_, i) => `s${i}`),
     );
     expect(
       trialEmailAllowed({ ...base, sentKeys: sent, lastSentAt: null }),
     ).toBe(false);
-    sent.delete("s0");
+    expect(
+      trialEmailAllowed({
+        ...base,
+        step: "ended",
+        sentKeys: sent,
+        lastSentAt: null,
+      }),
+    ).toBe(true);
+    sent.add("s9");
     expect(
       trialEmailAllowed({ ...base, sentKeys: sent, lastSentAt: null }),
-    ).toBe(true);
+    ).toBe(false);
+    expect(
+      trialEmailAllowed({
+        ...base,
+        step: "ended",
+        sentKeys: sent,
+        lastSentAt: null,
+      }),
+    ).toBe(false);
   });
 
-  it("keeps 24 hours between emails and never repeats one", () => {
+  it("keeps a day between emails and never repeats one", () => {
     const sentKeys = new Set(["other"]);
     expect(trialEmailAllowed({ ...base, sentKeys, lastSentAt: at(9.5) })).toBe(
       false,

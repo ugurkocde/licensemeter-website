@@ -54,15 +54,17 @@ export const digestTrialLine = (args: {
     return announced
       ? null
       : {
-          text: `New: every workspace can try Pro free for ${REVERSE_TRIAL_DAYS} days, no card needed. Yours starts the next time an owner or admin signs in.`,
+          text: `New: every workspace can try Pro free for ${REVERSE_TRIAL_DAYS} days, no card needed. Yours starts the next time an owner or admin opens LicenseMeter.`,
           path: "/app",
-          label: "Sign in to start",
+          label: "Open LicenseMeter",
         };
+  // "Use Free instead" was a choice; no Buy Pro nudge after it.
+  if (trial.endedEarlyAt) return null;
   if (trialRunning(trial, now)) {
     const n = daysLeft(trial, now);
     const seats =
       args.reclaimableSeats > 0
-        ? `, and ${args.reclaimableSeats} ${args.reclaimableSeats === 1 ? "seat" : "seats"} you could reclaim with one click`
+        ? `, and ${args.reclaimableSeats} ${args.reclaimableSeats === 1 ? "seat" : "seats"} you could reclaim`
         : "";
     return {
       text: `Pro trial: ${n} ${n === 1 ? "day" : "days"} left${seats}.`,

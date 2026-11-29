@@ -248,6 +248,20 @@ export async function startTrialsAtSignIn(
   return started;
 }
 
+/**
+ * An owner or admin opened the app with a session from before the trial
+ * existed: start the workspace's trial now, as a sign-in would. Same checks
+ * as at sign-in (switch, synced data, never paid, one per tenant).
+ */
+export async function startTrialOnVisit(
+  tenant: TrialTenant,
+  now = new Date(),
+): Promise<boolean> {
+  if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
+  if ((await finishedSyncs(tenant.id)) === 0) return false;
+  return startTrial(tenant, "sign_in", now);
+}
+
 export type TrialChange = "extended" | "ended" | "unavailable";
 
 /**

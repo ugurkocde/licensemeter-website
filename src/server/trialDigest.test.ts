@@ -35,7 +35,7 @@ describe("the trial line in the weekly digest", () => {
     expect(
       digestTrialLine({ ...base, trial: running, reclaimableSeats: 12 }),
     ).toMatchObject({
-      text: "Pro trial: 10 days left, and 12 seats you could reclaim with one click.",
+      text: "Pro trial: 10 days left, and 12 seats you could reclaim.",
       path: "/app/findings",
     });
     expect(digestTrialLine({ ...base, trial: running })?.text).toBe(
@@ -52,6 +52,11 @@ describe("the trial line in the weekly digest", () => {
     expect(
       digestTrialLine({ ...base, trial: { ...running, endsAt: at(-31) } }),
     ).toBeNull();
+  });
+
+  it("says nothing after the owner chose Free", () => {
+    const early = { ...running, endedEarlyAt: at(-1), endsAt: at(-3) };
+    expect(digestTrialLine({ ...base, trial: early })).toBeNull();
   });
 
   it("says nothing with the switch off or once the workspace pays", () => {
@@ -84,5 +89,39 @@ describe("the trial line in the weekly digest", () => {
     });
     expect(html).toContain("Pro trial: 3 days left.");
     expect(html).toContain(encodeURIComponent("/app/billing"));
+  });
+});
+
+describe("seats the digest says reclaim could remove", () => {
+  it("counts each user and license once, only for reclaim rules and direct licenses", async () => {
+    vi.doMock("~/env", () => ({
+      env: {},
+      siteUrl: () => "x",
+      billingEnabled: () => true,
+      reverseTrialEnabled: () => true,
+    }));
+    const { reclaimableSeats } = await import("./scheduledEmails");
+    const e3 = { skuId: "E3" };
+    expect(
+      reclaimableSeats([
+        {
+          rule: "never_active",
+          graphUserId: "u1",
+          detail: { licenses: [e3, { skuId: "visio" }] },
+        },
+        {
+          rule: "copilot_unused",
+          graphUserId: "u1",
+          detail: { licenses: [{ skuId: "e3" }] },
+        },
+        {
+          rule: "inactive_90d",
+          graphUserId: "u2",
+          detail: { licenses: [{ skuId: "E3", assignedByGroup: "g1" }] },
+        },
+        { rule: "shelfware", graphUserId: null, detail: { licenses: [e3] } },
+        { rule: "never_active", graphUserId: "u3", detail: null },
+      ]),
+    ).toBe(2);
   });
 });

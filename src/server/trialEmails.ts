@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, like } from "drizzle-orm";
 
 import { reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
-import { fmtDate, workspaceLabel } from "~/lib/format";
+import { calendarDaysUntil, fmtDate, workspaceLabel } from "~/lib/format";
 import { BILLING_EMAIL } from "~/lib/support";
 import { db } from "~/server/db";
 import {
@@ -42,7 +42,12 @@ import { workspaceEmailRecipients } from "~/server/workspaceEmail";
 
 const DAY_MS = 86_400_000;
 export const MAX_TRIAL_EMAILS = 5;
-export const TRIAL_EMAIL_GAP_MS = DAY_MS;
+/**
+ * One email per daily run at most. The runs are 24 hours apart; the hour of
+ * slack absorbs cron start jitter, so a step due on the very next run is not
+ * pushed back a day.
+ */
+export const TRIAL_EMAIL_GAP_MS = 23 * 60 * 60 * 1000;
 /** The start email waits for a missed run this long, then it is skipped. */
 const START_WINDOW_MS = 3 * DAY_MS;
 /** The ending email starts this many days before the end. */
@@ -87,17 +92,21 @@ export const dueTrialEmail = (
 /** The cap and the gap, from what the ledger already holds for this trial. */
 export const trialEmailAllowed = (args: {
   key: string;
+  step: TrialEmailStep;
   sentKeys: ReadonlySet<string>;
   lastSentAt: Date | null;
   now: Date;
 }): boolean =>
   !args.sentKeys.has(args.key) &&
-  args.sentKeys.size < MAX_TRIAL_EMAILS &&
+  // The last slot is kept for "ended", so an extended trial never ends silently.
+  args.sentKeys.size <
+    (args.step === "ended" ? MAX_TRIAL_EMAILS : MAX_TRIAL_EMAILS - 1) &&
   (args.lastSentAt === null ||
     args.now.getTime() - args.lastSentAt.getTime() >= TRIAL_EMAIL_GAP_MS);
 
+/** Calendar days to the end date shown in the email, never less than 1. */
 const daysLeft = (trial: TrialRecord, now: Date) =>
-  Math.max(1, Math.ceil((trial.endsAt.getTime() - now.getTime()) / DAY_MS));
+  Math.max(1, calendarDaysUntil(trial.endsAt, now));
 
 const PAUSES =
   "one-click reclaim, the savings ledger, renewal reminders and the executive report";
@@ -125,7 +134,7 @@ export const trialEmailMessage = (
     ? { path: "/app/billing", label: "Extend the trial by 14 days" }
     : undefined;
   const extendLine = extendable
-    ? "Need more time? You can extend the trial once by 14 days on Plan and billing."
+    ? "Need more time? A workspace owner can extend the trial once by 14 days on Plan and billing."
     : "The trial was already extended once, so this is the final stretch.";
   let heading: string;
   let subject: string;
@@ -139,39 +148,43 @@ export const trialEmailMessage = (
       paragraphs = [
         `You have Pro until ${ends}. There is no card on file and nothing to cancel. When the trial ends, the workspace goes back to Free and nothing is deleted.`,
         "Worth a look first: one-click reclaim (a second admin approves, and every removal can be undone for 14 days), the savings ledger, and the renewal plan.",
-        "Near the end you can extend once by 14 days. If Pro earns its place, you can buy it any time on Plan and billing.",
+        "Near the end, a workspace owner can extend it once by 14 days. If Pro earns its place, an owner can buy it any time on Plan and billing.",
       ];
       primary = { path: "/app", label: "Open LicenseMeter" };
       secondary = buy;
       break;
     case "ending": {
       const n = daysLeft(trial, now);
-      subject = `${n} days left on your Pro trial`;
-      heading = `${n} days left on Pro`;
+      const days = `${n} ${n === 1 ? "day" : "days"}`;
+      subject = `${days} left on your Pro trial`;
+      heading = `${days} left on Pro`;
       paragraphs = [
         `Your Pro trial for ${name} ends on ${ends}. After that the workspace is back on Free: nothing is deleted, but ${PAUSES} pause.`,
         extendLine,
-        "Want to keep Pro? You can buy it on Plan and billing, by card or through Microsoft.",
+        "Want to keep Pro? A workspace owner can buy it on Plan and billing, by card or through Microsoft.",
       ];
       break;
     }
-    case "last_day":
-      subject = "Last day of your Pro trial";
-      heading = "Your Pro trial ends today";
+    case "last_day": {
+      const when =
+        calendarDaysUntil(trial.endsAt, now) <= 0 ? "today" : "tomorrow";
+      subject = `Your Pro trial ends ${when}`;
+      heading = `Your Pro trial ends ${when}`;
       paragraphs = [
         `Pro for ${name} ends on ${ends}. From then on the workspace is on Free: nothing is deleted, but ${PAUSES} pause.`,
         extendLine,
-        "To keep Pro without a gap, buy it today on Plan and billing.",
+        "To keep Pro without a gap, a workspace owner can buy it on Plan and billing before then.",
       ];
       break;
+    }
     case "ended":
       subject = "Your Pro trial has ended";
       heading = "Your Pro trial has ended";
       paragraphs = [
         `${name} is back on Free. Nothing was deleted, and the waste scan keeps running as before. ${PAUSES[0]!.toUpperCase()}${PAUSES.slice(1)} are paused.`,
         extendable && canExtendTrial(trial, now)
-          ? `You can still extend the trial once by 14 days until ${extendUntil}, or buy Pro and pick up where you left off.`
-          : "Buy Pro any time to pick up where you left off.",
+          ? `A workspace owner can still extend the trial once by 14 days until ${extendUntil}, or buy Pro and pick up where you left off.`
+          : "A workspace owner can buy Pro any time to pick up where you left off.",
       ];
       if (!(extendable && canExtendTrial(trial, now))) secondary = undefined;
       break;
@@ -229,7 +242,8 @@ const trialEmailsForTenant = async (
   // None after a purchase: any entitlements row, its own or its MSP account's.
   if (await tenantHasPaid(tenant)) return;
   const sent = await sentForTrial(tenant.id, trial);
-  if (!trialEmailAllowed({ key: due.key, ...sent, now })) return;
+  if (!trialEmailAllowed({ key: due.key, step: due.step, ...sent, now }))
+    return;
   const audience = await workspaceEmailRecipients(tenant.id, "trial");
   totals.skippedOptedOut += audience.optedOut;
   let built: TrialEmail | undefined;
@@ -259,6 +273,7 @@ const trialEmailsForTenant = async (
           },
         });
       },
+      now,
     );
     totals[outcome]++;
   }

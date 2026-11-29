@@ -144,8 +144,22 @@ describe("runTrialEmailJob", () => {
     expect(subjects()).toEqual([
       "Pro is on for Contoso: 14 days, no card",
       "5 days left on your Pro trial",
-      "Last day of your Pro trial",
+      "Your Pro trial ends tomorrow",
       "Your Pro trial has ended",
+    ]);
+  });
+
+  it("holds the next step back until a day has passed since the last email", async () => {
+    await member("owner@contoso.test", "owner");
+    // Ending email with 1.1 days left; the last-day email falls due 0.2 days
+    // later but has to wait for the gap.
+    await runTrialEmailJob({ now: at(12.9) });
+    await runTrialEmailJob({ now: at(13.1) });
+    expect(subjects()).toEqual(["1 day left on your Pro trial"]);
+    await runTrialEmailJob({ now: at(13.95) });
+    expect(subjects()).toEqual([
+      "1 day left on your Pro trial",
+      "Your Pro trial ends today",
     ]);
   });
 

@@ -31,6 +31,7 @@ import {
 } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
 import { pruneDeliveries } from "~/server/emailLedger";
+import { RECLAIM_RULES } from "~/server/reclaim/plan";
 import { digestTrialLine, tenantHasPaid } from "~/server/trialDigest";
 import { loadTrial } from "~/server/trialStore";
 import { periodKeyFor, type EmailJob } from "~/server/emailPeriods";
@@ -406,12 +407,38 @@ const digestForTenant = async (
 };
 
 /**
- * The reverse trial's line for this digest, behind REVERSE_TRIAL_ENABLED.
- * Seats that could be reclaimed: the licenses on open per-user findings.
+ * Seats reclaim could remove: licenses on open findings of the reclaim
+ * rules, counted once per user and license however many findings name them.
+ * Group-assigned licenses are left out where the finding says so; reclaim
+ * itself still rechecks every user in Microsoft first.
  */
+export const reclaimableSeats = (
+  open: readonly {
+    rule: string;
+    graphUserId: string | null;
+    detail: unknown;
+  }[],
+): number => {
+  const seats = new Set<string>();
+  for (const f of open) {
+    if (!f.graphUserId || !RECLAIM_RULES.includes(f.rule as never)) continue;
+    const licenses = (f.detail as { licenses?: unknown } | null)?.licenses;
+    if (!Array.isArray(licenses)) continue;
+    for (const l of licenses as {
+      skuId?: unknown;
+      assignedByGroup?: unknown;
+    }[]) {
+      if (typeof l?.skuId !== "string" || l.assignedByGroup) continue;
+      seats.add(`${f.graphUserId}:${l.skuId.toLowerCase()}`);
+    }
+  }
+  return seats.size;
+};
+
+/** The reverse trial's line for this digest, behind REVERSE_TRIAL_ENABLED. */
 const trialLineFor = async (
   tenant: TenantRow,
-  open: { graphUserId: string | null; detail: unknown }[],
+  open: { rule: string; graphUserId: string | null; detail: unknown }[],
   now: Date,
 ): Promise<(DigestTrialLine & { announcement: boolean }) | null> => {
   if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return null;
@@ -419,18 +446,12 @@ const trialLineFor = async (
     loadTrial(tenant),
     tenantHasPaid(tenant),
   ]);
-  const reclaimableSeats = open
-    .filter((f) => f.graphUserId !== null)
-    .reduce((sum, f) => {
-      const licenses = (f.detail as { licenses?: unknown } | null)?.licenses;
-      return sum + (Array.isArray(licenses) ? licenses.length : 1);
-    }, 0);
   const line = digestTrialLine({
     enabled: true,
     trial,
     neverPaid: !paid,
     announced: tenant.trialAnnouncedAt !== null,
-    reclaimableSeats,
+    reclaimableSeats: reclaimableSeats(open),
     now,
   });
   return line ? { ...line, announcement: trial === null } : null;
