@@ -22,6 +22,7 @@ import {
 import {
   loadBatch,
   loadBatchActions,
+  loadSkuNames,
   reclaimNames,
 } from "~/server/reclaim/requests";
 import { RECLAIM_ACTION_LABELS } from "~/lib/reclaimStatus";
@@ -72,6 +73,7 @@ export default async function ReclaimRequestPage({
     actions.map((a) => a.graphUserId),
     [batch.requestedByOid, batch.decidedByOid ?? ""].filter(Boolean),
   );
+  const skuName = await loadSkuNames(ctx.tenant.id);
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
@@ -220,7 +222,7 @@ export default async function ReclaimRequestPage({
                       )
                     : a.licenses
                   )
-                    .map((l) => l.name)
+                    .map((l) => skuName(l.skuId, l.name))
                     .join(", ")}
                 </p>
                 {a.error && (

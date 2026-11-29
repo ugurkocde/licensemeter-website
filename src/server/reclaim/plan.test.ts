@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { UserLicense } from "~/server/types";
 import {
   licenseState,
+  planLicenseCounts,
   planReclaim,
   planTotals,
   type ReclaimFinding,
@@ -144,6 +145,27 @@ describe("planReclaim", () => {
       seats: 2,
       monthlyCents: 6410,
     });
+  });
+
+  it("counts the licenses to remove by name, leaving out blocked users", () => {
+    const result = plan(
+      [
+        finding("f1", "u1", [[E3, 3600]]),
+        finding("f2", "u2", [[E3, 3600]]),
+        finding("f3", "u3", [[E5, 5700]]),
+        finding("f4", "u4", [[COPILOT, 2810]]),
+      ],
+      [
+        user("u1", [direct(E3)]),
+        user("u2", [direct(E3)]),
+        user("u3", [direct(E5)]),
+        user("u4", [viaGroup(COPILOT)]),
+      ],
+    );
+    expect(planLicenseCounts(result)).toEqual([
+      { name: `name:${E3.slice(0, 4)}`, count: 2 },
+      { name: `name:${E5.slice(0, 4)}`, count: 1 },
+    ]);
   });
 
   it("leaves out findings that are not about a user's Microsoft license", () => {
