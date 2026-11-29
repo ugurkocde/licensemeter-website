@@ -4,6 +4,7 @@ import { db } from "~/server/db";
 import { reclaimActions, reclaimBatches, tenants } from "~/server/db/schema";
 import { hasFeature, type Entitlement } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
+import { lockTenant } from "~/server/sync/lockTenant";
 
 type EntitlementFor = (
   tenant: typeof tenants.$inferSelect,
@@ -38,6 +39,9 @@ export async function cancelPendingWithoutReclaim(
     if (!tenant) continue;
     if (hasFeature(await entitlementFor(tenant, now), "reclaim")) continue;
     cancelled += await db.transaction(async (tx) => {
+      // The workspace lock that disconnecting and filing take, so this never
+      // interleaves with them.
+      await lockTenant(tx, tenantId);
       // Only rows still pending: an approval that committed first wins.
       const rows = await tx
         .update(reclaimBatches)
