@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "~/server/db";
 import { reclaimActions, reclaimBatches, tenants } from "~/server/db/schema";
@@ -21,19 +21,21 @@ export async function cancelPendingWithoutReclaim(
   now = new Date(),
   entitlementFor: EntitlementFor = loadEntitlement,
 ): Promise<number> {
-  const waiting = await db
-    .selectDistinct({ tenantId: reclaimBatches.tenantId })
+  const pending = await db
+    .select({ id: reclaimBatches.id, tenantId: reclaimBatches.tenantId })
     .from(reclaimBatches)
     .where(eq(reclaimBatches.status, "pending_approval"));
+  // Requests are captured before the plan is read: one filed later, after an
+  // upgrade, is not in this list and is kept.
+  const byTenant = new Map<string, string[]>();
+  for (const { id, tenantId } of pending)
+    byTenant.set(tenantId, [...(byTenant.get(tenantId) ?? []), id]);
   let cancelled = 0;
-  for (const { tenantId } of waiting) {
+  for (const [tenantId, batchIds] of byTenant) {
     const tenant = await db.query.tenants.findFirst({
       where: eq(tenants.id, tenantId),
     });
     if (!tenant) continue;
-    // Taken before the plan is read: a request filed after this moment was
-    // filed on a plan with reclaim (an upgrade in between), so it is kept.
-    const checkedAt = new Date();
     if (hasFeature(await entitlementFor(tenant, now), "reclaim")) continue;
     cancelled += await db.transaction(async (tx) => {
       // Only rows still pending: an approval that committed first wins.
@@ -43,8 +45,8 @@ export async function cancelPendingWithoutReclaim(
         .where(
           and(
             eq(reclaimBatches.tenantId, tenantId),
+            inArray(reclaimBatches.id, batchIds),
             eq(reclaimBatches.status, "pending_approval"),
-            lt(reclaimBatches.createdAt, checkedAt),
           ),
         )
         .returning({ id: reclaimBatches.id });
