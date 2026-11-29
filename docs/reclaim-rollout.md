@@ -54,7 +54,7 @@ Lab tenant: `sl6ll.onmicrosoft.com`. The test ran against the production deploym
 - A removal of the Developerpack E5 license from the test user Runbook Test (`DiegoS@sl6ll`) showed `DONE, 1 removed` at 12:21.
 - Undo was done on the request page and showed `Restored 29 Nov 2026, 12:21`.
 
-**Known gap: undo lives on the request page.** Undo is currently reachable from the request page only, not from `/app/reclaim`. A fix for that is coming separately and is not part of this change.
+**Undo list on `/app/reclaim`.** `/app/reclaim` already has an "Undo available" card with an Undo button per removal (shipped in #196). It lists only removals still inside their 14-day window that have not been undone. In the lab test the removal and the undo ran within the same minute, so the list was empty by the time it could have been checked; undo was done from the request page. This is not a missing feature. #203 later fixed the license names shown in that list and on the confirm screen.
 
 **Not verified**
 
