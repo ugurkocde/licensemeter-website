@@ -285,7 +285,9 @@ export default async function BillingPage({
               <p className="text-ink-soft mt-1 text-sm">
                 {neverPaid && !trial
                   ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
-                  : "Prices are in euros."}
+                  : neverPaid && trial
+                    ? `Prices are in euros. MSP starts with a ${TRIAL_DAYS}-day trial.`
+                    : "Prices are in euros."}
                 {!canAct &&
                   !isDemo &&
                   " Only a workspace owner can change the plan."}

@@ -50,7 +50,16 @@ const recordOf = (row: typeof workspaceTrials.$inferSelect): TrialRecord => ({
   endedEarlyAt: row.endedEarlyAt,
 });
 
-let readFailureLogged = false;
+let lastReadFailureLog = 0;
+const logReadFailure = (err: unknown) => {
+  // At most once a minute, so a lasting problem stays visible in the logs.
+  if (Date.now() - lastReadFailureLog < 60_000) return;
+  lastReadFailureLog = Date.now();
+  console.error(
+    "[trial] workspace_trials could not be read; treating as no trial:",
+    err instanceof Error ? err.message : String(err),
+  );
+};
 
 /**
  * The trial of the workspace's Microsoft tenant, or null if it never had one.
@@ -69,13 +78,7 @@ export async function loadTrial(
     });
     return row ? recordOf(row) : null;
   } catch (err) {
-    if (!readFailureLogged) {
-      readFailureLogged = true;
-      console.error(
-        "[trial] workspace_trials could not be read; treating as no trial:",
-        err instanceof Error ? err.message : String(err),
-      );
-    }
+    logReadFailure(err);
     return null;
   }
 }
@@ -175,27 +178,59 @@ export async function startTrialsAtSignIn(
         eq(tenants.isDemo, false),
       ),
     );
-  // One lookup for the tenants that already had a trial, so a returning
-  // admin of many workspaces costs one query per workspace still without one.
+  // A fixed number of lookups however many workspaces the person runs: who
+  // already had a trial, who has or had a paid plan, who has synced data.
+  // Only the workspaces left over go through startTrial one by one.
   const hashes = new Map<string, string>();
   for (const tenant of rows) {
     const hash = tenant.tid ? tenantTrialHash(tenant.tid) : null;
     if (hash) hashes.set(tenant.id, hash);
   }
   if (hashes.size === 0) return 0;
-  const had = new Set(
-    (
-      await db
-        .select({ hash: workspaceTrials.tenantHash })
-        .from(workspaceTrials)
-        .where(inArray(workspaceTrials.tenantHash, [...hashes.values()]))
-    ).map((r) => r.hash),
+  const ids = [...hashes.keys()];
+  const mspIds = [
+    ...new Set(rows.flatMap((t) => (t.mspAccountId ? [t.mspAccountId] : []))),
+  ];
+  const [hadRows, paidRows, syncedRows] = await Promise.all([
+    db
+      .select({ hash: workspaceTrials.tenantHash })
+      .from(workspaceTrials)
+      .where(inArray(workspaceTrials.tenantHash, [...hashes.values()])),
+    db
+      .select({
+        tenantId: entitlements.tenantId,
+        mspAccountId: entitlements.mspAccountId,
+      })
+      .from(entitlements)
+      .where(
+        mspIds.length > 0
+          ? or(
+              inArray(entitlements.tenantId, ids),
+              inArray(entitlements.mspAccountId, mspIds),
+            )
+          : inArray(entitlements.tenantId, ids),
+      ),
+    db
+      .selectDistinct({ tenantId: syncRuns.tenantId })
+      .from(syncRuns)
+      .where(
+        and(
+          inArray(syncRuns.tenantId, ids),
+          inArray(syncRuns.status, ["success", "partial"]),
+        ),
+      ),
+  ]);
+  const had = new Set(hadRows.map((r) => r.hash));
+  const paid = new Set(
+    paidRows.flatMap((r) => [r.tenantId, r.mspAccountId].filter(Boolean)),
   );
+  const synced = new Set(syncedRows.map((r) => r.tenantId));
   let started = 0;
   for (const tenant of rows) {
     const hash = hashes.get(tenant.id);
-    if (!hash || had.has(hash)) continue;
-    if ((await finishedSyncs(tenant.id)) === 0) continue;
+    if (!hash || had.has(hash) || !synced.has(tenant.id)) continue;
+    if (paid.has(tenant.id)) continue;
+    if (tenant.mspAccountId && paid.has(tenant.mspAccountId)) continue;
     if (await startTrial(tenant, "sign_in", now)) started++;
   }
   return started;
@@ -251,6 +286,20 @@ export async function endTrialEarly(
 }
 
 /** Whether the tenant ever had a reverse trial; checkout then offers no card trial. */
-export const hadReverseTrial = async (
+export async function hadReverseTrial(
   tenant: Pick<TenantRow, "tid" | "isDemo">,
-): Promise<boolean> => (await loadTrial(tenant)) !== null;
+): Promise<boolean> {
+  const hash = hashOf(tenant);
+  if (!hash) return false;
+  try {
+    const row = await db.query.workspaceTrials.findFirst({
+      where: eq(workspaceTrials.tenantHash, hash),
+      columns: { tenantHash: true },
+    });
+    return row !== undefined;
+  } catch (err) {
+    // Fails closed: when it cannot tell, checkout offers no card trial.
+    logReadFailure(err);
+    return true;
+  }
+}

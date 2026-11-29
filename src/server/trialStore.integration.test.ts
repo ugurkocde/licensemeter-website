@@ -235,7 +235,8 @@ describe("review fixes", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     expect((await loadEntitlement(tenant, NOW)).state).toBe("free");
-    expect(await store.hadReverseTrial(tenant)).toBe(false);
+    // Checkout fails closed: unknown means no card trial.
+    expect(await store.hadReverseTrial(tenant)).toBe(true);
     error.mockRestore();
   });
 
@@ -256,6 +257,40 @@ describe("review fixes", () => {
       .update(schema.entitlements)
       .set({ status: "canceled", currentPeriodEnd: at(15) });
     expect(await store.extendTrial(tenant, at(16))).toBe("unavailable");
+  });
+
+  it("skips paid and MSP-covered workspaces at sign-in in a few lookups", async () => {
+    const [account] = await currentDb
+      .insert(schema.mspAccounts)
+      .values({ name: "MSP", ownerOid: "owner" })
+      .returning();
+    const covered = await seedTenant(currentDb, 1, {
+      tid: TID,
+      mspAccountId: account!.id,
+    });
+    const paid = await seedTenant(currentDb, 2, {
+      tid: "eeeeeeee-1111-2222-3333-444444444444",
+    });
+    const free = await seedTenant(currentDb, 3, {
+      tid: "ffffffff-1111-2222-3333-444444444444",
+    });
+    await currentDb.insert(schema.entitlements).values({
+      mspAccountId: account!.id,
+      plan: "msp",
+      source: "polar",
+      status: "active",
+      quantity: 10,
+      currentPeriodEnd: at(30),
+    });
+    await seedProPlan(currentDb, paid.id);
+    for (const t of [covered, paid, free]) {
+      await finishSync(t.id);
+      await member(t.id, "alice", "owner");
+    }
+    expect(await store.startTrialsAtSignIn("alice", NOW)).toBe(1);
+    expect(await store.loadTrial(free)).not.toBeNull();
+    expect(await store.loadTrial(covered)).toBeNull();
+    expect(await store.loadTrial(paid)).toBeNull();
   });
 
   it("starts nothing for a workspace whose MSP account has a plan", async () => {
