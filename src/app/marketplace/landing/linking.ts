@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
+import { paidPlan } from "~/server/entitlement";
 import type { AccessContext, WorkspaceSummary } from "~/server/access";
 import type { EntitlementOwner } from "~/server/billing/entitlementWrites";
 import { getMspAccount } from "~/server/billing/mspAccount";
@@ -133,7 +134,7 @@ export const ownerConflict = async (
     });
     if (tenant) {
       const resolved = await loadEntitlement(tenant, now);
-      if (resolved.plan !== "free") {
+      if (paidPlan(resolved) !== "free") {
         const [own] = await db
           .select()
           .from(entitlements)

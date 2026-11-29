@@ -24,6 +24,10 @@ vi.mock("~/server/auth", () => ({
   auth: async () => ({ user: { oid, tid } }),
 }));
 vi.mock("~/server/db", () => ({ db: {} }));
+const startTrialsAtSignIn = vi.fn(async (_oid: string) => 0);
+vi.mock("~/server/trialStore", () => ({
+  startTrialsAtSignIn: (oid: string) => startTrialsAtSignIn(oid),
+}));
 vi.mock("~/server/email", () => ({
   emailEnabled: () => false,
   sendEmail: vi.fn(),
@@ -117,4 +121,25 @@ it("logs a successful instant scan start at info level", async () => {
     `[ops] instant scan started for workspace ${tid}`,
   );
   expect(error).not.toHaveBeenCalled();
+});
+
+it("starts the reverse trials of the signed-in person, and still signs in when that fails", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", "");
+  readOAuthCookie.mockResolvedValue(oauth);
+  recordSignin.mockResolvedValue(2);
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  startTrialsAtSignIn.mockClear();
+
+  expect((await GET(request())).status).toBe(307);
+  expect(startTrialsAtSignIn).toHaveBeenCalledTimes(1);
+  expect(error).not.toHaveBeenCalled();
+
+  startTrialsAtSignIn.mockRejectedValueOnce(new Error("db down"));
+  expect((await GET(request())).status).toBe(307);
+  expect(error).toHaveBeenCalledWith(
+    "[auth] reverse trial start failed",
+    "db down",
+  );
 });

@@ -12,6 +12,7 @@ import {
   sql,
 } from "drizzle-orm";
 
+import { startTrialAfterFirstSync } from "~/server/trialStore";
 import { db, type Db } from "~/server/db";
 import {
   PSEUDONYMISED_KEY_PREFIX,
@@ -1447,6 +1448,18 @@ export const runSync = async (
         .update(msConnections)
         .set({ lastVerifiedAt: new Date(), lastVerifyError: null })
         .where(eq(msConnections.tenantId, tenantId));
+    }
+    // A new workspace's first successful sync starts its reverse trial. Best
+    // effort: a trial problem never fails the sync.
+    if (!tenant.isDemo && tenant.tid) {
+      try {
+        await startTrialAfterFirstSync(tenant);
+      } catch (err) {
+        console.error(
+          "[sync] reverse trial start failed:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
     }
     return { runId, status, steps };
   } catch (err) {

@@ -5,6 +5,8 @@ import { billingEnabled } from "~/env";
 import { db } from "~/server/db";
 import { entitlements, tenants, type TenantRow } from "~/server/db/schema";
 import { entitlementOf, type Entitlement } from "~/server/entitlement";
+import { trialRunning } from "~/server/trial";
+import { loadTrial } from "~/server/trialStore";
 
 /**
  * Whether a workspace is among the first `quantity` workspaces of its MSP
@@ -35,7 +37,8 @@ const coveredByMsp = async (
 };
 
 /**
- * Loads what a workspace may use. The workspace's own row wins when it grants a
+ * Loads what a workspace may use. A paid plan wins; otherwise a running
+ * reverse trial gives Pro; otherwise Free. For the paid plan, the workspace's own row wins when it grants a
  * paid plan; otherwise the workspace inherits the row of its MSP account, as
  * long as it is within the covered quantity. Self-hosted installs and the demo
  * workspace never reach the database.
@@ -43,6 +46,27 @@ const coveredByMsp = async (
 export async function loadEntitlement(
   tenant: TenantRow,
   now: Date = new Date(),
+): Promise<Entitlement> {
+  const paid = await loadPaidEntitlement(tenant, now);
+  // A paid plan always wins; the reverse trial only fills in for Free (and
+  // for a workspace beyond its MSP plan's quantity).
+  if (paid.state !== "free" && paid.state !== "overQuantity") return paid;
+  const trial = await loadTrial(tenant);
+  if (!trialRunning(trial, now)) return paid;
+  return entitlementOf({
+    tenant,
+    record: null,
+    covered: true,
+    billingEnabled: true,
+    now,
+    trial,
+  });
+}
+
+/** The plan from entitlements rows alone: the workspace's own, else its MSP account's. */
+async function loadPaidEntitlement(
+  tenant: TenantRow,
+  now: Date,
 ): Promise<Entitlement> {
   if (
     tenant.isDemo &&

@@ -29,6 +29,7 @@ vi.mock("~/server/billing/polar", () => ({
   polarProductId: vi.fn(),
 }));
 vi.mock("~/server/entitlementStore", () => ({ loadEntitlement: vi.fn() }));
+vi.mock("~/server/trialStore", () => ({ hadReverseTrial: vi.fn() }));
 
 const { POST } = await import("./route");
 const { apiAccess } = await import("~/server/access");
@@ -36,6 +37,7 @@ const { rateLimitDurable } = await import("~/server/rateLimit");
 const { ensureMspAccount } = await import("~/server/billing/mspAccount");
 const { loadEntitlement } = await import("~/server/entitlementStore");
 const polar = await import("~/server/billing/polar");
+const { hadReverseTrial } = await import("~/server/trialStore");
 
 const ctx = {
   user: { oid: "user-1", isDemo: false },
@@ -136,6 +138,41 @@ describe("billing checkout", () => {
       allowTrial: true,
     });
     expect(ensureMspAccount).not.toHaveBeenCalled();
+  });
+
+  it("offers no card trial to a tenant that already had the reverse trial", async () => {
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(hadReverseTrial).toHaveBeenCalledWith(ctx.tenant);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
+    );
+  });
+
+  it("lets a workspace on the reverse trial buy Pro", async () => {
+    vi.mocked(loadEntitlement).mockResolvedValue({
+      plan: "pro",
+      state: "reverseTrial",
+    } as unknown as Awaited<ReturnType<typeof loadEntitlement>>);
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
+    );
+  });
+
+  it("keeps the MSP card trial after a reverse trial", async () => {
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    const res = await POST(request({ plan: "msp", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: true }),
+    );
   });
 
   it("buys MSP for the caller's MSP account", async () => {

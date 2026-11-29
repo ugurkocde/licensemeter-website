@@ -5,12 +5,14 @@ import { z } from "zod";
 
 import { billingEnabled } from "~/env";
 import { apiAccess, type AccessContext } from "~/server/access";
+import { audit } from "~/server/audit";
 import {
   attachWorkspace,
   detachWorkspace,
   type AttachRefusal,
   type DetachRefusal,
 } from "~/server/billing/mspAccount";
+import { endTrialEarly, extendTrial } from "~/server/trialStore";
 
 export type BillingActionResult = { ok: boolean; error?: string };
 
@@ -76,6 +78,42 @@ export async function detachWorkspaceAction(
   if ("error" in gated) return fail(gated.error);
   const result = await detachWorkspace(gated.ctx, gated.tenantId);
   if (!result.ok) return fail(DETACH_ERRORS[result.reason]);
+  revalidateApp();
+  return { ok: true };
+}
+
+/** The reverse trial belongs to the workspace, so its owner decides. */
+const trialGate = async (): Promise<
+  { error: string } | { ctx: AccessContext }
+> => {
+  if (!billingEnabled())
+    return { error: "Plans are not used on this install." };
+  const ctx = await apiAccess("owner");
+  if (!ctx) return { error: "Only a workspace owner can change the trial." };
+  if (ctx.user.isDemo || ctx.tenant.isDemo) {
+    return { error: ATTACH_ERRORS.demoUser };
+  }
+  return { ctx };
+};
+
+/** The one 14-day extension of the reverse trial. */
+export async function extendTrialAction(): Promise<BillingActionResult> {
+  const gated = await trialGate();
+  if ("error" in gated) return fail(gated.error);
+  if ((await extendTrial(gated.ctx.tenant)) !== "extended")
+    return fail("This trial cannot be extended any more.");
+  await audit(gated.ctx, "reverse_trial_extended");
+  revalidateApp();
+  return { ok: true };
+}
+
+/** "Use Free instead": ends the reverse trial now. */
+export async function endTrialAction(): Promise<BillingActionResult> {
+  const gated = await trialGate();
+  if ("error" in gated) return fail(gated.error);
+  if ((await endTrialEarly(gated.ctx.tenant)) !== "ended")
+    return fail("There is no running trial to end.");
+  await audit(gated.ctx, "reverse_trial_ended_early");
   revalidateApp();
   return { ok: true };
 }

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { appBaseUrl, polarEnabled } from "~/env";
+import { paidPlan } from "~/server/entitlement";
+import { hadReverseTrial } from "~/server/trialStore";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { isSameOrigin } from "~/server/auth/origin";
@@ -84,7 +86,7 @@ export const POST = async (req: Request) => {
     // place that resolves it. Without this check a covered workspace is
     // offered a second, competing Pro plan.
     const resolved = await loadEntitlement(ctx.tenant);
-    if (resolved.plan !== "free") {
+    if (paidPlan(resolved) !== "free") {
       return NextResponse.json(
         { error: "alreadyEntitled", source: "msp" },
         { status: 409 },
@@ -121,7 +123,12 @@ export const POST = async (req: Request) => {
       customerEmail: ctx.membership.email,
       successUrl: `${base}/app/billing?checkout=success`,
       returnUrl: `${base}/app/billing`,
-      allowTrial: existing === null,
+      // One trial per owner, and no Pro card trial on top of the reverse
+      // trial: a tenant that already had 14 free days of Pro goes straight
+      // to paid. The MSP plan is a different product and keeps its trial.
+      allowTrial:
+        existing === null &&
+        (product.plan !== "pro" || !(await hadReverseTrial(ctx.tenant))),
     }));
   } catch (err) {
     if (!(err instanceof PolarApiError)) throw err;

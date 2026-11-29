@@ -80,6 +80,7 @@ const STATE_LABEL: Record<EntitlementState, string> = {
   pastDue: "Payment due",
   canceling: "Canceled",
   comped: "Active",
+  reverseTrial: "Free trial",
   overQuantity: "Not covered",
 };
 
@@ -109,6 +110,10 @@ export const planDateLine = (
       return "The last payment did not go through. The plan stays on while the payment is retried.";
     case "comped":
       return end ? `Until ${fmtDate(end)}` : null;
+    case "reverseTrial":
+      return end
+        ? `Free trial until ${fmtDate(end)}. No card, and nothing is charged.`
+        : "Free trial";
     default:
       return null;
   }

@@ -272,6 +272,8 @@ export type AuditAction =
   | "msp_workspace_attached"
   | "msp_workspace_detached"
   | "msp_checkout_started"
+  | "reverse_trial_extended"
+  | "reverse_trial_ended_early"
   | "mcp_token_created"
   | "mcp_token_revoked"
   | "dpa_accepted"

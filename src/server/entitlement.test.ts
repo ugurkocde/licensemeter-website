@@ -278,3 +278,84 @@ it("includes the savings ledger in Pro, MSP and demo and gates Free", () => {
     true,
   );
 });
+
+describe("reverse trial", () => {
+  const trial = (
+    overrides: Partial<NonNullable<EntitlementInput["trial"]>> = {},
+  ) => ({
+    startedAt: PAST,
+    endsAt: FUTURE,
+    extendedAt: null,
+    endedEarlyAt: null,
+    ...overrides,
+  });
+
+  it("gives a Free workspace Pro while the trial runs, with no provider", () => {
+    const e = resolve({ trial: trial() });
+    expect(e).toMatchObject({
+      plan: "pro",
+      state: "reverseTrial",
+      source: null,
+      currentPeriodEnd: FUTURE,
+    });
+    expect(enabledFeatures(e)).toEqual(PLAN_FEATURES.pro);
+    expect(hasFeature(e, "portfolioAlerts")).toBe(false);
+  });
+
+  it("falls back to Free once the trial has ended", () => {
+    expect(resolve({ trial: trial({ endsAt: PAST }) }).state).toBe("free");
+    expect(resolve({ trial: trial({ endsAt: NOW }) }).state).toBe("free");
+  });
+
+  it("falls back to Free when the trial was ended early", () => {
+    expect(resolve({ trial: trial({ endedEarlyAt: PAST }) }).state).toBe(
+      "free",
+    );
+  });
+
+  it("keeps an extended trial running until its new end", () => {
+    expect(
+      resolve({ trial: trial({ extendedAt: PAST, endsAt: FUTURE }) }).state,
+    ).toBe("reverseTrial");
+  });
+
+  it("lets every paid state win over a running trial", () => {
+    for (const [overrides, state] of [
+      [{}, "active"],
+      [{ status: "trialing", trialEnd: FUTURE }, "trialing"],
+      [{ status: "past_due" }, "pastDue"],
+      [{ cancelAtPeriodEnd: true }, "canceling"],
+      [{ source: "comped" }, "comped"],
+      [{ plan: "msp" }, "active"],
+    ] as const) {
+      const e = resolve({ record: record(overrides), trial: trial() });
+      expect(e.state).toBe(state);
+      expect(e.source).not.toBeNull();
+    }
+  });
+
+  it("fills in for a lapsed paid plan and for a workspace beyond its MSP quantity", () => {
+    expect(
+      resolve({
+        record: record({ status: "canceled", currentPeriodEnd: PAST }),
+        trial: trial(),
+      }).state,
+    ).toBe("reverseTrial");
+    expect(
+      resolve({
+        record: record({ plan: "msp" }),
+        covered: false,
+        trial: trial(),
+      }).state,
+    ).toBe("reverseTrial");
+  });
+
+  it("never touches self-hosted installs or the demo", () => {
+    expect(resolve({ billingEnabled: false, trial: trial() }).state).toBe(
+      "selfHosted",
+    );
+    expect(resolve({ tenant: { isDemo: true }, trial: trial() }).state).toBe(
+      "demo",
+    );
+  });
+});

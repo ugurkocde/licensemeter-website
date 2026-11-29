@@ -83,7 +83,10 @@ export const UserMenu = ({
   };
 
   const badge = entitlement ? planBadge(entitlement) : null;
-  const showUpgrade = badge !== null && entitlement?.plan === "free";
+  // A reverse trial pays for nothing, so the upgrade stays on offer.
+  const showUpgrade =
+    badge !== null &&
+    (entitlement?.plan === "free" || entitlement?.state === "reverseTrial");
 
   return (
     <div ref={rootRef} className="relative">

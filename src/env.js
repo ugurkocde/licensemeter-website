@@ -96,6 +96,12 @@ export const env = createEnv({
      * so workspaces without an entitlement row are on Free.
      */
     BILLING_ENABLED: z.enum(["true", "false"]).optional(),
+    /**
+     * Kill switch for the reverse trial (14 days of Pro without a card, one
+     * per Microsoft Entra tenant). Off unless set to "true". Turning it off
+     * stops new trials; running trials keep their end date.
+     */
+    REVERSE_TRIAL_ENABLED: z.enum(["true", "false"]).optional(),
     /** Polar (card payments, merchant of record). All optional; see polarEnabled(). */
     POLAR_ACCESS_TOKEN: z.string().optional(),
     POLAR_WEBHOOK_SECRET: z.string().optional(),
@@ -199,6 +205,7 @@ export const env = createEnv({
     RECLAIM_CLIENT_SECRET: process.env.RECLAIM_CLIENT_SECRET,
     MS_BYO_ENABLED: process.env.MS_BYO_ENABLED,
     BILLING_ENABLED: process.env.BILLING_ENABLED,
+    REVERSE_TRIAL_ENABLED: process.env.REVERSE_TRIAL_ENABLED,
     POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN,
     POLAR_WEBHOOK_SECRET: process.env.POLAR_WEBHOOK_SECRET,
     POLAR_SERVER: process.env.POLAR_SERVER,
@@ -253,6 +260,10 @@ export const byoConnectorEnabled = () => env.MS_BYO_ENABLED !== "false";
  * gets every feature without an entitlement row.
  */
 export const billingEnabled = () => env.BILLING_ENABLED === "true";
+
+/** New reverse trials start only with billing on and the kill switch set. */
+export const reverseTrialEnabled = () =>
+  billingEnabled() && env.REVERSE_TRIAL_ENABLED === "true";
 
 /** Card checkout through Polar is offered only when billing is on and Polar is configured. */
 export const polarEnabled = () =>
