@@ -1,0 +1,7 @@
+{
+  "title": "Connecting one-click reclaim works on the first try",
+  "summary": "Granting consent for one-click reclaim could fail at Microsoft's sign-in page, or come back saying the reclaim app held an Entra administrator role when it did not. Consent now returns to LicenseMeter reliably, and a freshly connected app is no longer mistaken for an administrator. Apps that really hold an administrator role are still refused.",
+  "type": "fixed",
+  "publishedOn": "2026-11-29",
+  "idempotencyKey": "licensemeter:reclaim-consent-redirect-and-role-check"
+}

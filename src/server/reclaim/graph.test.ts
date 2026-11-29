@@ -96,6 +96,59 @@ describe("checkReclaimToken", () => {
       ),
     ).toBe("ok");
   });
+  it("accepts the default role every new service principal carries", () => {
+    // Seen on the first app-only token right after admin consent, with no
+    // role assigned to the app: it must not read as an administrator role.
+    const spDefault = "0997a1d0-0d1d-4acb-b408-d5ca73121e90";
+    expect(
+      codeOf(() => checkReclaimToken(jwt({ ...good, wids: [spDefault] }), TID)),
+    ).toBe("ok");
+    expect(
+      codeOf(() =>
+        checkReclaimToken(
+          jwt({ ...good, wids: [spDefault.toUpperCase()] }),
+          TID,
+        ),
+      ),
+    ).toBe("ok");
+  });
+  it.each([
+    ["Global Administrator", "62e90394-69f5-4237-9190-012177145e10"],
+    ["Privileged Role Administrator", "e8611ab8-c189-46e8-94e1-60213ab1f814"],
+    ["License Administrator", "4d6ac14f-3453-41d0-bef9-a3e0c569773a"],
+    ["Directory Writers", "9360feb5-f418-4baa-8175-e2a00bac4301"],
+  ])("still refuses %s next to the default role", (_name, role) => {
+    const err = (() => {
+      try {
+        checkReclaimToken(
+          jwt({
+            ...good,
+            wids: ["0997a1d0-0d1d-4acb-b408-d5ca73121e90", role],
+          }),
+          TID,
+        );
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(err).toBeInstanceOf(ReclaimError);
+    expect((err as InstanceType<typeof ReclaimError>).code).toBe(
+      "directory_role",
+    );
+    // Only the real role is named, not the default one.
+    expect((err as Error).message).toContain(`directory role ${role}.`);
+    expect((err as Error).message).not.toContain("0997a1d0");
+  });
+  it("refuses a role id it does not recognise", () => {
+    expect(
+      codeOf(() =>
+        checkReclaimToken(
+          jwt({ ...good, wids: ["12345678-1234-1234-1234-123456789abc"] }),
+          TID,
+        ),
+      ),
+    ).toBe("directory_role");
+  });
   it("refuses a malformed token", () => {
     expect(codeOf(() => checkReclaimToken("garbage", TID))).toBe(
       "wrong_tenant",
