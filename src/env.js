@@ -1,7 +1,10 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
-import { resolvePublicSiteOrigin } from "./lib/publicSiteOrigin.js";
+import {
+  canonicalHostedOrigin,
+  resolvePublicSiteOrigin,
+} from "./lib/publicSiteOrigin.js";
 
 export const env = createEnv({
   /**
@@ -284,3 +287,10 @@ export const appBaseUrl = () => {
   }
   return "http://localhost:3000";
 };
+
+/**
+ * Origin for the reclaim consent flow. Its app registration lists only the
+ * www callback, so the hosted apex in APP_BASE_URL maps to www. The connector
+ * consent keeps appBaseUrl(): its registration names the apex.
+ */
+export const reclaimOrigin = () => canonicalHostedOrigin(appBaseUrl());

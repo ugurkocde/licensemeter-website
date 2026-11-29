@@ -27,18 +27,26 @@ let member: {
   plan: "free" | "pro";
 };
 
-vi.mock("~/env", () => ({
-  env: {
-    NODE_ENV: "test",
-    AUTH_SECRET: "test-secret-test-secret-test-secret",
-    CONNECTOR_CLIENT_ID: "99999999-8888-7777-6666-555555555555",
-    RECLAIM_CLIENT_ID: "12121212-3434-5656-7878-909090909090",
-    RECLAIM_CLIENT_SECRET: "managed-secret",
-  },
-  byoConnectorEnabled: () => true,
-  appBaseUrl: () => "https://licensemeter.test",
-  siteUrl: () => "https://licensemeter.test",
-}));
+// The configured app origin; a test sets the hosted apex to check that the
+// consent flow still uses the www origin its app registration lists.
+let appBase = "https://licensemeter.test";
+
+vi.mock("~/env", async () => {
+  const { canonicalHostedOrigin } = await import("~/lib/publicSiteOrigin");
+  return {
+    env: {
+      NODE_ENV: "test",
+      AUTH_SECRET: "test-secret-test-secret-test-secret",
+      CONNECTOR_CLIENT_ID: "99999999-8888-7777-6666-555555555555",
+      RECLAIM_CLIENT_ID: "12121212-3434-5656-7878-909090909090",
+      RECLAIM_CLIENT_SECRET: "managed-secret",
+    },
+    byoConnectorEnabled: () => true,
+    appBaseUrl: () => appBase,
+    siteUrl: () => appBase,
+    reclaimOrigin: () => canonicalHostedOrigin(appBase),
+  };
+});
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -152,6 +160,7 @@ beforeEach(async () => {
   oid = "user_1";
   rateLimited = false;
   sameOrigin = true;
+  appBase = "https://licensemeter.test";
   verifyMock.mockReset();
   verifyMock.mockResolvedValue(undefined);
 });
@@ -293,6 +302,15 @@ describe("managed consent callback", () => {
     expect(again.headers.get("location")).toContain("error=invalid_state");
   });
 
+  it("returns to the www reclaim page when APP_BASE_URL names the apex", async () => {
+    appBase = "https://licensemeter.com";
+    const state = await seedManaged();
+    const res = await call({ state, tenant: TID, admin_consent: "True" });
+    expect(res.headers.get("location")).toBe(
+      "https://www.licensemeter.com/app/reclaim?connected=1",
+    );
+  });
+
   it("refuses another tenant without asking Microsoft", async () => {
     const state = await seedManaged();
     const res = await call({
@@ -355,6 +373,35 @@ describe("managed consent start", () => {
     // A second start reuses the row.
     await post();
     expect(await currentDb.query.reclaimConnections.findMany()).toHaveLength(1);
+  });
+
+  it("sends Microsoft the www callback even when APP_BASE_URL names the apex", async () => {
+    // Production sets APP_BASE_URL to the apex, which only redirects to www;
+    // the reclaim app registration lists the www callback alone, so an apex
+    // redirect_uri fails with AADSTS50011.
+    appBase = "https://licensemeter.com";
+    const location =
+      (
+        await start(
+          new Request("https://licensemeter.com/x", { method: "POST" }),
+        )
+      ).headers.get("location") ?? "";
+    expect(new URL(location).searchParams.get("redirect_uri")).toBe(
+      "https://www.licensemeter.com/api/connect/reclaim/callback",
+    );
+    // Errors land on www too.
+    member.role = "admin";
+    expect(await post()).toBe(
+      "https://www.licensemeter.com/app/reclaim?error=owner_required",
+    );
+  });
+
+  it("keeps a self-hosted APP_BASE_URL as the callback origin", async () => {
+    appBase = "https://licenses.example.org";
+    const location = await post();
+    expect(new URL(location).searchParams.get("redirect_uri")).toBe(
+      "https://licenses.example.org/api/connect/reclaim/callback",
+    );
   });
 
   it("refuses non-Owners, Free, the demo, other origins and a missing tenant", async () => {

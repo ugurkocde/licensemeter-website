@@ -18,3 +18,20 @@ export function resolvePublicSiteOrigin({
 
   return HOSTED_ORIGIN;
 }
+
+/**
+ * The hosted app is served on www; the apex only redirects there. App links
+ * that must match a registered URI exactly (OAuth redirect URIs) use this
+ * instead of APP_BASE_URL, which may name the apex. Any other origin, such as
+ * a self-hosted install, is returned unchanged.
+ * @param {string} appBaseUrl
+ */
+export function canonicalHostedOrigin(appBaseUrl) {
+  let url;
+  try {
+    url = new URL(appBaseUrl);
+  } catch {
+    return appBaseUrl;
+  }
+  return HOSTED_HOSTS.has(url.hostname) ? HOSTED_ORIGIN : appBaseUrl;
+}

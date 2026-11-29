@@ -1,7 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { appBaseUrl } from "~/env";
+import { reclaimOrigin } from "~/env";
 import { GUID } from "~/lib/metering";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
@@ -17,7 +17,7 @@ const STATE_TTL_MS = 900_000;
 export async function GET(req: NextRequest) {
   const back = (error?: string) =>
     NextResponse.redirect(
-      `${appBaseUrl()}/app/reclaim${error ? `?error=${error}` : "?connected=1"}`,
+      `${reclaimOrigin()}/app/reclaim${error ? `?error=${error}` : "?connected=1"}`,
     );
   const params = req.nextUrl.searchParams;
   const nonce = params.get("state");

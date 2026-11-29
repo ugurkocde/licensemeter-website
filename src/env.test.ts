@@ -43,3 +43,17 @@ it.each([
     ]),
   );
 });
+
+it.each([
+  ["https://licensemeter.com", "https://www.licensemeter.com"],
+  ["https://licensemeter.com/", "https://www.licensemeter.com"],
+  ["https://www.licensemeter.com", "https://www.licensemeter.com"],
+  ["https://licenses.example.org", "https://licenses.example.org"],
+  ["http://localhost:3000", "http://localhost:3000"],
+])("uses %s as reclaim origin %s", async (value, origin) => {
+  vi.stubEnv("APP_BASE_URL", value);
+  const { appBaseUrl, reclaimOrigin } = await import("./env");
+  expect(reclaimOrigin()).toBe(origin);
+  // The connector consent keeps the configured value.
+  expect(appBaseUrl()).toBe(value);
+});

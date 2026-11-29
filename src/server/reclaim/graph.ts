@@ -139,11 +139,13 @@ export function checkReclaimToken(jwt: string, tid: string): void {
   // Entra directory roles assigned to the service principal (User
   // Administrator, Global Administrator, ...) appear as role template ids in
   // wids and would make the stored credential far stronger than the one
-  // permission. The default member template carries no admin rights.
+  // permission. Entra also adds an implicit default role to every token, which
+  // carries no admin rights. Any other id blocks, so a role this list does
+  // not know about is refused rather than let through.
   const wids = Array.isArray(claims.wids)
     ? claims.wids.filter(
         (w): w is string =>
-          typeof w === "string" && w.toLowerCase() !== DEFAULT_MEMBER_ROLE,
+          typeof w === "string" && !DEFAULT_ROLES.has(w.toLowerCase()),
       )
     : [];
   if (wids.length > 0)
@@ -153,8 +155,19 @@ export function checkReclaimToken(jwt: string, tid: string): void {
     );
 }
 
-/** The "User" role template every member holds; not an admin role. */
-const DEFAULT_MEMBER_ROLE = "b79fbf4d-3ef9-4689-8143-76b194e85509";
+/**
+ * Implicit default role templates Entra puts in wids without any role
+ * assignment. Neither is a built-in administrator role: neither appears in
+ * Microsoft's list of Entra built-in roles, and no assignment can be removed
+ * for them.
+ */
+export const DEFAULT_ROLES: ReadonlySet<string> = new Set([
+  // Every member user.
+  "b79fbf4d-3ef9-4689-8143-76b194e85509",
+  // Every service principal: app-only tokens carry it as soon as admin consent
+  // creates the service principal.
+  "0997a1d0-0d1d-4acb-b408-d5ca73121e90",
+]);
 
 // Specific codes first: the AADSTS700016 text ("... or consented to by any
 // user") also contains the word consent.

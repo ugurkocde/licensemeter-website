@@ -1,7 +1,7 @@
 import { and, eq, lt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { appBaseUrl, env } from "~/env";
+import { env, reclaimOrigin } from "~/env";
 import { apiAccess } from "~/server/access";
 import { isSameOrigin } from "~/server/auth/origin";
 import { db } from "~/server/db";
@@ -26,7 +26,7 @@ const STATE_TTL_MS = 900_000;
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return new Response("Not allowed", { status: 403 });
   const back = (error: string) =>
-    NextResponse.redirect(`${appBaseUrl()}/app/reclaim?error=${error}`, 303);
+    NextResponse.redirect(`${reclaimOrigin()}/app/reclaim?error=${error}`, 303);
   const ctx = await apiAccess("owner");
   if (!ctx) return back("owner_required");
   if (ctx.tenant.isDemo || ctx.user.isDemo) return back("demo");
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
   url.searchParams.set("scope", "https://graph.microsoft.com/.default");
   url.searchParams.set(
     "redirect_uri",
-    `${appBaseUrl()}/api/connect/reclaim/callback`,
+    `${reclaimOrigin()}/api/connect/reclaim/callback`,
   );
   url.searchParams.set("state", state);
   return NextResponse.redirect(url, 303);
