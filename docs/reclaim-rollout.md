@@ -41,3 +41,26 @@ LicenseMeter refuses a reclaim token that holds any other Microsoft Graph applic
 2. **Service operator:** run `scripts/db-add-reclaim-connection.sql` (and the later reclaim scripts of this stack) in the Supabase SQL editor before deploying.
 3. **Lab test, before release:** in the lab tenant, consent the reclaim app, then on a test user with a directly assigned license run one removal and one undo through LicenseMeter. Confirm in Entra that the license is gone and comes back with the same disabled service plans, that a group-assigned license on the same user is untouched and shown as not reclaimable, and that the Microsoft Graph activity logs (enable their collection in the lab tenant first), filtered by the reclaim app's ID, show only `assignLicense` requests. Use the sign-in logs only to confirm the app's authentication. Record the result here.
 4. **Release owner:** merge the stack in order after CI is green. The Changelog workflow publishes the entry.
+
+## Lab test result (29 November 2026)
+
+Lab tenant: `sl6ll.onmicrosoft.com`. The test ran against the production deployment. Times are Europe/Berlin.
+
+**What happened**
+
+- The test found consent bugs. They were fixed in PR #201, squash-merged and deployed to production as `c504536` (full SHA `c504536cd62001a7b3528d06516df96fadcf7671`).
+- After that deploy, Verify consent showed the reclaim app as connected.
+- Approval was set to One admin.
+- A removal of the Developerpack E5 license from the test user Runbook Test (`DiegoS@sl6ll`) showed `DONE, 1 removed` at 12:21.
+- Undo was done on the request page and showed `Restored 29 Nov 2026, 12:21`.
+
+**Known gap: undo lives on the request page.** Undo is currently reachable from the request page only, not from `/app/reclaim`. A fix for that is coming separately and is not part of this change.
+
+**Not verified**
+
+- The Entra-side license and its disabled plans after undo. The UI reported the restore; it was not confirmed in Entra.
+- The service-principal sign-in logs for app `22dd4bf9-2845-43b9-bda0-9a4d1891143e`. The lab admin needs a passkey, and the `lokka-lab` connector secret has expired.
+- The group-license check was not run, because the tenant has no group-assigned licenses.
+- The Microsoft Graph activity logs check was not run, because Graph activity logs were not enabled in the lab tenant.
+
+Launch step 3 is therefore only partly done. The removal and the undo ran through LicenseMeter, but the Entra-side confirmation, the group-license check and the Graph activity log check are still open.
