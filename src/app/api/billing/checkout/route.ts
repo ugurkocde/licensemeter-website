@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { appBaseUrl, polarEnabled } from "~/env";
+import { hadReverseTrial } from "~/server/trialStore";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { isSameOrigin } from "~/server/auth/origin";
@@ -121,7 +122,9 @@ export const POST = async (req: Request) => {
       customerEmail: ctx.membership.email,
       successUrl: `${base}/app/billing?checkout=success`,
       returnUrl: `${base}/app/billing`,
-      allowTrial: existing === null,
+      // One trial per owner, and none on top of a reverse trial: a tenant
+      // that already had 14 free days of Pro goes straight to paid.
+      allowTrial: existing === null && !(await hadReverseTrial(ctx.tenant)),
     }));
   } catch (err) {
     if (!(err instanceof PolarApiError)) throw err;

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessContext } from "~/server/access";
 import type { MspCoverage } from "~/server/billing/mspAccount";
 import { entitlementOf, type EntitlementRecord } from "~/server/entitlement";
+import type { TrialRecord } from "~/server/trial";
 import type { MembershipRole } from "~/server/types";
 
 /**
@@ -64,7 +65,11 @@ vi.mock("~/server/downgradeStore", () => ({ loadDowngradeSetup }));
 vi.mock("~/app/app/(dash)/billing/actions", () => ({
   attachWorkspaceAction: vi.fn(),
   detachWorkspaceAction: vi.fn(),
+  extendTrialAction: vi.fn(),
+  endTrialAction: vi.fn(),
 }));
+let trial: TrialRecord | null = null;
+vi.mock("~/server/trialStore", () => ({ loadTrial: async () => trial }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -92,7 +97,7 @@ const record = (
 const ctxWith = (
   role: MembershipRole,
   rec: EntitlementRecord | null,
-  opts: { covered?: boolean; isDemo?: boolean } = {},
+  opts: { covered?: boolean; isDemo?: boolean; trial?: TrialRecord } = {},
 ): AccessContext =>
   ({
     user: { oid: "user_alice", isDemo: opts.isDemo ?? false },
@@ -105,6 +110,7 @@ const ctxWith = (
       covered: opts.covered ?? true,
       billingEnabled: billing,
       now: NOW,
+      trial: opts.trial ?? null,
     }),
   }) as unknown as AccessContext;
 
@@ -141,6 +147,7 @@ beforeEach(() => {
   coverage = NO_ACCOUNT;
   ctx = ctxWith("owner", null);
   setup = EMPTY_SETUP;
+  trial = null;
   listCoverage.mockClear();
   loadDowngradeSetup.mockClear();
 });
@@ -182,6 +189,80 @@ describe.skipIf(BillingPage === null)("what changes when the plan ends", () => {
     ctx = ctxWith("owner", record({ source: "comped" }));
     expect(await render()).not.toContain("What changes when");
     expect(loadDowngradeSetup).not.toHaveBeenCalled();
+  });
+});
+
+describe.skipIf(BillingPage === null)("reverse trial", () => {
+  const DAY = 86_400_000;
+  const running = (daysLeft: number): TrialRecord => ({
+    startedAt: new Date(Date.now() - (14 - daysLeft) * DAY),
+    endsAt: new Date(Date.now() + daysLeft * DAY),
+    extendedAt: null,
+    endedEarlyAt: null,
+  });
+
+  it("shows the free trial with its end date and lets the owner end it", async () => {
+    trial = running(10);
+    ctx = ctxWith("owner", null, { trial });
+    // The page reads "now" from the clock, so the entitlement is resolved
+    // against the trial's own dates.
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    expect(html).toContain("Free trial");
+    expect(html).toContain("No card, and nothing is charged.");
+    expect(html).toContain("Use Free instead");
+    // The extension opens in the last 5 days only.
+    expect(html).not.toContain("Extend trial by 14 days");
+    // A tenant that had the reverse trial is not promised a card trial.
+    expect(html).not.toContain("start with a 30-day trial");
+    expect(html).toContain("What changes when Pro ends");
+  });
+
+  it("offers the extension in the last days of the trial", async () => {
+    trial = running(3);
+    ctx = ctxWith("owner", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    expect(await render()).toContain("Extend trial by 14 days");
+  });
+
+  it("offers the extension once more after the trial ended", async () => {
+    trial = running(-3);
+    ctx = ctxWith("owner", null);
+    const html = await render();
+    expect(html).toContain("Your free Pro trial ended on");
+    expect(html).toContain("Extend trial by 14 days");
+    expect(html).not.toContain("Use Free instead");
+  });
+
+  it("shows admins the trial but not the buttons", async () => {
+    trial = running(3);
+    ctx = ctxWith("admin", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    expect(html).toContain("Free trial");
+    expect(html).not.toContain("Extend trial by 14 days");
+    expect(html).not.toContain("Use Free instead");
   });
 });
 

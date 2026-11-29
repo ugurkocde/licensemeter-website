@@ -1,0 +1,216 @@
+import { createHmac, hkdfSync } from "node:crypto";
+
+import { and, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+
+import { env, reverseTrialEnabled } from "~/env";
+import { db } from "~/server/db";
+import {
+  entitlements,
+  memberships,
+  syncRuns,
+  tenants,
+  workspaceTrials,
+  type TenantRow,
+} from "~/server/db/schema";
+import {
+  canExtendTrial,
+  extendedTrialEnd,
+  trialEnd,
+  type TrialRecord,
+  type TrialSource,
+} from "~/server/trial";
+
+/**
+ * The key of a tenant's trial: an HMAC of the lower-cased Entra tenant ID,
+ * keyed from AUTH_SECRET with its own HKDF context. The row outlives a
+ * deleted workspace (one trial per tenant) without storing the tenant ID.
+ * Rotating AUTH_SECRET makes every tenant look new, like the other keyed
+ * hashes that derive from it. Null without a secret: no trials then.
+ */
+export const tenantTrialHash = (tid: string): string | null => {
+  const secret = env.AUTH_SECRET;
+  if (!secret) return null;
+  const key = Buffer.from(
+    hkdfSync("sha256", secret, "licensemeter-reverse-trial", "tenant-v1", 32),
+  );
+  return createHmac("sha256", key)
+    .update(tid.trim().toLowerCase(), "utf8")
+    .digest("hex");
+};
+
+type TrialTenant = Pick<TenantRow, "id" | "tid" | "isDemo" | "mspAccountId">;
+
+const hashOf = (tenant: Pick<TenantRow, "tid" | "isDemo">): string | null =>
+  tenant.tid && !tenant.isDemo ? tenantTrialHash(tenant.tid) : null;
+
+const recordOf = (row: typeof workspaceTrials.$inferSelect): TrialRecord => ({
+  startedAt: row.startedAt,
+  endsAt: row.endsAt,
+  extendedAt: row.extendedAt,
+  endedEarlyAt: row.endedEarlyAt,
+});
+
+/** The trial of the workspace's Microsoft tenant, or null if it never had one. */
+export async function loadTrial(
+  tenant: Pick<TenantRow, "tid" | "isDemo">,
+): Promise<TrialRecord | null> {
+  const hash = hashOf(tenant);
+  if (!hash) return null;
+  const row = await db.query.workspaceTrials.findFirst({
+    where: eq(workspaceTrials.tenantHash, hash),
+  });
+  return row ? recordOf(row) : null;
+}
+
+/**
+ * Whether a new trial may start for this workspace: the kill switch is on,
+ * it is a real Microsoft tenant, and it never had a paid plan of its own or
+ * through an MSP account (any entitlements row, current or ended).
+ */
+async function mayStart(tenant: TrialTenant): Promise<boolean> {
+  if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
+  const [paid] = await db
+    .select({ n: count() })
+    .from(entitlements)
+    .where(
+      tenant.mspAccountId
+        ? or(
+            eq(entitlements.tenantId, tenant.id),
+            eq(entitlements.mspAccountId, tenant.mspAccountId),
+          )
+        : eq(entitlements.tenantId, tenant.id),
+    );
+  return (paid?.n ?? 0) === 0;
+}
+
+/**
+ * Starts the tenant's trial if it may and never had one. One row per
+ * tenant hash, so a second start (another workspace, a race) does nothing.
+ * Returns true when this call started it.
+ */
+export async function startTrial(
+  tenant: TrialTenant,
+  source: TrialSource,
+  now = new Date(),
+): Promise<boolean> {
+  if (!(await mayStart(tenant))) return false;
+  const hash = hashOf(tenant);
+  if (!hash) return false;
+  const rows = await db
+    .insert(workspaceTrials)
+    .values({ tenantHash: hash, source, startedAt: now, endsAt: trialEnd(now) })
+    .onConflictDoNothing({ target: workspaceTrials.tenantHash })
+    .returning({ hash: workspaceTrials.tenantHash });
+  return rows.length > 0;
+}
+
+/** Successful (or partly successful) syncs a workspace has finished. */
+const finishedSyncs = async (tenantId: string): Promise<number> => {
+  const [row] = await db
+    .select({ n: count() })
+    .from(syncRuns)
+    .where(
+      and(
+        eq(syncRuns.tenantId, tenantId),
+        inArray(syncRuns.status, ["success", "partial"]),
+      ),
+    );
+  return row?.n ?? 0;
+};
+
+/**
+ * A new workspace starts its trial when its first sync succeeds, so Pro
+ * opens on real data. Later syncs never start one: an existing workspace
+ * waits for its next owner or admin sign-in instead.
+ */
+export async function startTrialAfterFirstSync(
+  tenant: TrialTenant,
+  now = new Date(),
+): Promise<boolean> {
+  if (!reverseTrialEnabled()) return false;
+  if ((await finishedSyncs(tenant.id)) !== 1) return false;
+  return startTrial(tenant, "first_sync", now);
+}
+
+/**
+ * At sign-in, starts the trial of every workspace where this person is an
+ * owner or admin and that already has synced data. Returns how many started.
+ */
+export async function startTrialsAtSignIn(
+  oid: string,
+  now = new Date(),
+): Promise<number> {
+  if (!reverseTrialEnabled()) return 0;
+  const rows = await db
+    .select({
+      id: tenants.id,
+      tid: tenants.tid,
+      isDemo: tenants.isDemo,
+      mspAccountId: tenants.mspAccountId,
+    })
+    .from(memberships)
+    .innerJoin(tenants, eq(memberships.tenantId, tenants.id))
+    .where(
+      and(
+        eq(memberships.oid, oid),
+        inArray(memberships.role, ["owner", "admin"]),
+        eq(tenants.isDemo, false),
+      ),
+    );
+  let started = 0;
+  for (const tenant of rows) {
+    if (!tenant.tid || (await finishedSyncs(tenant.id)) === 0) continue;
+    if (await startTrial(tenant, "sign_in", now)) started++;
+  }
+  return started;
+}
+
+export type TrialChange = "extended" | "ended" | "unavailable";
+
+/** The one 14-day extension, while canExtendTrial allows it. */
+export async function extendTrial(
+  tenant: Pick<TenantRow, "tid" | "isDemo">,
+  now = new Date(),
+): Promise<TrialChange> {
+  const hash = hashOf(tenant);
+  const trial = await loadTrial(tenant);
+  if (!hash || !trial || !canExtendTrial(trial, now)) return "unavailable";
+  const rows = await db
+    .update(workspaceTrials)
+    .set({ endsAt: extendedTrialEnd(trial, now), extendedAt: now })
+    .where(
+      and(
+        eq(workspaceTrials.tenantHash, hash),
+        isNull(workspaceTrials.extendedAt),
+        isNull(workspaceTrials.endedEarlyAt),
+      ),
+    )
+    .returning({ hash: workspaceTrials.tenantHash });
+  return rows.length > 0 ? "extended" : "unavailable";
+}
+
+/** "Use Free instead": ends a running trial now. It then counts as used. */
+export async function endTrialEarly(
+  tenant: Pick<TenantRow, "tid" | "isDemo">,
+  now = new Date(),
+): Promise<TrialChange> {
+  const hash = hashOf(tenant);
+  if (!hash) return "unavailable";
+  const rows = await db
+    .update(workspaceTrials)
+    .set({ endedEarlyAt: now })
+    .where(
+      and(
+        eq(workspaceTrials.tenantHash, hash),
+        isNull(workspaceTrials.endedEarlyAt),
+        gt(workspaceTrials.endsAt, now),
+      ),
+    )
+    .returning({ hash: workspaceTrials.tenantHash });
+  return rows.length > 0 ? "ended" : "unavailable";
+}
+
+/** Whether the tenant ever had a reverse trial; checkout then offers no card trial. */
+export const hadReverseTrial = async (
+  tenant: Pick<TenantRow, "tid" | "isDemo">,
+): Promise<boolean> => (await loadTrial(tenant)) !== null;

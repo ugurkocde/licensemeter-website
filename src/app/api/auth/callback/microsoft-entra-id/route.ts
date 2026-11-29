@@ -28,6 +28,7 @@ import { WORKSPACE_COOKIE, workspaceCookieOptions } from "~/server/access";
 import { db } from "~/server/db";
 import { notifyOps } from "~/server/ops";
 import { firstSignInAlert, recordSignin } from "~/server/signinStats";
+import { startTrialsAtSignIn } from "~/server/trialStore";
 import { resolveScanTenant, runDelegatedScan } from "~/server/scan";
 import { requestDeadline } from "~/server/sync/deadline";
 
@@ -236,6 +237,17 @@ export const GET = async (req: NextRequest) => {
     }
   } catch (err) {
     console.error("[auth] sign-in tracking failed", err);
+  }
+
+  // An existing workspace starts its reverse trial at the next sign-in of an
+  // owner or admin. Best effort: it never blocks the sign-in.
+  try {
+    await startTrialsAtSignIn(claims.oid);
+  } catch (err) {
+    console.error(
+      "[auth] reverse trial start failed",
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const token = await createSessionToken(identity);

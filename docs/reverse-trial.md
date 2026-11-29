@@ -33,6 +33,18 @@ Each step is its own pull request and waits for Ugur's release gate.
    Polar rows of `entitlements`) is untouched. Kill switch, extension, "use Free
    instead", and `allowTrial: false` at checkout for a tenant that had a reverse
    trial. Needs a hand-run production migration.
+
+   Built as: `src/server/trial.ts` (rules), `src/server/trialStore.ts`
+   (storage, starts, extension, ending early), `loadEntitlement` reads the
+   trial only when no paid plan covers the workspace. Starts: at the end of a
+   successful sync when it is the workspace's first, and in the sign-in
+   callback for workspaces where the person is an owner or admin and that have
+   synced data. Never for the demo, a workspace without a Microsoft tenant, or
+   one that has or had any entitlements row (its own or its MSP account's).
+   Owners extend or end it on Plan and billing. Rollout: run
+   `scripts/db-add-workspace-trials.sql`, deploy with
+   `REVERSE_TRIAL_ENABLED` unset, then set it to `true` when ready; unsetting
+   it stops new trials, and running trials keep their end date.
 3. **In-app pieces and emails.** Days-left badge, start card, end screen, the
    trial emails (start, 5 days, last day, ended; at most 5, 24 hours apart, none
    after a purchase or unsubscribe) and the trial line in the weekly digest.

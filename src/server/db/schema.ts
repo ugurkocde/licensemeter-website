@@ -1295,6 +1295,43 @@ export const entitlements = pgTable(
 export type EntitlementRow = typeof entitlements.$inferSelect;
 
 /**
+ * The reverse trial: 14 days of Pro without a card, one per Microsoft Entra
+ * tenant (src/server/trial.ts). Keyed by an HMAC of the tenant ID, with no
+ * link to a workspace row, so deleting and recreating a workspace does not
+ * start a second trial. Read by loadEntitlement after any paid plan, which
+ * always wins; billing reconciliation never touches it.
+ */
+export const workspaceTrials = pgTable(
+  "workspace_trials",
+  {
+    tenantHash: text("tenant_hash").primaryKey(),
+    /** first_sync: a new workspace's first successful sync; sign_in: an existing one's next owner or admin sign-in. */
+    source: text("source").$type<"first_sync" | "sign_in">().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Set by the one self-service extension. */
+    extendedAt: timestamp("extended_at", { withTimezone: true }),
+    /** Set by "Use Free instead"; the trial then counts as used. */
+    endedEarlyAt: timestamp("ended_early_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "workspace_trials_source_valid",
+      sql`${t.source} in ('first_sync', 'sign_in')`,
+    ),
+    check(
+      "workspace_trials_ends_after_start",
+      sql`${t.endsAt} > ${t.startedAt}`,
+    ),
+  ],
+).enableRLS();
+
+export type WorkspaceTrialRow = typeof workspaceTrials.$inferSelect;
+
+/**
  * Idempotency ledger for payment-provider webhooks. Insert-on-receipt inside
  * the same transaction as the handler: a duplicate event is a no-op, and a
  * handler failure rolls the row back so the provider retry re-processes exactly

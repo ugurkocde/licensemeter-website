@@ -49,6 +49,7 @@ export function planBadge(
     case "comped":
       return { label, tone: "brand" };
     case "trialing":
+    case "reverseTrial":
       return {
         label,
         detail: end ? `Trial until ${endDate(end, locale)}` : "Trial",

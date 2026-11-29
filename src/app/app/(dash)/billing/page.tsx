@@ -18,6 +18,7 @@ import {
 } from "~/components/billing/billingView";
 import { Card, Pill } from "~/components/ui";
 import { DowngradeList } from "~/components/workspace/Downgrade";
+import { TrialActions } from "~/components/billing/TrialActions";
 import { billingEnabled, env, polarEnabled } from "~/env";
 import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
@@ -27,6 +28,9 @@ import { listCoverage } from "~/server/billing/mspAccount";
 import { downgradeChanges } from "~/server/downgrade";
 import { loadDowngradeSetup } from "~/server/downgradeStore";
 import { hasFeature } from "~/server/entitlement";
+import { canExtendTrial } from "~/server/trial";
+import { loadTrial } from "~/server/trialStore";
+import { fmtDate } from "~/lib/format";
 
 export const metadata = { title: "Plan and billing" };
 
@@ -101,11 +105,19 @@ export default async function BillingPage({
   };
   const neverPaid = entitlement.state === "free" && !accountPlanRunning;
 
+  // The reverse trial of this workspace's Microsoft tenant, if it had one.
+  const trial = isDemo ? null : await loadTrial(ctx.tenant);
+  const onTrial = entitlement.state === "reverseTrial";
+  const canExtend = canExtendTrial(trial, new Date());
+  // A trial that ran out and can still be extended once.
+  const trialEnded =
+    trial !== null && !onTrial && entitlement.state === "free" && canExtend;
+
   // What this workspace would lose when its plan ends, or what is paused now
   // that it has. A comp does not end, so it gets no list.
   const downgradeMode = isDemo
     ? null
-    : running
+    : running || entitlement.state === "reverseTrial"
       ? ("pro" as const)
       : entitlement.state === "free" || overQuantity
         ? ("free" as const)
@@ -176,6 +188,20 @@ export default async function BillingPage({
                   </div>
                 )}
               </dl>
+
+              {onTrial && canAct && (
+                <TrialActions canExtend={canExtend} canEnd />
+              )}
+
+              {trialEnded && trial && (
+                <div className="flex flex-col gap-3">
+                  <p className="text-ink-soft text-sm text-pretty">
+                    Your free Pro trial ended on {fmtDate(trial.endsAt)}. You
+                    can extend it once by 14 days.
+                  </p>
+                  {canAct && <TrialActions canExtend canEnd={false} />}
+                </div>
+              )}
 
               {entitlement.state === "free" && (
                 <p className="text-ink-soft text-sm">
@@ -254,7 +280,7 @@ export default async function BillingPage({
                 Plans
               </h2>
               <p className="text-ink-soft mt-1 text-sm">
-                {neverPaid
+                {neverPaid && !trial
                   ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
                   : "Prices are in euros."}
                 {!canAct &&

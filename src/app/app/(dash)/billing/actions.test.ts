@@ -22,6 +22,11 @@ vi.mock("~/server/billing/mspAccount", () => ({
   attachWorkspace,
   detachWorkspace,
 }));
+const extendTrial = vi.fn();
+const endTrialEarly = vi.fn();
+const audit = vi.fn();
+vi.mock("~/server/trialStore", () => ({ extendTrial, endTrialEarly }));
+vi.mock("~/server/audit", () => ({ audit }));
 
 const RANK: Record<MembershipRole, number> = { viewer: 0, admin: 1, owner: 2 };
 // The real rule of apiAccess: null below the minimum role.
@@ -30,8 +35,12 @@ vi.mock("~/server/access", () => ({
     ctx && RANK[ctx.membership.role] >= RANK[minRole] ? ctx : null,
 }));
 
-const { attachWorkspaceAction, detachWorkspaceAction } =
-  await import("./actions");
+const {
+  attachWorkspaceAction,
+  detachWorkspaceAction,
+  endTrialAction,
+  extendTrialAction,
+} = await import("./actions");
 
 const TENANT = "11111111-1111-1111-1111-000000000002";
 
@@ -131,5 +140,48 @@ describe("refusals from the account rules", () => {
       ok: false,
       error: "This workspace is not attached to your MSP account.",
     });
+  });
+});
+
+describe("reverse trial actions", () => {
+  it("lets the owner extend once and records it", async () => {
+    extendTrial.mockResolvedValue("extended");
+    expect(await extendTrialAction()).toEqual({ ok: true });
+    expect(extendTrial).toHaveBeenCalledWith(ctx!.tenant);
+    expect(audit).toHaveBeenCalledWith(ctx, "reverse_trial_extended");
+    expect(revalidatePath).toHaveBeenCalledWith("/app", "layout");
+
+    extendTrial.mockResolvedValue("unavailable");
+    expect(await extendTrialAction()).toEqual({
+      ok: false,
+      error: "This trial cannot be extended any more.",
+    });
+  });
+
+  it("lets the owner end the trial and records it", async () => {
+    endTrialEarly.mockResolvedValue("ended");
+    expect(await endTrialAction()).toEqual({ ok: true });
+    expect(audit).toHaveBeenCalledWith(ctx, "reverse_trial_ended_early");
+    endTrialEarly.mockResolvedValue("unavailable");
+    expect((await endTrialAction()).ok).toBe(false);
+  });
+
+  it("refuses admins, viewers, the demo and installs without billing", async () => {
+    for (const caller of [
+      null,
+      ctxWith("viewer"),
+      ctxWith("admin"),
+      ctxWith("owner", { user: true }),
+      ctxWith("owner", { tenant: true }),
+    ]) {
+      ctx = caller;
+      expect((await extendTrialAction()).ok).toBe(false);
+      expect((await endTrialAction()).ok).toBe(false);
+    }
+    ctx = ctxWith("owner");
+    billing = false;
+    expect((await extendTrialAction()).ok).toBe(false);
+    expect(extendTrial).not.toHaveBeenCalled();
+    expect(endTrialEarly).not.toHaveBeenCalled();
   });
 });

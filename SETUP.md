@@ -93,6 +93,7 @@ For hosted production on Supabase, use the session pooler on port 5432 with `ssl
 | `ALERT_WEBHOOK_URL`                                          | Optional Teams/Slack incoming webhook for failed syncs and cron errors          |
 | `MS_BYO_ENABLED`                                             | `false` hides the bring-your-own app registration option; on by default         |
 | `BILLING_ENABLED`                                            | Hosted paid plans only; unset gives every workspace every feature               |
+| `REVERSE_TRIAL_ENABLED`                                      | Hosted only: `true` starts 14-day Pro trials without a card; off by default     |
 
 The hosted service defaults its public origin to `https://www.licensemeter.com`. A custom `APP_BASE_URL` supplies its own public origin even when `SELF_HOSTED` is unset. When `SELF_HOSTED=true`, the public origin defaults to `APP_BASE_URL`, or `http://localhost:3000` if the app URL is unset. Set `PUBLIC_SITE_URL` to override these defaults. Supply an HTTP(S) origin without a path, query, fragment, or credentials.
 
