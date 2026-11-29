@@ -6,10 +6,11 @@ import { ButtonLink, Card } from "~/components/ui";
 import { FeatureLockPanel } from "~/components/workspace/FeatureLock";
 import {
   PriceConfidenceBadge,
-  savingsTrialLabel,
+  upgradeLabel,
 } from "~/components/workspace/PriceConfidence";
 import { fmtDate, fmtMoney, fmtNumber } from "~/lib/format";
 import { RULE_META } from "~/lib/rules";
+import { hadReverseTrial } from "~/server/trialStore";
 import { requireAccess } from "~/server/access";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import { RESOLUTION_LABELS } from "~/server/savings/ledger";
@@ -42,7 +43,9 @@ export default async function SavingsPage() {
         {heading}
         <FeatureLockPanel
           feature="savingsLedger"
-          actionLabel={hasTotal ? "Buy Pro" : savingsTrialLabel}
+          actionLabel={
+            hasTotal ? "Buy Pro" : upgradeLabel(await hadReverseTrial(tenant))
+          }
           overQuantity={entitlement.state === "overQuantity"}
           summary={
             hasTotal ? (

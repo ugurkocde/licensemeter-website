@@ -6,6 +6,7 @@ import {
   type BillingInterval,
 } from "~/lib/pricing";
 import { SLA_PATH, SLA_TERMS, formatPct } from "~/lib/sla";
+import { REVERSE_TRIAL_COPY } from "~/lib/reverseTrialCopy";
 
 /** The SLA's availability target, so pricing and the SLA cannot drift. */
 const UPTIME_EN = formatPct(SLA_TERMS.availabilityTargetPct, "en");
@@ -270,6 +271,8 @@ export type PricingContent = {
     items: { q: string; a: string; channel?: "marketplace" }[];
   };
   closing: { h2: string; body: string };
+  /** The free Pro trial band and tag; present only while trials are on. */
+  trialBand?: { title: string; body: string; proTag: string };
 };
 
 const pro = PLAN_PRICES.pro;
@@ -1013,7 +1016,11 @@ const de: PricingContent = {
 export const PRICING_CONTENT: Record<PricingLang, PricingContent> = { en, de };
 
 /** Which purchase channels can complete a purchase right now. */
-export type PricingChannels = { marketplace: boolean };
+export type PricingChannels = {
+  marketplace: boolean;
+  /** REVERSE_TRIAL_ENABLED: adds the free Pro trial band, tag and FAQ. */
+  reverseTrial?: boolean;
+};
 
 /**
  * The page content for one language. A channel that cannot take an order yet
@@ -1023,7 +1030,15 @@ export const pricingContent = (
   lang: PricingLang,
   channels: PricingChannels,
 ): PricingContent => {
-  const c = PRICING_CONTENT[lang];
+  const base = PRICING_CONTENT[lang];
+  const trial = channels.reverseTrial ? REVERSE_TRIAL_COPY[lang] : null;
+  const c: PricingContent = trial
+    ? {
+        ...base,
+        trialBand: { ...trial.band, proTag: trial.proTag },
+        faq: { ...base.faq, items: [...trial.faq, ...base.faq.items] },
+      }
+    : base;
   if (channels.marketplace) return c;
   const open = (item: { channel?: "marketplace" }) => !item.channel;
   return {

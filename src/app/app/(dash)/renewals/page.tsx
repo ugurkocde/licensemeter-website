@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { Card, Pill } from "~/components/ui";
-import { savingsTrialLabel } from "~/components/workspace/PriceConfidence";
+import { upgradeLabel } from "~/components/workspace/PriceConfidence";
 import { RenewalManager } from "~/components/workspace/RenewalManager";
 import {
   RenewalPlanTeaser,
@@ -10,6 +10,7 @@ import {
 } from "~/components/workspace/RenewalPlanView";
 import { lifecycleLabel } from "~/components/workspace/SkuTerms";
 import { calendarDaysUntil, fmtDate, relativeDayLabel } from "~/lib/format";
+import { hadReverseTrial } from "~/server/trialStore";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
 import { hasFeature } from "~/server/entitlement";
@@ -83,7 +84,7 @@ export default async function RenewalsPage() {
           <RenewalPlanTeaser
             teaser={teaserOf(plan)}
             currency={ctx.tenant.currency}
-            ctaLabel={savingsTrialLabel}
+            ctaLabel={upgradeLabel(await hadReverseTrial(ctx.tenant))}
           />
         )}
       </div>

@@ -1,0 +1,7 @@
+{
+  "title": "Try Pro free for 14 days, no card",
+  "summary": "Workspaces that never had a paid plan can now try Pro for 14 days without a card, once per Microsoft tenant. It starts at the first successful sync, or the next time an owner or admin signs in or opens LicenseMeter, and an owner can extend it once by 14 days. When it ends the workspace goes back to Free: nothing is deleted, approved reclaim requests can still finish, and the realized savings total stays visible. Owners and admins get a short email when it starts, five days before the end, on the last day and after it ends, and can switch them off under Settings.",
+  "type": "new",
+  "publishedOn": "2026-12-01",
+  "idempotencyKey": "licensemeter:reverse-trial-launch"
+}

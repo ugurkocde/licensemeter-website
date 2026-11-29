@@ -328,8 +328,10 @@ export async function hadReverseTrial(
     });
     return row !== undefined;
   } catch (err) {
-    // Fails closed: when it cannot tell, checkout offers no card trial.
+    // Fails closed while trials run: when it cannot tell, checkout offers no
+    // card trial. With trials off (or the table not created yet) the card
+    // trial stays as it was before reverse trials existed.
     logReadFailure(err);
-    return true;
+    return reverseTrialEnabled();
   }
 }

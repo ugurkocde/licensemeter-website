@@ -237,6 +237,9 @@ describe("review fixes", () => {
     expect((await loadEntitlement(tenant, NOW)).state).toBe("free");
     // Checkout fails closed: unknown means no card trial.
     expect(await store.hadReverseTrial(tenant)).toBe(true);
+    // With trials off the card trial stays as it was before.
+    enabled = false;
+    expect(await store.hadReverseTrial(tenant)).toBe(false);
     error.mockRestore();
   });
 
