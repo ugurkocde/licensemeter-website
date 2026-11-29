@@ -427,8 +427,15 @@ export const reclaimableSeats = (
     for (const l of licenses as {
       skuId?: unknown;
       assignedByGroup?: unknown;
+      assignedVia?: unknown;
     }[]) {
-      if (typeof l?.skuId !== "string" || l.assignedByGroup) continue;
+      // Through a group, alone or next to a direct assignment: reclaim
+      // leaves those, so they are not seats it could free.
+      const viaGroup =
+        Boolean(l?.assignedByGroup) ||
+        (Array.isArray(l?.assignedVia) &&
+          l.assignedVia.some((v) => typeof v === "string"));
+      if (typeof l?.skuId !== "string" || viaGroup) continue;
       seats.add(`${f.graphUserId}:${l.skuId.toLowerCase()}`);
     }
   }

@@ -524,7 +524,7 @@ export default async function OverviewPage({
     },
   ];
 
-  const trialCard = await trialCardFor(ctx);
+  const trialCard = await trialCardFor(ctx, params);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -759,7 +759,10 @@ export default async function OverviewPage({
  * first days, the end card while the trial can still be extended. Each one
  * stays hidden for this trial once dismissed.
  */
-async function trialCardFor(ctx: AccessContext) {
+async function trialCardFor(
+  ctx: AccessContext,
+  params: Record<string, string | undefined>,
+) {
   if (ctx.tenant.isDemo || ctx.user.isDemo) return null;
   const trial = await loadTrial(ctx.tenant);
   // An owner or admin with a session from before the trial existed starts it
@@ -769,8 +772,15 @@ async function trialCardFor(ctx: AccessContext) {
     hasRole(ctx, "admin") &&
     ctx.entitlement.state === "free" &&
     (await startTrialOnVisit(ctx.tenant))
-  )
-    redirect("/app");
+  ) {
+    // Keep the one-time banners the query string carries.
+    const query = new URLSearchParams(
+      Object.entries(params).filter(
+        (e): e is [string, string] => typeof e[1] === "string",
+      ),
+    ).toString();
+    redirect(query ? `/app?${query}` : "/app");
+  }
   if (!trial) return null;
   const now = new Date();
   const dismissed = (await cookies()).get(TRIAL_CARD_COOKIE)?.value;

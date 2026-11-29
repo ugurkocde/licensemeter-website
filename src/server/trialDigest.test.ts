@@ -121,6 +121,11 @@ describe("seats the digest says reclaim could remove", () => {
         },
         { rule: "shelfware", graphUserId: null, detail: { licenses: [e3] } },
         { rule: "never_active", graphUserId: "u3", detail: null },
+        {
+          rule: "inactive_90d",
+          graphUserId: "u4",
+          detail: { licenses: [{ skuId: "E5", assignedVia: [null, "g2"] }] },
+        },
       ]),
     ).toBe(2);
   });

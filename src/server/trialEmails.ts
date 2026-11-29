@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, like } from "drizzle-orm";
 
 import { reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
-import { calendarDaysUntil, fmtDate, workspaceLabel } from "~/lib/format";
+import { fmtDate, workspaceLabel } from "~/lib/format";
 import { BILLING_EMAIL } from "~/lib/support";
 import { db } from "~/server/db";
 import {
@@ -104,9 +104,19 @@ export const trialEmailAllowed = (args: {
   (args.lastSentAt === null ||
     args.now.getTime() - args.lastSentAt.getTime() >= TRIAL_EMAIL_GAP_MS);
 
+/**
+ * Calendar days from now to the date, in UTC like the dates the email shows,
+ * so the wording does not depend on the server's time zone.
+ */
+const utcDaysUntil = (date: Date, now: Date): number => {
+  const day = (d: Date) =>
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.round((day(date) - day(now)) / DAY_MS);
+};
+
 /** Calendar days to the end date shown in the email, never less than 1. */
 const daysLeft = (trial: TrialRecord, now: Date) =>
-  Math.max(1, calendarDaysUntil(trial.endsAt, now));
+  Math.max(1, utcDaysUntil(trial.endsAt, now));
 
 const PAUSES =
   "one-click reclaim, the savings ledger, renewal reminders and the executive report";
@@ -166,8 +176,7 @@ export const trialEmailMessage = (
       break;
     }
     case "last_day": {
-      const when =
-        calendarDaysUntil(trial.endsAt, now) <= 0 ? "today" : "tomorrow";
+      const when = utcDaysUntil(trial.endsAt, now) <= 0 ? "today" : "tomorrow";
       subject = `Your Pro trial ends ${when}`;
       heading = `Your Pro trial ends ${when}`;
       paragraphs = [

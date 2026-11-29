@@ -119,6 +119,8 @@ export async function startTrial(
   tenant: TrialTenant,
   source: TrialSource,
   now = new Date(),
+  /** How it started, for the founder notice only; defaults from the source. */
+  how?: string,
 ): Promise<boolean> {
   if (!(await mayStart(tenant))) return false;
   const hash = hashOf(tenant);
@@ -131,7 +133,7 @@ export async function startTrial(
   if (rows.length === 0) return false;
   // Every new trial is a founder signal: one notice per trial, no names.
   void notifyOps(
-    `new reverse trial: workspace ${tenant.id} started at ${source === "first_sync" ? "its first sync" : "an owner or admin sign-in"}, Pro until ${trialEnd(now).toISOString().slice(0, 10)}`,
+    `new reverse trial: workspace ${tenant.id} started at ${how ?? (source === "first_sync" ? "its first sync" : "an owner or admin sign-in")}, Pro until ${trialEnd(now).toISOString().slice(0, 10)}`,
     { logLevel: "info", subject: "New LicenseMeter reverse trial" },
   );
   return true;
@@ -259,7 +261,7 @@ export async function startTrialOnVisit(
 ): Promise<boolean> {
   if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
   if ((await finishedSyncs(tenant.id)) === 0) return false;
-  return startTrial(tenant, "sign_in", now);
+  return startTrial(tenant, "sign_in", now, "an owner or admin visit");
 }
 
 export type TrialChange = "extended" | "ended" | "unavailable";
