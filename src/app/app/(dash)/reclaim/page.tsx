@@ -34,6 +34,7 @@ import { RECLAIM_ERRORS, reclaimConfigured } from "~/server/reclaim/graph";
 import { listUndoable } from "~/server/reclaim/undo";
 import {
   listBatches,
+  loadSkuNames,
   reclaimNames,
   type BatchRow,
 } from "~/server/reclaim/requests";
@@ -90,12 +91,14 @@ const Undoable = ({
   canUndo,
   now,
   userName,
+  skuName,
 }: {
   rows: UndoRow[];
   canUndo: boolean;
   now: number;
   /** Looked up from the synced directory; never stored with the removal. */
   userName: (graphUserId: string) => string;
+  skuName: (skuId: string, stored?: string) => string;
 }) => (
   <ul className="divide-line -my-2 divide-y">
     {rows.map((a) => (
@@ -108,8 +111,8 @@ const Undoable = ({
             {userName(a.graphUserId)}
           </span>
           <span className="text-ink-faint block text-xs">
-            {a.licenses.map((l) => l.name).join(", ")}, removed{" "}
-            {fmtDate(a.executedAt)}
+            {a.licenses.map((l) => skuName(l.skuId, l.name)).join(", ")},
+            removed {fmtDate(a.executedAt)}
           </span>
         </span>
         {canUndo && a.undoUntil && (
@@ -197,6 +200,7 @@ export default async function ReclaimPage({
   // Undo needs working write access, on any plan.
   const undoReady = reclaimReady(connection, ctx.tenant.tid);
   const now = Date.now();
+  const skuName = await loadSkuNames(ctx.tenant.id);
   const names = await reclaimNames(
     ctx.tenant.id,
     undoable.map((a) => a.graphUserId),
@@ -247,6 +251,7 @@ export default async function ReclaimPage({
               canUndo={isAdmin && !demo && undoReady}
               now={now}
               userName={(id) => names.user(id).name}
+              skuName={skuName}
             />
           </Card>
         )}
@@ -456,6 +461,7 @@ export default async function ReclaimPage({
             canUndo={isAdmin && !demo && undoReady}
             now={now}
             userName={(id) => names.user(id).name}
+            skuName={skuName}
           />
         </Card>
       )}

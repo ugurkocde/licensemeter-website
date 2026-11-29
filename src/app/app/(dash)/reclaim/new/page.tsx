@@ -17,6 +17,7 @@ import {
   BLOCK_REASONS,
   MAX_RECLAIM_USERS,
   MAX_SELECTED,
+  planLicenseCounts,
   planTotals,
   type LicenseCheck,
 } from "~/server/reclaim/plan";
@@ -70,6 +71,7 @@ export default async function NewReclaimPage({
   const cut = valid.length - ids.length;
   const plan = await loadReclaimPlan(ctx.tenant, ids);
   const totals = planTotals(plan);
+  const licenseCounts = planLicenseCounts(plan);
   const otherRule = plan.rejected.filter((r) => r.reason === "rule").length;
   const closed = plan.rejected.filter((r) => r.reason === "closed").length;
   const currency = ctx.tenant.currency;
@@ -200,6 +202,15 @@ export default async function NewReclaimPage({
                   Removing an Exchange Online license starts Microsoft&rsquo;s
                   30-day countdown before the mailbox is deleted. Undo here
                   within 14 days restores the license and the mailbox with it.
+                </p>
+                <p className="text-ink">
+                  Licenses to remove:{" "}
+                  <strong className="font-medium">
+                    {licenseCounts
+                      .map(({ name, count }) => `${count} ${name}`)
+                      .join(", ")}
+                  </strong>
+                  .
                 </p>
                 <p className="text-ink-soft">
                   Approval rule: {APPROVAL_MODES[connection.approvalMode].label}

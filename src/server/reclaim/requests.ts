@@ -10,6 +10,7 @@ import {
   reclaimActions,
   reclaimBatches,
   reclaimConnections,
+  tenantSkus,
   tenantUsers,
 } from "~/server/db/schema";
 import { lockTenant } from "~/server/sync/lockTenant";
@@ -31,6 +32,35 @@ export const REQUEST_TTL_DAYS = 14;
 const expired = (batch: BatchRow, now = Date.now()) =>
   now - batch.createdAt.getTime() > REQUEST_TTL_DAYS * 86_400_000;
 const OPEN_ACTIONS = ["queued", "removing", "restoring"] as const;
+
+/**
+ * License display names for a workspace. Its synced subscriptions come first:
+ * they carry the part number, so a SKU the static catalog does not know still
+ * gets a readable name instead of its raw id. `stored` is the name saved with
+ * an earlier request, used only when nothing better is known.
+ */
+export async function loadSkuNames(
+  tenantId: string,
+): Promise<(skuId: string, stored?: string) => string> {
+  const rows = await db
+    .select({
+      skuId: tenantSkus.skuId,
+      skuPartNumber: tenantSkus.skuPartNumber,
+      displayName: tenantSkus.displayName,
+    })
+    .from(tenantSkus)
+    .where(eq(tenantSkus.tenantId, tenantId));
+  const byId = new Map(
+    rows.map((r) => [
+      r.skuId.toLowerCase(),
+      r.displayName ?? skuDisplayName(r.skuId, r.skuPartNumber),
+    ]),
+  );
+  return (skuId, stored) => {
+    const name = byId.get(skuId.toLowerCase()) ?? skuDisplayName(skuId);
+    return name.toLowerCase() === skuId.toLowerCase() && stored ? stored : name;
+  };
+}
 
 /** The reclaim plan for findings of this workspace, from the stored data. */
 export async function loadReclaimPlan(
@@ -89,7 +119,7 @@ export async function loadReclaimPlan(
     users: new Map(users.map((u) => [u.graphId, u])),
     excluded: exclusionMatcher(tenant.findingExclusions),
     openUsers: new Set(open.map((o) => o.graphUserId)),
-    skuName: (skuId) => skuDisplayName(skuId),
+    skuName: await loadSkuNames(tenant.id),
   });
 }
 

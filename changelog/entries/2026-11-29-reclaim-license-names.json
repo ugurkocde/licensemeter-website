@@ -1,0 +1,7 @@
+{
+  "title": "Reclaim shows the license name on every step",
+  "summary": "The reclaim confirm screen now lists the licenses it is about to remove by name, with a count, next to the approve button. Licenses that LicenseMeter has no built-in name for, such as Developerpack E5, are shown with the name from your Microsoft 365 subscriptions instead of a long ID, also in the undo list and on request pages.",
+  "type": "improved",
+  "publishedOn": "2026-11-29",
+  "idempotencyKey": "licensemeter:reclaim-license-names-on-confirm-and-undo"
+}

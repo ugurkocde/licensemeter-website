@@ -230,6 +230,18 @@ export function planReclaim(input: {
   return { candidates, rejected };
 }
 
+/** The licenses a request would remove, counted by name, for the confirm step. */
+export const planLicenseCounts = (plan: ReclaimPlan) => {
+  const counts = new Map<string, number>();
+  for (const c of plan.candidates)
+    if (c.blocked === null)
+      for (const l of c.reclaimable)
+        counts.set(l.name, (counts.get(l.name) ?? 0) + 1);
+  return [...counts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+};
+
 export const planTotals = (plan: ReclaimPlan) => {
   const ready = plan.candidates.filter((c) => c.blocked === null);
   return {
