@@ -50,22 +50,40 @@ const recordOf = (row: typeof workspaceTrials.$inferSelect): TrialRecord => ({
   endedEarlyAt: row.endedEarlyAt,
 });
 
-/** The trial of the workspace's Microsoft tenant, or null if it never had one. */
+let readFailureLogged = false;
+
+/**
+ * The trial of the workspace's Microsoft tenant, or null if it never had one.
+ * Fails safe: if the table cannot be read (for example, the release deployed
+ * before scripts/db-add-workspace-trials.sql ran), it reports no trial, so
+ * every workspace keeps its paid plan or Free instead of an error page.
+ */
 export async function loadTrial(
   tenant: Pick<TenantRow, "tid" | "isDemo">,
 ): Promise<TrialRecord | null> {
   const hash = hashOf(tenant);
   if (!hash) return null;
-  const row = await db.query.workspaceTrials.findFirst({
-    where: eq(workspaceTrials.tenantHash, hash),
-  });
-  return row ? recordOf(row) : null;
+  try {
+    const row = await db.query.workspaceTrials.findFirst({
+      where: eq(workspaceTrials.tenantHash, hash),
+    });
+    return row ? recordOf(row) : null;
+  } catch (err) {
+    if (!readFailureLogged) {
+      readFailureLogged = true;
+      console.error(
+        "[trial] workspace_trials could not be read; treating as no trial:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+    return null;
+  }
 }
 
 /**
- * Whether a new trial may start for this workspace: the kill switch is on,
- * it is a real Microsoft tenant, and it never had a paid plan of its own or
- * through an MSP account (any entitlements row, current or ended).
+ * Whether the kill switch is on, it is a real Microsoft tenant, and it never
+ * had a paid plan of its own or through an MSP account (any entitlements
+ * row, current or ended). Required to start a trial and to extend one.
  */
 async function mayStart(tenant: TrialTenant): Promise<boolean> {
   if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
@@ -157,9 +175,27 @@ export async function startTrialsAtSignIn(
         eq(tenants.isDemo, false),
       ),
     );
+  // One lookup for the tenants that already had a trial, so a returning
+  // admin of many workspaces costs one query per workspace still without one.
+  const hashes = new Map<string, string>();
+  for (const tenant of rows) {
+    const hash = tenant.tid ? tenantTrialHash(tenant.tid) : null;
+    if (hash) hashes.set(tenant.id, hash);
+  }
+  if (hashes.size === 0) return 0;
+  const had = new Set(
+    (
+      await db
+        .select({ hash: workspaceTrials.tenantHash })
+        .from(workspaceTrials)
+        .where(inArray(workspaceTrials.tenantHash, [...hashes.values()]))
+    ).map((r) => r.hash),
+  );
   let started = 0;
   for (const tenant of rows) {
-    if (!tenant.tid || (await finishedSyncs(tenant.id)) === 0) continue;
+    const hash = hashes.get(tenant.id);
+    if (!hash || had.has(hash)) continue;
+    if ((await finishedSyncs(tenant.id)) === 0) continue;
     if (await startTrial(tenant, "sign_in", now)) started++;
   }
   return started;
@@ -167,14 +203,18 @@ export async function startTrialsAtSignIn(
 
 export type TrialChange = "extended" | "ended" | "unavailable";
 
-/** The one 14-day extension, while canExtendTrial allows it. */
+/**
+ * The one 14-day extension, while canExtendTrial allows it. Like a start, it
+ * needs the kill switch on and a workspace that never had a paid plan.
+ */
 export async function extendTrial(
-  tenant: Pick<TenantRow, "tid" | "isDemo">,
+  tenant: TrialTenant,
   now = new Date(),
 ): Promise<TrialChange> {
   const hash = hashOf(tenant);
   const trial = await loadTrial(tenant);
   if (!hash || !trial || !canExtendTrial(trial, now)) return "unavailable";
+  if (!(await mayStart(tenant))) return "unavailable";
   const rows = await db
     .update(workspaceTrials)
     .set({ endsAt: extendedTrialEnd(trial, now), extendedAt: now })

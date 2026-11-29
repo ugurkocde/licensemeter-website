@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as schema from "~/server/db/schema";
@@ -224,5 +224,57 @@ describe("loadEntitlement with a trial", () => {
       state: "active",
       source: "polar",
     });
+  });
+});
+
+describe("review fixes", () => {
+  it("falls back to the paid plan or Free when the trial table is missing", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    await currentDb.execute(sql`DROP TABLE workspace_trials`);
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    expect((await loadEntitlement(tenant, NOW)).state).toBe("free");
+    expect(await store.hadReverseTrial(tenant)).toBe(false);
+    error.mockRestore();
+  });
+
+  it("does not extend with the kill switch off", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    await store.startTrial(tenant, "first_sync", NOW);
+    enabled = false;
+    expect(await store.extendTrial(tenant, at(10))).toBe("unavailable");
+    enabled = true;
+    expect(await store.extendTrial(tenant, at(10))).toBe("extended");
+  });
+
+  it("does not extend a trial once the workspace had a paid plan", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    await store.startTrial(tenant, "first_sync", NOW);
+    await seedProPlan(currentDb, tenant.id);
+    await currentDb
+      .update(schema.entitlements)
+      .set({ status: "canceled", currentPeriodEnd: at(15) });
+    expect(await store.extendTrial(tenant, at(16))).toBe("unavailable");
+  });
+
+  it("starts nothing for a workspace whose MSP account has a plan", async () => {
+    const [account] = await currentDb
+      .insert(schema.mspAccounts)
+      .values({ name: "MSP", ownerOid: "owner" })
+      .returning();
+    const tenant = await seedTenant(currentDb, 1, {
+      tid: TID,
+      mspAccountId: account!.id,
+    });
+    await currentDb.insert(schema.entitlements).values({
+      mspAccountId: account!.id,
+      plan: "msp",
+      source: "polar",
+      status: "active",
+      quantity: 10,
+      currentPeriodEnd: at(30),
+    });
+    expect(await store.startTrial(tenant, "sign_in", NOW)).toBe(false);
   });
 });

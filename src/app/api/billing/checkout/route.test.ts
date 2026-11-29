@@ -151,6 +151,30 @@ describe("billing checkout", () => {
     );
   });
 
+  it("lets a workspace on the reverse trial buy Pro", async () => {
+    vi.mocked(loadEntitlement).mockResolvedValue({
+      plan: "pro",
+      state: "reverseTrial",
+    } as unknown as Awaited<ReturnType<typeof loadEntitlement>>);
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
+    );
+  });
+
+  it("keeps the MSP card trial after a reverse trial", async () => {
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    const res = await POST(request({ plan: "msp", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: true }),
+    );
+  });
+
   it("buys MSP for the caller's MSP account", async () => {
     const res = await POST(request({ plan: "msp", interval: "month" }));
 

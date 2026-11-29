@@ -173,5 +173,13 @@ export function entitlementOf(input: EntitlementInput): Entitlement {
   return resolved("free", "overQuantity", record);
 }
 
+/**
+ * The plan the workspace pays for or was given. A reverse trial gives Pro's
+ * features but pays for nothing, so it never blocks buying a plan.
+ */
+export const paidPlan = (
+  entitlement: Pick<Entitlement, "plan" | "state">,
+): Plan => (entitlement.state === "reverseTrial" ? "free" : entitlement.plan);
+
 export const hasFeature = (entitlement: Entitlement, feature: Feature) =>
   entitlement.features[feature];

@@ -19,7 +19,7 @@ import {
 import { Card, Pill } from "~/components/ui";
 import { DowngradeList } from "~/components/workspace/Downgrade";
 import { TrialActions } from "~/components/billing/TrialActions";
-import { billingEnabled, env, polarEnabled } from "~/env";
+import { billingEnabled, env, polarEnabled, reverseTrialEnabled } from "~/env";
 import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
 import { BILLING_EMAIL, INVOICE_MAILTO } from "~/lib/support";
@@ -27,7 +27,7 @@ import { hasRole, requireAccess } from "~/server/access";
 import { listCoverage } from "~/server/billing/mspAccount";
 import { downgradeChanges } from "~/server/downgrade";
 import { loadDowngradeSetup } from "~/server/downgradeStore";
-import { hasFeature } from "~/server/entitlement";
+import { hasFeature, paidPlan } from "~/server/entitlement";
 import { canExtendTrial } from "~/server/trial";
 import { loadTrial } from "~/server/trialStore";
 import { fmtDate } from "~/lib/format";
@@ -98,9 +98,11 @@ export default async function BillingPage({
   const cardCheckout = polarEnabled() && channelOpen("polar");
 
   const statusOf = (plan: PricedPlan): PlanCardStatus => {
-    if (entitlement.plan === plan) return "current";
+    // A reverse trial is not a purchase: both plans stay on offer.
+    const paid = paidPlan(entitlement);
+    if (paid === plan) return "current";
     if (plan === "msp" && accountPlanRunning) return "current";
-    if (plan === "pro" && entitlement.plan === "msp") return "included";
+    if (plan === "pro" && paid === "msp") return "included";
     return "available";
   };
   const neverPaid = entitlement.state === "free" && !accountPlanRunning;
@@ -108,7 +110,8 @@ export default async function BillingPage({
   // The reverse trial of this workspace's Microsoft tenant, if it had one.
   const trial = isDemo ? null : await loadTrial(ctx.tenant);
   const onTrial = entitlement.state === "reverseTrial";
-  const canExtend = canExtendTrial(trial, new Date());
+  // Extensions follow the kill switch, like starts; the server checks again.
+  const canExtend = reverseTrialEnabled() && canExtendTrial(trial, new Date());
   // A trial that ran out and can still be extended once.
   const trialEnded =
     trial !== null && !onTrial && entitlement.state === "free" && canExtend;

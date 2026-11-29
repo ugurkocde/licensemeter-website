@@ -52,6 +52,7 @@ vi.mock("~/env", () => ({
   },
   billingEnabled: () => billing,
   polarEnabled: () => billing && polar,
+  reverseTrialEnabled: () => billing && trialSwitch,
 }));
 vi.mock("~/server/access", () => ({
   requireAccess: async () => ctx,
@@ -69,6 +70,7 @@ vi.mock("~/app/app/(dash)/billing/actions", () => ({
   endTrialAction: vi.fn(),
 }));
 let trial: TrialRecord | null = null;
+let trialSwitch = true;
 vi.mock("~/server/trialStore", () => ({ loadTrial: async () => trial }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -148,6 +150,7 @@ beforeEach(() => {
   ctx = ctxWith("owner", null);
   setup = EMPTY_SETUP;
   trial = null;
+  trialSwitch = true;
   listCoverage.mockClear();
   loadDowngradeSetup.mockClear();
 });
@@ -246,6 +249,31 @@ describe.skipIf(BillingPage === null)("reverse trial", () => {
     expect(html).toContain("Your free Pro trial ended on");
     expect(html).toContain("Extend trial by 14 days");
     expect(html).not.toContain("Use Free instead");
+  });
+
+  it("keeps both plans on offer during the trial", async () => {
+    trial = running(10);
+    ctx = ctxWith("owner", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    // Only the card title says "Current plan": no plan card is marked current.
+    expect(html.match(/Current plan/g)).toHaveLength(1);
+    expect(html).toContain("Pay by card");
+  });
+
+  it("hides the extension when the kill switch is off", async () => {
+    trialSwitch = false;
+    trial = running(-3);
+    ctx = ctxWith("owner", null);
+    const html = await render();
+    expect(html).not.toContain("Extend trial by 14 days");
   });
 
   it("shows admins the trial but not the buttons", async () => {
