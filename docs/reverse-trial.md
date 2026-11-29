@@ -105,7 +105,10 @@ deploy, not on its own.
    the kill switch.
 4. Kill switch: unset the variable and redeploy. New trials, extensions and
    trial emails stop; running trials keep their end date; the public trial
-   offer disappears with the redeploy, and privacy section 5a stays.
+   offer disappears with the redeploy, and privacy section 5a stays. If the
+   kill switch is needed before the step 3 PR merged, merge that PR (or at
+   least its privacy change) in the same redeploy, so 5a never disappears
+   while trial records exist.
 
 ## What ends with Pro (step 1)
 
