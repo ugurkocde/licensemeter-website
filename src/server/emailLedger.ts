@@ -28,7 +28,7 @@ export const LEDGER_RETENTION_MS = retentionMs(RETENTION_DAYS.emailDeliveries);
  * renewal reminder is keyed by renewal and threshold (see renewals/alerts).
  * The executive report to finance is keyed by month, like the report.
  */
-export type LedgerJob = EmailJob | "leak" | "renewal" | "exec_report";
+export type LedgerJob = EmailJob | "leak" | "renewal" | "exec_report" | "trial";
 
 export type DeliveryKey = {
   tenantId: string;

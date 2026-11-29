@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { trialCardCookie } from "~/lib/trialCard";
 import { z } from "zod";
 
 import { billingEnabled } from "~/env";
@@ -115,5 +117,27 @@ export async function endTrialAction(): Promise<BillingActionResult> {
     return fail("There is no running trial to end.");
   await audit(gated.ctx, "reverse_trial_ended_early");
   revalidateApp();
+  return { ok: true };
+}
+
+/**
+ * "Got it" and "Continue on Free" on the overview's trial cards. Remembers
+ * the card's key (trial and stage) in a cookie, so it does not come back
+ * for this trial. Any signed-in member may hide it for themselves.
+ */
+export async function dismissTrialCardAction(
+  cardKey: string,
+): Promise<BillingActionResult> {
+  if (typeof cardKey !== "string" || !/^[\w:.-]{1,120}$/.test(cardKey))
+    return fail("Unknown card");
+  const ctx = await apiAccess("viewer");
+  if (!ctx) return fail("Not allowed");
+  (await cookies()).set(trialCardCookie(ctx.tenant.id), cardKey, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/app",
+    maxAge: 60 * 60 * 24 * 60,
+  });
   return { ok: true };
 }

@@ -2,7 +2,7 @@ import { loadRecentSavings } from "~/server/savings/ledger";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
-import { env, siteUrl } from "~/env";
+import { env, reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
 import { fmtMoney, workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
@@ -23,6 +23,7 @@ import {
   renewalDigestLine,
 } from "~/server/digestDelta";
 import {
+  type DigestTrialLine,
   allClearHtml,
   digestHtml,
   reportHtml,
@@ -30,6 +31,9 @@ import {
 } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
 import { pruneDeliveries } from "~/server/emailLedger";
+import { RECLAIM_RULES } from "~/server/reclaim/plan";
+import { digestTrialLine, tenantHasPaid } from "~/server/trialDigest";
+import { loadTrial } from "~/server/trialStore";
 import { periodKeyFor, type EmailJob } from "~/server/emailPeriods";
 import { notifyOps } from "~/server/ops";
 import { getBranding } from "~/server/billing/branding";
@@ -305,6 +309,7 @@ const digestForTenant = async (
   }
   const tenantLabel = tenant.name ?? "your tenant";
   const tenantName = workspaceLabel(tenant);
+  const trialLine = await trialLineFor(tenant, open, now);
 
   let message: Message;
   if (open.length === 0) {
@@ -333,6 +338,7 @@ const digestForTenant = async (
             ? `${renewalLine}. You go in clean.`
             : undefined,
           aiSpendLine,
+          trialLine: trialLine ?? undefined,
           appUrl: siteUrl(),
           footer,
         }),
@@ -374,6 +380,7 @@ const digestForTenant = async (
           },
           renewalLine: renewalLine ?? undefined,
           aiSpendLine,
+          trialLine: trialLine ?? undefined,
           appUrl: siteUrl(),
           footer,
         }),
@@ -381,6 +388,7 @@ const digestForTenant = async (
   }
 
   totals.skippedOptedOut += audience.optedOut;
+  const sentBefore = totals.sent;
   await deliver(
     tenant,
     "digest",
@@ -389,6 +397,71 @@ const digestForTenant = async (
     () => Promise.resolve(message),
     totals,
   );
+  // The announcement goes out once: mark it after a digest carrying it went out.
+  if (trialLine?.announcement && totals.sent > sentBefore) {
+    await db
+      .update(tenants)
+      .set({ trialAnnouncedAt: now })
+      .where(eq(tenants.id, tenant.id));
+  }
+};
+
+/**
+ * Seats reclaim could remove: licenses on open findings of the reclaim
+ * rules, counted once per user and license however many findings name them.
+ * Group-assigned licenses are left out where the finding says so; reclaim
+ * itself still rechecks every user in Microsoft first.
+ */
+export const reclaimableSeats = (
+  open: readonly {
+    rule: string;
+    graphUserId: string | null;
+    detail: unknown;
+  }[],
+): number => {
+  const seats = new Set<string>();
+  for (const f of open) {
+    if (!f.graphUserId || !RECLAIM_RULES.includes(f.rule as never)) continue;
+    const licenses = (f.detail as { licenses?: unknown } | null)?.licenses;
+    if (!Array.isArray(licenses)) continue;
+    for (const l of licenses as {
+      skuId?: unknown;
+      assignedByGroup?: unknown;
+      assignedVia?: unknown;
+    }[]) {
+      // Through a group, alone or next to a direct assignment: reclaim
+      // leaves those, so they are not seats it could free.
+      const viaGroup =
+        Boolean(l?.assignedByGroup) ||
+        (Array.isArray(l?.assignedVia) &&
+          l.assignedVia.some((v) => typeof v === "string"));
+      if (typeof l?.skuId !== "string" || viaGroup) continue;
+      seats.add(`${f.graphUserId}:${l.skuId.toLowerCase()}`);
+    }
+  }
+  return seats.size;
+};
+
+/** The reverse trial's line for this digest, behind REVERSE_TRIAL_ENABLED. */
+const trialLineFor = async (
+  tenant: TenantRow,
+  open: { rule: string; graphUserId: string | null; detail: unknown }[],
+  now: Date,
+): Promise<(DigestTrialLine & { announcement: boolean }) | null> => {
+  if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return null;
+  const [trial, paid] = await Promise.all([
+    loadTrial(tenant),
+    tenantHasPaid(tenant),
+  ]);
+  const line = digestTrialLine({
+    enabled: true,
+    trial,
+    neverPaid: !paid,
+    announced: tenant.trialAnnouncedAt !== null,
+    reclaimableSeats: reclaimableSeats(open),
+    now,
+  });
+  return line ? { ...line, announcement: trial === null } : null;
 };
 
 /**

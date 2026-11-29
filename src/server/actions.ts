@@ -1051,13 +1051,18 @@ export const setMonthlyReport = async (
  * switches stay separate.
  */
 export const setMyEmailPreference = async (
-  job: "digest" | "report" | "renewal",
+  job: "digest" | "report" | "renewal" | "trial",
   enabled: boolean,
 ): Promise<ActionResult> => {
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  if (job !== "digest" && job !== "report" && job !== "renewal")
+  if (
+    job !== "digest" &&
+    job !== "report" &&
+    job !== "renewal" &&
+    job !== "trial"
+  )
     return fail("Unknown email");
   if (typeof enabled !== "boolean") return fail("Invalid value");
   if (job === "renewal") {
@@ -1072,7 +1077,9 @@ export const setMyEmailPreference = async (
         ? { digestOptOut: !enabled }
         : job === "report"
           ? { reportOptOut: !enabled }
-          : { renewalOptOut: !enabled },
+          : job === "trial"
+            ? { trialOptOut: !enabled }
+            : { renewalOptOut: !enabled },
     )
     .where(eq(memberships.id, ctx.membership.id));
   await audit(ctx, "email_preference_changed", { email: job, enabled });

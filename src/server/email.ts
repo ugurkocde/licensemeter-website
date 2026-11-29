@@ -11,6 +11,7 @@ import {
   emailShell,
   emailStrong,
   emailText,
+  emailTextLink,
   emailWaste,
 } from "~/lib/emailLayout";
 import { escapeHtml } from "~/lib/html";
@@ -304,6 +305,15 @@ const deltaBlock = (delta: {
 const lineBlock = (line: string): string =>
   `${emailRule()}${emailText(escapeHtml(line), { tone: "ink" })}`;
 
+/** The reverse trial's line in the weekly digest, with its one link. */
+export type DigestTrialLine = { text: string; path: string; label: string };
+
+const trialLineBlock = (line: DigestTrialLine, appUrl: string): string =>
+  `${emailRule()}${emailText(
+    `${escapeHtml(line.text)} ${emailTextLink(emailAppLink(appUrl, line.path), line.label)}`,
+    { tone: "ink" },
+  )}`;
+
 /** "Monthly spend X, waste Y, N open findings": the standing totals. */
 const totalsBlock = (args: {
   monthlySpend: string;
@@ -360,6 +370,8 @@ export const digestHtml = (args: {
   renewalLine?: string;
   /** Pre-composed AI API spend line; omitted when no spend rows exist. */
   aiSpendLine?: string;
+  /** The reverse trial's line; omitted outside the trial. */
+  trialLine?: DigestTrialLine;
   footer: EmailFooter;
 }): string =>
   emailShell({
@@ -371,6 +383,7 @@ ${args.aiSpendLine ? lineBlock(args.aiSpendLine) : ""}
 ${totalsBlock(args)}
 ${emailRows(args.topFindings.map((f) => ({ label: f.title, value: `${f.impact}/mo` })))}
 ${args.renewalLine ? lineBlock(args.renewalLine) : ""}
+${args.trialLine ? trialLineBlock(args.trialLine, args.appUrl) : ""}
 ${emailButton(emailAppLink(args.appUrl, "/app/findings"), "Open the findings")}`,
     footer: footerBlock(args.footer),
   });
@@ -387,6 +400,8 @@ export const allClearHtml = (args: {
   renewalLine?: string;
   /** Pre-composed AI API spend line; omitted when no spend rows exist. */
   aiSpendLine?: string;
+  /** The reverse trial's line; omitted outside the trial. */
+  trialLine?: DigestTrialLine;
   appUrl: string;
   footer: EmailFooter;
 }): string =>
@@ -404,6 +419,7 @@ ${
 }
 ${args.renewalLine ? lineBlock(args.renewalLine) : ""}
 ${args.aiSpendLine ? lineBlock(args.aiSpendLine) : ""}
+${args.trialLine ? trialLineBlock(args.trialLine, args.appUrl) : ""}
 ${emailButton(emailAppLink(args.appUrl, "/app/findings"), "Open LicenseMeter")}`,
     footer: footerBlock(args.footer),
   });
@@ -641,4 +657,35 @@ ${emailText("Figures are monthly unless marked otherwise and come from the works
 added this address for the monthly executive report and it was confirmed from
 this mailbox.<br>
 ${emailFooterLink(escapeHtml(args.unsubscribeUrl), "Unsubscribe from the executive report")}`,
+  });
+
+/**
+ * The reverse trial emails: start, a few days left, last day, ended. Short,
+ * plain and factual. Every one carries the way to buy Pro, the extension
+ * (or why there is none) and the support address.
+ */
+export const trialEmailHtml = (args: {
+  heading: string;
+  preheader: string;
+  /** Plain-text paragraphs, escaped here. */
+  paragraphs: string[];
+  primary: { path: string; label: string };
+  secondary?: { path: string; label: string };
+  supportEmail: string;
+  appUrl: string;
+  footer: EmailFooter;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: args.heading,
+    preheader: args.preheader,
+    body: `${emailHeading(escapeHtml(args.heading))}
+${args.paragraphs.map((p) => emailText(escapeHtml(p))).join("\n")}
+${emailButton(emailAppLink(args.appUrl, args.primary.path), args.primary.label)}
+${args.secondary ? emailText(emailTextLink(emailAppLink(args.appUrl, args.secondary.path), args.secondary.label)) : ""}
+${emailText(
+  `Questions? Reply to this email or write to <a href="mailto:${escapeHtml(args.supportEmail)}" style="color:inherit">${escapeHtml(args.supportEmail)}</a>.`,
+  { size: "small" },
+)}`,
+    footer: footerBlock(args.footer),
   });

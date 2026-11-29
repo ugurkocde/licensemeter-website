@@ -24,7 +24,7 @@ import { SendCurrentFindings } from "~/components/workspace/SendCurrentFindings"
 import { SharedNotificationAddress } from "~/components/workspace/SharedNotificationAddress";
 import { FinanceRecipients } from "~/components/workspace/FinanceRecipients";
 import { Card, Pill } from "~/components/ui";
-import { env } from "~/env";
+import { env, reverseTrialEnabled } from "~/env";
 import {
   BLOCK_REASON_LABELS,
   deliveryLabel,
@@ -34,6 +34,7 @@ import { exclusionLikePatterns } from "~/lib/findingExclusions";
 import { fmtDate, fmtDateTime, workspaceLabel } from "~/lib/format";
 import { ROLE_DESCRIPTION } from "~/lib/roles";
 import { upgradePath } from "~/lib/upgrade";
+import { loadTrial } from "~/server/trialStore";
 import { hasRole, inviteExpiry, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
 import {
@@ -93,6 +94,11 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const ctx = await requireAccess("viewer");
+  // The trial email switch stays reachable once the workspace had a trial,
+  // also after the switch is turned off, so a choice can always be undone.
+  const hadTrial = ctx.tenant.isDemo
+    ? false
+    : (await loadTrial(ctx.tenant)) !== null;
   const isAdmin = hasRole(ctx, "admin");
   const isOwner = hasRole(ctx, "owner");
   // Workspace settings are read-only in the shared demo: an admin role there is
@@ -405,6 +411,18 @@ export default async function SettingsPage() {
                           workspace.
                         </p>
                       )}
+                    </dd>
+                  </div>
+                )}
+                {(reverseTrialEnabled() || hadTrial) && (
+                  <div>
+                    <dt className="sr-only">Pro trial emails</dt>
+                    <dd>
+                      <EmailPreferenceToggle
+                        job="trial"
+                        label="Pro trial emails"
+                        initial={!ctx.membership.trialOptOut}
+                      />
                     </dd>
                   </div>
                 )}

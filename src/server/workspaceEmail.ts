@@ -41,7 +41,7 @@ export type EmailRecipient =
  */
 export const workspaceEmailRecipients = async (
   tenantId: string,
-  job?: SharedEmailJob,
+  job?: SharedEmailJob | "trial",
 ): Promise<{ recipients: EmailRecipient[]; optedOut: number }> => {
   const rows = await db.query.memberships.findMany({
     where: and(
@@ -56,6 +56,7 @@ export const workspaceEmailRecipients = async (
       digestOptOut: true,
       reportOptOut: true,
       renewalOptOut: true,
+      trialOptOut: true,
     },
   });
   const seen = new Set<string>();
@@ -72,11 +73,15 @@ export const workspaceEmailRecipients = async (
           ? row.reportOptOut
           : job === "renewal"
             ? row.renewalOptOut
-            : false;
+            : job === "trial"
+              ? row.trialOptOut
+              : false;
     if (out) optedOut++;
     else recipients.push({ kind: "membership", membershipId: row.id, email });
   }
-  const shared = job ? await sharedRecipient(tenantId, job) : null;
+  // The trial emails are about buying a plan: owners and admins only.
+  const shared =
+    job && job !== "trial" ? await sharedRecipient(tenantId, job) : null;
   if (shared && !seen.has(shared.toLowerCase())) {
     recipients.push({ kind: "shared", email: shared });
   }

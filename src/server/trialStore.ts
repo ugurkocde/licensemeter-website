@@ -4,6 +4,7 @@ import { and, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import { env, reverseTrialEnabled } from "~/env";
 import { db } from "~/server/db";
+import { notifyOps } from "~/server/ops";
 import {
   entitlements,
   memberships,
@@ -118,6 +119,8 @@ export async function startTrial(
   tenant: TrialTenant,
   source: TrialSource,
   now = new Date(),
+  /** How it started, for the founder notice only; defaults from the source. */
+  how?: string,
 ): Promise<boolean> {
   if (!(await mayStart(tenant))) return false;
   const hash = hashOf(tenant);
@@ -127,7 +130,13 @@ export async function startTrial(
     .values({ tenantHash: hash, source, startedAt: now, endsAt: trialEnd(now) })
     .onConflictDoNothing({ target: workspaceTrials.tenantHash })
     .returning({ hash: workspaceTrials.tenantHash });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  // Every new trial is a founder signal: one notice per trial, no names.
+  void notifyOps(
+    `new reverse trial: workspace ${tenant.id} started at ${how ?? (source === "first_sync" ? "its first sync" : "an owner or admin sign-in")}, Pro until ${trialEnd(now).toISOString().slice(0, 10)}`,
+    { logLevel: "info", subject: "New LicenseMeter reverse trial" },
+  );
+  return true;
 }
 
 /** Successful (or partly successful) syncs a workspace has finished. */
@@ -239,6 +248,20 @@ export async function startTrialsAtSignIn(
     if (await startTrial(tenant, "sign_in", now)) started++;
   }
   return started;
+}
+
+/**
+ * An owner or admin opened the app with a session from before the trial
+ * existed: start the workspace's trial now, as a sign-in would. Same checks
+ * as at sign-in (switch, synced data, never paid, one per tenant).
+ */
+export async function startTrialOnVisit(
+  tenant: TrialTenant,
+  now = new Date(),
+): Promise<boolean> {
+  if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
+  if ((await finishedSyncs(tenant.id)) === 0) return false;
+  return startTrial(tenant, "sign_in", now, "an owner or admin visit");
 }
 
 export type TrialChange = "extended" | "ended" | "unavailable";

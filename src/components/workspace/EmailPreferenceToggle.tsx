@@ -16,7 +16,7 @@ export const EmailPreferenceToggle = ({
   label,
   initial,
 }: {
-  job: "digest" | "report" | "renewal";
+  job: "digest" | "report" | "renewal" | "trial";
   label: string;
   initial: boolean;
 }) => {

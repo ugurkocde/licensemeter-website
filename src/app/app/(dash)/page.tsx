@@ -37,7 +37,22 @@ import { syncStatusRun } from "~/lib/syncStatusRun";
 import { ALL_RULES, RULE_META } from "~/lib/rules";
 import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
-import { requireAccess, hasRole } from "~/server/access";
+import { requireAccess, hasRole, type AccessContext } from "~/server/access";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { reverseTrialEnabled } from "~/env";
+import {
+  TrialEndedCard,
+  TrialStartCard,
+} from "~/components/billing/TrialCards";
+import {
+  trialCardCookie,
+  TRIAL_START_CARD_DAYS,
+  trialCardKey,
+} from "~/lib/trialCard";
+import { canExtendTrial, EXTEND_CLOSES_DAYS_AFTER_END } from "~/server/trial";
+import { tenantHasPaid } from "~/server/trialDigest";
+import { loadTrial, startTrialOnVisit } from "~/server/trialStore";
 import { hasFeature } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
@@ -509,9 +524,12 @@ export default async function OverviewPage({
     },
   ];
 
+  const trialCard = await trialCardFor(ctx, params);
+
   return (
     <div className="mx-auto max-w-5xl">
       {confirmation}
+      {trialCard}
       {params.csvAnalysis === "pending" && !ctx.tenant.consentedAt && (
         <p role="status" className="text-gold-text mb-4 text-sm">
           Your CSV import was saved. Findings will refresh the next time
@@ -733,5 +751,81 @@ export default async function OverviewPage({
         emptyText={emptyInventory}
       />
     </div>
+  );
+}
+
+/**
+ * The reverse trial's card at the top of the overview: the start card in its
+ * first days, the end card while the trial can still be extended. Each one
+ * stays hidden for this trial once dismissed.
+ */
+async function trialCardFor(
+  ctx: AccessContext,
+  params: Record<string, string | undefined>,
+) {
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return null;
+  const trial = await loadTrial(ctx.tenant);
+  // An owner or admin with a session from before the trial existed starts it
+  // by opening the app, as a fresh sign-in would. The reload picks up Pro.
+  if (
+    !trial &&
+    hasRole(ctx, "admin") &&
+    ctx.entitlement.state === "free" &&
+    (await startTrialOnVisit(ctx.tenant))
+  ) {
+    // Keep the one-time banners the query string carries.
+    const query = new URLSearchParams(
+      Object.entries(params).filter(
+        (e): e is [string, string] => typeof e[1] === "string",
+      ),
+    ).toString();
+    redirect(query ? `/app?${query}` : "/app");
+  }
+  if (!trial) return null;
+  const now = new Date();
+  const dismissed = (await cookies()).get(
+    trialCardCookie(ctx.tenant.id),
+  )?.value;
+  const day = 86_400_000;
+  if (ctx.entitlement.state === "reverseTrial") {
+    const key = trialCardKey(trial.startedAt, "start");
+    if (
+      dismissed === key ||
+      now.getTime() - trial.startedAt.getTime() > TRIAL_START_CARD_DAYS * day
+    )
+      return null;
+    return (
+      <TrialStartCard
+        endsOn={fmtDate(trial.endsAt)}
+        daysLeft={Math.max(
+          1,
+          Math.ceil((trial.endsAt.getTime() - now.getTime()) / day),
+        )}
+        cardKey={key}
+      />
+    );
+  }
+  const key = trialCardKey(trial.startedAt, "ended");
+  const since = now.getTime() - trial.endsAt.getTime();
+  // Only while the one extension is still on offer, and never for a
+  // workspace that has paid since: those see the regular plan prompts.
+  if (
+    ctx.entitlement.state !== "free" ||
+    trial.endedEarlyAt !== null ||
+    dismissed === key ||
+    since < 0 ||
+    since > EXTEND_CLOSES_DAYS_AFTER_END * day ||
+    !reverseTrialEnabled() ||
+    !canExtendTrial(trial, now) ||
+    (await tenantHasPaid(ctx.tenant))
+  )
+    return null;
+  return (
+    <TrialEndedCard
+      endedOn={fmtDate(trial.endsAt)}
+      canExtend
+      canAct={hasRole(ctx, "owner")}
+      cardKey={key}
+    />
   );
 }

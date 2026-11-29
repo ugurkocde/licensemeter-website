@@ -175,6 +175,11 @@ export const tenants = pgTable(
      */
     renewalAlerts: boolean("renewal_alerts").notNull().default(true),
     /**
+     * When the weekly digest announced the reverse trial to this workspace.
+     * The announcement goes out once; null until then.
+     */
+    trialAnnouncedAt: timestamp("trial_announced_at", { withTimezone: true }),
+    /**
      * Headroom kept on top of active seats when the renewal savings plan
      * recommends a seat count, in percent.
      */
@@ -597,6 +602,8 @@ export const memberships = pgTable(
     reportOptOut: boolean("report_opt_out").notNull().default(false),
     /** Personal opt-out for the 90, 60 and 30 day renewal reminders. */
     renewalOptOut: boolean("renewal_opt_out").notNull().default(false),
+    /** Personal opt-out for the reverse trial emails (start, ending, ended). */
+    trialOptOut: boolean("trial_opt_out").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1471,7 +1478,9 @@ export const emailDeliveries = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     job: text("job")
-      .$type<"digest" | "report" | "leak" | "renewal" | "exec_report">()
+      .$type<
+        "digest" | "report" | "leak" | "renewal" | "exec_report" | "trial"
+      >()
       .notNull(),
     /**
      * Digest: ISO week in UTC ("2026-W38"). Report: reported month ("2026-08").
@@ -1515,7 +1524,7 @@ export const emailDeliveries = pgTable(
     uniqueIndex("email_deliveries_provider_id_idx").on(t.providerId),
     check(
       "email_deliveries_job_check",
-      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report')`,
+      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial')`,
     ),
     check(
       "email_deliveries_status_check",
