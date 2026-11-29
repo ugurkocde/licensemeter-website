@@ -53,6 +53,427 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "license-audit-reclamation-checklist",
+    title:
+      "How to turn a Microsoft 365 license audit into a reclamation checklist",
+    description:
+      "Turn Microsoft 365 license audit findings into safe removals: confirm evidence, record an owner, check group licenses and mailboxes, remove, verify and keep an undo path.",
+    excerpt:
+      "To turn a Microsoft 365 license audit into a reclamation checklist, treat each finding as a candidate rather than an instruction. Confirm the evidence and business context, record an owner and a decision, check how the license is assigned and what mailbox data depends on it, then remove it and verify the result after the next sync. Keep a record of the previous assignments so a removal can be reversed.",
+    publishedOn: "2026-11-29",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Work through your own findings",
+      body: "Review each finding with its evidence, record an owner and a decision, and let the next sync confirm the result.",
+      primary: {
+        label: "Read how to review findings",
+        href: "https://docs.licensemeter.com/findings/",
+      },
+      secondary: {
+        label: "See how one-click reclaim works",
+        href: "https://docs.licensemeter.com/findings/reclaim/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-checklist",
+        text: "The checklist at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Pick candidates.",
+            body: [
+              "Start with the findings that matter most, and group them by person.",
+            ],
+          },
+          {
+            title: "Read the evidence and the context.",
+            body: [
+              "Confirm the account is not intentionally retained or needed for another role.",
+            ],
+          },
+          {
+            title: "Record an owner and a decision.",
+            body: ["Write down who decided, by when, and why."],
+          },
+          {
+            title: "Check how each license is assigned.",
+            body: [
+              "A direct assignment and a group assignment need different fixes.",
+            ],
+          },
+          {
+            title: "Check mailbox and retention.",
+            body: ["Know what data depends on the license before it goes."],
+          },
+          {
+            title: "Remove the license.",
+            body: [
+              "Use the admin center, PowerShell or one-click reclaim, and start small.",
+            ],
+          },
+          {
+            title: "Sync and verify.",
+            body: [
+              "Confirm the finding resolves, then decide whether to reduce the purchased quantity.",
+            ],
+          },
+          {
+            title: "Keep the undo path.",
+            body: [
+              "Record the old assignments so a license can be given back.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "pick-candidates",
+        text: "Pick candidates and read the evidence",
+      },
+      {
+        type: "p",
+        text: [
+          "A finding is a reason to investigate an account, license or subscription. It is not an instruction to remove access automatically. If you are still building the list, ",
+          {
+            text: "find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          " first, or open the ",
+          {
+            text: "inactive licensed users",
+            href: "/waste/inactive-licensed-users",
+          },
+          " finding.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Choose the order." },
+            " In ",
+            { strong: "Findings" },
+            ", use the filters and search to narrow the list, then prioritize by monthly impact, offboarding risk or an upcoming renewal. Check data freshness and contract-price coverage first.",
+          ],
+          [
+            { strong: "Review one person at a time." },
+            " Several findings can describe the same person or related entitlements. Follow the user profile link in the finding details and review them together before you quote a combined savings figure.",
+          ],
+          [
+            { strong: "Confirm the business context." },
+            " Check whether the account is intentionally retained, the person is on leave, access is needed for another role, or the product is covered by a fixed contract. Missing activity is only as reliable as the reports available to the connector.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "review findings guide",
+            href: "https://docs.licensemeter.com/findings/",
+          },
+          " walks through these checks in the product.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "record-decision",
+        text: "Record the owner and the decision",
+      },
+      {
+        type: "p",
+        text: [
+          "In a finding, an Admin can set a remediation status (Not planned, Planned, Remediation requested or In progress), an assignee from the current workspace, a due date, an external ticket URL and notes. The notes hold the decision context, approvals or next steps. Select ",
+          { strong: "Save workflow" },
+          " to store them.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Acknowledging is not removing.",
+        text: [
+          "Acknowledging a finding records review. It does not remove a license, resolve the detection condition or count as verified savings. The work happens at the provider, in a separate step.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-assignment-source",
+        text: "Check how each license is assigned",
+      },
+      {
+        type: "p",
+        text: [
+          "On the ",
+          { strong: "Billing > Licenses" },
+          " page of the Microsoft 365 admin center, a license assigned directly to a user lists that user individually. A license assigned to a group lists the group name instead of individual users. To see who receives it through the group, open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " and view the group's members. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable, also when it is assigned directly as well, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated ",
+          {
+            text: "remediation script",
+            href: "https://docs.licensemeter.com/exports/",
+          },
+          ". The ",
+          {
+            text: "group-based removal steps",
+            href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+          },
+          " cover the admin center side.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-mailbox-retention",
+        text: "Check mailbox, retention and downstream access",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Microsoft's guide describes what happens to a user's data when you remove their license:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Exchange Online data" },
+            " is held for 30 days. After the 30-day grace period the data is deleted and can't be recovered, although content that matches retention labels is retained for discovery.",
+          ],
+          [
+            { strong: "Search stops." },
+            " When the license is removed, the user's mailbox is no longer searchable with Content Search or eDiscovery (Premium).",
+          ],
+          [
+            { strong: "OneDrive files" },
+            " are not deleted unless the user is deleted from the Microsoft 365 admin center or removed through Active Directory synchronization.",
+          ],
+          [
+            { strong: "Inactive mailboxes." },
+            " With an Enterprise subscription such as Office 365 Enterprise E3, Exchange Online can preserve the mailbox data of a deleted user account by using inactive mailboxes.",
+          ],
+          [
+            { strong: "Installed apps." },
+            " A user who still has Microsoft 365 productivity apps installed sees Unlicensed Product and activation errors in Office.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a leaver's mailbox should become shared, check the ",
+          {
+            text: "licensing for a shared mailbox",
+            href: "/blog/shared-mailbox-license",
+          },
+          " before you remove anything. The ",
+          {
+            text: "checks before removal for disabled users",
+            href: "/blog/remove-license-from-disabled-user#check-before-removal",
+          },
+          " apply to any account on your list.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-licenses",
+        text: "Remove the licenses",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with a small batch and check it before you repeat the step. There are three ways to do the removal itself.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft 365 admin center." },
+            " You must be at least a License or User Administrator. For one user, open ",
+            { strong: "Users > Active users" },
+            ", select the row, open ",
+            { strong: "Licenses and Apps" },
+            ", clear the licenses and select ",
+            { strong: "Save changes" },
+            ". For several users, select them, choose ",
+            { strong: "Manage product licenses" },
+            " and use ",
+            { strong: "Unassign all" },
+            " only when the decision is to remove every license from those accounts.",
+          ],
+          [
+            { strong: "PowerShell." },
+            " Microsoft documents removing licenses with the Microsoft Graph PowerShell SDK. A script generated from a finding is a proposal that requires separate review and execution. See ",
+            {
+              text: "Microsoft's PowerShell license removal guide",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/remove-licenses-from-user-accounts-with-microsoft-365-powershell?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "One-click reclaim." },
+            " Included in the Pro and MSP plans, and off until a workspace Owner connects it. It removes licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in Microsoft app. The Microsoft 365 connector stays read-only.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "use-one-click-reclaim",
+        text: "How a reclaim request works",
+      },
+      {
+        type: "p",
+        text: [
+          "On the ",
+          { strong: "Findings" },
+          " page, select the findings for the users whose licenses should go and choose ",
+          { strong: "Request reclaim" },
+          ". Up to 50 users fit in one request. The review page lists each user with the licenses to remove and the monthly saving, and shows why a user cannot be reclaimed: a license that comes through a group, a license the user no longer holds, a missing assignment source from the last sync, a matching finding exclusion or an open request.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Approval." },
+            " By default, one admin requests and a different admin or owner approves in LicenseMeter. Owners can choose one-admin approval instead, where the requester confirms by typing the number of licenses. A request that is not approved and run within 14 days expires.",
+          ],
+          [
+            { strong: "A fresh check." },
+            " For each user, LicenseMeter reads the current licenses again and skips any license that is no longer assigned directly. The request page shows each user as Removed, Skipped or Failed, with the reason.",
+          ],
+          [
+            { strong: "Scope." },
+            " The reclaim app holds one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All, and cannot change users, groups, mailboxes or files. Every request, approval, removal and undo is recorded in the activity log.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the mailbox is deleted, so check retention and downstream access before you approve, as you would for a manual removal. The ",
+          {
+            text: "one-click reclaim docs",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          " cover setup, approval rules and the activity log.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "sync-and-verify",
+        text: "Sync, verify and reduce what you buy",
+      },
+      {
+        type: "p",
+        text: [
+          "After an approved change, run another sync. LicenseMeter resolves a finding automatically when the relevant condition is no longer present, and records a reason for new automatic resolutions. A verified license removal or purchased-seat reduction adds to Realized savings (30d) when it can be credited. Other resolutions appear under No longer flagged. On Pro and MSP, the savings ledger reverses an entry if the seat is assigned again or bought back. Financial savings still depend on the contract and billing cycle. See the ",
+          {
+            text: "remediation workflow",
+            href: "https://docs.licensemeter.com/findings/workflow/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's advice after unassigning licenses: if you don't plan to reassign the unused licenses to other users, consider removing the licenses from your subscription so that you're not paying for more licenses than you need. The ",
+          {
+            text: "steps to reduce the subscription quantity",
+            href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
+          },
+          " are in the disabled-user guide.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "keep-undo-path",
+        text: "Keep the undo path",
+      },
+      {
+        type: "p",
+        text: [
+          "Record the current assignments before you remove anything. Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "With one-click reclaim, every removal can be undone for 14 days, from the request page or the Undo available list on the Reclaim page. Undo:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "gives the user the same licenses back, with the same disabled service plans;",
+          ],
+          [
+            "checks first that a seat is free, and seats in Microsoft's grace period count;",
+          ],
+          [
+            "leaves a license alone that someone already assigned again by hand;",
+          ],
+          [
+            "reverses the savings-ledger credit and reopens the findings the removal closed.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Undoing within 14 days restores the license and the mailbox with it. If no seat is free, the removal stays undoable: free or buy a seat in Microsoft 365, then undo again. After you disconnect reclaim, restore licenses in the Microsoft 365 admin center instead.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Do I need a paid plan to remove licenses?" },
+            " No. You can remove licenses in the Microsoft 365 admin center or with PowerShell on any plan, and Free includes every scan, finding and report. One-click reclaim is included in Pro and MSP.",
+          ],
+          [
+            {
+              strong:
+                "Does acknowledging a finding change anything in Microsoft 365?",
+            },
+            " No. Acknowledging records review. Neither acknowledging nor reopening a finding changes anything at the provider.",
+          ],
+          [
+            { strong: "Why was a user skipped in my reclaim request?" },
+            " Typical reasons are a license that comes through a group, a license the user no longer holds, a user who is no longer in the directory, a finding exclusion or an open request that already includes the user.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "microsoft-graph-licenseassignment-read-all",
     title: 'What the "Read all license assignments" Graph permission allows',
     description:
