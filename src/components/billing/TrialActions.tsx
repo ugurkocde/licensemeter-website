@@ -29,10 +29,15 @@ export const TrialActions = ({
   const run = (action: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       setError(null);
-      const result = await action();
-      if (!result.ok) setError(result.error ?? "That did not work.");
-      else router.refresh();
-      setConfirming(false);
+      try {
+        const result = await action();
+        if (!result.ok) setError(result.error ?? "That did not work.");
+        else router.refresh();
+      } catch {
+        setError("That did not work. Try again in a moment.");
+      } finally {
+        setConfirming(false);
+      }
     });
 
   if (!canExtend && !canEnd) return null;

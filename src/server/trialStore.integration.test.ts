@@ -313,3 +313,15 @@ describe("review fixes", () => {
     expect(await store.startTrial(tenant, "sign_in", NOW)).toBe(false);
   });
 });
+
+describe("ending early", () => {
+  it("works with the kill switch off, but not for a workspace that pays", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    await store.startTrial(tenant, "first_sync", NOW);
+    enabled = false;
+    await seedProPlan(currentDb, tenant.id);
+    expect(await store.endTrialEarly(tenant, at(1))).toBe("unavailable");
+    await currentDb.delete(schema.entitlements);
+    expect(await store.endTrialEarly(tenant, at(1))).toBe("ended");
+  });
+});

@@ -44,7 +44,10 @@ Each step is its own pull request and waits for Ugur's release gate.
    Owners extend or end it on Plan and billing. Rollout: run
    `scripts/db-add-workspace-trials.sql`, deploy with
    `REVERSE_TRIAL_ENABLED` unset, then set it to `true` when ready; unsetting
-   it stops new trials, and running trials keep their end date.
+   it stops new trials, and running trials keep their end date. The trial key is an
+   HMAC derived from `AUTH_SECRET`: rotating `AUTH_SECRET` ends every running
+   trial and lets each tenant start a new one, so rotate it only with that in
+   mind.
 3. **In-app pieces and emails.** Days-left badge, start card, end screen, the
    trial emails (start, 5 days, last day, ended; at most 5, 24 hours apart, none
    after a purchase or unsubscribe) and the trial line in the weekly digest.

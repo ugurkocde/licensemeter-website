@@ -90,6 +90,11 @@ export async function loadTrial(
  */
 async function mayStart(tenant: TrialTenant): Promise<boolean> {
   if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return false;
+  return neverPaid(tenant);
+}
+
+/** No entitlements row, current or ended, for the workspace or its MSP account. */
+async function neverPaid(tenant: TrialTenant): Promise<boolean> {
   const [paid] = await db
     .select({ n: count() })
     .from(entitlements)
@@ -266,11 +271,13 @@ export async function extendTrial(
 
 /** "Use Free instead": ends a running trial now. It then counts as used. */
 export async function endTrialEarly(
-  tenant: Pick<TenantRow, "tid" | "isDemo">,
+  tenant: TrialTenant,
   now = new Date(),
 ): Promise<TrialChange> {
   const hash = hashOf(tenant);
-  if (!hash) return "unavailable";
+  // A workspace that pays is not on the trial; nothing to end. Works with
+  // the kill switch off, so a running trial can always be ended.
+  if (!hash || !(await neverPaid(tenant))) return "unavailable";
   const rows = await db
     .update(workspaceTrials)
     .set({ endedEarlyAt: now })
