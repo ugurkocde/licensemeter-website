@@ -46,7 +46,7 @@ import {
   TrialStartCard,
 } from "~/components/billing/TrialCards";
 import {
-  TRIAL_CARD_COOKIE,
+  trialCardCookie,
   TRIAL_START_CARD_DAYS,
   trialCardKey,
 } from "~/lib/trialCard";
@@ -783,7 +783,9 @@ async function trialCardFor(
   }
   if (!trial) return null;
   const now = new Date();
-  const dismissed = (await cookies()).get(TRIAL_CARD_COOKIE)?.value;
+  const dismissed = (await cookies()).get(
+    trialCardCookie(ctx.tenant.id),
+  )?.value;
   const day = 86_400_000;
   if (ctx.entitlement.state === "reverseTrial") {
     const key = trialCardKey(trial.startedAt, "start");

@@ -31,21 +31,36 @@ const FEATURES = [
   },
 ] as const;
 
+/** Hides the card once the server remembered the choice; says so if it could not. */
 const useDismiss = (cardKey: string) => {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [hidden, setHidden] = useState(false);
+  const [dismissError, setDismissError] = useState<string | null>(null);
   const dismiss = () =>
     start(async () => {
-      setHidden(true);
+      setDismissError(null);
       try {
-        await dismissTrialCardAction(cardKey);
-      } finally {
+        const result = await dismissTrialCardAction(cardKey);
+        if (!result.ok) {
+          setDismissError("That did not work. Try again in a moment.");
+          return;
+        }
+        setHidden(true);
         router.refresh();
+      } catch {
+        setDismissError("That did not work. Try again in a moment.");
       }
     });
-  return { pending, hidden, dismiss };
+  return { pending, hidden, dismiss, dismissError };
 };
+
+const DismissError = ({ message }: { message: string | null }) =>
+  message ? (
+    <p role="alert" className="text-danger-text mt-2 text-sm">
+      {message}
+    </p>
+  ) : null;
 
 /**
  * Top of the overview in the first days of the reverse trial: when Pro ends
@@ -61,7 +76,7 @@ export const TrialStartCard = ({
   daysLeft: number;
   cardKey: string;
 }) => {
-  const { pending, hidden, dismiss } = useDismiss(cardKey);
+  const { pending, hidden, dismiss, dismissError } = useDismiss(cardKey);
   if (hidden) return null;
   return (
     <section
@@ -103,6 +118,7 @@ export const TrialStartCard = ({
           Got it
         </Button>
       </div>
+      <DismissError message={dismissError} />
     </section>
   );
 };
@@ -125,7 +141,7 @@ export const TrialEndedCard = ({
   cardKey: string;
 }) => {
   const router = useRouter();
-  const { pending, hidden, dismiss } = useDismiss(cardKey);
+  const { pending, hidden, dismiss, dismissError } = useDismiss(cardKey);
   const [extending, startExtend] = useTransition();
   const [error, setError] = useState<string | null>(null);
   if (hidden) return null;
@@ -182,11 +198,7 @@ export const TrialEndedCard = ({
           A workspace owner can buy Pro or extend the trial on Plan and billing.
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-danger-text mt-2 text-sm">
-          {error}
-        </p>
-      )}
+      <DismissError message={error ?? dismissError} />
     </section>
   );
 };

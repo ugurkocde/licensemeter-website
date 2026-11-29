@@ -53,10 +53,11 @@ Each step is its own pull request and waits for Ugur's release gate.
    - Overview: a start card in the first 3 days (when Pro ends and three
      features to try) and an end card while the trial can still be extended
      (Buy Pro, Extend, Continue on Free). Each hides for that trial once
-     dismissed (cookie `lm_trial_card`).
+     dismissed (a cookie per workspace, `lm_trial_card_<workspace id>`).
    - Emails (`src/server/trialEmails.ts`, cron `/api/cron/trial-emails`
      daily 06:30 UTC): start, 5 days left, last day, ended. At most 5 per
-     trial and 24 hours apart; none after a purchase, an early end or an
+     trial and at least 23 hours apart (one per daily run, with an hour of
+     slack for cron jitter); none after a purchase, an early end or an
      unsubscribe; owners and admins of workspaces that synced at least once;
      never a shared address. Each has Buy Pro, the extension (or why there is
      none) and support@licensemeter.com. Personal opt-out:

@@ -35,7 +35,7 @@ describe("the trial line in the weekly digest", () => {
     expect(
       digestTrialLine({ ...base, trial: running, reclaimableSeats: 12 }),
     ).toMatchObject({
-      text: "Pro trial: 10 days left, and 12 seats you could reclaim.",
+      text: "Pro trial: 10 days left, and up to 12 seats you could reclaim.",
       path: "/app/findings",
     });
     expect(digestTrialLine({ ...base, trial: running })?.text).toBe(

@@ -13,6 +13,7 @@ import {
 } from "~/server/db/schema";
 import { trialEmailHtml, type EmailFooter } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
+import { STALE_CLAIM_MS } from "~/server/emailLedger";
 import { notifyOps } from "~/server/ops";
 import { opsErrorText } from "~/server/opsError";
 import {
@@ -34,7 +35,7 @@ import { workspaceEmailRecipients } from "~/server/workspaceEmail";
 /**
  * Emails during the reverse trial: when it starts, a few days before the
  * end, on the last day, and after it ended. At most 5 per trial and never two
- * within 24 hours, so a run that catches up after downtime sends only the
+ * within 23 hours (one per daily run, with an hour of slack for cron jitter), so a run that catches up after downtime sends only the
  * most relevant one. None after a purchase (any entitlements row), after
  * "Use Free instead", or to someone who unsubscribed. Owners and admins of
  * workspaces that synced at least once; never a shared address.
@@ -215,9 +216,16 @@ export const trialEmailMessage = (
 };
 
 /** What the ledger holds for this trial: its sent keys and the latest send. */
+/**
+ * What the ledger holds for this trial: the steps that went out (or are going
+ * out right now) and the latest of them. A claim older than the ledger's
+ * stale window was left by a run that died mid-send; it does not count, so
+ * the next run can take it over through deliverOnce.
+ */
 const sentForTrial = async (
   tenantId: string,
   trial: TrialRecord,
+  now: Date,
 ): Promise<{ sentKeys: Set<string>; lastSentAt: Date | null }> => {
   const rows = await db
     .select({
@@ -234,9 +242,13 @@ const sentForTrial = async (
         inArray(emailDeliveries.status, ["sent", "claimed"]),
       ),
     );
+  const staleBefore = now.getTime() - STALE_CLAIM_MS;
+  const live = rows.filter(
+    (r) => r.status === "sent" || r.at.getTime() >= staleBefore,
+  );
   let lastSentAt: Date | null = null;
-  for (const r of rows) if (!lastSentAt || r.at > lastSentAt) lastSentAt = r.at;
-  return { sentKeys: new Set(rows.map((r) => r.key)), lastSentAt };
+  for (const r of live) if (!lastSentAt || r.at > lastSentAt) lastSentAt = r.at;
+  return { sentKeys: new Set(live.map((r) => r.key)), lastSentAt };
 };
 
 const trialEmailsForTenant = async (
@@ -250,8 +262,13 @@ const trialEmailsForTenant = async (
   if (!due) return;
   // None after a purchase: any entitlements row, its own or its MSP account's.
   if (await tenantHasPaid(tenant)) return;
-  const sent = await sentForTrial(tenant.id, trial);
-  if (!trialEmailAllowed({ key: due.key, step: due.step, ...sent, now }))
+  const sent = await sentForTrial(tenant.id, trial, now);
+  // A step that already went out to someone is retried for the others (the
+  // ledger skips everyone it reached); a new step needs the cap and the gap.
+  if (
+    !sent.sentKeys.has(due.key) &&
+    !trialEmailAllowed({ key: due.key, step: due.step, ...sent, now })
+  )
     return;
   const audience = await workspaceEmailRecipients(tenant.id, "trial");
   totals.skippedOptedOut += audience.optedOut;
@@ -290,7 +307,7 @@ const trialEmailsForTenant = async (
 
 /**
  * Daily run, behind REVERSE_TRIAL_ENABLED. Safe to repeat: the ledger holds
- * one row per trial email and recipient, and the 24-hour gap holds across
+ * one row per trial email and recipient, and the 23-hour gap holds across
  * runs. Stops starting workspaces once the time budget is used up.
  */
 export const runTrialEmailJob = async (

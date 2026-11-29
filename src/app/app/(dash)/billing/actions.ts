@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { TRIAL_CARD_COOKIE } from "~/lib/trialCard";
+import { trialCardCookie } from "~/lib/trialCard";
 import { z } from "zod";
 
 import { billingEnabled } from "~/env";
@@ -132,7 +132,7 @@ export async function dismissTrialCardAction(
     return fail("Unknown card");
   const ctx = await apiAccess("viewer");
   if (!ctx) return fail("Not allowed");
-  (await cookies()).set(TRIAL_CARD_COOKIE, cardKey, {
+  (await cookies()).set(trialCardCookie(ctx.tenant.id), cardKey, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

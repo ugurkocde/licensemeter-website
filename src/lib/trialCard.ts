@@ -1,5 +1,6 @@
-/** The cookie that remembers a dismissed trial card for this browser. */
-export const TRIAL_CARD_COOKIE = "lm_trial_card";
+/** The cookie that remembers a dismissed trial card, one per workspace. */
+export const trialCardCookie = (tenantId: string): string =>
+  `lm_trial_card_${tenantId.replace(/[^0-9a-f]/gi, "")}`;
 
 /** Days the start card shows after the reverse trial began. */
 export const TRIAL_START_CARD_DAYS = 3;

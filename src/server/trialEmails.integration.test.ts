@@ -163,6 +163,40 @@ describe("runTrialEmailJob", () => {
     ]);
   });
 
+  it("retries a recipient whose send failed without mailing the others again", async () => {
+    await member("owner@contoso.test", "owner");
+    await member("admin@contoso.test", "admin");
+    sendEmailMock.mockImplementation((args: SendArgs) =>
+      args.to[0] === "admin@contoso.test"
+        ? Promise.reject(new Error("provider down"))
+        : Promise.resolve({ id: `re_${++receipts}` }),
+    );
+    await runTrialEmailJob({ now: at(0.1) });
+    sendEmailMock.mockImplementation(() =>
+      Promise.resolve({ id: `re_${++receipts}` }),
+    );
+    sendEmailMock.mockClear();
+    // Next day, still inside the start window: only the admin is retried.
+    await runTrialEmailJob({ now: at(1.1) });
+    expect(sendEmailMock.mock.calls.map(([a]) => a.to[0])).toEqual([
+      "admin@contoso.test",
+    ]);
+  });
+
+  it("takes over a claim left by a run that died mid-send", async () => {
+    await member("owner@contoso.test", "owner");
+    await currentDb.insert(schema.emailDeliveries).values({
+      tenantId: tenant.id,
+      job: "trial",
+      periodKey: `trial:${START.toISOString()}:start`,
+      recipient: "owner@contoso.test",
+      status: "claimed",
+      claimedAt: at(0.05),
+    });
+    await runTrialEmailJob({ now: at(0.1) });
+    expect(subjects()).toEqual(["Pro is on for Contoso: 14 days, no card"]);
+  });
+
   it("sends nothing after a purchase or an early end", async () => {
     await member("owner@contoso.test", "owner");
     await seedProPlan(currentDb, tenant.id);
