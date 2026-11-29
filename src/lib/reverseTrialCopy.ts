@@ -12,7 +12,11 @@ export type ReverseTrialLang = "en" | "de";
 
 export type ReverseTrialCopy = {
   band: { title: string; body: string };
-  /** Replaces the card-trial tag on the Pro plan card. */
+  /**
+   * Replaces the card-trial tag on the Pro plan card. It sits above the card
+   * checkout button, so it says how the free trial starts (the first sync or
+   * the next owner or admin visit), not that the button skips the card.
+   */
   proTag: string;
   faq: { q: string; a: string }[];
 };
@@ -23,7 +27,7 @@ export const REVERSE_TRIAL_COPY: Record<ReverseTrialLang, ReverseTrialCopy> = {
       title: "Try Pro free for 14 days. No card.",
       body: "Every workspace that never had a paid plan gets Pro once per Microsoft Entra tenant. It starts at your first successful sync, or the next time an owner or admin signs in or opens LicenseMeter. An owner can extend it once by 14 days. Afterwards you are back on Free: nothing is deleted, and your realized savings total stays visible.",
     },
-    proTag: "14 days free, no card",
+    proTag: "Free for 14 days from your first sync",
     faq: [
       {
         q: "How does the free Pro trial work?",
@@ -48,7 +52,7 @@ export const REVERSE_TRIAL_COPY: Record<ReverseTrialLang, ReverseTrialCopy> = {
       title: "Pro 14 Tage kostenlos testen. Ohne Karte.",
       body: "Jeder Workspace ohne bisherigen bezahlten Tarif erhält Pro einmal pro Microsoft-Entra-Tenant. Die Testphase beginnt mit der ersten erfolgreichen Synchronisierung oder wenn sich ein Owner oder Admin das nächste Mal anmeldet oder LicenseMeter öffnet. Ein Owner kann sie einmal um 14 Tage verlängern. Danach gilt wieder Free: Nichts wird gelöscht, und die Summe Ihrer realisierten Einsparungen bleibt sichtbar.",
     },
-    proTag: "14 Tage kostenlos, ohne Karte",
+    proTag: "14 Tage kostenlos ab der ersten Synchronisierung",
     faq: [
       {
         q: "Wie funktioniert die kostenlose Pro-Testphase?",

@@ -29,7 +29,7 @@ An owner can also end the trial early with **Use Free instead**. The trial then 
 
 The workspace goes back to Free. Nothing is deleted.
 
-- Pro features pause: one-click reclaim, the savings ledger, the renewal plan and reminders, the executive report and its share links, the MCP server and Software Metering.
+- Pro features pause: one-click reclaim, the savings ledger, the renewal plan and reminders, the executive report and its live share links, the MCP server and Software Metering. Snapshot share links keep serving their copy until they expire or you revoke them.
 - The realized savings total stays visible on the savings ledger page as a read-only figure.
 - Reclaim requests that were already approved can still finish, and every removal stays undoable for 14 days.
 - **Plan and billing** lists what changes before the trial ends and what is paused after it.

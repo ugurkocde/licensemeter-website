@@ -72,7 +72,7 @@ Each step is its own pull request and waits for Ugur's release gate.
 4. **Copy and measuring.** Built as:
    - Copy lives in `src/lib/reverseTrialCopy.ts` (English and German) and only
      renders while `REVERSE_TRIAL_ENABLED` is on: the pricing pages (a trial
-     band, "14 days free, no card" on the Pro card, four FAQ entries, also in
+     band, "Free for 14 days from your first sync" on the Pro card, four FAQ entries, also in
      the FAQ JSON-LD), the landing pricing teaser, the FAQ page (two entries)
      and the privacy page (section 5a).
    - In the app, the upgrade buttons say "Buy Pro" instead of "Start 30-day
@@ -100,10 +100,12 @@ deploy, not on its own.
    that day's `publishedOn`; remove `draft: true` from
    `docs-site/src/content/docs/workspace/pro-trial.md` and add it to the
    Workspace group in `docs-site/astro.config.mjs`; update the privacy page's
-   "Last updated" line.
+   "Last updated" line and drop the `reverseTrialEnabled()` condition on its
+   section 5a, so the disclosure stays while trial records exist, even after
+   the kill switch.
 4. Kill switch: unset the variable and redeploy. New trials, extensions and
    trial emails stop; running trials keep their end date; the public trial
-   copy disappears with the redeploy.
+   offer disappears with the redeploy, and privacy section 5a stays.
 
 ## What ends with Pro (step 1)
 

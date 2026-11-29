@@ -185,6 +185,9 @@ export default function PrivacyPolicyPage() {
         </p>
       </Section>
 
+      {/* Shown from the enable release on. The follow-up PR after enabling
+          drops this condition, so the section stays even if the kill switch
+          is used later: trial records outlive the offer. */}
       {reverseTrialEnabled() && (
         <Section title="5a. Free Pro trial">
           <p>
@@ -196,10 +199,10 @@ export default function PrivacyPolicyPage() {
             the first sync or at a sign-in or visit. This record contains no
             names, email addresses or the tenant ID itself, and it is not linked
             to a workspace, so it stays when a workspace is deleted. We keep it
-            for as long as we offer the trial, because deleting it would let the
-            same tenant start another one. The legal basis is our legitimate
-            interest in offering the trial once per organization (Art. 6(1)(f)
-            GDPR).
+            for as long as the service runs, also after we stop offering the
+            trial, because deleting it would let the same tenant start another
+            one. The legal basis is our legitimate interest in offering the
+            trial once per organization (Art. 6(1)(f) GDPR).
           </p>
           <p>
             Owners and admins of the workspace receive at most five emails about
