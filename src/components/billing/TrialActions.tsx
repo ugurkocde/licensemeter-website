@@ -46,18 +46,18 @@ export const TrialActions = ({
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
+              variant="primary"
+              disabled={pending}
+              onClick={() => setConfirming(false)}
+            >
+              Keep the trial
+            </Button>
+            <Button
               variant="secondary"
               disabled={pending}
               onClick={() => run(endTrialAction)}
             >
               Yes, use Free
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={pending}
-              onClick={() => setConfirming(false)}
-            >
-              Keep the trial
             </Button>
           </div>
         </div>
