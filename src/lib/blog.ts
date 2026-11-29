@@ -265,7 +265,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "OneDrive files" },
-            " are not deleted unless the user is deleted from the Microsoft 365 admin center or removed through Active Directory synchronization.",
+            ": Microsoft's guide says files saved in OneDrive for Business aren't deleted unless the user is deleted from the Microsoft 365 admin center or removed through Active Directory synchronization. Do not treat that as a guarantee. Copy or hand over any files that must be kept, and check your retention settings, before you remove the license.",
           ],
           [
             { strong: "Inactive mailboxes." },
