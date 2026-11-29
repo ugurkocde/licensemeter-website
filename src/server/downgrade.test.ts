@@ -99,6 +99,29 @@ describe("downgradeChanges", () => {
     expect(keys({ ...none, snapshotLinks: 1 }, "free")).toEqual(["execReport"]);
   });
 
+  it("gives every item a short status and counts only unambiguous items", () => {
+    const items = downgradeChanges(
+      {
+        ...none,
+        reclaimConnected: true,
+        mcpTokens: 2,
+        shareLinks: 1,
+        snapshotLinks: 1,
+        meteringConnected: true,
+      },
+      "free",
+    );
+    expect(items.map((i) => [i.key, i.status, i.count ?? null])).toEqual([
+      ["reclaim", "Paused, undo kept", null],
+      ["execReport", "Paused", "2 links"],
+      ["mcp", "Refused", "2 tokens"],
+      ["metering", "Paused", null],
+    ]);
+    expect(
+      downgradeChanges(none, "pro").find((i) => i.key === "execReport")?.count,
+    ).toBeUndefined();
+  });
+
   it("explains the report and history changes on Pro", () => {
     expect(text(none, "pro", "execReport")).toBe(
       "The PDF download and the monthly email to finance stop.",

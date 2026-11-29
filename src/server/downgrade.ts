@@ -28,7 +28,15 @@ export type DowngradeSetup = {
   meteringConnected: boolean;
 };
 
-export type DowngradeItem = { key: string; title: string; text: string };
+export type DowngradeItem = {
+  key: string;
+  title: string;
+  /** What happens, in two or three words, for scanning the list. */
+  status: string;
+  /** How many of this workspace's things it concerns, such as "2 tokens". */
+  count?: string;
+  text: string;
+};
 
 /**
  * "pro": the workspace has a paid plan; list everything that changes when it
@@ -69,6 +77,7 @@ export function downgradeChanges(
     );
     items.push({
       key: "reclaim",
+      status: "Paused, undo kept",
       title: "One-click reclaim",
       text: parts.join(" "),
     });
@@ -77,6 +86,7 @@ export function downgradeChanges(
   if (pro)
     items.push({
       key: "savingsLedger",
+      status: "Total stays visible",
       title: "Savings ledger",
       text:
         setup.realizedMonthlyCents > 0
@@ -87,6 +97,7 @@ export function downgradeChanges(
   if (pro)
     items.push({
       key: "renewalPlans",
+      status: "Reminders stop",
       title: "Renewals",
       text: "The renewal savings plan and the reminder emails 90, 60 and 30 days before each paid renewal stop. Contract dates you track stay.",
     });
@@ -114,6 +125,11 @@ export function downgradeChanges(
       );
     items.push({
       key: "execReport",
+      status: "Paused",
+      count:
+        setup.shareLinks + setup.snapshotLinks > 0
+          ? plural(setup.shareLinks + setup.snapshotLinks, "link")
+          : undefined,
       title: "Executive report",
       text: parts.join(" "),
     });
@@ -122,6 +138,8 @@ export function downgradeChanges(
   if (setup.mcpTokens > 0)
     items.push({
       key: "mcp",
+      status: "Refused",
+      count: plural(setup.mcpTokens, "token"),
       title: "MCP server",
       text: `${plural(setup.mcpTokens, "token")} ${setup.mcpTokens === 1 ? "is" : "are"} refused until Pro is back. You can still revoke ${setup.mcpTokens === 1 ? "it" : "them"}.`,
     });
@@ -129,6 +147,7 @@ export function downgradeChanges(
   if (setup.meteringConnected)
     items.push({
       key: "metering",
+      status: "Paused",
       title: "Software Metering",
       text: "LicenseMeter stops reading metering results from Intune. The setup is kept and reading resumes after an upgrade.",
     });
@@ -136,6 +155,7 @@ export function downgradeChanges(
   if (pro)
     items.push({
       key: "history24",
+      status: "12 months",
       title: "History",
       text: `Charts and exports show ${FREE_HISTORY_MONTHS} months instead of ${FULL_HISTORY_MONTHS}. No snapshot is deleted.`,
     });

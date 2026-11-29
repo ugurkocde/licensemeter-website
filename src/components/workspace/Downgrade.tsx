@@ -14,7 +14,7 @@ export const PausedNotice = ({ children }: { children: ReactNode }) => (
     className="border-gold-soft bg-gold-soft text-gold-text rounded-xl border px-4 py-3 text-sm"
   >
     <p className="font-medium">Paused on Free</p>
-    <p className="mt-1">{children}</p>
+    <p className="mt-1 text-pretty">{children}</p>
   </div>
 );
 
@@ -38,7 +38,7 @@ export const DowngradeList = ({
         mode === "pro" ? `What changes when ${planName} ends` : "Paused on Free"
       }
     >
-      <p className="text-ink-soft mb-3 text-sm">
+      <p className="text-ink-soft mb-3 text-sm text-pretty">
         {mode === "pro"
           ? "From this workspace's own setup. Nothing is deleted, and Free keeps every feature it has today."
           : "Set up on a paid plan and resting now. Nothing was deleted; it works again after an upgrade."}
@@ -46,8 +46,20 @@ export const DowngradeList = ({
       <ul className="divide-line -my-2 divide-y">
         {items.map((item) => (
           <li key={item.key} className="py-3 text-sm">
-            <p className="text-ink font-medium">{item.title}</p>
-            <p className="text-ink-soft mt-0.5 leading-relaxed">{item.text}</p>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              {item.count && (
+                <span className="bg-subtle text-ink-soft rounded-md px-1.5 py-0.5 font-mono text-xs">
+                  {item.count}
+                </span>
+              )}
+              <p className="text-ink font-medium">{item.title}</p>
+              <p className="text-ink-soft ml-auto text-xs font-medium">
+                {item.status}
+              </p>
+            </div>
+            <p className="text-ink-soft mt-1 leading-relaxed text-pretty">
+              {item.text}
+            </p>
           </li>
         ))}
       </ul>

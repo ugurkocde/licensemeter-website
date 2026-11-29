@@ -61,7 +61,7 @@ export default async function SavingsPage() {
                     </dd>
                   </div>
                 </dl>
-                <p className="text-ink-soft mt-2 text-xs">
+                <p className="text-ink-soft mt-2 text-xs text-pretty">
                   Read-only on Free. Pro shows every entry, the monthly trend
                   and the executive report.
                 </p>
