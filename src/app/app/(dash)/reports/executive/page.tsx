@@ -6,10 +6,11 @@ import { ButtonAnchor, ButtonLink, Card } from "~/components/ui";
 import { PausedNotice } from "~/components/workspace/Downgrade";
 import { ExecutiveReportPreview } from "~/components/workspace/ExecutiveReportPreview";
 import { PlanBadge } from "~/components/workspace/FeatureLock";
-import { savingsTrialLabel } from "~/components/workspace/PriceConfidence";
+import { upgradeLabel } from "~/components/workspace/PriceConfidence";
 import { ShareLinksPanel } from "~/components/workspace/ShareLinksPanel";
 import { fmtAgo, fmtDate } from "~/lib/format";
 import { upgradePath } from "~/lib/upgrade";
+import { hadReverseTrial } from "~/server/trialStore";
 import { hasRole, requireAccess } from "~/server/access";
 import { getBranding } from "~/server/billing/branding";
 import { hasFeature } from "~/server/entitlement";
@@ -77,7 +78,7 @@ export default async function ExecutiveReportPage() {
           <ButtonLink href={upgradePath("execReport")} variant="primary">
             {entitlement.state === "overQuantity"
               ? "See plans"
-              : savingsTrialLabel}
+              : upgradeLabel(await hadReverseTrial(tenant))}
           </ButtonLink>
         )}
       </header>

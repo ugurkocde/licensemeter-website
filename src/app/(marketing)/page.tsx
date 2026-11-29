@@ -9,7 +9,13 @@ import {
   Terminal,
   TrendingDown,
 } from "lucide-react";
-import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
+import {
+  isDemoMode,
+  publicSiteUrl,
+  reverseTrialEnabled,
+  signInEnabled,
+  signInPath,
+} from "~/env";
 import { SignInButtons } from "~/components/SignInButtons";
 import { FeatureShowcase } from "~/components/landing/FeatureShowcase";
 import { OrbitHero } from "~/components/landing/OrbitHero";
@@ -255,7 +261,11 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-      <PricingTeaser signInEnabled={signInOk} signInHref={signInHref} />
+      <PricingTeaser
+        signInEnabled={signInOk}
+        signInHref={signInHref}
+        reverseTrial={reverseTrialEnabled()}
+      />
       <section className="mx-auto max-w-6xl px-6 py-20 lg:py-24">
         <div className="border-line bg-canvas rounded-3xl border px-5 py-14 text-center sm:px-10 sm:py-16">
           <h2 className="font-display mx-auto max-w-2xl text-3xl font-semibold tracking-[-0.04em] text-balance sm:text-4xl">

@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("~/env", () => ({
   marketplaceOfferUrl: () => null,
+  reverseTrialEnabled: () => false,
   polarEnabled: () => true,
   signInEnabled: () => true,
   signInPath: () => "/sign-in",

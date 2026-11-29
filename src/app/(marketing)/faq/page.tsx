@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { publicSiteUrl } from "~/env";
+import { publicSiteUrl, reverseTrialEnabled } from "~/env";
+import { REVERSE_TRIAL_COPY } from "~/lib/reverseTrialCopy";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { SUPPORT_MAILTO } from "~/lib/support";
 
@@ -72,6 +73,10 @@ const slugify = (s: string): string =>
     .replace(/^-+|-+$/g, "");
 
 export default function FaqPage() {
+  // The free Pro trial's two main questions, only while trials are on.
+  const faqs = reverseTrialEnabled()
+    ? [...FAQS, ...REVERSE_TRIAL_COPY.en.faq.slice(0, 2)]
+    : FAQS;
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <p className="text-brand-text text-xs font-medium tracking-[0.2em] uppercase">
@@ -88,7 +93,7 @@ export default function FaqPage() {
         aria-labelledby="faq-list-heading"
         className="border-line bg-card mt-10 border"
       >
-        {FAQS.map((item) => (
+        {faqs.map((item) => (
           <div
             key={item.q}
             id={slugify(item.q)}
@@ -122,7 +127,8 @@ export default function FaqPage() {
 
       <script
         type="application/ld+json"
-        // Static content from the local FAQS const; "<" escaped so nothing can
+        // Static content from the local FAQS const (plus the trial entries
+        // while trials are on); "<" escaped so nothing can
         // terminate the script element.
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -130,7 +136,7 @@ export default function FaqPage() {
             "@graph": [
               {
                 "@type": "FAQPage",
-                mainEntity: FAQS.map((item) => ({
+                mainEntity: faqs.map((item) => ({
                   "@type": "Question",
                   name: item.q,
                   acceptedAnswer: { "@type": "Answer", text: item.a },

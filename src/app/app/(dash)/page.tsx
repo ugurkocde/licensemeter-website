@@ -52,7 +52,11 @@ import {
 } from "~/lib/trialCard";
 import { canExtendTrial, EXTEND_CLOSES_DAYS_AFTER_END } from "~/server/trial";
 import { tenantHasPaid } from "~/server/trialDigest";
-import { loadTrial, startTrialOnVisit } from "~/server/trialStore";
+import {
+  hadReverseTrial,
+  loadTrial,
+  startTrialOnVisit,
+} from "~/server/trialStore";
 import { hasFeature } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
@@ -396,7 +400,9 @@ export default async function OverviewPage({
       note: confidence ? (
         <PriceConfidenceBadge confidence={confidence} />
       ) : (
-        <PriceConfidenceLocked />
+        <PriceConfidenceLocked
+          hadReverseTrial={await hadReverseTrial(ctx.tenant)}
+        />
       ),
       tone: "ink",
       explainer:

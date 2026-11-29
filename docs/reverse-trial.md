@@ -48,6 +48,7 @@ Each step is its own pull request and waits for Ugur's release gate.
    HMAC derived from `AUTH_SECRET`: rotating `AUTH_SECRET` ends every running
    trial and lets each tenant start a new one, so rotate it only with that in
    mind.
+
 3. **In-app pieces and emails.** Built as:
    - Badge: the plan badge reads "Pro · Trial · N days left".
    - Overview: a start card in the first 3 days (when Pro ends and three
@@ -68,17 +69,55 @@ Each step is its own pull request and waits for Ugur's release gate.
    - Ugur gets an ops notice (`notifyOps`, info) for every new trial.
    - All of it is behind `REVERSE_TRIAL_ENABLED`. Needs the hand-run
      `scripts/db-add-trial-emails.sql`.
-4. **Copy and measuring.** Pricing, FAQ, docs, privacy, changelog, and trial
-   counts in the owner's monitoring reports.
+4. **Copy and measuring.** Built as:
+   - Copy lives in `src/lib/reverseTrialCopy.ts` (English and German) and only
+     renders while `REVERSE_TRIAL_ENABLED` is on: the pricing pages (a trial
+     band, "Free for 14 days from your first sync" on the Pro card, four FAQ entries, also in
+     the FAQ JSON-LD), the landing pricing teaser, the FAQ page (two entries)
+     and the privacy page (section 5a).
+   - In the app, the upgrade buttons say "Buy Pro" instead of "Start 30-day
+     trial" for a tenant that already had the reverse trial.
+   - The docs page `docs-site/src/content/docs/workspace/pro-trial.md` ships
+     as a Starlight draft (not in production builds) and without a sidebar
+     entry.
+   - The changelog entry waits in `changelog/pending/reverse-trial-launch.json`;
+     the publish workflow reads only `changelog/entries/`.
+   - Trial counts in the owner's monitoring reports (local runbooks, not this
+     repository): trials started by source, running, extended, ended early,
+     ending in 7 days, trial emails sent, digest announcements.
+
+## Enable release checklist
+
+The marketing pages are statically built, so the flag takes effect with a
+deploy, not on its own.
+
+1. Production SQL already applied: `scripts/db-add-workspace-trials.sql` and
+   `scripts/db-add-trial-emails.sql`.
+2. Set `REVERSE_TRIAL_ENABLED=true` in Vercel production for the app, then
+   redeploy so the pricing, FAQ and privacy pages are rebuilt with the copy.
+3. In one small PR merged right after: move
+   `changelog/pending/reverse-trial-launch.json` to `changelog/entries/` with
+   that day's `publishedOn`; remove `draft: true` from
+   `docs-site/src/content/docs/workspace/pro-trial.md` and add it to the
+   Workspace group in `docs-site/astro.config.mjs`; update the privacy page's
+   "Last updated" line and drop the `reverseTrialEnabled()` condition on its
+   section 5a, so the disclosure stays while trial records exist, even after
+   the kill switch.
+4. Kill switch: unset the variable and redeploy. New trials, extensions and
+   trial emails stop; running trials keep their end date; the public trial
+   offer disappears with the redeploy, and privacy section 5a stays. If the
+   kill switch is needed before the step 3 PR merged, merge that PR (or at
+   least its privacy change) in the same redeploy, so 5a never disappears
+   while trial records exist.
 
 ## What ends with Pro (step 1)
 
-| Feature | After the plan ends |
-| --- | --- |
+| Feature           | After the plan ends                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | One-click reclaim | New requests and approvals pause. Pending requests are cancelled within a day. Approved and running requests can finish. Undo works for 14 days on every plan; write access can always be disconnected. |
-| Savings ledger | The full ledger locks. The realized total stays visible. |
-| Renewals | The savings plan and the 90/60/30-day reminders stop. Tracked contract dates stay. |
-| Executive report | PDF and the monthly finance email stop. Live share links answer "not found" until Pro is back; snapshot links keep serving their copy until they expire. Both can still be revoked. |
-| MCP server | Tokens are refused until Pro is back and can still be revoked. |
-| Software Metering | Reading from Intune stops. The setup is kept. |
-| History | Charts and exports show 12 months instead of 24. No snapshot is deleted. |
+| Savings ledger    | The full ledger locks. The realized total stays visible.                                                                                                                                                |
+| Renewals          | The savings plan and the 90/60/30-day reminders stop. Tracked contract dates stay.                                                                                                                      |
+| Executive report  | PDF and the monthly finance email stop. Live share links answer "not found" until Pro is back; snapshot links keep serving their copy until they expire. Both can still be revoked.                     |
+| MCP server        | Tokens are refused until Pro is back and can still be revoked.                                                                                                                                          |
+| Software Metering | Reading from Intune stops. The setup is kept.                                                                                                                                                           |
+| History           | Charts and exports show 12 months instead of 24. No snapshot is deleted.                                                                                                                                |

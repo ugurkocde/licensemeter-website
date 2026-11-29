@@ -7,13 +7,24 @@ import type { priceConfidence } from "~/server/waste/spend";
 
 export const savingsTrialLabel = `Start ${TRIAL_DAYS}-day trial`;
 
-export function PriceConfidenceLocked() {
+/**
+ * The upgrade button's words. A tenant that already had the free Pro trial
+ * gets no card trial at checkout, so it is never promised one.
+ */
+export const upgradeLabel = (hadReverseTrial: boolean): string =>
+  hadReverseTrial ? "Buy Pro" : savingsTrialLabel;
+
+export function PriceConfidenceLocked({
+  hadReverseTrial = false,
+}: {
+  hadReverseTrial?: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span>Price confidence</span>
       <PlanBadge feature="savingsLedger" locked />
       <ButtonLink href={upgradePath("savingsLedger")} className="text-xs">
-        {savingsTrialLabel}
+        {upgradeLabel(hadReverseTrial)}
       </ButtonLink>
     </div>
   );

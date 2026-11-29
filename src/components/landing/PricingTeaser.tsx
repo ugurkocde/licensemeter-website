@@ -78,9 +78,12 @@ const PLANS: TeaserPlan[] = [
 export const PricingTeaser = ({
   signInEnabled,
   signInHref,
+  reverseTrial = false,
 }: {
   signInEnabled: boolean;
   signInHref: string;
+  /** REVERSE_TRIAL_ENABLED: the footnote names the free Pro trial. */
+  reverseTrial?: boolean;
 }) => {
   const startHref = signInEnabled ? signInHref : "/#get-started";
   return (
@@ -183,8 +186,18 @@ export const PricingTeaser = ({
         </div>
 
         <p className="text-ink-faint mt-8 text-center text-xs leading-relaxed">
-          Yearly billing saves two months. Prices exclude VAT, and the{" "}
-          {TRIAL_DAYS}-day trial applies to the paid plans.{" "}
+          {reverseTrial ? (
+            <>
+              Yearly billing saves two months. Prices exclude VAT. New customers
+              can try Pro free for 14 days, no card, and MSP starts with a{" "}
+              {TRIAL_DAYS}-day trial.{" "}
+            </>
+          ) : (
+            <>
+              Yearly billing saves two months. Prices exclude VAT, and the{" "}
+              {TRIAL_DAYS}-day trial applies to the paid plans.{" "}
+            </>
+          )}
           <Link
             href="/pricing"
             className="text-ink underline underline-offset-4"
