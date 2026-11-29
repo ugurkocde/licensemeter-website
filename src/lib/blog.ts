@@ -309,7 +309,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Microsoft 365 admin center." },
-            " You must be at least a License or User Administrator. For one user, open ",
+            " Microsoft requires at least a License or User Administrator to assign licenses, so use an account with that role. For one user, open ",
             { strong: "Users > Active users" },
             ", select the row, open ",
             { strong: "Licenses and Apps" },
@@ -466,8 +466,8 @@ export const BLOG_POSTS: BlogPost[] = [
             " No. Acknowledging records review. Neither acknowledging nor reopening a finding changes anything at the provider.",
           ],
           [
-            { strong: "Why was a user skipped in my reclaim request?" },
-            " Typical reasons are a license that comes through a group, a license the user no longer holds, a user who is no longer in the directory, a finding exclusion or an open request that already includes the user.",
+            { strong: "Why can't a user be reclaimed?" },
+            " The review page shows the reason: a license that comes through a group, a license the user no longer holds, a user who is no longer in the directory, a missing assignment source from the last sync, a finding exclusion or an open request that already includes the user. At approval time, a license that is no longer assigned directly is marked Skipped.",
           ],
         ],
       },
