@@ -25,10 +25,10 @@ export const verifyUnsubToken = (
 };
 
 /** Scheduled email a membership can opt out of. */
-export type UnsubJob = "digest" | "report" | "renewal";
+export type UnsubJob = "digest" | "report" | "renewal" | "trial";
 
 export const isUnsubJob = (v: unknown): v is UnsubJob =>
-  v === "digest" || v === "report" || v === "renewal";
+  v === "digest" || v === "report" || v === "renewal" || v === "trial";
 
 /**
  * Membership-scoped token for the digest and report emails: HMAC over

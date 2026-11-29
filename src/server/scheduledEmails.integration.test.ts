@@ -42,10 +42,12 @@ const renderPdfMock = vi.fn((_tenantId: string, _branding?: unknown) =>
   }),
 );
 
+let trialSwitch = false;
 vi.mock("~/env", () => ({
   env: { NODE_ENV: "test", AUTH_SECRET: "test-secret-test-secret-test-secret" },
   siteUrl: () => "https://licensemeter.test",
   billingEnabled: () => true,
+  reverseTrialEnabled: () => trialSwitch,
 }));
 
 vi.mock("~/server/db", () => {
@@ -143,6 +145,7 @@ beforeEach(async () => {
   currentDb = makeDb(client);
   sendEmailMock.mockReset();
   sendEmailMock.mockImplementation(receipt);
+  trialSwitch = false;
   notifyOpsMock.mockClear();
   renderPdfMock.mockClear();
   await currentDb
@@ -402,6 +405,60 @@ describe("runDigestJob", () => {
       unprocessedTenants: 0,
     });
     expect(recipientsOf()).toEqual(["anna@contoso.test", "bea@beta.test"]);
+  });
+});
+
+describe("the reverse trial line in the digest", () => {
+  const withTenant = () =>
+    currentDb
+      .update(schema.tenants)
+      .set({ tid: "aaaaaaaa-1111-2222-3333-444444444444" })
+      .where(eq(schema.tenants.id, TENANT_ID));
+
+  it("is absent while the switch is off", async () => {
+    await withTenant();
+    await seedMember("anna@contoso.test");
+    await seedFinding();
+    await runDigestJob({ now: NOW });
+    expect(sendEmailMock.mock.calls[0]![0].html).not.toContain("Pro trial");
+    expect(sendEmailMock.mock.calls[0]![0].html).not.toContain("try Pro free");
+  });
+
+  it("announces the trial once, then never again", async () => {
+    trialSwitch = true;
+    await withTenant();
+    await seedMember("anna@contoso.test");
+    await seedFinding();
+    await runDigestJob({ now: NOW });
+    expect(sendEmailMock.mock.calls[0]![0].html).toContain(
+      "try Pro free for 14 days",
+    );
+    const tenant = await currentDb.query.tenants.findFirst({
+      where: eq(schema.tenants.id, TENANT_ID),
+    });
+    expect(tenant?.trialAnnouncedAt).toEqual(NOW);
+
+    const nextWeek = new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000);
+    await runDigestJob({ now: nextWeek });
+    expect(sendEmailMock.mock.calls[1]![0].html).not.toContain("try Pro free");
+  });
+
+  it("counts down during the trial", async () => {
+    trialSwitch = true;
+    await withTenant();
+    await seedMember("anna@contoso.test");
+    await seedFinding();
+    const { tenantTrialHash } = await import("~/server/trialStore");
+    await currentDb.insert(schema.workspaceTrials).values({
+      tenantHash: tenantTrialHash("aaaaaaaa-1111-2222-3333-444444444444")!,
+      source: "sign_in",
+      startedAt: new Date(NOW.getTime() - 4 * 86_400_000),
+      endsAt: new Date(NOW.getTime() + 10 * 86_400_000),
+    });
+    await runDigestJob({ now: NOW });
+    expect(sendEmailMock.mock.calls[0]![0].html).toContain(
+      "Pro trial: 10 days left",
+    );
   });
 });
 

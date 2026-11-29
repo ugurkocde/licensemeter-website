@@ -48,9 +48,25 @@ Each step is its own pull request and waits for Ugur's release gate.
    HMAC derived from `AUTH_SECRET`: rotating `AUTH_SECRET` ends every running
    trial and lets each tenant start a new one, so rotate it only with that in
    mind.
-3. **In-app pieces and emails.** Days-left badge, start card, end screen, the
-   trial emails (start, 5 days, last day, ended; at most 5, 24 hours apart, none
-   after a purchase or unsubscribe) and the trial line in the weekly digest.
+3. **In-app pieces and emails.** Built as:
+   - Badge: the plan badge reads "Pro · Trial · N days left".
+   - Overview: a start card in the first 3 days (when Pro ends and three
+     features to try) and an end card while the trial can still be extended
+     (Buy Pro, Extend, Continue on Free). Each hides for that trial once
+     dismissed (cookie `lm_trial_card`).
+   - Emails (`src/server/trialEmails.ts`, cron `/api/cron/trial-emails`
+     daily 06:30 UTC): start, 5 days left, last day, ended. At most 5 per
+     trial and 24 hours apart; none after a purchase, an early end or an
+     unsubscribe; owners and admins of workspaces that synced at least once;
+     never a shared address. Each has Buy Pro, the extension (or why there is
+     none) and support@licensemeter.com. Personal opt-out:
+     `memberships.trial_opt_out`, a toggle under Settings.
+   - Weekly digest (`src/server/trialDigest.ts`): one announcement per
+     workspace before its trial (`tenants.trial_announced_at`), "N days left,
+     X seats you could reclaim" during it, one Buy Pro line for 30 days after.
+   - Ugur gets an ops notice (`notifyOps`, info) for every new trial.
+   - All of it is behind `REVERSE_TRIAL_ENABLED`. Needs the hand-run
+     `scripts/db-add-trial-emails.sql`.
 4. **Copy and measuring.** Pricing, FAQ, docs, privacy, changelog, and trial
    counts in the owner's monitoring reports.
 

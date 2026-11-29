@@ -37,7 +37,20 @@ import { syncStatusRun } from "~/lib/syncStatusRun";
 import { ALL_RULES, RULE_META } from "~/lib/rules";
 import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
-import { requireAccess, hasRole } from "~/server/access";
+import { requireAccess, hasRole, type AccessContext } from "~/server/access";
+import { cookies } from "next/headers";
+import { reverseTrialEnabled } from "~/env";
+import {
+  TrialEndedCard,
+  TrialStartCard,
+} from "~/components/billing/TrialCards";
+import {
+  TRIAL_CARD_COOKIE,
+  TRIAL_START_CARD_DAYS,
+  trialCardKey,
+} from "~/lib/trialCard";
+import { canExtendTrial, EXTEND_CLOSES_DAYS_AFTER_END } from "~/server/trial";
+import { loadTrial } from "~/server/trialStore";
 import { hasFeature } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
@@ -509,9 +522,12 @@ export default async function OverviewPage({
     },
   ];
 
+  const trialCard = await trialCardFor(ctx);
+
   return (
     <div className="mx-auto max-w-5xl">
       {confirmation}
+      {trialCard}
       {params.csvAnalysis === "pending" && !ctx.tenant.consentedAt && (
         <p role="status" className="text-gold-text mb-4 text-sm">
           Your CSV import was saved. Findings will refresh the next time
@@ -733,5 +749,55 @@ export default async function OverviewPage({
         emptyText={emptyInventory}
       />
     </div>
+  );
+}
+
+/**
+ * The reverse trial's card at the top of the overview: the start card in its
+ * first days, the end card while the trial can still be extended. Each one
+ * stays hidden for this trial once dismissed.
+ */
+async function trialCardFor(ctx: AccessContext) {
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return null;
+  const trial = await loadTrial(ctx.tenant);
+  if (!trial) return null;
+  const now = new Date();
+  const dismissed = (await cookies()).get(TRIAL_CARD_COOKIE)?.value;
+  const day = 86_400_000;
+  if (ctx.entitlement.state === "reverseTrial") {
+    const key = trialCardKey(trial.startedAt, "start");
+    if (
+      dismissed === key ||
+      now.getTime() - trial.startedAt.getTime() > TRIAL_START_CARD_DAYS * day
+    )
+      return null;
+    return (
+      <TrialStartCard
+        endsOn={fmtDate(trial.endsAt)}
+        daysLeft={Math.max(
+          1,
+          Math.ceil((trial.endsAt.getTime() - now.getTime()) / day),
+        )}
+        cardKey={key}
+      />
+    );
+  }
+  const key = trialCardKey(trial.startedAt, "ended");
+  const since = now.getTime() - trial.endsAt.getTime();
+  if (
+    ctx.entitlement.state !== "free" ||
+    trial.endedEarlyAt !== null ||
+    dismissed === key ||
+    since < 0 ||
+    since > EXTEND_CLOSES_DAYS_AFTER_END * day
+  )
+    return null;
+  return (
+    <TrialEndedCard
+      endedOn={fmtDate(trial.endsAt)}
+      canExtend={reverseTrialEnabled() && canExtendTrial(trial, now)}
+      canAct={hasRole(ctx, "owner")}
+      cardKey={key}
+    />
   );
 }

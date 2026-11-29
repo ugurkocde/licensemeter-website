@@ -107,6 +107,7 @@ const JOB_LABEL: Record<UnsubJob, string> = {
   digest: "weekly digest",
   report: "monthly report",
   renewal: "renewal reminder",
+  trial: "Pro trial",
 };
 
 /** The same emails as a plural noun, for the page titles. */
@@ -114,6 +115,7 @@ const JOB_TITLE: Record<UnsubJob, string> = {
   digest: "weekly digest",
   report: "monthly report",
   renewal: "renewal reminders",
+  trial: "Pro trial emails",
 };
 
 const parse = (req: NextRequest): Parsed | null => {
@@ -143,7 +145,8 @@ const parse = (req: NextRequest): Parsed | null => {
   const w = sp.get("w");
   if (w !== null) {
     const j = sp.get("j");
-    if (!UUID.test(w) || !isUnsubJob(j)) return null;
+    // Trial emails go to owners and admins only, never a shared address.
+    if (!UUID.test(w) || !isUnsubJob(j) || j === "trial") return null;
     if (!verifySharedUnsubToken(w, j, sp.get("t") ?? "", env.AUTH_SECRET))
       return null;
     return { kind: "shared", tenantId: w.toLowerCase(), job: j };
@@ -274,7 +277,9 @@ export const POST = async (req: NextRequest): Promise<Response> => {
           ? { digestOptOut: true }
           : parsed.job === "report"
             ? { reportOptOut: true }
-            : { renewalOptOut: true },
+            : parsed.job === "trial"
+              ? { trialOptOut: true }
+              : { renewalOptOut: true },
       )
       .where(eq(memberships.id, parsed.membershipId));
     return page(

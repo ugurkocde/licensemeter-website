@@ -2,7 +2,7 @@ import { loadRecentSavings } from "~/server/savings/ledger";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
-import { env, siteUrl } from "~/env";
+import { env, reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
 import { fmtMoney, workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
@@ -23,6 +23,7 @@ import {
   renewalDigestLine,
 } from "~/server/digestDelta";
 import {
+  type DigestTrialLine,
   allClearHtml,
   digestHtml,
   reportHtml,
@@ -30,6 +31,8 @@ import {
 } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
 import { pruneDeliveries } from "~/server/emailLedger";
+import { digestTrialLine, tenantHasPaid } from "~/server/trialDigest";
+import { loadTrial } from "~/server/trialStore";
 import { periodKeyFor, type EmailJob } from "~/server/emailPeriods";
 import { notifyOps } from "~/server/ops";
 import { getBranding } from "~/server/billing/branding";
@@ -305,6 +308,7 @@ const digestForTenant = async (
   }
   const tenantLabel = tenant.name ?? "your tenant";
   const tenantName = workspaceLabel(tenant);
+  const trialLine = await trialLineFor(tenant, open, now);
 
   let message: Message;
   if (open.length === 0) {
@@ -333,6 +337,7 @@ const digestForTenant = async (
             ? `${renewalLine}. You go in clean.`
             : undefined,
           aiSpendLine,
+          trialLine: trialLine ?? undefined,
           appUrl: siteUrl(),
           footer,
         }),
@@ -374,6 +379,7 @@ const digestForTenant = async (
           },
           renewalLine: renewalLine ?? undefined,
           aiSpendLine,
+          trialLine: trialLine ?? undefined,
           appUrl: siteUrl(),
           footer,
         }),
@@ -381,6 +387,7 @@ const digestForTenant = async (
   }
 
   totals.skippedOptedOut += audience.optedOut;
+  const sentBefore = totals.sent;
   await deliver(
     tenant,
     "digest",
@@ -389,6 +396,44 @@ const digestForTenant = async (
     () => Promise.resolve(message),
     totals,
   );
+  // The announcement goes out once: mark it after a digest carrying it went out.
+  if (trialLine?.announcement && totals.sent > sentBefore) {
+    await db
+      .update(tenants)
+      .set({ trialAnnouncedAt: now })
+      .where(eq(tenants.id, tenant.id));
+  }
+};
+
+/**
+ * The reverse trial's line for this digest, behind REVERSE_TRIAL_ENABLED.
+ * Seats that could be reclaimed: the licenses on open per-user findings.
+ */
+const trialLineFor = async (
+  tenant: TenantRow,
+  open: { graphUserId: string | null; detail: unknown }[],
+  now: Date,
+): Promise<(DigestTrialLine & { announcement: boolean }) | null> => {
+  if (!reverseTrialEnabled() || tenant.isDemo || !tenant.tid) return null;
+  const [trial, paid] = await Promise.all([
+    loadTrial(tenant),
+    tenantHasPaid(tenant),
+  ]);
+  const reclaimableSeats = open
+    .filter((f) => f.graphUserId !== null)
+    .reduce((sum, f) => {
+      const licenses = (f.detail as { licenses?: unknown } | null)?.licenses;
+      return sum + (Array.isArray(licenses) ? licenses.length : 1);
+    }, 0);
+  const line = digestTrialLine({
+    enabled: true,
+    trial,
+    neverPaid: !paid,
+    announced: tenant.trialAnnouncedAt !== null,
+    reclaimableSeats,
+    now,
+  });
+  return line ? { ...line, announcement: trial === null } : null;
 };
 
 /**

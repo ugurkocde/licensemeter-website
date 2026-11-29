@@ -4,6 +4,7 @@ import { and, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import { env, reverseTrialEnabled } from "~/env";
 import { db } from "~/server/db";
+import { notifyOps } from "~/server/ops";
 import {
   entitlements,
   memberships,
@@ -127,7 +128,13 @@ export async function startTrial(
     .values({ tenantHash: hash, source, startedAt: now, endsAt: trialEnd(now) })
     .onConflictDoNothing({ target: workspaceTrials.tenantHash })
     .returning({ hash: workspaceTrials.tenantHash });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  // Every new trial is a founder signal: one notice per trial, no names.
+  void notifyOps(
+    `new reverse trial: workspace ${tenant.id} started at ${source === "first_sync" ? "its first sync" : "an owner or admin sign-in"}, Pro until ${trialEnd(now).toISOString().slice(0, 10)}`,
+    { logLevel: "info", subject: "New LicenseMeter reverse trial" },
+  );
+  return true;
 }
 
 /** Successful (or partly successful) syncs a workspace has finished. */

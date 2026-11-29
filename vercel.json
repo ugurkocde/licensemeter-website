@@ -32,6 +32,10 @@
     {
       "path": "/api/cron/exec-report",
       "schedule": "0 8 1 * *"
+    },
+    {
+      "path": "/api/cron/trial-emails",
+      "schedule": "30 6 * * *"
     }
   ]
 }

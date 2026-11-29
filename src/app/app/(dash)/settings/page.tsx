@@ -24,7 +24,7 @@ import { SendCurrentFindings } from "~/components/workspace/SendCurrentFindings"
 import { SharedNotificationAddress } from "~/components/workspace/SharedNotificationAddress";
 import { FinanceRecipients } from "~/components/workspace/FinanceRecipients";
 import { Card, Pill } from "~/components/ui";
-import { env } from "~/env";
+import { env, reverseTrialEnabled } from "~/env";
 import {
   BLOCK_REASON_LABELS,
   deliveryLabel,
@@ -405,6 +405,18 @@ export default async function SettingsPage() {
                           workspace.
                         </p>
                       )}
+                    </dd>
+                  </div>
+                )}
+                {(reverseTrialEnabled() || ctx.membership.trialOptOut) && (
+                  <div>
+                    <dt className="sr-only">Pro trial emails</dt>
+                    <dd>
+                      <EmailPreferenceToggle
+                        job="trial"
+                        label="Pro trial emails"
+                        initial={!ctx.membership.trialOptOut}
+                      />
                     </dd>
                   </div>
                 )}
