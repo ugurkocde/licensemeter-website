@@ -21,8 +21,13 @@ for (const file of files) {
     .replace(/\\/g, "/")
     .replace(/\.mdx?$/, "")
     .replace(/(^|\/)index$/, "");
+  // Drafts (`draft: true` in the frontmatter) are left out of production
+  // builds, so they get their sidebar entry when they are published.
+  const draft = /^---\n[\s\S]*?^draft: true$[\s\S]*?^---$/m.test(text);
   // The home page is linked as { link: '/' } rather than by slug.
-  if (slug && !slugs.has(slug)) failures.push(`${file}: missing from sidebar`);
+  if (slug && !draft && !slugs.has(slug)) {
+    failures.push(`${file}: missing from sidebar`);
+  }
 }
 if (failures.length) {
   console.error(failures.join("\n"));
