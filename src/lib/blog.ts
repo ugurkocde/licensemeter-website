@@ -53,6 +53,337 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "check-microsoft-365-e5-assignments",
+    title: "How to check whether Microsoft 365 E5 assignments need review",
+    description:
+      "List the service plans on each Microsoft 365 E5 assignment, compare them with Microsoft's SPE_E5 plan list, add sign-in evidence and check each workload.",
+    excerpt:
+      "To check whether Microsoft 365 E5 assignments need review, list the service plans on each assigned user, compare them with the plan names Microsoft's service plan reference lists under SPE_E5, and add sign-in evidence. A sign-in is account activity, not use of any E5 feature, so confirm each E5 workload in its own admin portal before you change anything.",
+    publishedOn: "2026-11-30",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review E5 assignments with evidence",
+      body: "See how LicenseMeter flags inactive seats and disabled accounts that still hold a license, and what to check before removing one.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Review disabled accounts that are still licensed",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Count the E5 assignments.",
+            body: [
+              "Know how many users hold Microsoft 365 E5 and who they are.",
+            ],
+          },
+          {
+            title: "Read the service plans on each assignment.",
+            body: [
+              "Use Microsoft Graph licenseDetails or Microsoft Graph PowerShell.",
+            ],
+          },
+          {
+            title: "Compare them with Microsoft's reference.",
+            body: [
+              "Check the plan names against the lists Microsoft gives for SPE_E5 and SPE_E3.",
+            ],
+          },
+          {
+            title: "Add account activity.",
+            body: ["Sign-in times show account activity and nothing more."],
+          },
+          {
+            title: "Check each workload.",
+            body: ["Confirm use in the workload's own admin portal."],
+          },
+          {
+            title: "Record the assignments, then decide.",
+            body: [
+              "Write down the current assignments before any license changes.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "count-assignments",
+        text: "Count the E5 assignments",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with the number of users who hold Microsoft 365 E5 and a list of who they are. Microsoft notes that the admin center might show an aggregate total of licenses for all subscriptions for the same product name. For example, one subscription with five licenses and another with eight licenses for the same product shows a total of 13. Check any total against your per-user list. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-service-plans",
+        text: "Read the service plans on each assignment",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft notes that a user might not have access to all the services that are available in a license that's currently assigned to them. So read the service plans on each assignment instead of relying on the license name. There are two documented ways.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft Graph." },
+            " The ",
+            {
+              text: "list licenseDetails",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-1.0",
+            },
+            " call returns licenseDetails. In the ",
+            {
+              text: "licenseDetails resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licensedetails",
+            },
+            ", skuPartNumber is the SKU display name, and servicePlans holds information about the service plans assigned with the license. It is read-only.",
+          ],
+          [
+            { strong: "PowerShell." },
+            " ",
+            {
+              text: "Microsoft's PowerShell article",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-account-license-and-service-details-with-microsoft-365-powershell?view=o365-worldwide",
+            },
+            " shows Get-MgSubscribedSku -Property SkuPartNumber, ServicePlans, Get-MgUserLicenseDetail -UserId with the user's sign-in name (UPN), and (Get-MgUserLicenseDetail -UserId <UPN> -Property ServicePlans).ServicePlans for the service plans of one user.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "compare-service-plans",
+        text: "Compare the plans with Microsoft's reference",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's ",
+          {
+            text: "licensing service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " lists Microsoft 365 E5 as SPE_E5 and Microsoft 365 E3 as SPE_E3. Under SPE_E5 it lists these service plan names, among others: AAD_PREMIUM_P2 (Microsoft Entra ID P2), WINDEFATP, MCOEV, BI_AZURE_P2, M365_ADVANCED_AUDITING, INSIDER_RISK, EXCEL_PREMIUM, MCOMEETADV, ADALLOM_S_STANDALONE, ATA, PAM_ENTERPRISE, THREAT_INTELLIGENCE, CUSTOMER_KEY, INFORMATION_BARRIERS and MIP_S_CLP2.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The SPE_E3 list includes AAD_PREMIUM, MDE_LITE, MIP_S_CLP1 and ADALLOM_S_DISCOVERY, and does not list AAD_PREMIUM_P2, WINDEFATP, MIP_S_CLP2 or ADALLOM_S_STANDALONE. It has no MCOEV, BI_AZURE_P2, M365_ADVANCED_AUDITING or INSIDER_RISK entry. Both products list EXCHANGE_S_ENTERPRISE, OFFICESUBSCRIPTION, SHAREPOINTENTERPRISE, TEAMS1 and INTUNE_A.",
+        ],
+      },
+      {
+        type: "note",
+        title: "A list of names, not a verdict.",
+        text: [
+          "This compares plan names on a reference page. It does not say what any plan does, what it costs or whether anyone needs it, and it is not a recommendation to change a license. Microsoft can change the plan lists, so read the current reference page.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use the comparison to see which of these plan names sit on each assignment, and read the reference page for the rest of each list. Those plans are what to ask about in the next checks.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "account-activity",
+        text: "Add account activity and read it for what it is",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft Graph's ",
+          {
+            text: "signInActivity resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity",
+          },
+          " provides the last interactive or non-interactive sign-in attempt time for a specific user. Microsoft describes its properties with these cautions:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "lastSignInDateTime" },
+            " is the last interactive sign-in. Since unsuccessful attempts are also logged, Microsoft says this value might not accurately reflect actual system usage, and points to lastSuccessfulSignInDateTime for tracking actual account access.",
+          ],
+          [
+            { strong: "lastNonInteractiveSignInDateTime" },
+            ": Microsoft says to use the non-interactive sign-in date along with lastSignInDateTime to identify inactive users.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Sign-in is not feature use.",
+        text: [
+          "A sign-in is account activity. It is not use of any E5 feature, so it cannot tell you whether a service plan on the assignment is being used. For the wider inactivity process, see how to ",
+          {
+            text: "find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-workloads",
+        text: "Check each E5 workload in its own admin portal",
+      },
+      {
+        type: "p",
+        text: [
+          "Once the plan names tell you which E5 plans a user holds, check each workload where it is administered. Neither license data nor sign-in evidence shows whether a feature behind a plan is in use. Ask the owner of the workload, look in that workload's own admin portal, and write down what you find next to the user or group of users.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Also look for accounts that should not hold an assignment at all. A disabled directory account that retains a paid assignment needs an offboarding and retention check first. See how to ",
+          {
+            text: "remove a license from a disabled user",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "What LicenseMeter shows and what it does not",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter brings Microsoft 365 license findings, SaaS seats and AI API spending into one workspace. For a review of E5 assignments, three Microsoft 365 findings are relevant:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive seat." },
+            " Activity falls outside the workspace's configured inactivity window. Verify the user's current need. See ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ".",
+          ],
+          [
+            { strong: "Disabled account still licensed." },
+            " A disabled directory account retains a paid assignment. Check offboarding and retention requirements. See ",
+            {
+              text: "disabled accounts still licensed",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            ".",
+          ],
+          [
+            { strong: "Service plans disabled on paid suite." },
+            " Paid suite services are disabled. Check the intentional service-plan policy and the remaining benefits of the suite.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not detect whether E5 features are unused, and it does not tell you that a user can move to another license. The plan comparison and the workload checks above stay with you.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Check ",
+          { strong: "Settings > Detection capabilities" },
+          " for Identifiable usage reports, Entra ID P1 sign-in activity and Copilot usage data. An unavailable capability explains a limit in the evidence. It is not evidence that the tenant has no unused licenses.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-changing",
+        text: "Before you change an assignment",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "When the review ends in a removal, the ",
+          {
+            text: "license audit reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          " covers the steps from evidence to verification.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Does a recent sign-in mean an E5 assignment is needed?",
+            },
+            " No. A sign-in is account activity, not use of any E5 feature. Microsoft also says lastSignInDateTime might not accurately reflect actual system usage, because unsuccessful attempts are logged too.",
+          ],
+          [
+            {
+              strong: "Does LicenseMeter tell me which users can move to E3?",
+            },
+            " No. It surfaces inactive seats, licenses on disabled accounts and suites with disabled service plans, plus the sign-in evidence. You check each E5 workload in its own admin portal.",
+          ],
+          [
+            { strong: "Where do I see the service plans on an assignment?" },
+            " In the servicePlans collection of Microsoft Graph licenseDetails, or with Get-MgUserLicenseDetail in PowerShell.",
+          ],
+          [
+            {
+              strong:
+                "Will the plan list on Microsoft's reference page stay the same?",
+            },
+            " It can change. Read the current page when you review.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "license-audit-reclamation-checklist",
     title:
       "How to turn a Microsoft 365 license audit into a reclamation checklist",
