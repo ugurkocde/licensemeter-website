@@ -109,22 +109,21 @@ describe("GitHubCopilotClient", () => {
     },
   );
 
-  it.each([
-    { body: null },
-    { body: {} },
-    { body: { seats: "invalid" } },
-  ])("rejects a malformed seats response ($body)", async ({ body }) => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json(body));
-    vi.stubGlobal("fetch", fetch);
-    const client = new GitHubCopilotClient({ org: "your-org", token });
+  it.each([{ body: null }, { body: {} }, { body: { seats: "invalid" } }])(
+    "rejects a malformed seats response ($body)",
+    async ({ body }) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json(body));
+      vi.stubGlobal("fetch", fetch);
+      const client = new GitHubCopilotClient({ org: "your-org", token });
 
-    await expect(client.getSeats()).rejects.toMatchObject({
-      message: "GitHub Copilot returned an unexpected seat response",
-    });
-  });
+      await expect(client.getSeats()).rejects.toMatchObject({
+        message: "GitHub Copilot returned an unexpected seat response",
+      });
+    },
+  );
 
   it.each([401, 403])(
     "reports only the provider and status on HTTP %i",

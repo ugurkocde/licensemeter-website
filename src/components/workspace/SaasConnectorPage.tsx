@@ -125,7 +125,7 @@ export const SaasConnectorPage = async ({
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div className="min-w-0">
-                <p className="text-balance font-medium">{title}</p>
+                <p className="font-medium text-balance">{title}</p>
                 <p className="text-ink-soft text-pretty">{body}</p>
               </div>
             </li>
