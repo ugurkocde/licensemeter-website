@@ -147,11 +147,11 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "The subscription details page." },
-            " Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
           ],
           [
             { strong: "Recurring billing." },
-            " Microsoft says you can only remove licenses when recurring billing is turned on. With it on, you can choose to make the change now or when the subscription renews. With it off, you can only make the change now. For subscriptions paid by credit or debit card or a billing profile, recurring billing is on by default, and Microsoft continues to bill at the end of the subscription term period.",
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses when recurring billing is turned on. For subscriptions paid by credit or debit card or a billing profile, recurring billing is on by default, and Microsoft continues to bill at the end of the subscription term period.",
           ],
           [
             { strong: "A product key." },
