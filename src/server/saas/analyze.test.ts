@@ -360,7 +360,11 @@ describe("GitHub Copilot inactivity", () => {
 
   it("uses the fixed 60-day threshold and skips directory correlation", () => {
     expect(analyze({ lastActiveAt: daysAgo(60) })).toEqual([]);
-    expect(analyze({ lastActiveAt: daysAgo(61) })).toEqual([
+    const findings = analyze({
+      lastActiveAt: daysAgo(61),
+      assignedAt: daysAgo(90),
+    });
+    expect(findings).toEqual([
       expect.objectContaining({
         rule: "saas_inactive",
         graphUserId: null,
@@ -369,6 +373,8 @@ describe("GitHub Copilot inactivity", () => {
         monthlyImpactCents: 1900,
       }),
     ]);
+    expect(findings[0]?.detail).toHaveProperty("idleDays", 61);
+    expect(findings[0]?.detail).not.toHaveProperty("daysSinceAssignment");
   });
 
   it("flags seats with no recorded activity by assignment date and uses the seat plan price", () => {
@@ -387,10 +393,11 @@ describe("GitHub Copilot inactivity", () => {
       detail: {
         noRecordedActivity: true,
         assignedAt: assignedAt.toISOString(),
-        idleDays: 61,
+        daysSinceAssignment: 61,
         inactiveThreshold: 60,
       },
     });
+    expect(findings[0]?.detail).not.toHaveProperty("idleDays");
   });
 
   it("ignores recent assignments, missing evidence and pending cancellation", () => {

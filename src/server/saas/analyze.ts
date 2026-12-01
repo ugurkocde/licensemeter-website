@@ -73,30 +73,33 @@ export const analyzeSaasWaste = (
       if (!idleSince) continue;
       const noRecordedActivity = !seat.lastActiveAt;
       const name = entra?.displayName ?? seat.displayName ?? seat.email;
-      const idleDays = Math.floor(
+      const elapsedDays = Math.floor(
         (opts.now.getTime() - idleSince.getTime()) / (24 * 60 * 60 * 1000),
       );
       // Strictly more than the threshold, matching the Microsoft rule and the
       // "more than N days" wording.
-      if (idleDays > inactiveThreshold) {
+      if (elapsedDays > inactiveThreshold) {
         findings.push({
           dedupeKey: `saas_inactive|${provider}:${email}|-`,
           rule: "saas_inactive",
           graphUserId: entra?.graphId ?? null,
           skuId: null,
           title: noRecordedActivity
-            ? `${label} seat with no recorded activity, assigned ${idleDays} days ago: ${name}`
-            : `${label} seat unused for ${idleDays} days: ${name}`,
+            ? `${label} seat with no recorded activity, assigned ${elapsedDays} days ago: ${name}`
+            : `${label} seat unused for ${elapsedDays} days: ${name}`,
           detail: {
             ...detail,
-            idleDays,
             inactiveThreshold,
             ...(noRecordedActivity
               ? {
                   noRecordedActivity: true,
                   assignedAt: idleSince.toISOString(),
+                  daysSinceAssignment: elapsedDays,
                 }
-              : { lastActiveAt: idleSince.toISOString() }),
+              : {
+                  lastActiveAt: idleSince.toISOString(),
+                  idleDays: elapsedDays,
+                }),
           },
           monthlyImpactCents,
         });

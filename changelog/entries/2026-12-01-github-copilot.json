@@ -1,6 +1,6 @@
 {
   "title": "Review GitHub Copilot seat activity",
-  "summary": "Connect GitHub Copilot to review Business and Enterprise seats whose last recorded activity was more than 60 days ago, or that were assigned more than 60 days ago and have no recorded activity. Estimate potential savings using editable seat prices.",
+  "summary": "Connect GitHub Copilot to review Business and Enterprise seats whose last recorded activity was more than 60 days ago, or that were assigned more than 60 days ago and have no recorded activity. Findings for seats with no recorded activity show the days since assignment. Estimate potential savings using editable seat prices.",
   "type": "new",
   "publishedOn": "2026-12-01",
   "idempotencyKey": "licensemeter:github-copilot-connector"

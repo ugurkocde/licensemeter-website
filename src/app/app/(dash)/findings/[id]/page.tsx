@@ -25,6 +25,7 @@ const DETAIL_LABELS: Record<string, string> = {
   lastActiveAt: "Last activity",
   assignedAt: "Assigned on",
   noRecordedActivity: "No recorded activity",
+  daysSinceAssignment: "Days since assignment",
   idleDays: "Days without activity",
   inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
@@ -75,7 +76,9 @@ const TECHNICAL_DETAIL_KEYS = new Set([
 
 const formatDetailValue = (key: string, value: unknown) => {
   if (typeof value === "number") {
-    return key.endsWith("Days") || key === "inactiveThreshold"
+    return key.endsWith("Days") ||
+      key === "inactiveThreshold" ||
+      key === "daysSinceAssignment"
       ? `${value} days`
       : String(value);
   }
@@ -140,7 +143,16 @@ export default async function FindingDetailPage({
     (member) => member.id === finding.assigneeMembershipId,
   );
   const canEdit = hasRole(ctx, "admin") && !ctx.tenant.isDemo;
-  const allDetails = Object.entries(finding.detail).filter(
+  const { idleDays, ...detail } = finding.detail;
+  // Older assignment-based findings stored the assignment age as idleDays.
+  const displayedDetail =
+    detail.noRecordedActivity === true && typeof idleDays === "number"
+      ? {
+          ...detail,
+          daysSinceAssignment: detail.daysSinceAssignment ?? idleDays,
+        }
+      : finding.detail;
+  const allDetails = Object.entries(displayedDetail).filter(
     ([, value]) => value !== null && value !== undefined && value !== "",
   );
   // Stored detail is jsonb, whose key order is not the engine's: show the
