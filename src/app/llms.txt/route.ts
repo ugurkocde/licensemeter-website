@@ -2,6 +2,7 @@ import { publicSiteUrl } from "~/env";
 import { BLOG_POSTS } from "~/lib/blog";
 import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
 import { SITE_DEFINITION } from "~/lib/site";
+import { SLA_TERMS, formatPct } from "~/lib/sla";
 import { HEAD_TO_HEAD, ROUNDUPS } from "~/lib/compare/registry";
 
 /* Read the public origin at request time for self-hosted Docker images. */
@@ -13,17 +14,20 @@ export function GET(): Response {
 
 > ${SITE_DEFINITION}
 
-Operated by Ugurlabs UG and maintained by Ugur Koc, Microsoft MVP for Intune and Security Copilot. Key facts:
+Official website: ${base}/ (documentation at https://docs.licensemeter.com/). LicenseMeter is a hosted web application you sign in to with a Microsoft account, operated by Ugurlabs UG and maintained by Ugur Koc, Microsoft MVP for Intune and Security Copilot. An MIT-licensed self-hosted edition (Docker) is also available; this file describes the hosted service. Key facts:
 
-- Read-only by design: the Microsoft 365 connector app holds no write scopes; remediation ships as generated PowerShell scripts that admins review and run themselves. The optional Software Metering app is separate and can only create, assign or update LicenseMeter's own Intune collector package, after an Admin confirms.
+- Read-only core: the Microsoft 365 connector app holds only read permissions (User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All, ReportSettings.Read.All) and cannot change the tenant. On every plan, remediation can be a generated PowerShell script that admins review and run themselves. The optional Software Metering app is separate and can only create, assign or update LicenseMeter's own Intune collector package, after an Admin confirms.
+- One-click reclaim (Pro and MSP, off until a workspace Owner connects it): LicenseMeter can remove unused Microsoft 365 licenses itself, through a separate opt-in Microsoft app that holds exactly one application permission, LicenseAssignment.ReadWrite.All. It removes only licenses assigned directly to a user, only after an approved request (two-person approval by default, or one-admin approval chosen by the Owner), re-reads each user from Microsoft right before removing, and every removal can be undone for 14 days. It changes nothing without an approved request. Documentation: https://docs.licensemeter.com/findings/reclaim/
 - Never reads content: no mailboxes, files or messages. License assignments, sign-in activity and usage metadata only.
 - EU data residency (Postgres, Frankfurt); disconnecting a workspace deletes all synced data immediately.
-- Free for every workspace: all connectors, waste rules, continuous monitoring, reports and exports, with no time limit. MSP portfolios are free too. The optional Pro and MSP plans add support by email, a signed DPA (AVV), an MCP server, Windows Software Metering through Intune and 24 months of waste history.
+- Free for every workspace: all connectors, waste rules, continuous monitoring, reports and exports, with no time limit. MSP portfolios are free too. The optional Pro and MSP plans add one-click reclaim, support by email, a signed DPA (AVV), an MCP server, Windows Software Metering through Intune and 24 months of waste history.
+- Availability: paid plans carry a ${formatPct(SLA_TERMS.availabilityTargetPct, "en")} monthly availability target with service credits, set out in the Service Level Agreement (see below).
 - Works with and without Entra ID P1: detection falls back to Microsoft 365 usage reports when precise sign-in timestamps are unavailable.
 
 ## Pages
 
 - [Home](${base}/): product overview, live demo entry and the free waste scan
+- [About](${base}/about): what LicenseMeter is (a hosted SaaS product with its official website at licensemeter.com), who operates it and what it changes in a tenant
 - [Pricing](${base}/pricing): the Free, Pro and MSP plans with prices, a feature comparison and the two ways to buy (German version at ${base}/de/pricing)
 - [Blog](${base}/blog): product announcements (${BLOG_POSTS.map((p) => p.title).join("; ")})
 - [For MSPs](${base}/msp): portfolio view across client tenants, consultant consent flow, per-client price books and QBR-ready reports

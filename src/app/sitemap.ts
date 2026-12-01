@@ -53,6 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = publicSiteUrl();
   return [
     "",
+    "/about",
     "/msp",
     "/pricing",
     "/de/pricing",
