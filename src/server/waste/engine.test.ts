@@ -5,6 +5,7 @@ import {
   analyzeWaste,
   assignedSeatsOf,
   billedSeatsOf,
+  COPILOT_BUSINESS_SKU_ID,
   COPILOT_SKU_ID,
   isShelfwareExempt,
   purchasedSeatsOf,
@@ -192,6 +193,14 @@ describe("inactive_90d", () => {
 });
 
 describe("copilot_unused", () => {
+  const businessPrices = { [COPILOT_BUSINESS_SKU_ID]: 1800 };
+  const copilotSku = (skuId: string, seats: number) => ({
+    skuId,
+    skuPartNumber: "COPILOT",
+    prepaidEnabled: seats,
+    consumedUnits: seats,
+  });
+
   it("flags copilot seats with no usage", () => {
     const findings = run({
       users: [user({ licenses: [lic(E3), lic(COPILOT_SKU_ID)] })],
@@ -222,6 +231,47 @@ describe("copilot_unused", () => {
     expect(recent).toHaveLength(0);
   });
 
+  it("flags the idle Copilot Business seat and skips the active seat", () => {
+    const licenses = [lic(COPILOT_BUSINESS_SKU_ID)];
+    const findings = run({
+      prices: businessPrices,
+      users: [
+        user({ licenses }),
+        user({ graphId: "active", licenses, copilotLastActivity: daysAgo(2) }),
+      ],
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      rule: "copilot_unused",
+      skuId: COPILOT_BUSINESS_SKU_ID,
+      dedupeKey: `copilot_unused|u-1|${COPILOT_BUSINESS_SKU_ID}`,
+      monthlyImpactCents: 1800,
+    });
+  });
+
+  it("flags both idle Copilot SKUs and evaluates activity once per user", () => {
+    const evaluated: string[] = [];
+    const findings = run({
+      prices: { ...PRICES, ...businessPrices },
+      users: [
+        user({ licenses: [lic(COPILOT_SKU_ID), lic(COPILOT_BUSINESS_SKU_ID)] }),
+      ],
+      onActivityEvaluated: (user, rule) => {
+        if (rule === "copilot_unused") evaluated.push(user.graphId);
+      },
+    });
+    expect(
+      findings.map(({ skuId, monthlyImpactCents }) => [
+        skuId,
+        monthlyImpactCents,
+      ]),
+    ).toEqual([
+      [COPILOT_SKU_ID, 2810],
+      [COPILOT_BUSINESS_SKU_ID, 1800],
+    ]);
+    expect(evaluated).toEqual(["u-1"]);
+  });
+
   it("computes aggregate copilot impact when identities are concealed", () => {
     const findings = run({
       copilotSignal: "aggregate",
@@ -229,6 +279,47 @@ describe("copilot_unused", () => {
     });
     expect(findings).toHaveLength(1);
     expect(findings[0]!.monthlyImpactCents).toBe(5 * 2810);
+  });
+
+  it("prices concealed Copilot Business seats after accounting for a disabled user", () => {
+    const findings = run({
+      prices: businessPrices,
+      skus: [copilotSku(COPILOT_BUSINESS_SKU_ID, 10)],
+      users: [
+        user({
+          accountEnabled: false,
+          licenses: [lic(COPILOT_BUSINESS_SKU_ID)],
+        }),
+      ],
+      copilotSignal: "aggregate",
+      copilotAggregate: { inactiveCount: 5, totalCount: 10 },
+    });
+    expect(
+      findings.find((finding) => finding.rule === "copilot_unused"),
+    ).toMatchObject({
+      skuId: COPILOT_BUSINESS_SKU_ID,
+      dedupeKey: `copilot_unused|aggregate|${COPILOT_BUSINESS_SKU_ID}`,
+      detail: { pricedInactiveCount: 4 },
+      monthlyImpactCents: 4 * 1800,
+    });
+  });
+
+  it("uses the lowest assigned Copilot price and prefers enterprise on a seat-count tie", () => {
+    const findings = run({
+      prices: { ...PRICES, ...businessPrices },
+      skus: [
+        copilotSku(COPILOT_BUSINESS_SKU_ID, 5),
+        copilotSku(COPILOT_SKU_ID, 5),
+      ],
+      copilotSignal: "aggregate",
+      copilotAggregate: { inactiveCount: 8, totalCount: 10 },
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      skuId: COPILOT_SKU_ID,
+      dedupeKey: `copilot_unused|aggregate|${COPILOT_SKU_ID}`,
+      monthlyImpactCents: 8 * 1800,
+    });
   });
 
   it("does not count 40 priced holders again among 40 aggregate inactive seats", () => {

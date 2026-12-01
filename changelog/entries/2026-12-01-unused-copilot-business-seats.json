@@ -1,0 +1,7 @@
+{
+  "title": "Detect unused Microsoft 365 Copilot Business seats",
+  "summary": "LicenseMeter now flags unused Copilot Business seats. When anonymous usage reports combine Copilot Business and enterprise seats, savings estimates use the lower seat price.",
+  "type": "fixed",
+  "publishedOn": "2026-12-01",
+  "idempotencyKey": "licensemeter:unused-copilot-business-seats"
+}
