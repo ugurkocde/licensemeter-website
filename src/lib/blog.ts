@@ -53,6 +53,349 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "microsoft-365-license-review-before-renewal",
+    title: "How to prepare a Microsoft 365 license review before renewal",
+    description:
+      "Find the date you can still reduce Microsoft 365 seats, refresh your data, shortlist candidates, check Exchange retention and record the decision before renewal.",
+    excerpt:
+      "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
+    publishedOn: "2026-12-01",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Plan the review around your own dates",
+      body: "Record each agreement with its notice period in LicenseMeter, and review open findings against the decision deadline it displays.",
+      primary: {
+        label: "Read how the renewal calendar works",
+        href: "https://docs.licensemeter.com/renewals/",
+      },
+      secondary: {
+        label: "Read how to review findings",
+        href: "https://docs.licensemeter.com/findings/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The review at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Find the real deadline.",
+            body: [
+              "Work from the date you can still reduce seats, not from the renewal date.",
+            ],
+          },
+          {
+            title: "Get fresh data.",
+            body: [
+              "Check that your last sync is recent and that your prices are covered.",
+            ],
+          },
+          {
+            title: "Shortlist reclaim candidates.",
+            body: ["Treat each finding as a candidate, not as an instruction."],
+          },
+          {
+            title: "Validate with owners and check retention.",
+            body: [
+              "Confirm the need, and know what an Exchange Online removal starts.",
+            ],
+          },
+          {
+            title: "Reduce seats inside the window that applies to you.",
+            body: [
+              "Remove the licenses from users first, then from the subscription.",
+            ],
+          },
+          {
+            title: "Record the decision.",
+            body: [
+              "Write down what you decided, which dates apply and what changed.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "real-deadline",
+        text: "Find the real deadline",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with the date by which a change has to be made. LicenseMeter's renewal docs say the notice period determines how far ahead you need to act, and to check the displayed decision deadline rather than assuming the renewal date is the last day you can reduce or cancel seats. Microsoft's own rules add more conditions, and they depend on how the subscription was bought. Work through these in order:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How the subscription was bought." },
+            " Microsoft says that if you bought your subscription through a Microsoft representative, you contact them directly to increase or reduce your license count.",
+          ],
+          [
+            { strong: "The billing account type." },
+            " Microsoft says that with an MCA billing account type you can only remove licenses from your subscription if it's within seven days of buying or renewing it. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought.",
+          ],
+          [
+            { strong: "The subscription details page." },
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
+          ],
+          [
+            { strong: "Recurring billing." },
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses when recurring billing is turned on. For subscriptions paid by credit or debit card or a billing profile, recurring billing is on by default, and Microsoft continues to bill at the end of the subscription term period.",
+          ],
+          [
+            { strong: "A product key." },
+            " Microsoft says that if you used a product key to add licenses and want fewer, you must renew with a product key that has fewer licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The details are in Microsoft's ",
+          {
+            text: "guide to buying or removing licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " and its ",
+          {
+            text: "article on recurring billing",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/subscriptions/renew-your-subscription?view=o365-worldwide",
+          },
+          ". This guide does not state any other term or cancellation rule. Read your agreement and the subscription details page for the rest.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Then record the agreement in LicenseMeter. Use ",
+          { strong: "Renewals" },
+          " to record a vendor contract and its decision window, so license review is connected to the date when you can change a commitment. See the ",
+          {
+            text: "renewal calendar docs",
+            href: "https://docs.licensemeter.com/renewals/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "A renewal entry is a plan, not a request.",
+        text: [
+          "Saving or editing a renewal in LicenseMeter is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract. Confirm terms and deadlines with your agreement owner.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "fresh-data",
+        text: "Get fresh data before you count seats",
+      },
+      {
+        type: "p",
+        text: [
+          "A shortlist built on old data wastes the review. Open ",
+          { strong: "Findings" },
+          " and check data freshness and contract-price coverage first. After syncing, set the license price book to your agreements. If you have not connected Microsoft 365 yet, the ",
+          {
+            text: "Microsoft 365 connector docs",
+            href: "https://docs.licensemeter.com/connectors/microsoft/",
+          },
+          " cover the read-only permissions and consent.",
+        ],
+      },
+      {
+        type: "note",
+        title: "An estimate is not a refund.",
+        text: [
+          "An opportunity estimate is not a guaranteed refund. Purchased commitments, renewal dates, minimum quantities and discounts determine what your organization can actually save.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "shortlist",
+        text: "Shortlist reclaim candidates",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's findings identify accounts that still hold licenses and help you investigate inactivity. Keep the shortlist to candidates you can explain. These are possible starting points:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive seats." },
+            " See ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ", and how to ",
+            {
+              text: "find inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+          [
+            { strong: "Disabled accounts that still hold a license." },
+            " See ",
+            {
+              text: "disabled accounts still licensed",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            ".",
+          ],
+          [
+            { strong: "Suites such as E5." },
+            " If E5 is on the list, the relevant finding is service plans disabled on a paid suite. See how to ",
+            {
+              text: "check whether Microsoft 365 E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ".",
+          ],
+          [
+            { strong: "Desktop apps." },
+            " Pro and MSP include Software Metering for the Windows apps you deploy through Intune, so you can see which desktop licenses go unused before a renewal. It has its own optional Microsoft consent and a collector that runs as an Intune Remediation, which needs qualifying Remediations licensing. See ",
+            {
+              text: "Intune software metering",
+              href: "/blog/intune-software-metering",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "validate-and-retention",
+        text: "Validate with owners and check Exchange retention",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Ask whoever owns the person's work or the service whether the license is still needed, and note the answer next to the candidate.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Exchange Online starts a countdown.",
+        text: [
+          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the user's mailbox is deleted. Check retention before the removal, not after it.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules. The ",
+          {
+            text: "license audit reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          " covers each of these checks in detail.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "reduce-seats",
+        text: "Reduce seats inside the window that applies to you",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user: a license that comes through a group is shown as not reclaimable, and the user has to be removed from the group instead. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. For a license that includes Exchange Online, undo within 14 days restores the license and the mailbox with it. See ",
+          {
+            text: "how one-click reclaim works",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "record-decision",
+        text: "Record the decision",
+      },
+      {
+        type: "p",
+        text: [
+          "Write down the quantity you decided on, the dates you worked from, the candidates you removed and the ones you kept, with the reason. Keep the record of the previous assignments with it. After the change, a later sync can confirm whether an issue has been resolved.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached. Annual and multi-year terms are covered by default; a monthly subscription gets a 30 day reminder only if you set its billing term to include it in reminders.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Is the renewal date the last day I can reduce seats?",
+            },
+            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account, Microsoft says licenses can only be removed within seven days of buying or renewing.",
+          ],
+          [
+            {
+              strong: "Does saving a renewal in LicenseMeter cancel anything?",
+            },
+            " No. It is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract.",
+          ],
+          [
+            {
+              strong: "Can I reduce seats when every license is assigned?",
+            },
+            " No. Microsoft says to first remove licenses from users, then remove the licenses from the subscription.",
+          ],
+          [
+            {
+              strong:
+                "I bought through a Microsoft representative. Where do I reduce seats?",
+            },
+            " Microsoft says to contact them directly to reduce your license count.",
+          ],
+          [
+            {
+              strong:
+                "What happens to the mailbox when I remove an Exchange Online license?",
+            },
+            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it, provided a seat is free and reclaim is still connected.",
+          ],
+          [
+            {
+              strong: "Is an opportunity estimate what I will save?",
+            },
+            " Not by itself. Purchased commitments, renewal dates, minimum quantities and discounts determine what you can actually save.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "check-microsoft-365-e5-assignments",
     title: "How to check whether Microsoft 365 E5 assignments need review",
     description:
