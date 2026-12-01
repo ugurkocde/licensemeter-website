@@ -65,7 +65,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       "Find unused Microsoft 365 licenses three ways: the admin center reports, Microsoft Graph and PowerShell, or LicenseMeter. Required permissions, limits and a comparison table.",
     excerpt:
-      "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page and the Active users report cover most of this by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in in one pass. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
+      "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page, the Active users report and the Entra user list show the inputs, and you join them by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in from a single users query. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
     publishedOn: "2026-12-01",
     author: {
       name: "Ugur Koc",
@@ -140,11 +140,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Unassigned seats." },
-            " You pay for the seat, but no user or group holds it. The fix is usually a smaller subscription at the next change window, not a removal from a user.",
+            " You pay for the seat, but no user or group holds it. The fix is a smaller subscription, not a removal from a user. When you can reduce it depends on your agreement.",
           ],
           [
             { strong: "Licenses on disabled accounts." },
-            " The account cannot sign in, but it still holds a paid assignment. See ",
+            " The account is disabled, but it still holds a paid assignment. See ",
             {
               text: "how to remove licenses from disabled Microsoft 365 users",
               href: "/blog/remove-license-from-disabled-user",
@@ -228,12 +228,12 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft says Entra ID has no built-in report for inactive user accounts, so you join these views yourself, usually in a spreadsheet. Usage reports conceal user names by default; our ",
+          "Microsoft says Entra ID has no built-in report for inactive user accounts, so you join these views yourself, for example in a spreadsheet. Usage reports conceal user names by default; our ",
           {
             text: "inactive users guide",
             href: "/blog/find-inactive-users-microsoft-365#concealed-user-names",
           },
-          " covers how to change that and who has to approve it.",
+          " covers how to change that after internal approval.",
         ],
       },
       {
@@ -244,7 +244,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Graph can answer the seat question and the activity question in two requests. The permissions below are the least privileged ones Microsoft lists for each call.",
+          "Graph can answer the seat question and the activity question in two calls. The permissions below are the ones Microsoft documents for the properties used here.",
         ],
       },
       {
@@ -252,7 +252,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Seats bought and assigned: " },
-            "GET /subscribedSkus returns, per product, prepaidUnits and consumedUnits. consumedUnits is the number of licenses assigned, and prepaidUnits.enabled is the number of units enabled for the active subscription. The least privileged permission is LicenseAssignment.Read.All. See ",
+            "GET /subscribedSkus returns, per product, prepaidUnits and consumedUnits. consumedUnits is the number of licenses assigned, and prepaidUnits.enabled is the number of units enabled for the active subscription. The least privileged permission Microsoft lists is LicenseAssignment.Read.All. See ",
             {
               text: "the subscribedSku resource",
               href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
@@ -284,7 +284,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Workload activity: " },
-            "GET /reports/getOffice365ActiveUserDetail(period='D90') returns the same per-user detail as the Active users report. It needs Reports.Read.All, and the supported periods are D7, D30, D90 and D180. See ",
+            "GET /reports/getOffice365ActiveUserDetail(period='D90') returns per-user activity detail for one reporting period. It needs Reports.Read.All, and the supported periods are D7, D30, D90 and D180. For delegated access, Microsoft also requires an appropriate Entra role. See ",
             {
               text: "getOffice365ActiveUserDetail",
               href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-1.0",
@@ -310,7 +310,8 @@ GET https://graph.microsoft.com/v1.0/users?$filter=signInActivity/lastSuccessful
       },
       {
         type: "code",
-        label: "The same checks with the Microsoft Graph PowerShell module",
+        label:
+          "The seat and inactivity checks with the Microsoft Graph PowerShell module",
         code: `Connect-MgGraph -Scopes "User.Read.All","AuditLog.Read.All","LicenseAssignment.Read.All"
 
 # Seats you pay for versus seats assigned, per product
@@ -412,7 +413,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               "Who holds each product, last active date per workload, last interactive sign-in time in Entra.",
             ],
             [
-              "No built-in inactive-accounts report. User names are concealed by default. No prices. A snapshot that you repeat by hand.",
+              "No built-in inactive-accounts report. User names are concealed by default. No cost per finding. A point-in-time view unless you repeat it.",
             ],
           ],
           [
@@ -421,10 +422,10 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               "A script you write, test and maintain. Needs an admin or app with the permissions above.",
             ],
             [
-              "Seat counts, assigned licenses, enabled state and last sign-in for every user in one pass.",
+              "Seat counts, assigned licenses, enabled state and last sign-in for every user.",
             ],
             [
-              "Sign-in data needs Entra ID P1 or P2 and AuditLog.Read.All. You handle paging, errors and scheduling. No prices.",
+              "Sign-in data needs Entra ID P1 or P2 and AuditLog.Read.All. You handle paging, errors and scheduling. No cost per finding.",
             ],
           ],
           [
@@ -468,7 +469,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Sign-in timestamps depend on a Microsoft Entra ID P1 license. Without it, detection falls back to the Microsoft 365 usage reports, and concealed report names limit some findings. ",
+          "Sign-in timestamps need a Microsoft Entra ID P1 or P2 license. Without it, detection falls back to the Microsoft 365 usage reports, and concealed report names limit some findings. ",
           {
             text: "Settings > Detection capabilities",
             href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
@@ -484,7 +485,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "one-click reclaim",
             href: "https://docs.licensemeter.com/findings/reclaim/",
           },
-          ", which removes directly assigned licenses only after an approved request and can be undone for 14 days while reclaim stays connected.",
+          ", which removes licenses assigned directly to a user (not licenses that user also receives through a group) only after an approved request, and can be undone for 14 days while reclaim stays connected.",
         ],
       },
       {
@@ -497,17 +498,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             { strong: "How long without activity makes a license unused?" },
-            " There is no Microsoft default. Microsoft says 90 to 180 days is a reasonable window for many organizations. Pick one value and use it for every check.",
+            " Microsoft does not set one value for everyone. It says 90 to 180 days is a reasonable window for many organizations. Pick one value and use it for every check.",
           ],
           [
             {
               strong: "Why is the last sign-in empty for some licensed users?",
             },
-            " The user may never have signed in, may have signed in before Microsoft recorded the property, or your tenant may lack the Entra ID P1 or P2 license that signInActivity needs. lastSuccessfulSignInDateTime was added on December 1, 2023 and not backfilled.",
+            " The user may never have signed in, or may have last signed in before Microsoft added lastSuccessfulSignInDateTime on December 1, 2023, which was not backfilled. Microsoft also documents that signInActivity details require an Entra ID P1 or P2 license.",
           ],
           [
             { strong: "Does an unassigned seat cost money?" },
-            " It does if the subscription still includes it. Reducing the quantity depends on your agreement and the change window. See ",
+            " Yes, if the seat is part of an active subscription you pay for. When you can reduce the quantity depends on your agreement and its change window. See ",
             {
               text: "how to prepare a license review before renewal",
               href: "/blog/microsoft-365-license-review-before-renewal",
