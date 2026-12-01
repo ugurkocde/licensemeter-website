@@ -17,6 +17,13 @@ export type BlogBlock =
   | { type: "list"; items: Inline[][] }
   | { type: "steps"; items: { title: string; body: Inline[] }[] }
   | { type: "note"; title: string; text: Inline[] }
+  | {
+      type: "table";
+      caption: string;
+      head: string[];
+      rows: Inline[][][];
+    }
+  | { type: "code"; label: string; code: string }
   | { type: "meteringSample" };
 
 export type BlogPost = {
@@ -52,6 +59,558 @@ const METERING_DOCS =
   "https://docs.licensemeter.com/connectors/windows-metering/";
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: "find-unused-microsoft-365-licenses",
+    title: "How to find unused Microsoft 365 licenses",
+    description:
+      "Find unused Microsoft 365 licenses three ways: the admin center reports, Microsoft Graph and PowerShell, or LicenseMeter. Required permissions, limits and a comparison table.",
+    excerpt:
+      "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page and the Active users report cover most of this by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in in one pass. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
+    publishedOn: "2026-12-01",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See which seats are unused in your tenant",
+      body: "LicenseMeter's read-only connector checks unassigned seats, disabled accounts and inactive licensed users every night and prices each finding.",
+      primary: {
+        label: "Review the unassigned seats finding",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Review inactive licensed users",
+        href: "/waste/inactive-licensed-users",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [{ strong: "Last updated: 2026-12-01." }],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The method at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Choose a cutoff.",
+            body: [
+              "Decide how many days without activity count as unused. Microsoft says 90 to 180 days is reasonable for many organizations.",
+            ],
+          },
+          {
+            title: "Count seats nobody holds.",
+            body: [
+              "Compare the licenses you bought with the licenses assigned, per product.",
+            ],
+          },
+          {
+            title: "List licensed accounts that are disabled or inactive.",
+            body: [
+              "Join each user's assigned licenses with their last activity and sign-in dates.",
+            ],
+          },
+          {
+            title: "Read the gaps in the data.",
+            body: [
+              "Blank dates, concealed names and group-based licenses all change what a result means.",
+            ],
+          },
+          {
+            title: "Confirm before you remove anything.",
+            body: [
+              "Each result is a candidate. Ask the owner and check mailboxes.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-counts-as-unused",
+        text: "What counts as an unused license",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Unassigned seats." },
+            " You pay for the seat, but no user or group holds it. The fix is usually a smaller subscription at the next change window, not a removal from a user.",
+          ],
+          [
+            { strong: "Licenses on disabled accounts." },
+            " The account cannot sign in, but it still holds a paid assignment. See ",
+            {
+              text: "how to remove licenses from disabled Microsoft 365 users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ".",
+          ],
+          [
+            { strong: "Licenses on inactive accounts." },
+            " The account is enabled, but nothing shows recent use. Microsoft suggests a window of 90 to 180 days, and warns that people can be away for legitimate reasons, such as leave. See ",
+            {
+              text: "Microsoft's guidance on inactive accounts",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            " and our guide to ",
+            {
+              text: "finding inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center",
+        text: "Find them in the Microsoft 365 admin center",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "See who holds each product",
+            body: [
+              "Open ",
+              { strong: "Billing > Licenses" },
+              " and select a product. Direct assignments list the user. Group-based assignments list the group name, so open ",
+              { strong: "Teams & groups > Active teams & groups" },
+              " to see who receives the license through it. The page may add up several subscriptions of the same product. See ",
+              {
+                text: "Microsoft's assign or unassign licenses page",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Check last activity per workload",
+            body: [
+              "Open ",
+              { strong: "Reports > Usage" },
+              ", select ",
+              { strong: "Microsoft 365 apps" },
+              ", then the ",
+              { strong: "Active users" },
+              " tab. Use ",
+              { strong: "Choose columns" },
+              " for the last active dates of Exchange, OneDrive, SharePoint, Viva Engage and Microsoft Teams, and select ",
+              { strong: "Export" },
+              " for a CSV of all users. The report also shows which licenses each user has. See ",
+              {
+                text: "Microsoft's Active users report",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Add the last sign-in in Microsoft Entra",
+            body: [
+              "In the Microsoft Entra admin center, sign in as at least a Reports Reader, open ",
+              { strong: "Entra ID > Users" },
+              ", add the ",
+              { strong: "Last interactive sign-in time" },
+              " column, and filter with ",
+              { strong: "<=" },
+              " and your cutoff date.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says Entra ID has no built-in report for inactive user accounts, so you join these views yourself, usually in a spreadsheet. Usage reports conceal user names by default; our ",
+          {
+            text: "inactive users guide",
+            href: "/blog/find-inactive-users-microsoft-365#concealed-user-names",
+          },
+          " covers how to change that and who has to approve it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "microsoft-graph",
+        text: "Find them with Microsoft Graph or PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "Graph can answer the seat question and the activity question in two requests. The permissions below are the least privileged ones Microsoft lists for each call.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Seats bought and assigned: " },
+            "GET /subscribedSkus returns, per product, prepaidUnits and consumedUnits. consumedUnits is the number of licenses assigned, and prepaidUnits.enabled is the number of units enabled for the active subscription. The least privileged permission is LicenseAssignment.Read.All. See ",
+            {
+              text: "the subscribedSku resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Assigned licenses and last sign-in per user: " },
+            "GET /users with $select for assignedLicenses, accountEnabled and signInActivity. User.Read.All reads the users. signInActivity also needs AuditLog.Read.All and a Microsoft Entra ID P1 or P2 license in the tenant. When signInActivity is selected, the maximum page size is 500. See ",
+            {
+              text: "List users",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Which sign-in date to use: " },
+            "lastSuccessfulSignInDateTime is the most recent successful interactive or non-interactive sign-in. Microsoft added it on December 1, 2023 and did not backfill it. lastSignInDateTime records the last interactive attempt, successful or not, so it can overstate real use. See ",
+            {
+              text: "the signInActivity resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Workload activity: " },
+            "GET /reports/getOffice365ActiveUserDetail(period='D90') returns the same per-user detail as the Active users report. It needs Reports.Read.All, and the supported periods are D7, D30, D90 and D180. See ",
+            {
+              text: "getOffice365ActiveUserDetail",
+              href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph requests",
+        code: `GET https://graph.microsoft.com/v1.0/subscribedSkus
+
+GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,assignedLicenses,signInActivity
+
+GET https://graph.microsoft.com/v1.0/users?$filter=signInActivity/lastSuccessfulSignInDateTime le 2026-09-02T00:00:00Z`,
+      },
+      {
+        type: "p",
+        text: [
+          "The filter on signInActivity cannot be combined with other filterable properties, and 2026-09-02 is 90 days before 2026-12-01. Users without a recorded sign-in have no value to compare, so look at them in the unfiltered list.",
+        ],
+      },
+      {
+        type: "code",
+        label: "The same checks with the Microsoft Graph PowerShell module",
+        code: `Connect-MgGraph -Scopes "User.Read.All","AuditLog.Read.All","LicenseAssignment.Read.All"
+
+# Seats you pay for versus seats assigned, per product
+Get-MgSubscribedSku | Select-Object SkuPartNumber,
+  @{ n = "Purchased"; e = { $_.PrepaidUnits.Enabled } },
+  ConsumedUnits,
+  @{ n = "Unassigned"; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } }
+
+# Licensed accounts with no successful sign-in since the cutoff
+$cutoff = (Get-Date).AddDays(-90)
+Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedLicenses,SignInActivity |
+  Where-Object { $_.AssignedLicenses.Count -gt 0 } |
+  Where-Object {
+    $last = $_.SignInActivity.LastSuccessfulSignInDateTime
+    -not $last -or $last -lt $cutoff
+  } |
+  Select-Object DisplayName,UserPrincipalName,AccountEnabled,
+    @{ n = "LastSuccessfulSignIn"; e = { $_.SignInActivity.LastSuccessfulSignInDateTime } }`,
+      },
+      {
+        type: "note",
+        title: "Check the script in a test tenant first",
+        text: [
+          "This script only reads. It was written from Microsoft's documentation and its logic was checked with sample objects, but it has not been run against a production tenant, so try it on a test tenant or a small group of users before you rely on the output. The seat count is indicative, because units in Warning or Suspended state are reported separately in prepaidUnits.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-the-results",
+        text: "Read the results before you act",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Group-based licenses. " },
+            "assignedLicenses includes licenses inherited from groups and does not tell direct and inherited assignments apart. Use licenseAssignmentStates for that. See ",
+            {
+              text: "the user resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "how to remove a group-based license",
+              href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Blank dates. " },
+            "A user with no value in a sign-in or activity column is not proof of inactivity. Check the age of the account and whether the report covers the workload.",
+          ],
+          [
+            { strong: "Sign-in lag. " },
+            "Microsoft notes that the last sign-in shown in the Entra admin center can take up to 24 hours to update. Treat dates close to your cutoff with care.",
+          ],
+          [
+            { strong: "Mailboxes. " },
+            "Removing a license that includes Exchange Online can start a deletion countdown for the mailbox. Read ",
+            {
+              text: "whether a shared mailbox needs a license",
+              href: "/blog/shared-mailbox-license",
+            },
+            " and the ",
+            {
+              text: "reclamation checklist",
+              href: "/blog/license-audit-reclamation-checklist",
+            },
+            " before you remove anything.",
+          ],
+          [
+            { strong: "Expensive suites. " },
+            "A recent sign-in does not show that an expensive plan is needed. See ",
+            {
+              text: "how to check whether E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "compare-the-methods",
+        text: "Compare the three methods",
+      },
+      {
+        type: "table",
+        caption:
+          "Admin center, Graph or PowerShell, and LicenseMeter compared on effort, what each shows and the main limits. Checked 2026-12-01.",
+        head: ["Method", "Effort", "What it shows", "Limits"],
+        rows: [
+          [
+            ["Admin center reports"],
+            [
+              "Manual. Three views to open, export and join in a spreadsheet each time.",
+            ],
+            [
+              "Who holds each product, last active date per workload, last interactive sign-in time in Entra.",
+            ],
+            [
+              "No built-in inactive-accounts report. User names are concealed by default. No prices. A snapshot that you repeat by hand.",
+            ],
+          ],
+          [
+            ["Graph or PowerShell"],
+            [
+              "A script you write, test and maintain. Needs an admin or app with the permissions above.",
+            ],
+            [
+              "Seat counts, assigned licenses, enabled state and last sign-in for every user in one pass.",
+            ],
+            [
+              "Sign-in data needs Entra ID P1 or P2 and AuditLog.Read.All. You handle paging, errors and scheduling. No prices.",
+            ],
+          ],
+          [
+            ["LicenseMeter"],
+            [
+              "One admin consent for read-only permissions, then a nightly sync.",
+            ],
+            [
+              "Findings for unassigned paid seats, disabled accounts still licensed, licenses never used and inactive seats, each with a monthly cost from your price book.",
+            ],
+            [
+              "Depends on the data your tenant exposes, such as sign-in activity and unconcealed report names. Findings are candidates. Removing a license is a separate step.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "where-licensemeter-fits",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter is a hosted SaaS product at licensemeter.com. Its Microsoft 365 connector is read-only and runs a sync every night. The ",
+          { strong: "Unassigned paid seats" },
+          ", ",
+          { strong: "Disabled account still licensed" },
+          ", ",
+          { strong: "Licensed but never active" },
+          " and ",
+          { strong: "Inactive seat" },
+          " findings correspond to the checks in this guide, and each finding carries a monthly cost. The costs come from an editable price book that is prefilled with list-price estimates, so enter your contract prices before you quote a saving. See the ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ". The Free plan has no time limit.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sign-in timestamps depend on a Microsoft Entra ID P1 license. Without it, detection falls back to the Microsoft 365 usage reports, and concealed report names limit some findings. ",
+          {
+            text: "Settings > Detection capabilities",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          " shows which signals your workspace has.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not remove a license on its own. You can act on a finding with a generated PowerShell script that your admins review and run, or, on the Pro and MSP plans, an Owner can connect ",
+          {
+            text: "one-click reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ", which removes directly assigned licenses only after an approved request and can be undone for 14 days while reclaim stays connected.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How long without activity makes a license unused?" },
+            " There is no Microsoft default. Microsoft says 90 to 180 days is a reasonable window for many organizations. Pick one value and use it for every check.",
+          ],
+          [
+            {
+              strong: "Why is the last sign-in empty for some licensed users?",
+            },
+            " The user may never have signed in, may have signed in before Microsoft recorded the property, or your tenant may lack the Entra ID P1 or P2 license that signInActivity needs. lastSuccessfulSignInDateTime was added on December 1, 2023 and not backfilled.",
+          ],
+          [
+            { strong: "Does an unassigned seat cost money?" },
+            " It does if the subscription still includes it. Reducing the quantity depends on your agreement and the change window. See ",
+            {
+              text: "how to prepare a license review before renewal",
+              href: "/blog/microsoft-365-license-review-before-renewal",
+            },
+            ".",
+          ],
+          [
+            { strong: "Can I find unused licenses without writing a script?" },
+            " Yes. The admin center reports work without code but need manual joining, and LicenseMeter joins the same signals for you.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-01. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "List users, Microsoft Graph v1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ": permissions, signInActivity requirements, page size, filter support.",
+          ],
+          [
+            {
+              text: "signInActivity resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            ": the three sign-in properties and the December 1, 2023 date.",
+          ],
+          [
+            {
+              text: "subscribedSku resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            ": consumedUnits, prepaidUnits and the permission.",
+          ],
+          [
+            {
+              text: "user resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            ": assignedLicenses and licenseAssignmentStates.",
+          ],
+          [
+            {
+              text: "reportRoot: getOffice365ActiveUserDetail",
+              href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-1.0",
+            },
+            ": permission and periods.",
+          ],
+          [
+            {
+              text: "Manage inactive user accounts in Microsoft Entra ID",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ": the 90 to 180 day window, the Reports Reader role and the Entra admin center steps.",
+          ],
+          [
+            {
+              text: "Microsoft 365 apps Active users report",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+            },
+            ": admin center path, columns and export.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses for users",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            ": the Licenses page and how direct and group assignments appear.",
+          ],
+          [
+            {
+              text: "LicenseMeter detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            " and ",
+            {
+              text: "one-click reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            ": product behavior, read on 2026-12-01.",
+          ],
+        ],
+      },
+    ],
+  },
   {
     slug: "microsoft-365-license-review-before-renewal",
     title: "How to prepare a Microsoft 365 license review before renewal",
@@ -229,6 +788,17 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "p",
         text: [
           "LicenseMeter's findings identify accounts that still hold licenses and help you investigate inactivity. Keep the shortlist to candidates you can explain. These are possible starting points:",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To build the first list of candidates, including seats nobody holds, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
         ],
       },
       {
@@ -1942,6 +2512,17 @@ export const BLOG_POSTS: BlogPost[] = [
         ],
       },
       {
+        type: "p",
+        text: [
+          "Inactivity is one of three signals for unused licenses. For seats nobody holds and licenses on disabled accounts, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "review-before-acting",
         text: "Review each account before changing access",
@@ -2023,6 +2604,17 @@ export const BLOG_POSTS: BlogPost[] = [
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "This guide starts after you have decided to remove a license. To find the accounts that hold licenses they no longer use, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
       {
         type: "h2",
         id: "check-before-removal",
@@ -2620,6 +3212,14 @@ export const readingMinutes = (post: BlogPost): number => {
           return block.items.flatMap((s) => [s.title, ...inline(s.body)]);
         case "note":
           return [block.title, ...inline(block.text)];
+        case "table":
+          return [
+            block.caption,
+            ...block.head,
+            ...block.rows.flatMap((row) => row.flatMap(inline)),
+          ];
+        case "code":
+          return [block.label];
         case "meteringSample":
           return [];
       }
