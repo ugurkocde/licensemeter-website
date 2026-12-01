@@ -203,7 +203,7 @@ export const BLOG_POSTS: BlogPost[] = [
               { strong: "Choose columns" },
               " for the last active dates of Exchange, OneDrive, SharePoint, Viva Engage and Microsoft Teams, and select ",
               { strong: "Export" },
-              " for a CSV of all users. The report also shows which licenses each user has. See ",
+              " for a CSV of all users. The report also shows whether each user has an Exchange, OneDrive, SharePoint, Viva Engage or Teams license, but not which product it comes from. See ",
               {
                 text: "Microsoft's Active users report",
                 href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
@@ -450,7 +450,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "LicenseMeter is a hosted SaaS product at licensemeter.com. Its Microsoft 365 connector is read-only and runs a sync every night. The ",
+          "LicenseMeter is a hosted SaaS product at licensemeter.com (it can also be self-hosted). Its Microsoft 365 connector is read-only and runs a sync every night. The ",
           { strong: "Unassigned paid seats" },
           ", ",
           { strong: "Disabled account still licensed" },
@@ -480,7 +480,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "LicenseMeter does not remove a license on its own. You can act on a finding with a generated PowerShell script that your admins review and run, or, on the Pro and MSP plans, an Owner can connect ",
+          "LicenseMeter does not remove a license on its own. You can act on a finding with a generated PowerShell script that your admins review and run, or, on the hosted Pro and MSP plans and in self-hosted installations, an Owner can connect ",
           {
             text: "one-click reclaim",
             href: "https://docs.licensemeter.com/findings/reclaim/",
