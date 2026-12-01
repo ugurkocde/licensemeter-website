@@ -552,6 +552,90 @@ describe("runSync against a deleted tenant", () => {
 });
 
 describe("runSync without a Microsoft connection", () => {
+  it("prefills GitHub Copilot USD prices and preserves assignment evidence and custom prices", async () => {
+    await seedTenant({
+      tid: null,
+      consentedAt: null,
+      currency: "USD",
+      currencyRatePpm: 1_200_000,
+    });
+    await currentDb.insert(schema.saasConnections).values({
+      tenantId: TENANT_ID,
+      provider: "github",
+      orgRef: "your-org",
+      secretEnc: "enc",
+    });
+    const assignedAt = new Date(Date.now() - 70 * 86_400_000);
+    const business: SaasSeat = {
+      email: "demo-dev-01",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Business"],
+      lastActiveAt: null,
+      assignedAt,
+    };
+    buildSaasClientMock.mockResolvedValue({
+      getSeats: () =>
+        Promise.resolve([
+          { ...business, assignedAt: new Date(Date.now() - 20 * 86_400_000) },
+          { ...business, email: "DEMO-DEV-01" },
+          {
+            ...business,
+            email: "demo-dev-02",
+            products: ["Copilot Enterprise"],
+          },
+        ]),
+    });
+
+    expect((await runSync(TENANT_ID)).status).toBe("success");
+    expect(await currentDb.query.priceBook.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skuId: "github:Copilot Business",
+          monthlyPriceCents: 1900,
+          source: "default",
+        }),
+        expect.objectContaining({
+          skuId: "github:Copilot Enterprise",
+          monthlyPriceCents: 3900,
+          source: "default",
+        }),
+      ]),
+    );
+    expect(await currentDb.query.saasSeats.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ email: business.email, assignedAt }),
+      ]),
+    );
+
+    await currentDb
+      .update(schema.priceBook)
+      .set({ monthlyPriceCents: 1500, source: "custom" })
+      .where(eq(schema.priceBook.skuId, "github:Copilot Business"));
+    expect((await runSync(TENANT_ID)).status).toBe("success");
+    await runAnalysis(TENANT_ID);
+    expect(await currentDb.query.priceBook.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skuId: "github:Copilot Business",
+          monthlyPriceCents: 1500,
+          source: "custom",
+        }),
+      ]),
+    );
+    const finding = await currentDb.query.findings.findFirst({
+      where: eq(
+        schema.findings.dedupeKey,
+        "saas_inactive|github:demo-dev-01|-",
+      ),
+    });
+    expect(finding).toMatchObject({
+      status: "open",
+      monthlyImpactCents: 1500,
+      detail: { neverUsed: true, assignedAt: assignedAt.toISOString() },
+    });
+  });
+
   it("rolls back earlier seat batches when a later batch fails", async () => {
     await seedTenant({ tid: null, consentedAt: null });
     await currentDb.insert(schema.saasConnections).values({

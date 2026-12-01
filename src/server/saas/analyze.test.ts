@@ -341,3 +341,64 @@ describe("saasPriceKey", () => {
     expect(saasPriceKey("zoom", "Licensed")).toBe("zoom:Licensed");
   });
 });
+
+describe("GitHub Copilot inactivity", () => {
+  const analyze = (overrides: Partial<SaasSeat>) =>
+    analyzeSaasWaste(
+      "github",
+      [
+        seat({
+          email: "demo-dev-01",
+          products: ["Copilot Business"],
+          ...overrides,
+        }),
+      ],
+      ENTRA,
+      { "github:Copilot Business": 1900, "github:Copilot Enterprise": 3900 },
+      { inactiveDays: 90, now: NOW },
+    );
+
+  it("uses the fixed 60-day threshold and skips directory correlation", () => {
+    expect(analyze({ lastActiveAt: daysAgo(60) })).toEqual([]);
+    expect(analyze({ lastActiveAt: daysAgo(61) })).toEqual([
+      expect.objectContaining({
+        rule: "saas_inactive",
+        graphUserId: null,
+        dedupeKey: "saas_inactive|github:demo-dev-01|-",
+        title: "GitHub Copilot seat unused for 61 days: demo-dev-01",
+        monthlyImpactCents: 1900,
+      }),
+    ]);
+  });
+
+  it("flags never-used seats by assignment date and uses the seat plan price", () => {
+    const assignedAt = daysAgo(61);
+    const findings = analyze({
+      assignedAt,
+      products: ["Copilot Enterprise"],
+      displayName: "Demo Developer",
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      rule: "saas_inactive",
+      title:
+        "GitHub Copilot seat never used, assigned 61 days ago: Demo Developer",
+      monthlyImpactCents: 3900,
+      detail: {
+        neverUsed: true,
+        assignedAt: assignedAt.toISOString(),
+        idleDays: 61,
+        inactiveThreshold: 60,
+      },
+    });
+  });
+
+  it("ignores recent assignments, missing evidence and pending cancellation", () => {
+    expect(analyze({ assignedAt: daysAgo(10) })).toEqual([]);
+    expect(analyze({ assignedAt: daysAgo(60) })).toEqual([]);
+    expect(analyze({ assignedAt: null })).toEqual([]);
+    expect(
+      analyze({ assignedAt: daysAgo(90), status: "pending_cancellation" }),
+    ).toEqual([]);
+  });
+});

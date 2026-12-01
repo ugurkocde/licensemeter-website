@@ -46,6 +46,15 @@ export const WORKSPACE_CONNECTORS = [
     accent: "#eaf8ff",
   },
   {
+    id: "github",
+    name: "GitHub Copilot",
+    category: "AI & usage",
+    method: "API connection",
+    description:
+      "Find Copilot seats that have gone unused for more than 60 days.",
+    accent: "#eff1f4",
+  },
+  {
     id: "openai",
     name: "OpenAI",
     category: "AI & usage",

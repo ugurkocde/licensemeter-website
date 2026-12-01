@@ -1,0 +1,7 @@
+{
+  "title": "Find unused GitHub Copilot seats",
+  "summary": "Connect GitHub Copilot in read-only mode to see Business and Enterprise seats that have gone unused for more than 60 days, including seats that have never been used. Review estimated savings using editable seat prices.",
+  "type": "new",
+  "publishedOn": "2026-12-01",
+  "idempotencyKey": "licensemeter:github-copilot-connector"
+}

@@ -1077,6 +1077,7 @@ export const saasSeats = pgTable(
     status: text("status").notNull().default("active"),
     products: jsonb("products").$type<string[]>().notNull().default([]),
     lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }),
     syncedAt: timestamp("synced_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

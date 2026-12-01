@@ -112,6 +112,37 @@ export const SaasConnectorPage = async ({
     </p>
   ) : null;
 
+  const setupInstructions = (
+    <>
+      {spec.setupSteps ? (
+        <ol className="space-y-3 text-sm">
+          {spec.setupSteps.map(({ title, body }, index) => (
+            <li key={title} className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="text-ink-soft shrink-0 tabular-nums"
+              >
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="min-w-0">
+                <p className="font-medium">{title}</p>
+                <p className="text-ink-soft">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ink-soft text-sm">{spec.setupHint}</p>
+      )}
+      {provider === "github" && (
+        <p className="text-ink-soft text-sm">
+          GitHub only returns seats to organization owners. Your organization
+          may need to allow fine-grained tokens or approve the request.
+        </p>
+      )}
+    </>
+  );
+
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
       <header className="rise rise-1">
@@ -167,14 +198,14 @@ export const SaasConnectorPage = async ({
               <p className="text-ink-soft text-sm">
                 {preview
                   ? `Sample workspace: ${seatCount} ${spec.seatNoun}. No live connection.`
-                  : `Connected with demo data: ${seatCount} ${spec.seatNoun} correlated against the directory.`}
+                  : `Connected with demo data: ${seatCount} ${spec.seatNoun}.`}
               </p>
               <details className="border-line border-t pt-3">
                 <summary className="text-ink-soft hover:text-ink inline-flex min-h-11 cursor-pointer touch-manipulation items-center text-sm font-medium">
                   Preview real workspace setup
                 </summary>
                 <div className="text-ink-soft mt-2 space-y-3 text-sm">
-                  <p>{spec.setupHint}</p>
+                  {setupInstructions}
                   {spec.fields.length > 0 && (
                     <p>
                       Required values:{" "}
@@ -305,7 +336,7 @@ export const SaasConnectorPage = async ({
             </SyncStatusProvider>
           ) : isAdmin ? (
             <div className="flex flex-col gap-3">
-              <p className="text-ink-soft text-sm">{spec.setupHint}</p>
+              {setupInstructions}
               <SaasConnectForm spec={spec} />
             </div>
           ) : (

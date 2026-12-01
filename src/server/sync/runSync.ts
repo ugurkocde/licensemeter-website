@@ -42,6 +42,7 @@ import {
   buildSaasClient,
   DEMO_SAAS_PRICES,
   demoSaasClient,
+  githubCopilotDefaultPriceCents,
   IMPORT_PROVIDERS,
   SAAS_PROVIDERS,
   type AiSpendClient,
@@ -744,8 +745,7 @@ export const runSync = async (
       }
     }
 
-    // --- SaaS connectors: Zoom, Atlassian, Salesforce, OpenAI,
-    // Anthropic (the AI pair also syncs daily API spend) -------------------
+    // --- SaaS connector seats and daily API spend ------------------------
     // Seats per provider that produced data this run. On a transient fetch
     // failure the stored snapshot is analyzed instead, so findings survive a
     // flaky provider API rather than auto-resolving and reopening.
@@ -802,6 +802,7 @@ export const runSync = async (
             status: r.status,
             products: r.products,
             lastActiveAt: r.lastActiveAt,
+            assignedAt: r.assignedAt,
           })),
         );
       }
@@ -870,6 +871,7 @@ export const runSync = async (
             status: r.status,
             products: r.products,
             lastActiveAt: r.lastActiveAt,
+            assignedAt: r.assignedAt,
           })),
         );
         record({
@@ -1099,6 +1101,7 @@ export const runSync = async (
                   status: s.status,
                   products: s.products,
                   lastActiveAt: s.lastActiveAt,
+                  assignedAt: s.assignedAt ?? null,
                   syncedAt: now,
                 })),
               )
@@ -1113,6 +1116,7 @@ export const runSync = async (
                   status: sql`excluded.status`,
                   products: sql`excluded.products`,
                   lastActiveAt: sql`excluded.last_active_at`,
+                  assignedAt: sql`excluded.assigned_at`,
                   syncedAt: sql`excluded.synced_at`,
                 },
               });
@@ -1245,7 +1249,11 @@ export const runSync = async (
                 skuId: id,
                 monthlyPriceCents: tenant.isDemo
                   ? (DEMO_SAAS_PRICES[id] ?? 0)
-                  : 0,
+                  : githubCopilotDefaultPriceCents(
+                      id,
+                      tenant.currency,
+                      tenant.currencyRatePpm,
+                    ),
                 source: "default" as const,
               })),
             )
@@ -1760,6 +1768,7 @@ async function analyzeStoredInventory(
       status: r.status,
       products: r.products,
       lastActiveAt: r.lastActiveAt,
+      assignedAt: r.assignedAt,
     });
     seatsByProvider.set(r.provider, list);
   }

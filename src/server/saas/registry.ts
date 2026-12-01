@@ -1,4 +1,5 @@
 import type { AiSpendRow, SaasProvider, SaasSeat } from "~/server/types";
+import { convertEurCents } from "~/lib/currency";
 import { demoUpn } from "~/server/graph/demoGraph";
 
 export interface SaasClient {
@@ -113,6 +114,48 @@ const DEMO_SEATS: Record<SaasProvider, () => SaasSeat[]> = {
       status: "active",
       products: ["Confluence"],
       lastActiveAt: daysAgo(6),
+    },
+  ],
+  github: () => [
+    {
+      email: "demo-dev-01",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Business"],
+      lastActiveAt: daysAgo(5),
+      assignedAt: daysAgo(120),
+    },
+    {
+      email: "demo-dev-02",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Business"],
+      lastActiveAt: daysAgo(95),
+      assignedAt: daysAgo(120),
+    },
+    {
+      email: "demo-dev-03",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Enterprise"],
+      lastActiveAt: null,
+      assignedAt: daysAgo(120),
+    },
+    {
+      email: "demo-dev-04",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Enterprise"],
+      lastActiveAt: null,
+      assignedAt: daysAgo(10),
+    },
+    {
+      email: "demo-dev-05",
+      displayName: null,
+      status: "pending_cancellation",
+      products: ["Copilot Business"],
+      lastActiveAt: daysAgo(120),
+      assignedAt: daysAgo(150),
     },
   ],
   salesforce: () => [
@@ -319,6 +362,25 @@ class DemoSaasClient implements SaasClient {
   }
 }
 
+// USD list prices come from GitHub Docs. EUR reference estimates use a
+// fixed rate of EUR 0.90 per USD. Prices are editable in the price book.
+export const GITHUB_COPILOT_LIST_PRICES = new Map([
+  ["github:Copilot Business", { usd: 1900, eur: 1710 }],
+  ["github:Copilot Enterprise", { usd: 3900, eur: 3510 }],
+]);
+
+export const githubCopilotDefaultPriceCents = (
+  key: string,
+  currency: string,
+  currencyRatePpm: number,
+): number => {
+  const price = GITHUB_COPILOT_LIST_PRICES.get(key);
+  if (!price) return 0;
+  return currency === "USD"
+    ? price.usd
+    : convertEurCents(price.eur, currencyRatePpm);
+};
+
 /** Demo price estimates per product, in cents (editable in the price book). */
 export const DEMO_SAAS_PRICES: Record<string, number> = {
   "zoom:Licensed": 1399,
@@ -327,11 +389,15 @@ export const DEMO_SAAS_PRICES: Record<string, number> = {
   "salesforce:Salesforce": 16500,
   "chatgpt:ChatGPT Enterprise": 5500,
   "claude:Claude Team": 2500,
+  ...Object.fromEntries(
+    [...GITHUB_COPILOT_LIST_PRICES].map(([key, price]) => [key, price.eur]),
+  ),
 };
 
 export const SAAS_PROVIDERS: SaasProvider[] = [
   "zoom",
   "atlassian",
+  "github",
   "salesforce",
   "openai",
   "anthropic",
@@ -372,6 +438,13 @@ export const buildSaasClient = async (
       return new AtlassianClient({
         orgId: creds.orgRef,
         apiKey: creds.secret,
+      });
+    }
+    case "github": {
+      const { GitHubCopilotClient } = await import("~/server/saas/github");
+      return new GitHubCopilotClient({
+        org: creds.orgRef,
+        token: creds.secret,
       });
     }
     case "salesforce": {

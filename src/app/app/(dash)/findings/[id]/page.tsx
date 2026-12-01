@@ -22,6 +22,11 @@ const DETAIL_LABELS: Record<string, string> = {
   upn: "User",
   displayName: "Display name",
   lastActivity: "Last activity",
+  lastActiveAt: "Last activity",
+  assignedAt: "Assigned on",
+  neverUsed: "Never used",
+  idleDays: "Days without activity",
+  inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
   inactiveDays: "Inactive for",
   inactiveThresholdDays: "Inactivity threshold",
@@ -70,12 +75,20 @@ const TECHNICAL_DETAIL_KEYS = new Set([
 
 const formatDetailValue = (key: string, value: unknown) => {
   if (typeof value === "number") {
-    return key.endsWith("Days") ? `${value} days` : String(value);
+    return key.endsWith("Days") || key === "inactiveThreshold"
+      ? `${value} days`
+      : String(value);
   }
   if (typeof value === "string") {
-    if (key.toLowerCase().includes("activity")) return fmtDate(value);
+    if (
+      key === "assignedAt" ||
+      key === "lastActiveAt" ||
+      key.toLowerCase().includes("activity")
+    )
+      return fmtDate(value);
     return value;
   }
+  if (key === "neverUsed" && value === true) return "Yes";
   if (Array.isArray(value)) {
     return value
       .map((item) => {
