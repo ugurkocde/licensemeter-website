@@ -61,6 +61,8 @@ describe("GitHubCopilotClient", () => {
   it.each([
     { total: 151, secondPageSize: 50 },
     { total: 200, secondPageSize: 100 },
+    { total: undefined, secondPageSize: 50 },
+    { total: "100", secondPageSize: 50 },
   ])(
     "reads two pages when the reported total is $total",
     async ({ total, secondPageSize }) => {
@@ -106,6 +108,23 @@ describe("GitHubCopilotClient", () => {
       }
     },
   );
+
+  it.each([
+    { body: null },
+    { body: {} },
+    { body: { seats: "invalid" } },
+  ])("rejects a malformed seats response ($body)", async ({ body }) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json(body));
+    vi.stubGlobal("fetch", fetch);
+    const client = new GitHubCopilotClient({ org: "your-org", token });
+
+    await expect(client.getSeats()).rejects.toMatchObject({
+      message: "GitHub Copilot returned an unexpected seat response",
+    });
+  });
 
   it.each([401, 403])(
     "reports only the provider and status on HTTP %i",

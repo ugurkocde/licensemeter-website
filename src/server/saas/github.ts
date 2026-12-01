@@ -66,9 +66,13 @@ export class GitHubCopilotClient implements SaasClient {
 
   async getSeats(): Promise<SaasSeat[]> {
     const path = `/orgs/${encodeURIComponent(this.cfg.org)}/copilot/billing`;
-    const billing = (await (await this.get(path)).json()) as {
-      plan_type?: string | null;
-    };
+    const billing: unknown = await (await this.get(path)).json();
+    if (!billing || typeof billing !== "object" || Array.isArray(billing))
+      throw new Error("GitHub Copilot returned an unexpected billing response");
+    const billingPlanType =
+      "plan_type" in billing && typeof billing.plan_type === "string"
+        ? billing.plan_type
+        : undefined;
     const seats: SaasSeat[] = [];
     let fetched = 0;
     for (let page = 1; page <= MAX_PAGES; page++) {
@@ -76,12 +80,19 @@ export class GitHubCopilotClient implements SaasClient {
         `${path}/seats?per_page=${PAGE_SIZE}&page=${page}`,
       );
       const body = (await res.json()) as {
-        seats: CopilotSeat[];
-        total_seats: number;
-      };
+        seats?: CopilotSeat[];
+        total_seats?: unknown;
+      } | null;
+      if (!Array.isArray(body?.seats))
+        throw new Error("GitHub Copilot returned an unexpected seat response");
       fetched += body.seats.length;
-      seats.push(...mapCopilotSeats(body.seats, billing.plan_type));
-      if (body.seats.length < PAGE_SIZE || fetched >= body.total_seats)
+      seats.push(...mapCopilotSeats(body.seats, billingPlanType));
+      if (
+        body.seats.length < PAGE_SIZE ||
+        (typeof body.total_seats === "number" &&
+          Number.isFinite(body.total_seats) &&
+          fetched >= body.total_seats)
+      )
         return seats;
     }
     // A partial roster could make the sync mark existing seats as removed.
