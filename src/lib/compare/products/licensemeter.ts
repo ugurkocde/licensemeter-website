@@ -116,8 +116,8 @@ export const licensemeter: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "On the hosted Pro and MSP plans, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and every removal can be undone for 14 days. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
-        de: "In den gehosteten Tarifen Pro und MSP und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und jede Entziehung lässt sich 14 Tage rückgängig machen. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
+        en: "On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and every removal can be undone for 14 days. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
+        de: "In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und jede Entziehung lässt sich 14 Tage rückgängig machen. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
       },
       source: `${DOCS}/findings/reclaim/`,
     },

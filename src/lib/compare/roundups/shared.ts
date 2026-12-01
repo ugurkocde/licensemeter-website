@@ -16,6 +16,6 @@ export const CURRENT: Localized = {
 
 /** LicenseMeter's gaps, stated the same way on every roundup. */
 export const LICENSEMETER_GAPS: Localized = {
-  en: `Its gaps: removing licenses from the product is a Pro or MSP feature that stays off until an Owner connects it, and the Free plan generates a script your admin runs; it does not suggest downgrades or bundles, and it reads ${n} other SaaS tools rather than hundreds.`,
-  de: `Die Lücken: Das Entziehen von Lizenzen im Produkt ist eine Pro- oder MSP-Funktion, die aus bleibt, bis ein Owner sie verbindet, und der Free-Tarif erzeugt ein Skript, das Ihre Admins ausführen; es schlägt keine Verkleinerungen oder Bündel vor, und es liest ${n} weitere SaaS-Anwendungen statt hunderter.`,
+  en: `Its gaps: by default it generates a script your admin runs, and removing licenses from the product is an opt-in reclaim feature (hosted Pro or MSP, or self-hosted) that stays off until an Owner connects it; it does not suggest downgrades or bundles, and it reads ${n} other SaaS tools rather than hundreds.`,
+  de: `Die Lücken: Standardmäßig erzeugt es ein Skript, das Ihre Admins ausführen, und das Entziehen von Lizenzen im Produkt ist eine optionale Reclaim-Funktion (gehostet in Pro oder MSP oder selbst betrieben), die aus bleibt, bis ein Owner sie verbindet; es schlägt keine Verkleinerungen oder Bündel vor, und es liest ${n} weitere SaaS-Anwendungen statt hunderter.`,
 };

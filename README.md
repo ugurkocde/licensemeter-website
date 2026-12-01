@@ -26,7 +26,7 @@ LicenseMeter is free to use, with no subscriptions, paid tiers, or trial limits.
 - OpenAI and Anthropic daily API spend, kept separate from per-seat costs.
 - Findings workflows, renewal tracking, CSV and PDF exports, and multiple workspaces.
 
-LicenseMeter reads provider data and does not change your tenant by default: remediation scripts are generated for your admins to review and run themselves. The optional one-click reclaim feature (Pro and MSP, off until an Owner connects it) can remove directly assigned Microsoft 365 licenses, only after an approved request, and every removal can be undone for 14 days.
+LicenseMeter reads provider data and does not change your tenant by default: remediation scripts are generated for your admins to review and run themselves. The optional one-click reclaim feature (included in self-hosted installations and in the hosted Pro and MSP plans, off until an Owner connects it) can remove directly assigned Microsoft 365 licenses, only after an approved request, and every removal can be undone for 14 days while reclaim stays connected.
 
 ## Quick start
 
