@@ -110,7 +110,7 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           },
           {
-            title: "Reduce seats inside the allowed window.",
+            title: "Reduce seats inside the window that applies to you.",
             body: [
               "Remove the licenses from users first, then from the subscription.",
             ],
@@ -228,7 +228,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter's findings identify accounts that still hold licenses and help you investigate inactivity. Keep the shortlist to candidates you can explain. These findings are the usual starting points:",
+          "LicenseMeter's findings identify accounts that still hold licenses and help you investigate inactivity. Keep the shortlist to candidates you can explain. These are possible starting points:",
         ],
       },
       {
@@ -259,7 +259,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Suites such as E5." },
-            " If E5 is on the list, see how to ",
+            " If E5 is on the list, the relevant finding is service plans disabled on a paid suite. See how to ",
             {
               text: "check whether Microsoft 365 E5 assignments need review",
               href: "/blog/check-microsoft-365-e5-assignments",
@@ -268,7 +268,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Desktop apps." },
-            " Pro and MSP include Software Metering for the Windows apps you deploy through Intune, so you can see which desktop licenses go unused before a renewal. See ",
+            " Pro and MSP include Software Metering for the Windows apps you deploy through Intune, so you can see which desktop licenses go unused before a renewal. It has its own optional Microsoft consent and a collector that runs as an Intune Remediation, which needs qualifying Remediations licensing. See ",
             {
               text: "Intune software metering",
               href: "/blog/intune-software-metering",
@@ -309,18 +309,18 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "h2",
         id: "reduce-seats",
-        text: "Reduce seats inside the allowed window",
+        text: "Reduce seats inside the window that applies to you",
       },
       {
         type: "p",
         text: [
-          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one is subject to the window you found earlier.",
+          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
         ],
       },
       {
         type: "p",
         text: [
-          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo within 14 days restores the license and the mailbox with it. See ",
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user: a license that comes through a group is shown as not reclaimable, and the user has to be removed from the group instead. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. For a license that includes Exchange Online, undo within 14 days restores the license and the mailbox with it. See ",
           {
             text: "how one-click reclaim works",
             href: "https://docs.licensemeter.com/findings/reclaim/",
@@ -342,7 +342,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached.",
+          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached. Annual and multi-year terms are covered by default; a monthly subscription gets a 30 day reminder only if you set its billing term to include it in reminders.",
         ],
       },
       {
@@ -383,7 +383,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "What happens to the mailbox when I remove an Exchange Online license?",
             },
-            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it.",
+            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it, provided a seat is free and reclaim is still connected.",
           ],
           [
             {
