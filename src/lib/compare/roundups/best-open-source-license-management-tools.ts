@@ -41,8 +41,8 @@ export const bestOpenSourceTools: Roundup = {
         de: "Ungenutzte Microsoft-365- und SaaS-Lizenzen finden und beziffern, ohne ein Verzeichnis von Hand zu pflegen.",
       },
       verdict: {
-        en: `MIT-licensed. Reads Microsoft 365 plus ${listJoin(NON_MICROSOFT_CONNECTORS)}, and prices each finding. It is not an asset register: no hardware, no helpdesk, and its Microsoft 365 connector never changes a license (the optional Pro reclaim app can, after approval).`,
-        de: `MIT-lizenziert. Liest Microsoft 365 sowie ${listJoin(NON_MICROSOFT_CONNECTORS, "und")} und beziffert jeden Fund. Es ist kein Asset-Verzeichnis: keine Hardware, kein Helpdesk, und sein Microsoft-365-Connector ändert nie eine Lizenz (die optionale Pro-Reclaim-App kann es nach Freigabe).`,
+        en: `MIT-licensed. Reads Microsoft 365 plus ${listJoin(NON_MICROSOFT_CONNECTORS)}, and prices each finding. It is not an asset register: no hardware, no helpdesk, and its Microsoft 365 connector never changes a license (the optional reclaim app on Pro and MSP can, after approval).`,
+        de: `MIT-lizenziert. Liest Microsoft 365 sowie ${listJoin(NON_MICROSOFT_CONNECTORS, "und")} und beziffert jeden Fund. Es ist kein Asset-Verzeichnis: keine Hardware, kein Helpdesk, und sein Microsoft-365-Connector ändert nie eine Lizenz (die optionale Reclaim-App in Pro und MSP kann es nach Freigabe).`,
       },
     },
     {

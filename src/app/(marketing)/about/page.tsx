@@ -95,7 +95,8 @@ export default function AboutPage() {
         admins review and run themselves. On Pro and MSP, an Owner can
         optionally connect one-click reclaim, which removes directly assigned
         Microsoft 365 licenses only after an approved request, and every removal
-        can be undone for 14 days. Details are in the{" "}
+        can be undone for 14 days while reclaim stays connected. Details are in
+        the{" "}
         <a
           href="https://docs.licensemeter.com/findings/reclaim/"
           className={LINK}

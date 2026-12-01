@@ -41,7 +41,7 @@ const STEPS = [
   {
     Icon: TrendingDown,
     title: "Reclaim the spend",
-    body: "Export the findings for finance and hand IT the generated PowerShell script. On Pro, you can instead remove licenses from LicenseMeter after approval, with a 14-day undo. Watch the number fall on the next sync.",
+    body: "Export the findings for finance and hand IT the generated PowerShell script. On Pro or MSP, you can instead remove licenses from LicenseMeter after approval, with a 14-day undo. Watch the number fall on the next sync.",
   },
 ];
 
@@ -229,10 +229,10 @@ export default function LandingPage() {
             <p className="text-ink-soft mt-5 max-w-md text-sm leading-7">
               LicenseMeter reads license and activity metadata. It never reads
               mailbox or file content. The Microsoft 365 connection is
-              read-only; removing licenses is an optional Pro feature that is
-              off until an Owner connects it, and it changes nothing without an
-              approved request. Hosted in the EU, with deletion when you
-              disconnect.
+              read-only; removing licenses is an optional Pro and MSP feature
+              that is off until an Owner connects it, and it changes nothing
+              without an approved request. Hosted in the EU, with deletion when
+              you disconnect.
             </p>
             <Link
               href="/trust-center"
