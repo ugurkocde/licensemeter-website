@@ -364,8 +364,10 @@ export default function SampleReportPage() {
               PowerShell remediation script - the same Graph cmdlets your team
               would write by hand, scoped to exactly the chosen findings. Your
               IT reads it, edits it if they like, and runs it themselves. The
-              LicenseMeter connector holds no write permission and never changes
-              licenses in the tenant.
+              LicenseMeter connector holds no write permission. On Pro and MSP,
+              an Owner can instead connect one-click reclaim, which removes
+              directly assigned licenses only after an approved request and can
+              be undone for 14 days.
             </p>
           </div>
           <div>

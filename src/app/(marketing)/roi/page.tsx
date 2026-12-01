@@ -131,8 +131,9 @@ export default function RoiPage() {
           </p>
           <p className="text-ink-faint mt-3 text-xs">
             Every finding exports to CSV for finance, and IT gets a generated
-            PowerShell remediation script to review and run. LicenseMeter itself
-            never changes licenses in your tenant.
+            PowerShell remediation script to review and run. The connector
+            itself is read-only; on Pro and MSP, optional one-click reclaim
+            removes licenses only after an approved request.
           </p>
         </div>
       </section>
