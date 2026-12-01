@@ -6,7 +6,10 @@ import { githubCopilotDefaultPriceCents } from "./registry";
 const assignee = { login: "Demo-Dev-01" };
 const token = "github_pat_mock";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("mapCopilotSeats", () => {
   it.each([
@@ -59,7 +62,7 @@ describe("mapCopilotSeats", () => {
 
 describe("GitHubCopilotClient", () => {
   it.each([
-    { total: 151, secondPageSize: 50 },
+    { total: 151, secondPageSize: 51 },
     { total: 200, secondPageSize: 100 },
     { total: undefined, secondPageSize: 50 },
     { total: "100", secondPageSize: 50 },
@@ -109,21 +112,66 @@ describe("GitHubCopilotClient", () => {
     },
   );
 
-  it.each([{ body: null }, { body: {} }, { body: { seats: "invalid" } }])(
-    "rejects a malformed seats response ($body)",
-    async ({ body }) => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValueOnce(Response.json({}))
-        .mockResolvedValueOnce(Response.json(body));
-      vi.stubGlobal("fetch", fetch);
-      const client = new GitHubCopilotClient({ org: "your-org", token });
+  it.each([
+    { body: null },
+    { body: {} },
+    { body: { seats: "invalid" } },
+    { body: { seats: [{ assignee }, null] } },
+    { body: { seats: [42] } },
+    { body: { seats: [[]] } },
+  ])("rejects a malformed seats response ($body)", async ({ body }) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json(body));
+    vi.stubGlobal("fetch", fetch);
+    const client = new GitHubCopilotClient({ org: "your-org", token });
 
-      await expect(client.getSeats()).rejects.toMatchObject({
-        message: "GitHub Copilot returned an unexpected seat response",
+    await expect(client.getSeats()).rejects.toMatchObject({
+      message: "GitHub Copilot returned an unexpected seat response",
+    });
+  });
+
+  it("stops before requesting another page at the sync deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const deadline = Date.now() + 1_000;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(deadline);
+        return Response.json({
+          total_seats: 151,
+          seats: Array.from({ length: 100 }, () => ({ assignee })),
+        });
       });
-    },
-  );
+    vi.stubGlobal("fetch", fetch);
+    const client = new GitHubCopilotClient({ org: "your-org", token });
+
+    await expect(client.getSeats(deadline)).rejects.toThrow(
+      "GitHub Copilot seat sync ran out of time",
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a short page when the reported total says more seats remain", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(
+        Response.json({
+          total_seats: 151,
+          seats: Array.from({ length: 50 }, () => ({ assignee })),
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const client = new GitHubCopilotClient({ org: "your-org", token });
+
+    await expect(client.getSeats()).rejects.toThrow(
+      "GitHub Copilot returned fewer seats than reported",
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 
   it.each([401, 403])(
     "reports only the provider and status on HTTP %i",

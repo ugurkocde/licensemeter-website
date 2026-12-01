@@ -371,7 +371,7 @@ describe("GitHub Copilot inactivity", () => {
     ]);
   });
 
-  it("flags never-used seats by assignment date and uses the seat plan price", () => {
+  it("flags seats with no recorded activity by assignment date and uses the seat plan price", () => {
     const assignedAt = daysAgo(61);
     const findings = analyze({
       assignedAt,
@@ -382,10 +382,10 @@ describe("GitHub Copilot inactivity", () => {
     expect(findings[0]).toMatchObject({
       rule: "saas_inactive",
       title:
-        "GitHub Copilot seat never used, assigned 61 days ago: Demo Developer",
+        "GitHub Copilot seat with no recorded activity, assigned 61 days ago: Demo Developer",
       monthlyImpactCents: 3900,
       detail: {
-        neverUsed: true,
+        noRecordedActivity: true,
         assignedAt: assignedAt.toISOString(),
         idleDays: 61,
         inactiveThreshold: 60,

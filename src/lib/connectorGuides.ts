@@ -198,7 +198,7 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     name: "GitHub Copilot",
     kind: "api",
     summary:
-      "Find unused Copilot Business and Enterprise seats with a read-only GitHub connection.",
+      "Review Copilot Business and Enterprise seats with stale or missing activity using a read-only GitHub connection.",
     intro:
       "GitHub only returns Copilot seats to organization owners. Your organization may need to allow fine-grained tokens or approve the token request before LicenseMeter can read the roster.",
     steps: [

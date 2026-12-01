@@ -779,7 +779,7 @@ export const runSync = async (
             });
         live = {
           client: saasClient,
-          seats: mergeSaasSeats(await saasClient.getSeats()),
+          seats: mergeSaasSeats(await saasClient.getSeats(deadline)),
         };
       } catch (err) {
         record({

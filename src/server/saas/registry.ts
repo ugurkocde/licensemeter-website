@@ -3,7 +3,7 @@ import { convertEurCents } from "~/lib/currency";
 import { demoUpn } from "~/server/graph/demoGraph";
 
 export interface SaasClient {
-  getSeats(): Promise<SaasSeat[]>;
+  getSeats(deadline?: number): Promise<SaasSeat[]>;
 }
 
 /** SaaS client whose admin API also reports daily spend (openai/anthropic). */

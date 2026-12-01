@@ -71,7 +71,7 @@ export const analyzeSaasWaste = (
       const idleSince =
         seat.lastActiveAt ?? (isGitHub ? seat.assignedAt : null);
       if (!idleSince) continue;
-      const neverUsed = !seat.lastActiveAt;
+      const noRecordedActivity = !seat.lastActiveAt;
       const name = entra?.displayName ?? seat.displayName ?? seat.email;
       const idleDays = Math.floor(
         (opts.now.getTime() - idleSince.getTime()) / (24 * 60 * 60 * 1000),
@@ -84,15 +84,18 @@ export const analyzeSaasWaste = (
           rule: "saas_inactive",
           graphUserId: entra?.graphId ?? null,
           skuId: null,
-          title: neverUsed
-            ? `${label} seat never used, assigned ${idleDays} days ago: ${name}`
+          title: noRecordedActivity
+            ? `${label} seat with no recorded activity, assigned ${idleDays} days ago: ${name}`
             : `${label} seat unused for ${idleDays} days: ${name}`,
           detail: {
             ...detail,
             idleDays,
             inactiveThreshold,
-            ...(neverUsed
-              ? { neverUsed: true, assignedAt: idleSince.toISOString() }
+            ...(noRecordedActivity
+              ? {
+                  noRecordedActivity: true,
+                  assignedAt: idleSince.toISOString(),
+                }
               : { lastActiveAt: idleSince.toISOString() }),
           },
           monthlyImpactCents,

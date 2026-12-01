@@ -632,7 +632,10 @@ describe("runSync without a Microsoft connection", () => {
     expect(finding).toMatchObject({
       status: "open",
       monthlyImpactCents: 1500,
-      detail: { neverUsed: true, assignedAt: assignedAt.toISOString() },
+      detail: {
+        noRecordedActivity: true,
+        assignedAt: assignedAt.toISOString(),
+      },
     });
   });
 

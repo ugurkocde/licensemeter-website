@@ -64,7 +64,7 @@ export class GitHubCopilotClient implements SaasClient {
     return res;
   }
 
-  async getSeats(): Promise<SaasSeat[]> {
+  async getSeats(deadline?: number): Promise<SaasSeat[]> {
     const path = `/orgs/${encodeURIComponent(this.cfg.org)}/copilot/billing`;
     const billing: unknown = await (await this.get(path)).json();
     if (!billing || typeof billing !== "object" || Array.isArray(billing))
@@ -75,7 +75,10 @@ export class GitHubCopilotClient implements SaasClient {
         : undefined;
     const seats: SaasSeat[] = [];
     let fetched = 0;
+    let totalSeats: number | undefined;
     for (let page = 1; page <= MAX_PAGES; page++) {
+      if (deadline !== undefined && Date.now() >= deadline)
+        throw new Error("GitHub Copilot seat sync ran out of time");
       const res = await this.get(
         `${path}/seats?per_page=${PAGE_SIZE}&page=${page}`,
       );
@@ -83,17 +86,27 @@ export class GitHubCopilotClient implements SaasClient {
         seats?: CopilotSeat[];
         total_seats?: unknown;
       } | null;
-      if (!Array.isArray(body?.seats))
+      if (
+        !Array.isArray(body?.seats) ||
+        body.seats.some(
+          (seat) =>
+            seat === null || typeof seat !== "object" || Array.isArray(seat),
+        )
+      )
         throw new Error("GitHub Copilot returned an unexpected seat response");
       fetched += body.seats.length;
       seats.push(...mapCopilotSeats(body.seats, billingPlanType));
       if (
-        body.seats.length < PAGE_SIZE ||
-        (typeof body.total_seats === "number" &&
-          Number.isFinite(body.total_seats) &&
-          fetched >= body.total_seats)
+        typeof body.total_seats === "number" &&
+        Number.isFinite(body.total_seats)
       )
+        totalSeats = body.total_seats;
+      if (totalSeats !== undefined && fetched >= totalSeats) return seats;
+      if (body.seats.length < PAGE_SIZE) {
+        if (totalSeats !== undefined)
+          throw new Error("GitHub Copilot returned fewer seats than reported");
         return seats;
+      }
     }
     // A partial roster could make the sync mark existing seats as removed.
     throw new Error("GitHub Copilot seat list exceeded the page limit");

@@ -24,7 +24,7 @@ const DETAIL_LABELS: Record<string, string> = {
   lastActivity: "Last activity",
   lastActiveAt: "Last activity",
   assignedAt: "Assigned on",
-  neverUsed: "Never used",
+  noRecordedActivity: "No recorded activity",
   idleDays: "Days without activity",
   inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
@@ -88,7 +88,7 @@ const formatDetailValue = (key: string, value: unknown) => {
       return fmtDate(value);
     return value;
   }
-  if (key === "neverUsed" && value === true) return "Yes";
+  if (key === "noRecordedActivity" && value === true) return "Yes";
   if (Array.isArray(value)) {
     return value
       .map((item) => {

@@ -134,8 +134,8 @@ export const CONNECTORS: ConnectorSpec[] = [
       },
     ],
     detects: [
-      "Copilot Business and Enterprise seats with no activity for more than 60 days.",
-      "Seats assigned more than 60 days ago that have never been used.",
+      "Copilot Business and Enterprise seats whose last recorded activity was more than 60 days ago.",
+      "Seats assigned more than 60 days ago with no recorded activity. GitHub records IDE activity only when telemetry is enabled, so confirm with the user before removing the seat.",
     ],
     hasActivity: true,
     connectCta: "Connect GitHub Copilot",
