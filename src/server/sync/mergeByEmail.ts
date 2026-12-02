@@ -16,6 +16,14 @@ export const mergeSaasSeats = (seats: SaasSeat[]): SaasSeat[] => {
       byEmail.set(email, { ...seat, email, products: [...seat.products] });
       continue;
     }
+    const previousAssignment = prev.assignedAt;
+    const seatAssignment = seat.assignedAt;
+    const assignedAt =
+      previousAssignment && seatAssignment
+        ? previousAssignment < seatAssignment
+          ? previousAssignment
+          : seatAssignment
+        : (previousAssignment ?? seatAssignment);
     byEmail.set(email, {
       email,
       displayName: prev.displayName ?? seat.displayName,
@@ -27,6 +35,7 @@ export const mergeSaasSeats = (seats: SaasSeat[]): SaasSeat[] => {
       // (not deduplicated) to keep seat counts and monthly impact intact.
       products: [...prev.products, ...seat.products],
       lastActiveAt: latest(prev.lastActiveAt, seat.lastActiveAt),
+      ...(assignedAt ? { assignedAt } : {}),
     });
   }
   return [...byEmail.values()];

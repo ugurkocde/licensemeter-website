@@ -1,4 +1,8 @@
-import { CONNECTORS, MICROSOFT_CONNECTOR } from "~/lib/connectors";
+import {
+  CONNECTORS,
+  MICROSOFT_CONNECTOR,
+  connectorSpec,
+} from "~/lib/connectors";
 
 /**
  * Public setup guides for every connector, rendered at /connectors/<slug>
@@ -188,6 +192,33 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     neverReads: ["Issues, pages, projects or any content inside the products"],
     detects: detectsOf("atlassian"),
     settingsPath: "/app/connectors/atlassian",
+  },
+  {
+    slug: "github",
+    name: "GitHub Copilot",
+    kind: "api",
+    summary:
+      "Review Copilot Business and Enterprise seats with stale or missing activity using a read-only GitHub connection.",
+    intro:
+      "GitHub only returns Copilot seats to organization owners. Your organization may need to allow fine-grained tokens or approve the token request before LicenseMeter can read the roster.",
+    steps: [
+      ...(connectorSpec("github").setupSteps ?? []),
+      {
+        title: "Check the reported activity",
+        body: "After syncing, review the seat findings. GitHub only reflects Copilot activity from an IDE when the user has IDE telemetry enabled.",
+        doc: {
+          label: "GitHub Copilot seat assignment API",
+          href: "https://docs.github.com/en/rest/copilot/copilot-user-management?apiVersion=2026-03-10#list-all-copilot-seat-assignments-for-an-organization",
+        },
+      },
+    ],
+    reads: [
+      "Copilot seat list, including assignee logins, assignment dates and last activity",
+      "Copilot billing summary for the organization plan type",
+    ],
+    neverReads: ["Repositories, source code, prompts or suggestions"],
+    detects: detectsOf("github"),
+    settingsPath: "/app/connectors/github",
   },
   {
     slug: "salesforce",

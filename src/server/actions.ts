@@ -1517,7 +1517,7 @@ export const disconnectAdobe = async (): Promise<ActionResult> => {
   return refreshAnalysis(ctx.tenant.id, { removedSources: ["adobe"] });
 };
 
-/** Connect a SaaS connector (Zoom / Atlassian / Salesforce). */
+/** Connect an API-based SaaS connector. */
 export const connectSaasConnector = async (
   formData: FormData,
 ): Promise<ActionResult> => {
@@ -1554,6 +1554,11 @@ export const connectSaasConnector = async (
         "The instance URL must be your Salesforce My Domain, for example https://<domain>.my.salesforce.com or https://<domain>.sandbox.my.salesforce.com",
       );
     orgRef = origin;
+  } else if (
+    provider === "github" &&
+    !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(orgRef)
+  ) {
+    return fail("Enter the GitHub organization login, for example your-org");
   }
   const clientId = values.clientId ?? null;
   const secret = values.secret!;

@@ -10,6 +10,7 @@ import type { SaasProvider } from "~/server/types";
 export const CONNECTOR_LABELS: Record<SaasProvider, string> = {
   zoom: "Zoom",
   atlassian: "Atlassian",
+  github: "GitHub Copilot",
   salesforce: "Salesforce",
   openai: "OpenAI",
   anthropic: "Anthropic",
@@ -40,6 +41,7 @@ export type ConnectorSpec = {
   fields: ConnectorField[];
   /** How the admin obtains the credentials, shown above the form. */
   setupHint: string;
+  setupSteps?: { title: string; body: string }[];
   /** What the connector detects, shown on the subpage. */
   detects: string[];
   /** Whether the provider exposes a last-activity signal. */
@@ -100,6 +102,43 @@ export const CONNECTORS: ConnectorSpec[] = [
     ],
     hasActivity: true,
     connectCta: "Connect Atlassian",
+  },
+  {
+    provider: "github",
+    label: "GitHub Copilot",
+    kind: "api",
+    seatNoun: "GitHub Copilot seats",
+    fields: [
+      { name: "orgRef", label: "Organization", placeholder: "your-org" },
+      {
+        name: "secret",
+        label: "Fine-grained token",
+        placeholder: "github_pat_…",
+        secret: true,
+      },
+    ],
+    setupHint:
+      "GitHub only returns seats to organization owners. Create a fine-grained personal access token with your organization as resource owner and GitHub Copilot Business set to Read-only, then paste the organization name and token. Your organization may need to allow fine-grained tokens or approve the request. LicenseMeter stores the token encrypted and reads only the Copilot seat list and billing summary.",
+    setupSteps: [
+      {
+        title: "Create a fine-grained token",
+        body: "As an organization owner, open github.com > Settings > Developer settings > Fine-grained tokens and select your organization as the resource owner.",
+      },
+      {
+        title: "Grant one read permission",
+        body: "Under Organization permissions, set GitHub Copilot Business to Read-only and leave the other permissions unset.",
+      },
+      {
+        title: "Paste it here",
+        body: "Enter the organization name and token. LicenseMeter stores the token encrypted and reads only the seat list and billing summary.",
+      },
+    ],
+    detects: [
+      "Copilot Business and Enterprise seats whose last recorded activity was more than 60 days ago.",
+      "Seats assigned more than 60 days ago with no recorded activity. GitHub records IDE activity only when telemetry is enabled, so confirm with the user before removing the seat.",
+    ],
+    hasActivity: true,
+    connectCta: "Connect GitHub Copilot",
   },
   {
     provider: "salesforce",
