@@ -110,6 +110,70 @@ export const PostBody = ({ blocks }: { blocks: BlogBlock[] }) => (
               </p>
             </aside>
           );
+        case "table":
+          return (
+            <figure key={key} className="mt-6">
+              <div className="border-line bg-card shadow-card overflow-x-auto rounded-2xl border">
+                <table className="w-full min-w-[40rem] text-left text-[15px] leading-relaxed">
+                  <caption className="sr-only">{block.caption}</caption>
+                  <thead>
+                    <tr className="border-line text-ink border-b">
+                      {block.head.map((cell) => (
+                        <th
+                          key={cell}
+                          scope="col"
+                          className="px-4 py-3 text-sm font-semibold"
+                        >
+                          {cell}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, j) => (
+                      <tr
+                        key={j}
+                        className="border-line border-b align-top last:border-b-0"
+                      >
+                        {row.map((cell, k) =>
+                          k === 0 ? (
+                            <th
+                              key={k}
+                              scope="row"
+                              className="text-ink px-4 py-3 font-semibold"
+                            >
+                              <Text parts={cell} />
+                            </th>
+                          ) : (
+                            <td key={k} className="px-4 py-3">
+                              <Text parts={cell} />
+                            </td>
+                          ),
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <figcaption className="text-ink-faint mt-3 text-xs leading-relaxed">
+                {block.caption}
+              </figcaption>
+            </figure>
+          );
+        case "code":
+          return (
+            <figure key={key} className="mt-6">
+              <figcaption className="text-ink-faint mb-2 text-xs font-medium">
+                {block.label}
+              </figcaption>
+              <pre
+                tabIndex={0}
+                className="border-line bg-card text-ink shadow-card overflow-x-auto rounded-2xl border p-4 font-mono text-[13px] leading-relaxed"
+              >
+                <code>{block.code}</code>
+              </pre>
+            </figure>
+          );
         case "meteringSample":
           return <MeteringSample key={key} className="my-8" />;
       }

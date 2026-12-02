@@ -48,6 +48,7 @@ const SITE_LD = {
         email: SUPPORT_EMAIL,
         availableLanguage: ["English", "German"],
       },
+      sameAs: ["https://github.com/ugurkocde/licensemeter-website"],
       knowsAbout: [
         "Microsoft 365 license management",
         "SaaS license optimization",

@@ -14,8 +14,16 @@ export const metadata: Metadata = {
 
 const FAQS = [
   {
+    q: "What is LicenseMeter, and where is the official website?",
+    a: "LicenseMeter is a hosted SaaS product that finds and prices unused Microsoft 365 and SaaS licenses. Its official website is licensemeter.com (www.licensemeter.com) and its documentation is at docs.licensemeter.com. It is a web application you sign in to with a Microsoft account, operated by Ugurlabs UG, not a script you run yourself. The Free plan has no time limit. An MIT-licensed self-hosted edition (Docker) also exists, with its source on GitHub at ugurkocde/licensemeter-website.",
+  },
+  {
+    q: "Does LicenseMeter automatically remove licenses?",
+    a: "No. LicenseMeter never removes a license on its own, and the Microsoft 365 connector cannot change your tenant. On every plan, findings are review candidates and remediation can be a PowerShell script that your admins review and run themselves. On the hosted Pro and MSP plans, an Owner can optionally connect one-click reclaim, a separate Microsoft app that holds exactly one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All. With it, LicenseMeter removes licenses that are assigned directly to a user, only after a request is approved (by a different admin or owner by default, or by the requesting admin alone if the Owner chooses one-admin approval), and every removal can be undone for 14 days while reclaim stays connected. It is off until an Owner connects it. See the reclaim documentation at docs.licensemeter.com/findings/reclaim/.",
+  },
+  {
     q: "Can LicenseMeter change anything in our tenant?",
-    a: "Not through the core application. The Microsoft 365 connector holds read-only application permissions only: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. The optional Software Metering module uses a separate app registration with DeviceManagementScripts.ReadWrite.All, used solely to create, assign and update LicenseMeter's own Intune Remediation script for software usage metering. It requires separate admin consent and is inactive unless you enable it. No other write permissions are used. License remediation happens through PowerShell scripts we generate for your admins to review and run themselves.",
+    a: "Not through the core application. The Microsoft 365 connector holds read-only application permissions only: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. Two optional modules have their own app registration and separate admin consent, and are inactive unless you enable them: Software Metering uses DeviceManagementScripts.ReadWrite.All, solely to create, assign and update LicenseMeter's own Intune Remediation script for software usage metering; and one-click reclaim (Pro and MSP) uses LicenseAssignment.ReadWrite.All, solely to remove directly assigned licenses after an approved request and to restore them on undo. No other write permissions are used. By default, license remediation happens through PowerShell scripts we generate for your admins to review and run themselves.",
   },
   {
     q: "Can you read our email, files or Teams messages?",
@@ -55,7 +63,7 @@ const FAQS = [
   },
   {
     q: "Is LicenseMeter really free? What is the catch?",
-    a: "There is no catch. LicenseMeter is free to use, including continuous monitoring, nightly syncs, new findings as people join and leave, exports and remediation scripts. The Free plan has no time limit and needs no credit card. The optional Pro and MSP plans add a savings ledger of realized savings, Software Metering for Windows apps, support by email, a signed DPA (AVV), white-label PDF reports, an MCP server and 24 months of waste history. The pricing page lists what each plan includes.",
+    a: "There is no catch. LicenseMeter is free to use, including continuous monitoring, nightly syncs, new findings as people join and leave, exports and remediation scripts. The Free plan has no time limit and needs no credit card. The optional Pro and MSP plans add one-click reclaim with approval and a 14-day undo, a savings ledger of realized savings, Software Metering for Windows apps, support by email, a signed DPA (AVV), white-label PDF reports, an MCP server and 24 months of waste history. The pricing page lists what each plan includes.",
   },
   {
     q: "We are an MSP. Can we manage several client tenants?",

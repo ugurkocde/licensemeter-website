@@ -90,7 +90,7 @@ const EN: TrustContent = {
       {
         label: "Read-only access",
         detail:
-          "The core application uses read-only Microsoft Graph permissions only. The optional Software Metering module uses a separate app registration with one write permission, DeviceManagementScripts.ReadWrite.All, for its own Intune Remediation script. It needs separate admin consent and is inactive unless you enable it.",
+          "The core application uses read-only Microsoft Graph permissions only. The optional Software Metering module uses a separate app registration with one write permission, DeviceManagementScripts.ReadWrite.All, for its own Intune Remediation script. It needs separate admin consent and is inactive unless you enable it. One-click reclaim (Pro and MSP) is a second optional module with its own app registration and one write permission, LicenseAssignment.ReadWrite.All, used only to remove directly assigned licenses after an approved request and to restore them on undo; it is off until an Owner connects it.",
       },
       {
         label: "EU data residency",
@@ -541,7 +541,7 @@ const DE: TrustContent = {
       {
         label: "Nur-Lese-Zugriff",
         detail:
-          "Die Kernanwendung nutzt ausschließlich lesende Microsoft-Graph-Berechtigungen. Das optionale Software-Metering-Modul nutzt eine separate App-Registrierung mit einer Schreibberechtigung, DeviceManagementScripts.ReadWrite.All, für sein eigenes Intune-Remediation-Skript. Es erfordert eine separate Administrator-Einwilligung und ist inaktiv, solange Sie es nicht aktivieren.",
+          "Die Kernanwendung nutzt ausschließlich lesende Microsoft-Graph-Berechtigungen. Das optionale Software-Metering-Modul nutzt eine separate App-Registrierung mit einer Schreibberechtigung, DeviceManagementScripts.ReadWrite.All, für sein eigenes Intune-Remediation-Skript. Es erfordert eine separate Administrator-Einwilligung und ist inaktiv, solange Sie es nicht aktivieren. Der One-Click-Reclaim (Pro und MSP) ist ein zweites optionales Modul mit eigener App-Registrierung und einer Schreibberechtigung, LicenseAssignment.ReadWrite.All, die nur dazu dient, direkt zugewiesene Lizenzen nach einer freigegebenen Anfrage zu entziehen und bei einem Rückgängigmachen wiederherzustellen; es ist aus, bis ein Owner es verbindet.",
       },
       {
         label: "Datenhaltung in der EU",

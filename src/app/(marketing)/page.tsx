@@ -41,7 +41,7 @@ const STEPS = [
   {
     Icon: TrendingDown,
     title: "Reclaim the spend",
-    body: "Export the findings for finance, hand IT the generated PowerShell script, and watch the number fall on the next sync.",
+    body: "Export the findings for finance and hand IT the generated PowerShell script. On Pro or MSP, you can instead remove licenses from LicenseMeter after approval, with a 14-day undo. Watch the number fall on the next sync.",
   },
 ];
 
@@ -81,10 +81,22 @@ const HOME_LD = {
       description: SITE_DEFINITION,
       publisher: { "@id": `${BASE}/#organization` },
       isAccessibleForFree: true,
+      softwareHelp: {
+        "@type": "CreativeWork",
+        name: "LicenseMeter documentation",
+        url: "https://docs.licensemeter.com/",
+      },
+      featureList: [
+        "Finds disabled, never-active, inactive and unassigned Microsoft 365 license assignments",
+        "Prices every finding in euros per month",
+        "Nightly sync with a weekly email digest",
+        "Optional one-click reclaim on Pro and MSP, with approval and a 14-day undo",
+      ],
       offers: [
         {
           "@type": "Offer",
           name: "Free",
+          description: "No time limit, no credit card.",
           price: "0",
           priceCurrency: "EUR",
           url: `${BASE}/pricing`,
@@ -94,6 +106,13 @@ const HOME_LD = {
           name: "Pro",
           price: String(PLAN_PRICES.pro.month),
           priceCurrency: "EUR",
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: String(PLAN_PRICES.pro.month),
+            priceCurrency: "EUR",
+            unitCode: "MON",
+            valueAddedTaxIncluded: false,
+          },
           url: `${BASE}/pricing`,
         },
         {
@@ -101,6 +120,13 @@ const HOME_LD = {
           name: "MSP",
           price: String(PLAN_PRICES.msp.month),
           priceCurrency: "EUR",
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: String(PLAN_PRICES.msp.month),
+            priceCurrency: "EUR",
+            unitCode: "MON",
+            valueAddedTaxIncluded: false,
+          },
           url: `${BASE}/pricing`,
         },
       ],
@@ -190,7 +216,7 @@ export default function LandingPage() {
           <div>
             <span className="text-brand-text inline-flex items-center gap-2 text-xs font-medium tracking-[0.12em] uppercase">
               <ShieldCheck className="size-4" aria-hidden="true" />
-              Read-only by design
+              Read-only by default
             </span>
             <h2
               id="trust-heading"
@@ -202,9 +228,11 @@ export default function LandingPage() {
             </h2>
             <p className="text-ink-soft mt-5 max-w-md text-sm leading-7">
               LicenseMeter reads license and activity metadata. It never reads
-              mailbox or file content, and never removes a license
-              automatically. Hosted in the EU, with deletion when you
-              disconnect.
+              mailbox or file content. The Microsoft 365 connection is
+              read-only; removing licenses is an optional Pro and MSP feature
+              that is off until an Owner connects it, and it changes nothing
+              without an approved request. Hosted in the EU, with deletion when
+              you disconnect.
             </p>
             <Link
               href="/trust-center"

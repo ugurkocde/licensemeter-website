@@ -63,7 +63,7 @@ export function OrbitHero({
               className="text-brand-text size-4"
               aria-hidden="true"
             />
-            Read-only by design
+            Read-only by default
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Globe className="text-brand-text size-4" aria-hidden="true" />
@@ -78,9 +78,9 @@ export function OrbitHero({
           <br className="hidden sm:block" /> licenses nobody uses.
         </h1>
         <p className="rise rise-3 text-ink-soft mx-auto mt-6 max-w-[36rem] text-base leading-relaxed sm:text-lg">
-          Bring Microsoft 365, your SaaS seats and AI spend into one clear view.
-          LicenseMeter prices every unused seat in euros per month, so you stop
-          paying for what nobody uses.
+          LicenseMeter is a hosted SaaS product that brings Microsoft 365, your
+          SaaS seats and AI spend into one clear view. It prices every unused
+          seat in euros per month, so you stop paying for what nobody uses.
         </p>
         <div className="rise rise-4 mt-8">
           <SignInButtons

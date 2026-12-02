@@ -49,8 +49,8 @@ export const zylo: Product = {
       de: "Der Großteil Ihrer Verschwendung liegt in Microsoft 365 und Copilot, und Sie wollen sie heute finden und beziffern, kostenlos.",
     },
     {
-      en: "You want a read-only tool you can self-host, or run free on EU-hosted licensemeter.com.",
-      de: "Sie wollen ein nur lesendes Werkzeug, das Sie selbst betreiben oder kostenlos auf dem in der EU gehosteten licensemeter.com nutzen.",
+      en: "You want a tool with a read-only core connector that you can self-host, or run free on EU-hosted licensemeter.com.",
+      de: "Sie wollen ein Werkzeug mit nur lesendem Kern-Connector, das Sie selbst betreiben oder kostenlos auf dem in der EU gehosteten licensemeter.com nutzen.",
     },
   ],
   pricing: {

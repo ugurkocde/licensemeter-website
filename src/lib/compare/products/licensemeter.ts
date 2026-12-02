@@ -18,11 +18,11 @@ export const licensemeter: Product = {
   name: "LicenseMeter",
   url: "https://www.licensemeter.com",
   category: "licensemeter",
-  checkedOn: "2026-11-06",
+  checkedOn: "2026-12-01",
   headToHead: false,
   summary: {
-    en: "A free, MIT-licensed tool that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, prices each finding, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
-    de: "Ein kostenloses Werkzeug unter MIT-Lizenz, das sich nur lesend mit Microsoft 365 verbindet, deaktivierte, inaktive und nicht zugewiesene Lizenzen sowie ungenutzte Copilot-Lizenzen findet, jeden Fund beziffert und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
+    en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, prices each finding, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
+    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, deaktivierte, inaktive und nicht zugewiesene Lizenzen sowie ungenutzte Copilot-Lizenzen findet, jeden Fund beziffert und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
   },
   strengths: [],
   pickThemIf: [],
@@ -114,12 +114,12 @@ export const licensemeter: Product = {
       source: `${DOCS}/renewals/`,
     },
     automatedRemediation: {
-      value: "no",
+      value: "partial",
       note: {
-        en: "By design: LicenseMeter never changes licenses itself. It generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
-        de: "Bewusst: LicenseMeter ändert Lizenzen nie selbst. Für die gewählten Lizenzen entsteht ein PowerShell-Skript, das Ihre IT prüft und ausführt.",
+        en: "On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and every removal can be undone for 14 days. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
+        de: "In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und jede Entziehung lässt sich 14 Tage rückgängig machen. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
       },
-      source: `${DOCS}/exports/`,
+      source: `${DOCS}/findings/reclaim/`,
     },
     selfHost: {
       value: "yes",

@@ -125,6 +125,7 @@ export type SyncStep = {
     | "adobeUsers"
     | "zoomSeats"
     | "atlassianSeats"
+    | "githubSeats"
     | "salesforceSeats"
     | "openaiSeats"
     | "anthropicSeats"
@@ -157,12 +158,13 @@ export type WasteRuleId =
 
 /**
  * Connectors built on the generic SaaS framework (Adobe predates it).
- * zoom/atlassian/salesforce/openai/anthropic authenticate with stored
+ * API connectors authenticate with stored
  * credentials; chatgpt/claude are CSV-import connectors with no API client.
  */
 export type SaasProvider =
   | "zoom"
   | "atlassian"
+  | "github"
   | "salesforce"
   | "openai"
   | "anthropic"
@@ -179,6 +181,8 @@ export type SaasSeat = {
   products: string[];
   /** Last sign-in/activity, null when the provider exposes no signal. */
   lastActiveAt: Date | null;
+  /** When the provider assigned the seat, if available. */
+  assignedAt?: Date | null;
 };
 
 /** One day of API spend for an AI connector, in USD cents as billed. */

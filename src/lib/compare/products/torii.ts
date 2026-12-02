@@ -52,8 +52,8 @@ export const torii: Product = {
       de: "Sie wollen Microsoft-365-Verschwendung finden und beziffern, ohne Vertriebsprozess und ohne Plattform-Budget.",
     },
     {
-      en: "You want a read-only tool you can self-host, or run free on EU-hosted licensemeter.com.",
-      de: "Sie wollen ein nur lesendes Werkzeug, das Sie selbst betreiben oder kostenlos auf dem in der EU gehosteten licensemeter.com nutzen.",
+      en: "You want a tool with a read-only core connector that you can self-host, or run free on EU-hosted licensemeter.com.",
+      de: "Sie wollen ein Werkzeug mit nur lesendem Kern-Connector, das Sie selbst betreiben oder kostenlos auf dem in der EU gehosteten licensemeter.com nutzen.",
     },
   ],
   pricing: {

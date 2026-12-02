@@ -22,6 +22,12 @@ const DETAIL_LABELS: Record<string, string> = {
   upn: "User",
   displayName: "Display name",
   lastActivity: "Last activity",
+  lastActiveAt: "Last activity",
+  assignedAt: "Assigned on",
+  noRecordedActivity: "No recorded activity",
+  daysSinceAssignment: "Days since assignment",
+  idleDays: "Days without activity",
+  inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
   inactiveDays: "Inactive for",
   inactiveThresholdDays: "Inactivity threshold",
@@ -70,12 +76,22 @@ const TECHNICAL_DETAIL_KEYS = new Set([
 
 const formatDetailValue = (key: string, value: unknown) => {
   if (typeof value === "number") {
-    return key.endsWith("Days") ? `${value} days` : String(value);
+    return key.endsWith("Days") ||
+      key === "inactiveThreshold" ||
+      key === "daysSinceAssignment"
+      ? `${value} days`
+      : String(value);
   }
   if (typeof value === "string") {
-    if (key.toLowerCase().includes("activity")) return fmtDate(value);
+    if (
+      key === "assignedAt" ||
+      key === "lastActiveAt" ||
+      key.toLowerCase().includes("activity")
+    )
+      return fmtDate(value);
     return value;
   }
+  if (key === "noRecordedActivity" && value === true) return "Yes";
   if (Array.isArray(value)) {
     return value
       .map((item) => {
@@ -127,7 +143,16 @@ export default async function FindingDetailPage({
     (member) => member.id === finding.assigneeMembershipId,
   );
   const canEdit = hasRole(ctx, "admin") && !ctx.tenant.isDemo;
-  const allDetails = Object.entries(finding.detail).filter(
+  const { idleDays, ...detail } = finding.detail;
+  // Older assignment-based findings stored the assignment age as idleDays.
+  const displayedDetail =
+    detail.noRecordedActivity === true && typeof idleDays === "number"
+      ? {
+          ...detail,
+          daysSinceAssignment: detail.daysSinceAssignment ?? idleDays,
+        }
+      : finding.detail;
+  const allDetails = Object.entries(displayedDetail).filter(
     ([, value]) => value !== null && value !== undefined && value !== "",
   );
   // Stored detail is jsonb, whose key order is not the engine's: show the

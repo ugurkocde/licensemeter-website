@@ -7,6 +7,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   usageReports: "Microsoft usage reports",
   copilotUsage: "Copilot usage",
   adobeUsers: "Adobe users",
+  githubSeats: "GitHub Copilot seats",
   wasteAnalysis: "Waste analysis",
 };
 
@@ -109,8 +110,10 @@ const words = (value: string) =>
 
 export const syncStepLabel = (step: string) => {
   const providerMatch = /^(.+)Seats$/.exec(step);
-  if (providerMatch?.[1]) return `${words(providerMatch[1])} seats`;
-  return SYNC_STEP_LABELS[step] ?? words(step);
+  return (
+    SYNC_STEP_LABELS[step] ??
+    (providerMatch?.[1] ? `${words(providerMatch[1])} seats` : words(step))
+  );
 };
 
 export const auditActionLabel = (action: string) =>
