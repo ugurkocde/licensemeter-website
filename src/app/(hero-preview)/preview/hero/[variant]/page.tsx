@@ -6,6 +6,7 @@ import { HeroNavA } from "~/components/landing/variants/HeroNavA";
 import { HeroNavB } from "~/components/landing/variants/HeroNavB";
 import { HeroNavC } from "~/components/landing/variants/HeroNavC";
 import { HeroNavD } from "~/components/landing/variants/HeroNavD";
+import { HeroNavHybrid } from "~/components/landing/variants/HeroNavHybrid";
 import { PreviewNav } from "~/components/landing/variants/PreviewNav";
 import {
   isDemoMode,
@@ -26,6 +27,7 @@ const heroes = {
   b: HeroNavB,
   c: HeroNavC,
   d: HeroNavD,
+  hybrid: HeroNavHybrid,
 };
 
 export const dynamicParams = false;
@@ -41,7 +43,11 @@ export async function generateMetadata({
   if (!Object.hasOwn(variants, variant)) notFound();
   return {
     ...previewMetadata,
-    title: `${variants[variant as Variant].title} preview`,
+    title:
+      variant === "hybrid"
+        ? variants.hybrid.title
+        : `${variants[variant as Variant].title} preview`,
+    ...(variant === "hybrid" ? { description: variants.hybrid.detail } : {}),
   };
 }
 
@@ -62,7 +68,11 @@ export default async function HeroPreview({
 
   return (
     <>
-      {id === "current" ? <MarketingHeader /> : <PreviewNav variant={id} />}
+      {id === "current" ? (
+        <MarketingHeader />
+      ) : (
+        <PreviewNav variant={id === "hybrid" ? "a" : id} />
+      )}
       <main id="content">
         <Hero {...action} />
         <LandingSections {...action} reverseTrial={reverseTrialEnabled()} />

@@ -21,7 +21,7 @@ export default function PreviewIndex() {
                   href={`/preview/hero/${id}`}
                   className="text-brand-text inline-flex min-h-11 items-center font-medium underline underline-offset-4"
                 >
-                  {id === "current"
+                  {id === "current" || id === "hybrid"
                     ? variant.title
                     : `${variant.label}. ${variant.title}`}
                 </Link>

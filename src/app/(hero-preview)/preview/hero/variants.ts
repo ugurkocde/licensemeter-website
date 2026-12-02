@@ -40,6 +40,18 @@ export const variants = {
     detail: "A dark split layout led by the sample tenant’s monthly cost.",
     references: [["GKC Architecture & Design", "gkc-sw9fak"]],
   },
+  hybrid: {
+    label: "Hybrid",
+    title: "Hybrid",
+    detail:
+      "Variant A's nav and split hero with B's connector strip and D's sample savings figure, all light",
+    references: [
+      ["Interfere (A)", "interfere-c20f84"],
+      ["Linear (A)", "linear-445982"],
+      ["Visitors (B)", "visitors-1ee7d8"],
+      ["GKC split panel (D)", "gkc-sw9fak"],
+    ],
+  },
 } as const;
 
 export type Variant = keyof typeof variants;

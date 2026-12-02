@@ -801,3 +801,134 @@ button.hp-nav-link:focus-visible {
     padding-inline: 0.75rem;
   }
 }
+
+.hp-hybrid {
+  --hp-hybrid-panel-size: calc(clamp(0.9375rem, 1.6vw, 1.125rem) - 1px);
+  --hp-hybrid-panel-small: 0.75rem;
+  --hp-hybrid-panel-padding: clamp(1.125rem, 3.2vw, 2.5rem);
+}
+
+.hp-hybrid .hp-title {
+  max-width: 13ch;
+}
+
+.hp-hybrid p {
+  text-wrap: pretty;
+  letter-spacing: -0.01em;
+}
+
+.hp-hybrid .hp-hybrid-panel {
+  display: grid;
+  margin-top: clamp(1.75rem, 4vw, 3.5rem);
+  border: 1px solid var(--color-line);
+  border-radius: 1.25rem;
+  background: var(--color-card);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--color-brand), transparent 92%);
+  font-size: var(--hp-hybrid-panel-size);
+}
+
+.hp-hybrid-savings,
+.hp-hybrid-ledger {
+  min-width: 0;
+  padding: var(--hp-hybrid-panel-padding);
+}
+
+.hp-hybrid-savings {
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--color-canvas);
+}
+
+.hp-hybrid-savings h2 {
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.hp-hybrid-savings .hp-total {
+  margin-block: 0.625rem 0.125rem;
+  font-size: clamp(2.375rem, 6vw, 5rem);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+.hp-hybrid-savings .hp-report-link {
+  margin-top: 0.375rem;
+  color: var(--color-brand-text);
+  font-size: calc(var(--hp-hybrid-panel-size) - 1px);
+  white-space: normal;
+}
+
+.hp-hybrid-ledger {
+  border-top: 1px solid var(--color-line);
+}
+
+.hp-hybrid-ledger .hp-findings {
+  margin-top: 0.5rem;
+  font-size: var(--hp-hybrid-panel-small);
+}
+
+.hp-hybrid .hp-connectors {
+  margin-top: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.hp-hybrid .hp-connectors ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.hp-hybrid .hp-connectors a {
+  justify-content: center;
+  min-width: 44px;
+}
+
+.hp-hybrid :is(a, button):focus-visible {
+  outline: 2px solid var(--color-brand-text);
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .hp-hybrid .hp-connectors a {
+    flex-direction: column;
+    gap: 0.125rem;
+    padding-block: 0.25rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .hp-hybrid .hp-connectors ul {
+    display: flex;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hp-hybrid .hp-title {
+    max-width: none;
+    font-size: clamp(3.75rem, 5.35vw, 4.7rem);
+  }
+
+  .hp-hybrid .hp-hybrid-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .hp-hybrid-savings {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    border-radius: 1.25rem 0 0 1.25rem;
+  }
+
+  .hp-hybrid-ledger {
+    border-top: 0;
+    border-left: 1px solid var(--color-line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-hybrid .hp-actions :is(a, button) {
+    transition: none;
+  }
+}
