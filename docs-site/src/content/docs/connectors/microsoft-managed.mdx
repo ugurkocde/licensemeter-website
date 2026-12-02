@@ -9,7 +9,7 @@ Use this path when **Grant admin consent** is available. You do not create or pa
 
 ## Before granting access
 
-You need Admin or Owner membership in the intended LicenseMeter workspace. The Microsoft approval must be completed by an administrator authorized to grant the requested Graph application permissions: a Global Administrator or Privileged Role Administrator. Larger organizations can instead delegate this consent through an app consent policy; the [security overview](https://www.licensemeter.com/security) documents the setup. [Microsoft documents the consent roles here](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent).
+You need Admin or Owner membership in the intended LicenseMeter workspace. The Microsoft approval must normally be completed by an administrator authorized to grant the requested Graph application permissions: a Global Administrator or Privileged Role Administrator. [Microsoft documents the consent roles here](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent).
 
 Consent enables ongoing tenant-wide reads of the [listed directory, license and reporting data](/connectors/microsoft/). It grants no connector write permission. To undo future access, disconnect the connector and revoke that application's permissions in Entra. Previously collected data remains until separately deleted.
 
