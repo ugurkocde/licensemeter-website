@@ -9,7 +9,7 @@ Use this path when **Grant admin consent** is available. You do not create or pa
 
 ## Before granting access
 
-You need Admin or Owner membership in the intended LicenseMeter workspace. The Microsoft approval must be completed by an administrator authorized to grant the requested Graph application permissions, such as a Global Administrator or Privileged Role Administrator. [Microsoft documents the consent roles here](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent).
+You need Admin or Owner membership in the intended LicenseMeter workspace. The Microsoft approval must normally be completed by an administrator authorized to grant the requested Graph application permissions: a Global Administrator or Privileged Role Administrator. [Microsoft documents the consent roles here](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent).
 
 Consent enables ongoing tenant-wide reads of the [listed directory, license and reporting data](/connectors/microsoft/). It grants no connector write permission. To undo future access, disconnect the connector and revoke that application's permissions in Entra. Previously collected data remains until separately deleted.
 
@@ -53,7 +53,7 @@ If another person must approve, coordinate with that administrator and ensure th
 
    The first five are the application permissions the connector registration declares; their purpose is on the [Microsoft connector overview](/connectors/microsoft/). Microsoft adds the sixth line to the dialog itself. The connector registration does not declare it, and the connector authenticates as an application without a signed-in user, so it never reads data on behalf of the approving administrator.
 
-   A publisher shown as **unverified**, a different application name, or any permission containing **write**, **manage** or mail, file and chat content is not the LicenseMeter connector. Select **Cancel** and contact [Support](https://www.licensemeter.com/support). Expand a line with its arrow to read Microsoft's full description. Select the publisher name to see more about the application: for the hosted connector, the publisher domain is `ugurlabs.com` and the reply URLs include `https://www.licensemeter.com/api/connect/callback`. Its application ID, visible in Entra after consent, is `1a1a346a-05d5-4f54-87a5-5b5e63f9c610`. A self-hosted installation shows the name, publisher and application ID of its operator's own registration instead.
+   A publisher shown as **unverified**, a different application name, or any permission containing **write**, **manage** or mail, file and chat content is not the LicenseMeter connector. Select **Cancel** and contact [Support](https://www.licensemeter.com/support). Expand a line with its arrow to read Microsoft's full description. Select the publisher name to see more about the application: for the hosted connector, the reply URLs include `https://www.licensemeter.com/api/connect/callback`. Its application ID, visible in Entra after consent, is `1a1a346a-05d5-4f54-87a5-5b5e63f9c610`. A self-hosted installation shows the name, publisher and application ID of its operator's own registration instead.
 
    The consent response must return to the initiating flow. A consent link is time-limited; if it expires or has already been used, start again from the connector page.
 

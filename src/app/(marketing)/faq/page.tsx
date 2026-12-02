@@ -51,11 +51,11 @@ const FAQS = [
   },
   {
     q: "Are you a verified Microsoft publisher?",
-    a: "Not yet. Publisher verification is in progress; until it lands, the consent dialog shows the app id instead of a verified publisher name. Microsoft displays the current verification status directly in the consent dialog, so your admin can confirm it independently of this site. See the security overview for details.",
+    a: "Yes. All LicenseMeter Microsoft apps (the read-only LicenseMeter Connector, the sign-in app, the Software Metering app and the opt-in one-click reclaim app) are publisher verified by Microsoft as Ugurlabs UG (haftungsbeschränkt). Microsoft displays the current verification status directly in the consent dialog, so your admin can confirm it independently of this site.",
   },
   {
     q: "Does connecting really require a Global Administrator?",
-    a: `Consent for the connector's Microsoft Graph application permissions can be granted by a Global Administrator or a Privileged Role Administrator. An Application Administrator is not sufficient for Graph application permissions, which is a Microsoft platform rule, not ours. An Application Administrator can also run a one-time instant scan with delegated permissions: no standing access, no stored tokens. Larger organizations can delegate consent for exactly LicenseMeter's ${CONNECTOR_SCOPES.length} read-only permissions to a designated role via an app consent policy; the security overview documents the setup. And you can start without any consent at all: the CSV import computes your waste number from two Microsoft 365 admin center exports.`,
+    a: `Consent for the connector's Microsoft Graph application permissions can be granted by a Global Administrator or Privileged Role Administrator. An Application Administrator is not sufficient for Graph application permissions, which is a Microsoft platform rule, not ours. An Application Administrator can also run a one-time instant scan with delegated permissions: no standing access, no stored tokens. Larger organizations can delegate consent for exactly LicenseMeter's ${CONNECTOR_SCOPES.length} read-only permissions to a designated role via an app consent policy; the security overview documents the setup. And you can start without any consent at all: the CSV import computes your waste number from two Microsoft 365 admin center exports.`,
   },
   {
     q: "Do you offer a DPA (AVV)?",
@@ -67,7 +67,7 @@ const FAQS = [
   },
   {
     q: "We are an MSP. Can we manage several client tenants?",
-    a: `Yes. Each client tenant is its own workspace, and the client's Global Admin completes Microsoft's consent dialog, so there are no shared credentials. Once you belong to two or more workspaces, because clients invited you or because you connected them yourself, a portfolio view sorts them by monthly waste, each with its own price book and a PDF waste report for the QBR. Every client workspace and the portfolio are free. See the MSP page for details.`,
+    a: `Yes. Each client tenant is its own workspace, and a Global Administrator or Privileged Role Administrator on the client side completes Microsoft's consent dialog, so there are no shared credentials. Once you belong to two or more workspaces, because clients invited you or because you connected them yourself, a portfolio view sorts them by monthly waste, each with its own price book and a PDF waste report for the QBR. Every client workspace and the portfolio are free. See the MSP page for details.`,
   },
 ] as const;
 

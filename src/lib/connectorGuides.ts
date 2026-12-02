@@ -45,11 +45,11 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     summary:
       "Connect your Microsoft 365 tenant read-only: one-click admin consent, or bring your own Entra app registration (client secret or certificate).",
     intro:
-      "Microsoft 365 is the core directory LicenseMeter reads to find license waste. Most teams use the managed one-click path: a Global Administrator grants read-only application permissions once. If you prefer to own the app registration, the BYO path takes your own Entra app's credentials, stored encrypted and used only for the nightly read-only sync.",
+      "Microsoft 365 is the core directory LicenseMeter reads to find license waste. Most teams use the managed one-click path: a Global Administrator or Privileged Role Administrator grants read-only application permissions once. If you prefer to own the app registration, the BYO path takes your own Entra app's credentials, stored encrypted and used only for the nightly read-only sync.",
     steps: [
       {
         title: "Managed (recommended): one-click admin consent",
-        body: "On the Microsoft connector page, choose Grant admin consent. A Global Administrator approves LicenseMeter's read-only application permissions for your tenant in the Microsoft dialog. Nothing is stored on your side and this connector never writes to your tenant. This is the default and needs no app registration.",
+        body: "On the Microsoft connector page, choose Grant admin consent. A Global Administrator or Privileged Role Administrator approves LicenseMeter's read-only application permissions for your tenant in the Microsoft dialog. Nothing is stored on your side and this connector never writes to your tenant. This is the default and needs no app registration.",
       },
       {
         title: "BYO (advanced): create your own app registration",

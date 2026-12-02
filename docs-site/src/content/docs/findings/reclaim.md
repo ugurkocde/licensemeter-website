@@ -30,7 +30,7 @@ If you approved the app directly in Microsoft Entra, or consent is still taking 
 If your security policy requires an app you own, register one yourself:
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), open **App registrations** and select **New registration**. Use a new, single-tenant app. Do not reuse the app of your Microsoft 365 connector, the sign-in app or a metering app; LicenseMeter refuses them.
-2. Under **API permissions**, add the Microsoft Graph **application** permission `LicenseAssignment.ReadWrite.All` and no other permission. Select **Grant admin consent**.
+2. Under **API permissions**, add the Microsoft Graph **application** permission `LicenseAssignment.ReadWrite.All` and no other permission. A Global Administrator or Privileged Role Administrator selects **Grant admin consent**.
 3. Do not assign the app any Microsoft Entra role (built-in, custom or scoped to an application).
 4. Under **Certificates & secrets**, create a client secret or upload a certificate.
 5. In LicenseMeter, open **Reclaim**, expand **Use your own app registration**, and enter the application (client) ID and the secret, or the certificate and private key.
