@@ -1,8 +1,0 @@
-{
-  "title": "All LicenseMeter Microsoft apps are now publisher verified",
-  "summary": "The LicenseMeter Connector, the sign-in app, the Software Metering app and the opt-in one-click reclaim app are all publisher verified by Microsoft as Ugurlabs UG (haftungsbeschränkt), so your admin can confirm the publisher in Microsoft's consent dialog. The FAQ and setup guides now say this, and name the Global Administrator or Privileged Role Administrator as the roles that grant admin consent.",
-  "type": "improved",
-  "publishedOn": "2026-12-02",
-  "idempotencyKey": "licensemeter:2026-12-02-publisher-verified-apps",
-  "sourceUrl": "https://www.licensemeter.com/faq"
-}
