@@ -17,6 +17,12 @@ export const NEVER_ACTIVE_MIN_AGE_DAYS = 30;
 export const COPILOT_INACTIVE_DAYS = 60;
 
 export const COPILOT_SKU_ID = "639dec6b-bb19-468b-871c-c5c441c4b0cb";
+export const COPILOT_BUSINESS_SKU_ID = "a69133fb-7e57-40ce-9a69-6c8551bb7854";
+export const COPILOT_SKU_IDS: ReadonlySet<string> = new Set([
+  COPILOT_SKU_ID,
+  COPILOT_BUSINESS_SKU_ID,
+]);
+export const isCopilotSku = (skuId: string) => COPILOT_SKU_IDS.has(skuId);
 
 /**
  * Suites whose included services make a separately assigned standalone SKU
@@ -393,7 +399,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     ) {
       continue;
     }
-    const hasCopilot = u.licenses.some((l) => l.skuId === COPILOT_SKU_ID);
+    const copilotLicenses = u.licenses.filter((l) => isCopilotSku(l.skuId));
+    const hasCopilot = copilotLicenses.length > 0;
 
     // Rule 1: disabled account still holding licenses (offboarding leak).
     if (!u.accountEnabled) {
@@ -557,23 +564,23 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         u.copilotLastActivity === null ||
         daysBetween(u.copilotLastActivity, now) > COPILOT_INACTIVE_DAYS;
       if (idle) {
-        findings.push({
-          dedupeKey: key("copilot_unused", u.graphId, COPILOT_SKU_ID),
-          rule: "copilot_unused",
-          graphUserId: u.graphId,
-          skuId: COPILOT_SKU_ID,
-          title: `Copilot seat unused: ${u.displayName ?? u.upn}`,
-          detail: {
-            upn: u.upn,
-            displayName: u.displayName,
-            copilotLastActivity: u.copilotLastActivity?.toISOString() ?? null,
-            licenses: licenseDetail(
-              u.licenses.filter((license) => license.skuId === COPILOT_SKU_ID),
-              prices,
-            ),
-          },
-          monthlyImpactCents: prices[COPILOT_SKU_ID] ?? 0,
-        });
+        for (const license of copilotLicenses) {
+          const { skuId } = license;
+          findings.push({
+            dedupeKey: key("copilot_unused", u.graphId, skuId),
+            rule: "copilot_unused",
+            graphUserId: u.graphId,
+            skuId,
+            title: `Copilot seat unused: ${u.displayName ?? u.upn}`,
+            detail: {
+              upn: u.upn,
+              displayName: u.displayName,
+              copilotLastActivity: u.copilotLastActivity?.toISOString() ?? null,
+              licenses: licenseDetail([license], prices),
+            },
+            monthlyImpactCents: prices[skuId] ?? 0,
+          });
+        }
       }
     }
   }
@@ -641,12 +648,29 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   if (input.copilotSignal === "aggregate" && input.copilotAggregate) {
     const { inactiveCount, totalCount } = input.copilotAggregate;
     if (inactiveCount > 0) {
-      const consumed =
-        skus.find((s) => s.skuId === COPILOT_SKU_ID)?.consumedUnits ?? 0;
+      let totalAssigned = 0;
+      let mostAssigned = 0;
+      let skuId: string = COPILOT_SKU_ID;
+      let lowestAssignedPrice: number | undefined;
+      for (const id of COPILOT_SKU_IDS) {
+        const consumed =
+          skus.find((sku) => sku.skuId === id)?.consumedUnits ?? 0;
+        const assigned = Math.max(consumed, observed.get(id) ?? 0);
+        totalAssigned += assigned;
+        if (assigned > mostAssigned) {
+          mostAssigned = assigned;
+          skuId = id;
+        }
+        // The anonymous report cannot identify the idle SKU, so use the lowest
+        // price among SKUs with assigned seats.
+        if (assigned > 0) {
+          const price = prices[id] ?? 0;
+          lowestAssignedPrice = Math.min(lowestAssignedPrice ?? price, price);
+        }
+      }
       const remaining = Math.max(
         0,
-        Math.max(consumed, observed.get(COPILOT_SKU_ID) ?? 0) -
-          copilotSeatsCoveredByUserFindings,
+        totalAssigned - copilotSeatsCoveredByUserFindings,
       );
       // Concealment prevents identifying the overlap. Price only the seats
       // that cannot already be covered by directory-based user findings,
@@ -656,10 +680,10 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         Math.max(0, inactiveCount - copilotSeatsCoveredByUserFindings),
       );
       findings.push({
-        dedupeKey: key("copilot_unused", "aggregate", COPILOT_SKU_ID),
+        dedupeKey: key("copilot_unused", "aggregate", skuId),
         rule: "copilot_unused",
         graphUserId: null,
-        skuId: COPILOT_SKU_ID,
+        skuId,
         title: `${inactiveCount} of ${totalCount} Copilot seats show no usage`,
         detail: {
           aggregate: true,
@@ -667,7 +691,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           totalCount,
           ...(pricedInactiveCount < inactiveCount && { pricedInactiveCount }),
         },
-        monthlyImpactCents: pricedInactiveCount * (prices[COPILOT_SKU_ID] ?? 0),
+        monthlyImpactCents:
+          pricedInactiveCount * (lowestAssignedPrice ?? prices[skuId] ?? 0),
       });
     }
   }
