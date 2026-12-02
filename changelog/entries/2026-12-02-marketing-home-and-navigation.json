@@ -1,0 +1,7 @@
+{
+  "title": "A refreshed homepage and navigation",
+  "summary": "The homepage shows how LicenseMeter surfaces savings and connects to your tools. Grouped menus make product pages and resources easier to find on desktop and mobile.",
+  "type": "improved",
+  "publishedOn": "2026-12-02",
+  "idempotencyKey": "licensemeter:marketing-home-and-navigation"
+}

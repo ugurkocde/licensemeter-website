@@ -35,7 +35,11 @@ export function HeaderAuthCta() {
 
   return signedIn ? (
     <ButtonLink href="/app" variant="primary" className="marketing-header-cta">
-      {german ? "Dashboard öffnen" : "Open dashboard"}
+      <span className="min-[400px]:hidden">App</span>
+      <span className="hidden min-[400px]:inline sm:hidden">Dashboard</span>
+      <span className="hidden sm:inline">
+        {german ? "Dashboard öffnen" : "Open dashboard"}
+      </span>
     </ButtonLink>
   ) : (
     <>
@@ -56,7 +60,11 @@ export function HeaderAuthCta() {
         variant="primary"
         className="marketing-header-cta"
       >
-        {german ? "Kostenlos starten" : "Start free"}
+        {german ? (
+          <span className="max-[399px]:w-min">Kostenlos starten</span>
+        ) : (
+          "Start free"
+        )}
       </ButtonAnchor>
     </>
   );

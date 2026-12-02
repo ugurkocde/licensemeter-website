@@ -12,7 +12,9 @@ export function MarketingHeader() {
       <div className="marketing-shell marketing-header-row">
         <BrandHomeLink homeUrl={publicSiteUrl()} className="marketing-brand">
           <BrandMark size={23} />
-          <span>LicenseMeter</span>
+          <span>
+            License<span className="text-brand-text">Meter</span>
+          </span>
         </BrandHomeLink>
         <MarketingNav />
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
