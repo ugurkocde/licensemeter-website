@@ -99,7 +99,7 @@ export const MobileNav = ({
           href="/app"
           className="font-display text-ink flex items-center gap-2 text-lg tracking-tight"
         >
-          <BrandMark size={18} tone="light" />
+          <BrandMark size={18} />
           <span>
             License<span className="text-brand-text">Meter</span>
           </span>

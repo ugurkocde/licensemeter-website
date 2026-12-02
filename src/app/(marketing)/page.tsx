@@ -7,7 +7,7 @@ import {
   signInPath,
 } from "~/env";
 import { LandingSections } from "~/components/landing/LandingSections";
-import { OrbitHero } from "~/components/landing/OrbitHero";
+import { HomeHero } from "~/components/landing/HomeHero";
 import { PLAN_PRICES } from "~/lib/pricing";
 import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_TITLE } from "~/lib/site";
 
@@ -110,7 +110,7 @@ export default function LandingPage() {
   const demoEnabled = isDemoMode();
   return (
     <main>
-      <OrbitHero
+      <HomeHero
         signInEnabled={signInOk}
         signInHref={signInHref}
         demoEnabled={demoEnabled}

@@ -16,7 +16,6 @@ export const SignInButtons = ({
   primaryLabel = "Sign in with Microsoft",
   centered = false,
   primaryVariant = "primary",
-  layout = "default",
 }: {
   /** Whether sign-in is configured on this deployment. */
   signInEnabled: boolean;
@@ -28,35 +27,28 @@ export const SignInButtons = ({
   primaryLabel?: string;
   centered?: boolean;
   primaryVariant?: ButtonVariant;
-  layout?: "default" | "stacked" | "pill";
 }) => {
-  const width = layout === "stacked" ? "w-full" : "w-full sm:w-auto";
-  const shape = layout === "pill" ? " rounded-full" : "";
-  const row =
-    layout === "stacked"
-      ? "flex flex-col items-stretch gap-3"
-      : "flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center";
+  const width = "w-full sm:w-auto";
   return (
     <div>
-      <div className={`${row} ${centered ? "sm:justify-center" : ""}`}>
+      <div
+        className={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${centered ? "sm:justify-center" : ""}`}
+      >
         {signInEnabled ? (
-          <a
-            href={signInHref}
-            className={buttonClass(primaryVariant, width + shape)}
-          >
+          <a href={signInHref} className={buttonClass(primaryVariant, width)}>
             {primaryLabel}
           </a>
         ) : (
           <Link
             href="/#get-started"
-            className={buttonClass(primaryVariant, width + shape)}
+            className={buttonClass(primaryVariant, width)}
           >
             Request scan access
           </Link>
         )}
         {demoEnabled && (
           <form action="/api/auth/demo" method="post">
-            <button className={buttonClass("secondary", width + shape)}>
+            <button className={buttonClass("secondary", width)}>
               Open the sample tenant
             </button>
           </form>
@@ -64,7 +56,7 @@ export const SignInButtons = ({
         {!demoEnabled && (
           <Link
             href="/#sample-tenant"
-            className={buttonClass("secondary", width + shape)}
+            className={buttonClass("secondary", width)}
           >
             Open the sample tenant
           </Link>
