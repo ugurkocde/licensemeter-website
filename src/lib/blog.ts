@@ -276,7 +276,7 @@ export const BLOG_POSTS: BlogPost[] = [
               { strong: "Errors & issues" },
               " tab, select the user and read the error. If the assignment should stay, fix the cause and select ",
               { strong: "Reprocess" },
-              ". Reprocessing tries to apply the license again. If the assignment should end, address the assignment at its source instead.",
+              ". Reprocessing tries to apply the license again. If the user should lose a group-based assignment, remove the membership that grants it.",
             ],
           ],
           [
@@ -381,7 +381,12 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "OneDrive." },
-            " Removing the license alone does not delete the user's OneDrive files. Review retention and decide who needs access before deleting the account.",
+            " Preserve or transfer needed files before removing a license that provides OneDrive. If the user account stays in place, an unlicensed OneDrive can still be archived and eventually be subject to deletion if it remains unpaid. Microsoft’s ",
+            {
+              text: "unlicensed OneDrive policy",
+              href: "https://learn.microsoft.com/en-us/sharepoint/unlicensed-onedrive-accounts",
+            },
+            " explains the timelines and the exceptions for education, GCC and DoD customers.",
           ],
           [
             { strong: "Installed apps." },
