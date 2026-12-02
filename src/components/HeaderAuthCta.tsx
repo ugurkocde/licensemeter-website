@@ -13,7 +13,9 @@ import { DEMO_BOOKING_URL } from "~/lib/support";
  * common case for visitors) and swaps to "Open dashboard" once
  * /api/auth/session confirms a session.
  */
-export const HeaderAuthCta = () => {
+export const HeaderAuthCta = ({
+  preview,
+}: { preview?: "standard" | "pill" } = {}) => {
   const [signedIn, setSignedIn] = useState(false);
   const german = usePathname().startsWith("/de/");
 
@@ -32,6 +34,19 @@ export const HeaderAuthCta = () => {
     void probe();
     return () => ctrl.abort();
   }, []);
+
+  if (preview) {
+    const className = `whitespace-nowrap px-3 sm:px-4 ${preview === "pill" ? "rounded-full" : ""}`;
+    return signedIn ? (
+      <ButtonLink href="/app" variant="primary" className={className}>
+        Dashboard
+      </ButtonLink>
+    ) : (
+      <ButtonAnchor href={SIGN_IN_PAGE} variant="primary" className={className}>
+        Start free
+      </ButtonAnchor>
+    );
+  }
 
   /* Always visible: on mobile the nav links live in the burger drawer, so
      the action keeps its header slot. The compact labels and padding below
