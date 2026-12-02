@@ -66,7 +66,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       "Confirm a leaver's Microsoft 365 license was released: check whether it was direct or group-based, read the assignment state and errors, confirm the seat count, then verify in LicenseMeter.",
     excerpt:
-      "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see the finding resolve.",
+      "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
     publishedOn: "2026-12-02",
     author: {
       name: "Ugur Koc",
@@ -76,7 +76,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "See which departed accounts still hold licenses",
-      body: "LicenseMeter's read-only connector flags disabled accounts that still hold a paid assignment, and resolves the finding once a sync confirms the license is gone.",
+      body: "LicenseMeter uses its read-only connector to flag disabled accounts that still hold licenses. The finding resolves when a sync confirms the account no longer meets the rule.",
       primary: {
         label: "Review the finding",
         href: "/waste/disabled-accounts-still-licensed",
@@ -120,11 +120,11 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Read the assignment state and any error.",
             body: [
-              "A released license leaves no entry. An entry in an error state needs a fix.",
+              "Match entries by product SKU. Check any remaining assignment or error before calling the removal complete.",
             ],
           },
           {
-            title: "Confirm the seat count dropped.",
+            title: "Compare the assigned seat count.",
             body: [
               "Compare the product's assigned count with the count from before the change.",
             ],
@@ -138,7 +138,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Confirm in LicenseMeter after the next sync.",
             body: [
-              "The finding should resolve. If it does not, read the sync history.",
+              "Check whether the finding resolved. If it stays open, read the sync history and check for other assignments.",
             ],
           },
         ],
@@ -151,7 +151,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "This decides whether removing a license from the user can work at all. In the Microsoft 365 admin center, open ",
+          "The assignment source tells you where to check for a remaining license. In the Microsoft 365 admin center, open ",
           { strong: "Billing > Licenses" },
           " and select the product. A direct assignment lists the user individually. A group assignment lists the group's name instead of its members. To see who receives the license through that group, open ",
           { strong: "Teams & groups > Active teams & groups" },
@@ -175,7 +175,7 @@ export const BLOG_POSTS: BlogPost[] = [
           " field is null for a direct assignment and holds the group's ID for an inherited one. See ",
           {
             text: "Microsoft's licenseAssignmentState reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-beta",
           },
           ".",
         ],
@@ -183,7 +183,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Microsoft Graph PowerShell: read one user's assignment states",
-        code: 'Get-MgUser -UserId "<UserId or UPN>" -Property Id, DisplayName, AssignedLicenses, LicenseAssignmentStates |\n  Select-Object -ExpandProperty LicenseAssignmentStates',
+        code: 'Get-MgBetaUser -UserId "<UserId or UPN>" -Property LicenseAssignmentStates |\n  Select-Object -ExpandProperty LicenseAssignmentStates',
       },
       {
         type: "p",
@@ -191,9 +191,9 @@ export const BLOG_POSTS: BlogPost[] = [
           "Microsoft lists the permissions that can read user properties in its ",
           {
             text: "Get a user reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-beta",
           },
-          ". The same product can appear for one user both ways. LicenseMeter's reclaim documentation notes that removing the direct assignment would not free the seat when the user also gets the license through a group, so check every entry for the product, not just the first.",
+          ". The same product can be assigned both ways. Check every entry with the product’s skuId. The seat stays assigned if the user still receives the product through a group.",
         ],
       },
       {
@@ -208,16 +208,16 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "state" },
           " (Active, ActiveWithError, Disabled or Error), an ",
           { strong: "error" },
-          " (null when the license was assigned successfully) and ",
+          ", and ",
           { strong: "lastUpdatedDateTime" },
-          ", the timestamp when the state of the assignment was last updated. After a successful removal, the product's entry for that user should be gone. The user's ",
+          ", the timestamp when the state of the assignment was last updated. A successful assignment can report \"None\" in the error field. After a successful removal, the product's entry for that user should be gone. The user's ",
           {
             text: "licenseDetails",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-beta",
           },
           " cover directly assigned licenses and those assigned through licensed groups, so the product should be missing there as well. In PowerShell, ",
-          { strong: "Get-MgUserLicenseDetail -UserId" },
-          " with the user's UPN lists them.",
+          { strong: "Get-MgBetaUserLicenseDetail -UserId" },
+          " with the user's object ID lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
         ],
       },
       {
@@ -233,7 +233,11 @@ export const BLOG_POSTS: BlogPost[] = [
             ["Move on to the seat count."],
           ],
           [
-            [{ strong: "assignedByGroup" }, " is null"],
+            [
+              "Active assignment and ",
+              { strong: "assignedByGroup" },
+              " is null",
+            ],
             ["The license is still assigned directly."],
             [
               "Remove it as described in the ",
@@ -245,10 +249,14 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           ],
           [
-            [{ strong: "assignedByGroup" }, " holds a group ID"],
+            [
+              "Active assignment and ",
+              { strong: "assignedByGroup" },
+              " holds a group ID",
+            ],
             ["The user still inherits the license from that group."],
             [
-              "Check the group's members and decide whether to change membership or unassign the group's license. See ",
+              "Check whether the user should leave the group. Unassigning the license from the group affects everyone who gets it through that group. See ",
               {
                 text: "removing a group-based license",
                 href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
@@ -266,15 +274,15 @@ export const BLOG_POSTS: BlogPost[] = [
               { strong: "Billing > Licenses" },
               ", select the product, open the ",
               { strong: "Errors & issues" },
-              " tab, select the user and read the error. After fixing the cause, select ",
+              " tab, select the user and read the error. If the assignment should stay, fix the cause and select ",
               { strong: "Reprocess" },
-              ".",
+              ". Reprocessing tries to apply the license again. If the assignment should end, address the assignment at its source instead.",
             ],
           ],
           [
             ["A direct entry appears after you removed a group license"],
             [
-              "Microsoft describes one case: if a service depends on the removed license, removal can fail or the inherited license can be converted to direct. Its example is Audio Conferencing, which depends on Skype for Business.",
+              "Microsoft gives the example of a user with Audio Conferencing assigned directly. If you remove a group license that supplies Skype for Business, removal can fail or the inherited license can become a direct assignment.",
             ],
             [
               "Remove or reassign the dependent service before you remove the prerequisite.",
@@ -296,32 +304,22 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "h2",
         id: "confirm-seat-count",
-        text: "Confirm the seat count dropped",
+        text: "Compare the assigned seat count",
       },
       {
         type: "p",
         text: [
-          "The number to watch is the count of licenses that have been assigned for the product. In Graph that is ",
-          { strong: "consumedUnits" },
-          " on the product's ",
-          {
-            text: "subscribedSku",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
-          },
-          ". Microsoft lists LicenseAssignment.Read.All as the least privileged permission for listing subscribed SKUs.",
+          "In ",
+          { strong: "Billing > Licenses" },
+          ", find the product and compare its assigned seat count with your baseline. The product row may combine multiple subscriptions with the same product name.",
         ],
       },
       {
-        type: "code",
-        label: "Microsoft Graph PowerShell: assigned count per product",
-        code: "Get-MgSubscribedSku -All | Select-Object SkuPartNumber, SkuId, ConsumedUnits",
-      },
-      {
         type: "p",
         text: [
-          "Note the value before a change and compare it afterwards. If other people were licensed or unlicensed in between, the number does not isolate your change, so rely on the user's own assignment entry for that. In the admin center, the Licenses page can show an aggregate total across all subscriptions with the same product name, while ",
+          "Other assignments and removals can change the total. If the count is inconclusive or you have no baseline, use the user's assignment and license details to verify the removal. For purchased quantities, ",
           { strong: "Your products" },
-          " shows a row per subscription. Compare like with like.",
+          " shows a row per subscription.",
         ],
       },
       {
@@ -336,7 +334,12 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "removal guide",
             href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
           },
-          " has the steps.",
+          " has the steps. Check ",
+          {
+            text: "Microsoft’s subscription rules",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " for when a reduction can take effect.",
         ],
       },
       {
@@ -355,20 +358,30 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Holds." },
-            " Microsoft's former employee guidance says to remove all holds for the user before you remove a license. If authorized people need the mailbox for compliance or legal reasons, it needs an Exchange Online Plan 2 license (or Plan 1 with an Exchange Online Archiving add-on) so a hold can be applied before the mailbox is deleted. See ",
+            " If the mailbox is under a hold or must be preserved, check the retention requirements before changing the license. Microsoft documents an inactive mailbox workflow that applies a hold while the mailbox is correctly licensed, then deletes the corresponding account. See ",
             {
-              text: "Microsoft's step on removing a former employee's license",
-              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee-step-6?view=o365-worldwide",
+              text: "Microsoft’s inactive mailbox guidance",
+              href: "https://learn.microsoft.com/en-us/purview/create-and-manage-inactive-mailboxes",
             },
             ".",
           ],
           [
             { strong: "The 30-day mailbox period." },
-            " When a license is removed, Exchange Online data associated with the account is held for 30 days. After the grace period, the data is deleted and can't be recovered, although content that matches retention labels is retained for discovery. Once the license is removed, the mailbox is also no longer searchable with Content Search or eDiscovery (Premium).",
+            " By default, removing the Exchange Online license disconnects a regular mailbox without a hold immediately. Reassign an Exchange Online license within 30 days to reconnect it before permanent deletion. See ",
+            {
+              text: "Microsoft’s mailbox recovery guidance",
+              href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+            },
+            ". If your tenant has ",
+            {
+              text: "Exchange Online Delicensing Resiliency",
+              href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
+            },
+            " enabled, mailbox access can continue during an additional grace period.",
           ],
           [
             { strong: "OneDrive." },
-            " Microsoft says files in OneDrive for Business are not deleted unless the user is deleted from the admin center or removed through Active Directory synchronization. Decide who needs access before the account goes.",
+            " Removing the license alone does not delete the user's OneDrive files. Review retention and decide who needs access before deleting the account.",
           ],
           [
             { strong: "Installed apps." },
@@ -445,7 +458,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Read what is left.",
             body: [
-              "If the finding stays open after a successful sync, return to the Microsoft checks. The condition it describes, such as a paid assignment on a disabled account, is still present in what Microsoft reported. See ",
+              "If the finding stays open, check that the Microsoft source step completed, then see which paid assignments still match the rule. A different product can keep a disabled account flagged. See ",
               {
                 text: "the detection rules",
                 href: "https://docs.licensemeter.com/findings/rules/",
@@ -467,7 +480,7 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "Reclaim is included in the ",
           { text: "Pro and MSP plans", href: "/pricing" },
-          " and stays off until a workspace Owner connects it. The request page shows each user as Removed, Skipped or Failed, with the reason. It removes only direct assignments and skips a license that now comes through a group, so a Skipped entry is a prompt to repeat the group check above. The findings a removal resolves close as License removed, and a removal can be undone for 14 days. See ",
+          " and stays off until a workspace Owner connects it. The request page shows each user as Removed, Skipped or Failed, with the reason. Reclaim removes only direct assignments and skips a product if the user still receives it through a group. If an entry is Skipped, read the reason before choosing what to check next. The findings a removal resolves close as License removed. Undo is available for 14 days while reclaim stays connected, provided a seat is available. See ",
           {
             text: "the reclaim documentation",
             href: "https://docs.licensemeter.com/findings/reclaim/",
@@ -493,7 +506,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Is the mailbox deleted when the license is removed?" },
-            " Not immediately. Exchange Online data associated with the account is held for 30 days after the license is removed, then deleted.",
+            " By default, a regular Exchange Online mailbox without a hold disconnects immediately when its license is removed. Reassign the license within 30 days to reconnect it before permanent deletion.",
           ],
           [
             { strong: "Does deleting the account release the license?" },
