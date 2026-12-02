@@ -1,116 +1,150 @@
 "use client";
 
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { ChangelogBell } from "~/components/changelog/ChangelogBell";
+import {
+  germanLinks,
+  pricing,
+  productLinks,
+  resourceLinks,
+} from "~/components/marketingNavItems";
+import { SIGN_IN_PAGE } from "~/lib/signIn";
+import { DEMO_BOOKING_URL } from "~/lib/support";
 
-/**
- * Burger menu for the marketing header below sm. The inline nav links move
- * into a canvas drawer so the header keeps only brand + CTA; mirrors the app
- * drawer mechanics (focus moves into the drawer, Tab cycles within the
- * header, document-level Escape, body scroll lock, focus returns to the
- * burger, drawer stays mounted so aria-controls always resolves - Tailwind
- * preflight gives [hidden] display:none !important).
- */
-export const MarketingMobileNav = ({
-  items,
-  navLabel = "Main",
-}: {
-  items: { href: string; label: string }[];
-  navLabel?: string;
-}) => {
+const sheetGroups = [
+  { title: "Product", items: [...productLinks, pricing] },
+  { title: "Resources", items: resourceLinks },
+];
+
+export function MarketingMobileNav() {
+  const german = usePathname().startsWith("/de/");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const burgerRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const burger = burgerRef.current;
-    const container = burger?.closest("header") ?? drawerRef.current;
-    drawerRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        return;
-      }
-      if (e.key !== "Tab" || !container) return;
-      const focusables = Array.from(
-        container.querySelectorAll<HTMLElement>(FOCUSABLE),
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0]!;
-      const last = focusables[focusables.length - 1]!;
-      const active = document.activeElement;
-      const inside =
-        active instanceof HTMLElement && container.contains(active);
-      if (
-        e.shiftKey ? active === first || !inside : active === last || !inside
-      ) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus();
-      }
+    const sheet = dialog.current;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) sheet?.close();
     };
-    document.addEventListener("keydown", handler);
+    desktop.addEventListener("change", closeOnDesktop);
     return () => {
-      document.removeEventListener("keydown", handler);
-      document.body.style.overflow = prevOverflow;
-      burger?.focus();
+      desktop.removeEventListener("change", closeOnDesktop);
     };
   }, [open]);
+
+  const menu = german ? "Menü" : "Menu";
 
   return (
     <>
       <button
-        ref={burgerRef}
-        onClick={() => setOpen((v) => !v)}
+        ref={trigger}
+        type="button"
+        className="marketing-nav-link"
+        aria-haspopup="dialog"
+        aria-controls="marketing-menu-sheet"
         aria-expanded={open}
-        aria-controls="marketing-nav-drawer"
-        aria-label={open ? "Close menu" : "Open menu"}
-        className="text-ink -my-1 -mr-2 flex size-11 cursor-pointer touch-manipulation items-center justify-center lg:hidden"
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+        }}
       >
-        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-          {open ? (
-            <path
-              d="M5 5l10 10M15 5L5 15"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          ) : (
-            <path
-              d="M3 6h14M3 10h14M3 14h14"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          )}
-        </svg>
+        {menu} <Menu size={17} aria-hidden="true" />
       </button>
-      <div
-        id="marketing-nav-drawer"
-        ref={drawerRef}
-        tabIndex={-1}
-        hidden={!open}
-        inert={!open}
-        className="border-line bg-canvas focus-visible:ring-brand absolute inset-x-0 top-full z-40 border-y focus-visible:ring-2 focus-visible:ring-inset lg:hidden"
+      <dialog
+        ref={dialog}
+        id="marketing-menu-sheet"
+        aria-labelledby="marketing-menu-heading"
+        className="marketing-menu-sheet"
+        onClose={() => {
+          setOpen(false);
+          trigger.current?.focus();
+        }}
+        onKeyDown={(event) => {
+          if (
+            event.key !== "Tab" ||
+            (event.target as HTMLElement).closest("dialog") !==
+              event.currentTarget
+          )
+            return;
+          const controls = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              "a[href], button:not([disabled])",
+            ),
+          ).filter((control) => control.getClientRects().length > 0);
+          const edge = event.shiftKey ? controls.at(0) : controls.at(-1);
+          if (event.target === edge) {
+            event.preventDefault();
+            (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
+          }
+        }}
       >
-        <nav aria-label={navLabel} className="py-2">
-          {items.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setOpen(false)}
-              className="text-ink-soft hover:text-ink block px-6 py-3 text-sm font-medium"
+        <div className="marketing-shell">
+          <div className="flex items-center justify-between border-b border-current/15 pb-3">
+            <h2 id="marketing-menu-heading" className="marketing-menu-title">
+              {menu}
+            </h2>
+            <button
+              type="button"
+              onClick={() => dialog.current?.close()}
+              className="marketing-nav-link"
             >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
+              {german ? "Schließen" : "Close"}{" "}
+              <X size={17} aria-hidden="true" />
+            </button>
+          </div>
+          <nav
+            aria-label={german ? "Hauptnavigation" : "Main"}
+            onClick={(event) => {
+              const target = event.target as HTMLElement;
+              if (
+                target.closest("dialog") === dialog.current &&
+                target.closest("a[href]")
+              ) {
+                dialog.current?.close();
+              }
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3 py-5 sm:gap-10">
+              {german
+                ? germanLinks.map(({ href, label }) => (
+                    <Link key={href} href={href} className="marketing-nav-link">
+                      {label}
+                    </Link>
+                  ))
+                : sheetGroups.map(({ title, items }) => (
+                    <div key={title} className="grid content-start">
+                      <h3 className="marketing-menu-caption mb-2">{title}</h3>
+                      {items.map(({ href, label }) => (
+                        <Link
+                          key={href}
+                          href={href}
+                          className="marketing-nav-link"
+                        >
+                          {label}
+                        </Link>
+                      ))}
+                    </div>
+                  ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 border-t border-current/15 pt-3">
+              <a href={SIGN_IN_PAGE} className="marketing-nav-link">
+                {german ? "Anmelden" : "Sign in"}
+              </a>
+              <a href={DEMO_BOOKING_URL} className="marketing-nav-link">
+                {german ? "Demo buchen" : "Book a demo"}
+              </a>
+              <ChangelogBell />
+            </div>
+          </nav>
+        </div>
+      </dialog>
     </>
   );
-};
+}

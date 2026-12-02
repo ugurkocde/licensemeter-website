@@ -27,66 +27,66 @@ export const SignInButtons = ({
   primaryLabel?: string;
   centered?: boolean;
   primaryVariant?: ButtonVariant;
-}) => (
-  <div>
-    <div
-      className={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${centered ? "sm:justify-center" : ""}`}
-    >
-      {signInEnabled ? (
-        <a
-          href={signInHref}
-          className={buttonClass(primaryVariant, "w-full sm:w-auto")}
-        >
-          {primaryLabel}
-        </a>
-      ) : (
-        <Link
-          href="/#get-started"
-          className={buttonClass(primaryVariant, "w-full sm:w-auto")}
-        >
-          Request scan access
-        </Link>
-      )}
-      {demoEnabled && (
-        <form action="/api/auth/demo" method="post">
-          <button className={buttonClass("secondary", "w-full sm:w-auto")}>
+}) => {
+  const width = "w-full sm:w-auto";
+  return (
+    <div>
+      <div
+        className={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${centered ? "sm:justify-center" : ""}`}
+      >
+        {signInEnabled ? (
+          <a href={signInHref} className={buttonClass(primaryVariant, width)}>
+            {primaryLabel}
+          </a>
+        ) : (
+          <Link
+            href="/#get-started"
+            className={buttonClass(primaryVariant, width)}
+          >
+            Request scan access
+          </Link>
+        )}
+        {demoEnabled && (
+          <form action="/api/auth/demo" method="post">
+            <button className={buttonClass("secondary", width)}>
+              Open the sample tenant
+            </button>
+          </form>
+        )}
+        {!demoEnabled && (
+          <Link
+            href="/#sample-tenant"
+            className={buttonClass("secondary", width)}
+          >
             Open the sample tenant
-          </button>
-        </form>
-      )}
-      {!demoEnabled && (
-        <Link
-          href="/#sample-tenant"
-          className={buttonClass("secondary", "w-full sm:w-auto")}
+          </Link>
+        )}
+      </div>
+      {signInEnabled && (
+        <p
+          className={`text-ink-faint mt-3 text-xs ${centered ? "text-center" : ""}`}
         >
-          Open the sample tenant
-        </Link>
+          By signing in you agree to the{" "}
+          <Link href="/terms" className="hover:text-ink underline">
+            Terms
+          </Link>
+          , including the{" "}
+          <Link href="/dpa" className="hover:text-ink underline">
+            data processing agreement
+          </Link>
+          , and the{" "}
+          <Link href="/privacy" className="hover:text-ink underline">
+            privacy policy
+          </Link>
+          .
+        </p>
+      )}
+      {showNote && (
+        <p className="text-ink-faint mt-3 text-xs">
+          Free to use, with no time limit. No credit card, read-only access. The
+          sample tenant needs no account.
+        </p>
       )}
     </div>
-    {signInEnabled && (
-      <p
-        className={`text-ink-faint mt-3 text-xs ${centered ? "text-center" : ""}`}
-      >
-        By signing in you agree to the{" "}
-        <Link href="/terms" className="hover:text-ink underline">
-          Terms
-        </Link>
-        , including the{" "}
-        <Link href="/dpa" className="hover:text-ink underline">
-          data processing agreement
-        </Link>
-        , and the{" "}
-        <Link href="/privacy" className="hover:text-ink underline">
-          privacy policy
-        </Link>
-        .
-      </p>
-    )}
-    {showNote && (
-      <p className="text-ink-faint mt-3 text-xs">
-        Free to use, with no time limit. No credit card, read-only access. The
-        sample tenant needs no account.
-      </p>
-    )}
-  </div>
-);
+  );
+};

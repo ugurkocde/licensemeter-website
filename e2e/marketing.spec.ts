@@ -11,25 +11,19 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("hero logos follow the pointer, settle on exit, and respect reduced motion", async ({
+test("home shows the connector strip below the sample savings", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  const logo = page.locator(".orbit-logo-1");
-  const transform = () =>
-    logo.evaluate((element) => getComputedStyle(element).transform);
-  const resting = await transform();
-  const hero = await page.locator(".orbit-hero").boundingBox();
-  expect(hero).not.toBeNull();
-  await page.mouse.move(hero!.x + hero!.width * 0.85, hero!.y + 150);
-  await expect.poll(transform).not.toBe(resting);
-  await page.mouse.move(1, 1);
-  await expect.poll(transform).toBe(resting);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.mouse.move(hero!.x + hero!.width * 0.85, hero!.y + 150);
-  await expect.poll(transform).toBe("none");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const savings = page.locator("#sample-tenant");
+  const connector = page
+    .locator("#get-started")
+    .getByRole("link", { name: "Microsoft 365", exact: true });
+  await expect(savings).toBeVisible();
+  await expect(connector).toBeVisible();
+  const panel = await savings.boundingBox();
+  const logo = await connector.boundingBox();
+  expect(logo!.y).toBeGreaterThan(panel!.y + panel!.height);
 });
 
 test("home page fits a mobile viewport and menu closes with Escape", async ({
@@ -44,7 +38,7 @@ test("home page fits a mobile viewport and menu closes with Escape", async ({
   );
   expect(overflow).toBeLessThanOrEqual(1);
 
-  const menuButton = page.getByRole("button", { name: "Open menu" });
+  const menuButton = page.getByRole("button", { name: "Menu", exact: true });
   await menuButton.click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -307,7 +301,7 @@ test("connector index ends with a clear next step", async ({ page }) => {
     "Connect what",
   );
   await expect(
-    page.getByRole("link", { name: "Start Free", exact: true }),
+    page.locator("main").getByRole("link", { name: "Start Free", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Review Security" }),
@@ -332,6 +326,14 @@ test("light mode persists under a dark system preference across public and dashb
     ).toBeLessThanOrEqual(1);
   }
   await page.goto("/");
+  await expect(page.locator("header.marketing-header")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(page.locator("#sample-tenant")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
   await page
     .getByRole("button", { name: "Open the sample tenant" })
     .first()
@@ -370,9 +372,10 @@ test("support runs through the form and no third-party chat widget loads", async
     }
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Resources" }).click();
   await page
     .getByRole("navigation", { name: "Main", exact: true })
-    .getByRole("link", { name: "Support", exact: true })
+    .getByRole("link", { name: /^Support/ })
     .click();
   await expect(
     page.getByRole("heading", { name: "Contact support", exact: true }),

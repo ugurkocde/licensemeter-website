@@ -13,9 +13,8 @@ test("self-hosted image uses runtime configuration and opens the sample tenant",
   expect(health.ok()).toBe(true);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main", exact: true });
-  await expect(
-    nav.getByRole("link", { name: "GitHub", exact: true }),
-  ).toHaveAttribute(
+  await nav.getByRole("button", { name: "Resources" }).click();
+  await expect(nav.getByRole("link", { name: /^GitHub/ })).toHaveAttribute(
     "href",
     "https://github.com/ugurkocde/licensemeter-website",
   );
