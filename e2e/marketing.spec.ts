@@ -326,6 +326,14 @@ test("light mode persists under a dark system preference across public and dashb
     ).toBeLessThanOrEqual(1);
   }
   await page.goto("/");
+  await expect(page.locator("header.marketing-header")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(page.locator("#sample-tenant")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
   await page
     .getByRole("button", { name: "Open the sample tenant" })
     .first()

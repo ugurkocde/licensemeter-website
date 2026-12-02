@@ -323,30 +323,6 @@ body {
   color: var(--color-ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  .marketing-design {
-    color-scheme: dark;
-    --marketing-night: #171b23;
-    --color-canvas: color-mix(in srgb, var(--marketing-night), white 5%);
-    --color-card: var(--marketing-night);
-    --color-subtle: color-mix(in srgb, var(--marketing-night), white 8%);
-    --color-line: color-mix(in srgb, var(--marketing-night), white 15%);
-    --color-ink: #f7f8fa;
-    --color-ink-soft: #d0d9d6;
-    --color-ink-faint: color-mix(
-      in srgb,
-      var(--color-ink),
-      var(--marketing-night) 32%
-    );
-    --color-brand-text: var(--color-brand-bright);
-    --color-brand-soft: color-mix(
-      in srgb,
-      var(--color-brand-deep),
-      var(--marketing-night) 45%
-    );
-  }
-}
-
 .marketing-shell {
   width: min(100% - clamp(1.75rem, 8vw, 8rem), 75rem);
   margin-inline: auto;
