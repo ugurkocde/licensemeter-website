@@ -138,7 +138,7 @@ const EN: TrustContent = {
   },
   access: {
     title: "How access works",
-    body: "A Global Administrator grants consent once, through Microsoft's standard admin-consent dialog, for the core connector's application permissions, which are read-only without exception: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. The optional Software Metering module and the optional one-click reclaim (Pro, only LicenseAssignment.ReadWrite.All, which removes licenses after an approved request and restores them on undo) each need their own separate consent. There is no service account, agent or mailbox plugin in your tenant, and you can revoke the application in Entra ID at any time, independently of us. Usage reports are consumed as counts and last-activity dates only: metadata, never content.",
+    body: "A Global Administrator or Privileged Role Administrator grants consent once, through Microsoft's standard admin-consent dialog, for the core connector's application permissions, which are read-only without exception: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. The optional Software Metering module and the optional one-click reclaim (Pro, only LicenseAssignment.ReadWrite.All, which removes licenses after an approved request and restores them on undo) each need their own separate consent. Consent for the connector and for reclaim can be granted only by a Global Administrator or Privileged Role Administrator; Cloud Application Administrators and Application Administrators cannot grant Microsoft Graph application permissions. There is no service account, agent or mailbox plugin in your tenant, and you can revoke the application in Entra ID at any time, independently of us. Usage reports are consumed as counts and last-activity dates only: metadata, never content.",
     linked: {
       pre: "The ",
       linkText: "Security overview",
@@ -460,7 +460,7 @@ const EN: TrustContent = {
         ", which lists every sub-processor and the technical and organisational measures. Transfers outside the EU rely on the EU-US Data Privacy Framework or Standard Contractual Clauses, as listed for each sub-processor above.",
       ],
       [
-        "The LicenseMeter app registrations for sign-in, the Microsoft 365 connector and Software Metering are publisher verified by Microsoft for Ugurlabs UG (haftungsbeschränkt), so the consent dialog shows the verified publisher.",
+        "The LicenseMeter app registrations for sign-in, the Microsoft 365 connector, Software Metering and the optional reclaim app are publisher verified by Microsoft for Ugurlabs UG (haftungsbeschränkt), so the consent dialog shows the verified publisher.",
       ],
     ],
   },
@@ -589,7 +589,7 @@ const DE: TrustContent = {
   },
   access: {
     title: "So funktioniert der Zugriff",
-    body: "Ein globaler Administrator erteilt die Einwilligung einmalig über den standardmäßigen Administrator-Einwilligungsdialog von Microsoft, und zwar für die Anwendungsberechtigungen des Kern-Connectors, die ausnahmslos nur lesend sind: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All und ReportSettings.Read.All. Das optionale Software-Metering-Modul und das optionale Zurückholen von Lizenzen mit einem Klick (Pro, nur LicenseAssignment.ReadWrite.All, das Lizenzen nach einer freigegebenen Anfrage entfernt und beim Rückgängigmachen wiederherstellt) erfordern jeweils eine eigene, separate Einwilligung. Es gibt kein Dienstkonto, keinen Agenten und kein Postfach-Plugin in Ihrem Tenant, und Sie können die Anwendung in Entra ID jederzeit unabhängig von uns widerrufen. Nutzungsberichte werden nur als Zählwerte und Datum der letzten Aktivität verarbeitet: Metadaten, niemals Inhalte.",
+    body: "Ein globaler Administrator oder ein Administrator für privilegierte Rollen erteilt die Einwilligung einmalig über den standardmäßigen Administrator-Einwilligungsdialog von Microsoft, und zwar für die Anwendungsberechtigungen des Kern-Connectors, die ausnahmslos nur lesend sind: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All und ReportSettings.Read.All. Das optionale Software-Metering-Modul und das optionale Zurückholen von Lizenzen mit einem Klick (Pro, nur LicenseAssignment.ReadWrite.All, das Lizenzen nach einer freigegebenen Anfrage entfernt und beim Rückgängigmachen wiederherstellt) erfordern jeweils eine eigene, separate Einwilligung. Die Einwilligung für den Connector und für das Zurückholen von Lizenzen kann nur ein globaler Administrator oder ein Administrator für privilegierte Rollen erteilen. Ein Cloudanwendungsadministrator oder Anwendungsadministrator kann keine Einwilligung für Microsoft-Graph-Anwendungsberechtigungen erteilen. Es gibt kein Dienstkonto, keinen Agenten und kein Postfach-Plugin in Ihrem Tenant, und Sie können die Anwendung in Entra ID jederzeit unabhängig von uns widerrufen. Nutzungsberichte werden nur als Zählwerte und Datum der letzten Aktivität verarbeitet: Metadaten, niemals Inhalte.",
     linked: {
       pre: "Die ",
       linkText: "Sicherheitsübersicht",
@@ -911,7 +911,7 @@ const DE: TrustContent = {
         " abgedeckt, der alle Unterauftragsverarbeiter und die technischen und organisatorischen Maßnahmen aufführt. Übermittlungen außerhalb der EU stützen sich auf das EU-US Data Privacy Framework oder auf Standardvertragsklauseln, wie oben je Unterauftragsverarbeiter angegeben.",
       ],
       [
-        "Die App-Registrierungen von LicenseMeter für die Anmeldung, den Microsoft-365-Connector und das Software Metering sind von Microsoft als Herausgeber Ugurlabs UG (haftungsbeschränkt) verifiziert. Der Einwilligungsdialog zeigt daher den verifizierten Herausgeber an.",
+        "Microsoft hat Ugurlabs UG (haftungsbeschränkt) als Herausgeber der LicenseMeter-App-Registrierungen für die Anmeldung, den Microsoft-365-Connector, Software Metering und die optionale App zum Zurückholen von Lizenzen verifiziert. Der Einwilligungsdialog zeigt daher den verifizierten Herausgeber an.",
       ],
     ],
   },

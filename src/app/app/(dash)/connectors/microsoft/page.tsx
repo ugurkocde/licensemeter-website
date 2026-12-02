@@ -232,8 +232,9 @@ const AccessLostNotice = ({
         </div>
       ) : (
         <p className="text-ink-soft">
-          Ask a workspace admin who is a Global Administrator of this tenant to
-          grant admin consent again on this page.
+          Ask a workspace admin who is a Global Administrator or Privileged Role
+          Administrator of this tenant to grant admin consent again on this
+          page.
         </p>
       )}
     </div>
