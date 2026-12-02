@@ -17,7 +17,7 @@ You need a LicenseMeter identity and access to the workspace you intend to use. 
 | Contract prices and currency | Default prices are estimates. Prepare the monthly equivalent per seat for your products. |
 | Authorized CSV exports, if using import | A user export is required; a usage export is optional. Each file must be 5 MB or smaller. |
 
-For Microsoft's requirements, see [granting tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent). A Privileged Role Administrator can grant Microsoft Graph application permissions; the product also supports the Global Administrator consent path. Application Administrator and Cloud Application Administrator alone cannot approve Microsoft Graph application permissions.
+For Microsoft's requirements, see [granting tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent). A Global Administrator or Privileged Role Administrator can grant Microsoft Graph application permissions. Application Administrator and Cloud Application Administrator alone cannot approve Microsoft Graph application permissions.
 
 ## Choose a data route
 
