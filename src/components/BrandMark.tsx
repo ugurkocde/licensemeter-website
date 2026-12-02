@@ -7,6 +7,7 @@
  */
 const PALETTES = {
   light: { bars: "#0c1a17", strike: "#f59e0b" },
+  dark: { bars: "#f8fafc", strike: "#f59e0b" },
 } as const;
 
 export const BrandMark = ({

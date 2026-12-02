@@ -25,7 +25,7 @@ export function HeroNavD(action: LandingActionProps) {
           <div className="hp-d-proof" id="sample-tenant">
             <p className="hp-d-kicker">Unused licenses in the sample tenant</p>
             <div className="hp-d-number">
-              <SampleTotal currency="EUR" />
+              <SampleTotal />
             </div>
             <p className="hp-d-period">per month</p>
             <p className="hp-d-facts">

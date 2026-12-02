@@ -49,11 +49,19 @@ function NavLink({
   );
 }
 
-function Brand({ markOnly = false }: { markOnly?: boolean }) {
+function Brand({
+  tone = "light",
+  hideWordmarkOnMobile = false,
+}: {
+  tone?: "light" | "dark";
+  hideWordmarkOnMobile?: boolean;
+}) {
   return (
     <Link href="/" aria-label="LicenseMeter home" className="hp-brand">
-      <BrandMark size={23} />
-      {!markOnly && <span>LicenseMeter</span>}
+      <BrandMark size={23} tone={tone} />
+      <span className={hideWordmarkOnMobile ? "hidden sm:inline" : undefined}>
+        LicenseMeter
+      </span>
     </Link>
   );
 }
@@ -129,7 +137,7 @@ function MenuSheet({
       >
         <div className="hp-shell">
           <div className="flex items-center justify-between border-b border-current/15 pb-3">
-            <h2 id="hero-menu-heading" className="text-xl font-medium">
+            <h2 id="hero-menu-heading" className="hp-sheet-title">
               Menu
             </h2>
             <button
@@ -329,7 +337,7 @@ function PillNav() {
         }}
       >
         <div className="hp-nav-row hp-pill-row">
-          <Brand markOnly />
+          <Brand tone="dark" hideWordmarkOnMobile />
           <div className="hidden items-center gap-5 sm:flex">
             <button
               type="button"
@@ -403,7 +411,7 @@ export function PreviewNav({ variant }: { variant: "a" | "b" | "c" | "d" }) {
       }
     >
       <div className="hp-shell hp-nav-row">
-        <Brand />
+        <Brand tone={variant === "d" ? "dark" : "light"} />
         <div className="flex shrink-0 items-center gap-3 sm:gap-7">
           {variant === "c" ? (
             <nav

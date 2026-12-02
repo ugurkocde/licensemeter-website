@@ -43,7 +43,7 @@ export function HeroNavA(action: LandingActionProps) {
               <p className="hp-total">
                 <SampleTotal />
               </p>
-              <p className="text-ink-soft text-sm">
+              <p className="text-ink-soft text-[13px]">
                 per month in the sample tenant
               </p>
               <SampleLink />

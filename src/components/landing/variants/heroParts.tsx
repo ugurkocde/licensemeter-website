@@ -59,12 +59,8 @@ export function SampleLink({
   );
 }
 
-export function SampleTotal({ currency = "€" }: { currency?: string }) {
-  return (
-    <>
-      {currency} {demoEuros(DEMO_FIGURES.monthlyWasteCents)}
-    </>
-  );
+export function SampleTotal() {
+  return <>€ {demoEuros(DEMO_FIGURES.monthlyWasteCents)}</>;
 }
 
 export function FindingsTable() {
