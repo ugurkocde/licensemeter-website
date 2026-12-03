@@ -9,7 +9,7 @@ import { shouldOpenInModal } from "~/components/demo/shouldOpenInModal";
 import { buttonClass } from "~/components/ui";
 import { DEMO_BOOKING_URL, DEMO_EMBED_URL } from "~/lib/support";
 
-type Placement = "header" | "menu" | "hero";
+type Placement = "header" | "menu" | "hero" | "pricing" | "msp" | "landing";
 
 function isBackdropEvent(event: React.MouseEvent<HTMLDialogElement>) {
   if (event.target !== event.currentTarget) return false;
@@ -179,6 +179,41 @@ export function DemoBookingProvider({
   );
 }
 
+export function DemoLink({
+  placement,
+  className,
+  children,
+}: {
+  placement: Placement;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const booking = useContext(DemoBookingContext);
+  const trackClick = () => track("Demo click", { placement });
+
+  return (
+    <a
+      href={DEMO_BOOKING_URL}
+      aria-haspopup="dialog"
+      data-analytics-event="Demo click"
+      data-analytics-placement={placement}
+      className={className}
+      onClick={(event) => {
+        if (booking && shouldOpenInModal(event)) {
+          event.preventDefault();
+          booking.open(placement, event.currentTarget);
+        }
+        trackClick();
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) trackClick();
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 export function DemoButton({
   placement,
   label,
@@ -191,28 +226,14 @@ export function DemoButton({
   className?: string;
 }) {
   const booking = useContext(DemoBookingContext);
-  const trackClick = () => track("Demo click", { placement });
 
   return (
-    <a
-      href={DEMO_BOOKING_URL}
-      aria-haspopup="dialog"
-      data-analytics-event="Demo click"
-      data-analytics-placement={placement}
+    <DemoLink
+      placement={placement}
       className={buttonClass(
         "secondary",
         `demo-booking-button demo-booking-button-${size} ${className}`,
       )}
-      onClick={(event) => {
-        if (booking && shouldOpenInModal(event)) {
-          event.preventDefault();
-          booking.open(placement, event.currentTarget);
-        }
-        trackClick();
-      }}
-      onAuxClick={(event) => {
-        if (event.button === 1) trackClick();
-      }}
     >
       <span className="demo-booking-button-icon">
         <CalendarDays size={16} aria-hidden="true" />
@@ -220,6 +241,6 @@ export function DemoButton({
       <span className="relative">
         {label ?? (booking?.german ? "Demo buchen" : "Book a demo")}
       </span>
-    </a>
+    </DemoLink>
   );
 }

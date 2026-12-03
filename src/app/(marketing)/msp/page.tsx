@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
+import { DemoLink } from "~/components/demo/DemoBooking";
 import { buttonClass } from "~/components/ui";
 import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
-import { DEMO_BOOKING_URL, SUPPORT_MAILTO } from "~/lib/support";
+import { SUPPORT_MAILTO } from "~/lib/support";
 
 export const metadata: Metadata = {
   title: "For MSPs",
@@ -109,12 +110,12 @@ const Ctas = ({
         </button>
       </form>
     )}
-    <a
-      href={DEMO_BOOKING_URL}
+    <DemoLink
+      placement="msp"
       className={buttonClass("secondary", "w-full sm:w-auto")}
     >
       Book a demo
-    </a>
+    </DemoLink>
     {signInOk && (
       <a
         href={SUPPORT_MAILTO}

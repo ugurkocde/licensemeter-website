@@ -9,12 +9,12 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { SignInButtons } from "~/components/SignInButtons";
+import { DemoLink } from "~/components/demo/DemoBooking";
 import { FeatureShowcase } from "~/components/landing/FeatureShowcase";
 import { PricingTeaser } from "~/components/landing/PricingTeaser";
 import { Reveal } from "~/components/landing/Reveal";
 import { Testimonial } from "~/components/landing/Testimonial";
 import { buttonClass } from "~/components/ui";
-import { DEMO_BOOKING_URL } from "~/lib/support";
 
 const STEPS = [
   {
@@ -226,12 +226,12 @@ export function LandingSections({
             >
               See what Pro and MSP add
             </Link>
-            <a
-              href={DEMO_BOOKING_URL}
+            <DemoLink
+              placement="landing"
               className="text-ink-soft hover:text-ink -my-3 py-3 underline underline-offset-4"
             >
               Book a 30-minute demo
-            </a>
+            </DemoLink>
           </p>
         </div>
       </section>

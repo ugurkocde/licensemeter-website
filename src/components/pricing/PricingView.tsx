@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { MeteringSample } from "~/components/blog/MeteringSample";
+import { DemoLink } from "~/components/demo/DemoBooking";
 
 import {
   marketplaceOfferUrl,
@@ -35,7 +36,7 @@ import {
 } from "~/lib/pricingContent";
 import { ANNOUNCED_POST } from "~/lib/blog";
 import { planName } from "~/lib/planLabel";
-import { DEMO_BOOKING_URL, SUPPORT_MAILTO } from "~/lib/support";
+import { SUPPORT_MAILTO } from "~/lib/support";
 import { UPGRADE_PATH } from "~/lib/upgrade";
 
 /**
@@ -807,12 +808,12 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
             >
               {c.cta.talk}
             </a>
-            <a
-              href={DEMO_BOOKING_URL}
+            <DemoLink
+              placement="pricing"
               className="inline-flex min-h-12 touch-manipulation items-center justify-center rounded-xl border border-white/30 px-5 py-3 text-[15px] font-medium text-white transition hover:border-white"
             >
               {c.cta.demo}
-            </a>
+            </DemoLink>
           </div>
         </div>
       </section>

@@ -112,6 +112,65 @@ test("mobile booking replaces the menu and restores focus to its trigger", async
   await expect(menu).toBeFocused();
 });
 
+for (const { path, placement, label, heading } of [
+  {
+    path: "/pricing",
+    placement: "pricing",
+    label: "Book a demo",
+    heading: "Book a 30-minute demo",
+  },
+  {
+    path: "/de/pricing",
+    placement: "pricing",
+    label: "Demo buchen",
+    heading: "30-minütige Demo buchen",
+  },
+  {
+    path: "/msp",
+    placement: "msp",
+    label: "Book a demo",
+    heading: "Book a 30-minute demo",
+  },
+  {
+    path: "/",
+    placement: "landing",
+    label: "Book a 30-minute demo",
+    heading: "Book a 30-minute demo",
+  },
+]) {
+  test(`demo link on ${path} opens the booking dialog`, async ({ page }) => {
+    await page.route("https://cal.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<p>Calendar</p>" }),
+    );
+    await page.goto(path);
+
+    const triggers = page
+      .locator("main")
+      .getByRole("link", { name: label, exact: true });
+    await expect(triggers).toHaveCount(path === "/msp" ? 2 : 1);
+    const dialog = page.getByRole("dialog", { name: heading });
+    for (const trigger of await triggers.all()) {
+      await expect(trigger).toHaveAttribute(
+        "href",
+        "https://cal.com/ugur-koc/licensemeter-demo",
+      );
+      await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+      await expect(trigger).toHaveAttribute(
+        "data-analytics-event",
+        "Demo click",
+      );
+      await expect(trigger).toHaveAttribute(
+        "data-analytics-placement",
+        placement,
+      );
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
+}
+
 test("home metadata and conversion labels describe the product consistently", async ({
   page,
 }) => {
