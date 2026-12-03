@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 
+export const OG_SIZE = { width: 1200, height: 630 };
+export const HOME_OG_TITLE = "They left the company. Their licenses didn't.";
+
 type ArticleMetadata = {
   type: "article";
   publishedTime?: string;
@@ -20,6 +23,16 @@ export function socialMetadata(
   path: string,
   article?: ArticleMetadata,
 ): Pick<Metadata, "openGraph" | "twitter"> {
+  // The home page is in a route group while its image is at the app root.
+  // The other pages use their colocated Open Graph image for both platforms.
+  const homeImage =
+    path === "/"
+      ? {
+          url: "/opengraph-image",
+          ...OG_SIZE,
+          alt: HOME_OG_TITLE,
+        }
+      : undefined;
   return {
     openGraph: {
       ...(article ?? { type: "website" as const }),
@@ -27,21 +40,14 @@ export function socialMetadata(
       title,
       description,
       url: path,
-      images: [
-        {
-          url: "/opengraph-image",
-          width: 1200,
-          height: 630,
-          alt: "LicenseMeter: they left the company, their licenses didn't",
-        },
-      ],
+      ...(homeImage && { images: [homeImage] }),
     },
     twitter: {
       card: "summary_large_image",
       creator: "@ugurkocde",
+      ...(homeImage && { images: [homeImage] }),
       title,
       description,
-      images: ["/opengraph-image"],
     },
   };
 }

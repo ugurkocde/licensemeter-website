@@ -35,15 +35,26 @@ function expectSocialCard(
     description,
     url: path,
     siteName: "LicenseMeter",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
   });
   expect(metadata.twitter).toMatchObject({
     title,
     description,
     card: "summary_large_image",
     creator: "@ugurkocde",
-    images: ["/opengraph-image"],
   });
+  if (path === "/") {
+    const image = {
+      url: "/opengraph-image",
+      width: 1200,
+      height: 630,
+      alt: "They left the company. Their licenses didn't.",
+    };
+    expect(metadata.openGraph?.images).toEqual([image]);
+    expect(metadata.twitter?.images).toEqual([image]);
+  } else {
+    expect(metadata.openGraph).not.toHaveProperty("images");
+    expect(metadata.twitter).not.toHaveProperty("images");
+  }
   expect(title.length, path).toBeLessThanOrEqual(70);
   expect(description.length, path).toBeLessThanOrEqual(160);
 }
@@ -119,6 +130,43 @@ describe("public metadata", () => {
         type: "article",
         authors: [author.url],
       });
+    }
+  });
+
+  it("adds a page-specific title and dimensions to every dynamic card", async () => {
+    const { BLOG_POSTS } = await import("~/lib/blog");
+    const { WASTE_EXPLAINERS } = await import("./(marketing)/waste/content");
+    const blogImages =
+      await import("./(marketing)/blog/[slug]/opengraph-image");
+    const wasteImages =
+      await import("./(marketing)/waste/[slug]/opengraph-image");
+
+    for (const { entries, images } of [
+      { entries: BLOG_POSTS, images: blogImages },
+      {
+        entries: WASTE_EXPLAINERS.map(({ slug, h1: title }) => ({
+          slug,
+          title,
+        })),
+        images: wasteImages,
+      },
+    ]) {
+      expect(images.generateStaticParams().map(({ slug }) => slug)).toEqual(
+        entries.map(({ slug }) => slug),
+      );
+      for (const { slug, title } of entries) {
+        expect(
+          await images.generateImageMetadata({
+            params: Promise.resolve({ slug }),
+          }),
+        ).toEqual([
+          expect.objectContaining({
+            alt: title,
+            contentType: "image/png",
+            size: { width: 1200, height: 630 },
+          }),
+        ]);
+      }
     }
   });
 
