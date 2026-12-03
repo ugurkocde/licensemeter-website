@@ -10,6 +10,7 @@ import { LandingSections } from "~/components/landing/LandingSections";
 import { HomeHero } from "~/components/landing/HomeHero";
 import { PLAN_PRICES } from "~/lib/pricing";
 import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_TITLE } from "~/lib/site";
+import { socialMetadata } from "~/lib/socialMetadata";
 
 const BASE = publicSiteUrl();
 
@@ -17,19 +18,7 @@ export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: "LicenseMeter",
-    url: BASE,
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-  },
-  twitter: {
-    card: "summary_large_image",
-    creator: "@ugurkocde",
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-  },
+  ...socialMetadata(SITE_TITLE, SITE_DESCRIPTION, "/"),
 };
 
 /* Page-level JSON-LD describes the application and the plans it is sold

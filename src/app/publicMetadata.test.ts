@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,11 +24,36 @@ const jsonLd = (html: string) => {
   return JSON.parse(script![1]!) as { "@graph": Record<string, unknown>[] };
 };
 
+function expectSocialCard(
+  metadata: Metadata,
+  path: string,
+  title: string,
+  description: string,
+) {
+  expect(metadata.openGraph).toMatchObject({
+    title,
+    description,
+    url: path,
+    siteName: "LicenseMeter",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
+  });
+  expect(metadata.twitter).toMatchObject({
+    title,
+    description,
+    card: "summary_large_image",
+    creator: "@ugurkocde",
+    images: ["/opengraph-image"],
+  });
+  expect(title.length, path).toBeLessThanOrEqual(70);
+  expect(description.length, path).toBeLessThanOrEqual(160);
+}
+
 describe("public metadata", () => {
   it("uses the hosted origin for canonicals, hreflang and Open Graph", async () => {
     const { metadata: layout } = await import("./layout");
     const { metadata: germanPricing } =
       await import("./(marketing)/de/pricing/page");
+    const { SITE_TITLE, SITE_DESCRIPTION } = await import("~/lib/site");
     const { metadata: home } = await import("./(marketing)/page");
 
     expect(layout.metadataBase?.origin).toBe(hosted);
@@ -42,7 +68,58 @@ describe("public metadata", () => {
       de: "/de/pricing",
       "x-default": "/pricing",
     });
-    expect(home.openGraph?.url).toBe(hosted);
+    expect(new URL(home.openGraph!.url!, layout.metadataBase!).origin).toBe(
+      hosted,
+    );
+    expectSocialCard(home, "/", SITE_TITLE, SITE_DESCRIPTION);
+  });
+
+  it("uses page-specific social metadata on the FAQ", async () => {
+    const { metadata } = await import("./(marketing)/faq/page");
+
+    expectSocialCard(
+      metadata,
+      "/faq",
+      "FAQ | LicenseMeter",
+      metadata.description!,
+    );
+  });
+
+  it("uses page-specific social metadata on all waste explainers", async () => {
+    const { WASTE_EXPLAINERS } = await import("./(marketing)/waste/content");
+    const { generateMetadata } =
+      await import("./(marketing)/waste/[slug]/page");
+
+    for (const { slug, metaTitle, metaDescription } of WASTE_EXPLAINERS) {
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ slug }),
+      });
+      expect(metadata.title).toBe(metaTitle);
+      expectSocialCard(
+        metadata,
+        `/waste/${slug}`,
+        `${metaTitle} | LicenseMeter`.length <= 70
+          ? `${metaTitle} | LicenseMeter`
+          : metaTitle,
+        metaDescription,
+      );
+    }
+  });
+
+  it("uses page-specific social metadata on all blog posts", async () => {
+    const { BLOG_POSTS } = await import("~/lib/blog");
+    const { generateMetadata } = await import("./(marketing)/blog/[slug]/page");
+
+    for (const { slug, title, description, author } of BLOG_POSTS) {
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ slug }),
+      });
+      expectSocialCard(metadata, `/blog/${slug}`, title, description);
+      expect(metadata.openGraph).toMatchObject({
+        type: "article",
+        authors: [author.url],
+      });
+    }
   });
 
   it("uses the public override for discovery files", async () => {
