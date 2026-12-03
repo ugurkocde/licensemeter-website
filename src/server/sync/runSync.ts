@@ -72,7 +72,10 @@ import { emailEnabled } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
 import { leakAlertMessage } from "~/server/leakAlertMessage";
 import { pickLeakFindings } from "~/server/leakAlerts";
-import { isAppAuthError } from "~/lib/msAuthError";
+import {
+  classifyMsAuthError,
+  CONSENT_MISSING_VERIFY_ERROR,
+} from "~/lib/msAuthError";
 import { notifyOps } from "~/server/ops";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
@@ -316,18 +319,29 @@ export const runSync = async (
   // Graph credential: the Microsoft steps are recorded as skipped and the run
   // continues with the connector steps and the analysis. Same condition as
   // resolveMsCredential's "no Microsoft tenant connected" rejection.
+  const connection = tenant.isDemo
+    ? undefined
+    : await db.query.msConnections.findFirst({
+        where: eq(msConnections.tenantId, tenantId),
+        columns: { mode: true, lastVerifyError: true },
+      });
   const hasMicrosoft =
     Boolean(clientOverride) ||
     tenant.isDemo ||
     tenant.tid !== null ||
-    (await db.query.msConnections.findFirst({
-      where: eq(msConnections.tenantId, tenantId),
-    })) !== undefined;
+    Boolean(connection);
+  const consentMissing =
+    connection?.mode === "managed" &&
+    connection.lastVerifyError === CONSENT_MISSING_VERIFY_ERROR;
   const client: GraphClient | null = hasMicrosoft
     ? (clientOverride ??
       (tenant.isDemo
         ? new DemoGraphClient()
-        : await msGraphClientForTenant(tenant, deadline)))
+        : await msGraphClientForTenant(
+            tenant,
+            deadline,
+            consentMissing ? { waits: [] } : undefined,
+          )))
     : null;
 
   // Fail runs stuck in "running" (crashed process) so the lock cannot
@@ -455,7 +469,7 @@ export const runSync = async (
         record({
           step: "subscribedSkus",
           status: "failed",
-          message: errText(err),
+          message: errText(err, { log: false }),
           durationMs: since(started),
         });
         throw err; // critical: nothing useful without SKUs
@@ -522,7 +536,7 @@ export const runSync = async (
         record({
           step: "users",
           status: "failed",
-          message: errText(err),
+          message: errText(err, { log: false }),
           durationMs: since(started),
         });
         throw err; // critical
@@ -1484,12 +1498,33 @@ export const runSync = async (
         .where(eq(syncRuns.id, runId));
       return { runId, status: "partial", steps };
     }
-    const message = errText(err);
-    // App-only auth failure (expired/revoked BYO secret or certificate, or
-    // managed re-consent needed): record a clean, non-leaking marker on the
-    // connection so the dashboard can prompt a re-enter, without crashing the
-    // run. The nightly cron catches per-tenant and continues.
-    if (!tenant.isDemo && isAppAuthError(message)) {
+    const message = errText(err, { log: false });
+    const authError = classifyMsAuthError(message);
+    const failedConnection =
+      !tenant.isDemo && authError === "consent_missing"
+        ? await db.query.msConnections.findFirst({
+            where: eq(msConnections.tenantId, tenantId),
+            columns: { mode: true, lastVerifyError: true },
+          })
+        : undefined;
+    const managedConsentMissing = failedConnection?.mode === "managed";
+    let newlyMissing = false;
+    if (managedConsentMissing) {
+      if (failedConnection.lastVerifyError !== CONSENT_MISSING_VERIFY_ERROR) {
+        const updated = await db
+          .update(msConnections)
+          .set({ lastVerifyError: CONSENT_MISSING_VERIFY_ERROR })
+          .where(
+            and(
+              eq(msConnections.tenantId, tenantId),
+              eq(msConnections.mode, "managed"),
+              sql`${msConnections.lastVerifyError} is distinct from ${CONSENT_MISSING_VERIFY_ERROR}`,
+            ),
+          )
+          .returning({ tenantId: msConnections.tenantId });
+        newlyMissing = updated.length > 0;
+      }
+    } else if (!tenant.isDemo && authError) {
       await db
         .update(msConnections)
         .set({
@@ -1508,13 +1543,18 @@ export const runSync = async (
         finishedAt: new Date(),
       })
       .where(eq(syncRuns.id, runId));
-    void notifyOps(
-      `sync FAILED for workspace ${tenantId}: ${opsErrorText(err)}`,
-      {
-        key: `sync:${tenantId}`,
-        cooldownMs: 30 * 60 * 1000,
-      },
-    );
+    if (newlyMissing) {
+      void notifyOps(
+        `Admin consent is missing for workspace ${tenantId}. Nightly sync is paused until consent is granted again, with a weekly re-check.`,
+        { key: `sync:consent-missing:${tenantId}` },
+      );
+    } else if (!managedConsentMissing) {
+      errText(err);
+      void notifyOps(
+        `sync FAILED for workspace ${tenantId}: ${opsErrorText(err)}`,
+        { key: `sync:${tenantId}`, cooldownMs: 30 * 60 * 1000 },
+      );
+    }
     return { runId, status: "failed", steps };
   }
 };

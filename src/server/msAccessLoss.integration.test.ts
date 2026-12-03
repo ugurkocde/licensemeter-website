@@ -79,6 +79,17 @@ describe("loadAccessLoss", () => {
     expect((await loadAccessLoss(tenant.id)).cause).toBe("consent");
   });
 
+  it("uses the consent code without an invalid_client prefix", async () => {
+    await run("2026-11-02T03:00:00Z", "failed", "AADSTS65001");
+    expect((await loadAccessLoss(tenant.id)).cause).toBe("consent");
+  });
+
+  it("leaves generic authentication failures unexplained", async () => {
+    await run("2026-11-01T03:00:00Z", "failed", CONSENT);
+    await run("2026-11-02T03:00:00Z", "failed", "invalid_client");
+    expect((await loadAccessLoss(tenant.id)).cause).toBe("unknown");
+  });
+
   it("suggests no remedy without authentication evidence", async () => {
     await run("2026-11-02T03:00:00Z", "failed", NETWORK);
     expect(await loadAccessLoss(tenant.id)).toEqual({

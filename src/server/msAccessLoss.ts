@@ -1,9 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import {
-  APP_AUTH_ERROR_PATTERN,
-  isConnectorCredentialError,
-} from "~/lib/msAuthError";
+import { APP_AUTH_ERROR_PATTERN, classifyMsAuthError } from "~/lib/msAuthError";
 import { db } from "~/server/db";
 import { syncRuns } from "~/server/db/schema";
 
@@ -11,8 +8,7 @@ import { syncRuns } from "~/server/db/schema";
  * Why a managed Microsoft connection lost access, for the connector page.
  * "consent": the tenant side (enterprise app removed, consent revoked), fixed
  * by granting admin consent again. "connector": LicenseMeter's own connector
- * credential was rejected, which consent cannot fix. "unknown": no failed run
- * carries an authentication error any more, so no remedy is suggested.
+ * credential was rejected. "unknown": the run history gives no specific cause.
  */
 export type AccessLossCause = "consent" | "connector" | "unknown";
 
@@ -50,12 +46,14 @@ export const loadAccessLoss = async (tenantId: string): Promise<AccessLoss> => {
       columns: { error: true },
     }),
   ]);
+  const authError = classifyMsAuthError(authFailure?.error);
   return {
     lastSyncedAt: synced?.finishedAt ?? null,
-    cause: !authFailure
-      ? "unknown"
-      : isConnectorCredentialError(authFailure.error)
-        ? "connector"
-        : "consent",
+    cause:
+      authError === "consent_missing"
+        ? "consent"
+        : authError === "connector_credential"
+          ? "connector"
+          : "unknown",
   };
 };

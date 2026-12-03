@@ -125,6 +125,21 @@ describe("parseRetryAfter", () => {
 });
 
 describe("service principal propagation on the sync path", () => {
+  it("fails on the first token rejection when propagation waits are disabled", async () => {
+    const error = new Error(
+      "AADSTS7000229: missing service principal in the tenant",
+    );
+    mocks.mint.mockRejectedValue(error);
+    const client = new MsGraphClient(
+      managedCred(crypto.randomUUID()),
+      undefined,
+      { waits: [] },
+    );
+
+    await expect(client.getSubscribedSkus()).rejects.toThrow(error.message);
+    expect(mocks.mint).toHaveBeenCalledTimes(1);
+  });
+
   it("discards the identity-less token, mints a fresh one and finishes the sync", async () => {
     vi.useFakeTimers();
     stubSkusFetch();

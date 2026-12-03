@@ -153,22 +153,23 @@ const SupportLink = () => (
 /** Heading and explanation per cause; see loadAccessLoss for the causes. */
 const ACCESS_LOST_COPY: Record<
   AccessLossCause,
-  { title: string; until: string; why: string }
+  { title: string; syncStatus: string; why: string }
 > = {
   consent: {
     title:
-      "Microsoft no longer accepts LicenseMeter\u2019s access to this tenant",
-    until: "access is restored",
+      "Admin consent for LicenseMeter is missing or was removed in your tenant",
+    syncStatus:
+      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week.",
     why: "This usually means the LicenseMeter Connector app was removed from Enterprise applications in Microsoft Entra, or its admin consent was revoked.",
   },
   connector: {
     title: "LicenseMeter could not sign in to Microsoft for this workspace",
-    until: "this is fixed",
+    syncStatus: "The nightly sync is failing until this is fixed.",
     why: "The problem is with LicenseMeter\u2019s own connector credential, not your tenant, so nothing needs to change in Microsoft Entra.",
   },
   unknown: {
     title: "LicenseMeter could not sign in to Microsoft for this workspace",
-    until: "this is fixed",
+    syncStatus: "The nightly sync is failing until this is fixed.",
     why: "Microsoft rejected the sign-in, and the recent sync history does not show why.",
   },
 };
@@ -199,14 +200,15 @@ const AccessLostNotice = ({
       <div className="flex flex-col gap-1">
         <p className="text-danger-text font-medium">{copy.title}</p>
         <p className="text-ink-soft">
-          The nightly sync stops until {copy.until}
+          {copy.syncStatus}
           {lastSyncedAt ? (
             <>
-              ; the figures shown are from the last successful sync on{" "}
-              {fmtDate(lastSyncedAt)}
+              {" "}
+              The figures shown are from the last successful sync on{" "}
+              {fmtDate(lastSyncedAt)}.
             </>
-          ) : null}
-          . {copy.why}
+          ) : null}{" "}
+          {copy.why}
         </p>
       </div>
       {cause !== "consent" ? (
@@ -224,8 +226,8 @@ const AccessLostNotice = ({
             </ButtonAnchor>
           </div>
           <p className="text-ink-faint text-xs">
-            Needs a Global Administrator or Privileged Role Administrator of
-            this tenant. Your workspace, prices and settings stay as they are,
+            A Global Administrator or Privileged Role Administrator can grant it
+            again here. Your workspace, prices and settings stay as they are,
             and a fresh sync starts right after. If the consent fails or the
             sync still does not resume, <SupportLink />.
           </p>

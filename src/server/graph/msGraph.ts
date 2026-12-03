@@ -703,6 +703,7 @@ export class MsGraphClient implements GraphClient {
   constructor(
     private readonly cred: MsCredential,
     deadline: number = requestDeadline(),
+    private readonly tokenOptions: Pick<AcquireTokenOptions, "waits"> = {},
   ) {
     this.deadline = deadline;
   }
@@ -724,7 +725,10 @@ export class MsGraphClient implements GraphClient {
     { retryDenied = false }: { retryDenied?: boolean } = {},
   ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      const token = await acquireToken(this.cred, { deadline });
+      const token = await acquireToken(this.cred, {
+        ...this.tokenOptions,
+        deadline,
+      });
       try {
         return await run(token);
       } catch (err) {
