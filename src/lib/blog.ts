@@ -63,7 +63,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "check-microsoft-365-copilot-usage",
     title: "How to check who is using their Microsoft 365 Copilot license",
     description:
-      "Check which licensed users actively use Microsoft 365 Copilot: read the admin center Copilot usage report, query Microsoft Graph, handle concealed names and join with current assignments.",
+      "Check who uses Microsoft 365 Copilot with the admin center usage report. Handle concealed names and match usage to current license assignments.",
     excerpt:
       "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center under Reports > Usage or query the Microsoft Graph Copilot usage user detail report. Then join those last activity dates with your current Copilot license assignments, because the user table includes everyone licensed over the past 180 days and activity alone does not prove whether a seat should be reassigned.",
     publishedOn: "2026-12-03",
@@ -652,7 +652,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title:
       "How to verify a Microsoft 365 license was removed after offboarding",
     description:
-      "Confirm a leaver's Microsoft 365 license was released: check whether it was direct or group-based, read the assignment state and errors, confirm the seat count, then verify in LicenseMeter.",
+      "Confirm a leaver's Microsoft 365 license was released: check direct or group assignment, review its state and errors, and verify in LicenseMeter.",
     excerpt:
       "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
     publishedOn: "2026-12-02",
@@ -1120,7 +1120,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "find-unused-microsoft-365-licenses",
     title: "How to find unused Microsoft 365 licenses",
     description:
-      "Find unused Microsoft 365 licenses three ways: the admin center reports, Microsoft Graph and PowerShell, or LicenseMeter. Required permissions, limits and a comparison table.",
+      "Find unused Microsoft 365 licenses with admin center reports, Microsoft Graph and PowerShell, or LicenseMeter. Compare permissions and limits.",
     excerpt:
       "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page, the Active users report and the Entra user list show the inputs, and you join them by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in from a single users query. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
     publishedOn: "2026-12-01",
@@ -1673,7 +1673,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "microsoft-365-license-review-before-renewal",
     title: "How to prepare a Microsoft 365 license review before renewal",
     description:
-      "Find the date you can still reduce Microsoft 365 seats, refresh your data, shortlist candidates, check Exchange retention and record the decision before renewal.",
+      "Find the last date to reduce Microsoft 365 seats, refresh data, shortlist candidates, check Exchange retention and record the decision before renewal.",
     excerpt:
       "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
     publishedOn: "2026-12-01",
@@ -2359,7 +2359,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     title:
       "How to turn a Microsoft 365 license audit into a reclamation checklist",
     description:
-      "Turn Microsoft 365 license audit findings into safe removals: confirm evidence, record an owner, check group licenses and mailboxes, remove, verify and keep an undo path.",
+      "Turn Microsoft 365 audit findings into safe removals: confirm evidence, name an owner, check group licenses and mailboxes, remove, verify and plan for undo.",
     excerpt:
       "To turn a Microsoft 365 license audit into a reclamation checklist, treat each finding as a candidate rather than an instruction. Confirm the evidence and business context, record an owner and a decision, check how the license is assigned and what mailbox data depends on it, then remove it and verify the result after the next sync. Keep a record of the previous assignments so a removal can be reversed.",
     publishedOn: "2026-11-29",
@@ -2779,7 +2779,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "microsoft-graph-licenseassignment-read-all",
     title: 'What the "Read all license assignments" Graph permission allows',
     description:
-      "LicenseAssignment.Read.All lets an app read license assignments for users and groups. See its limits, a read-only license review set, and how to check a grant in Entra.",
+      "See the limits of LicenseAssignment.Read.All, the permissions for a read-only license review, and how to check a grant in Entra.",
     excerpt:
       "LicenseAssignment.Read.All is a Microsoft Graph permission that allows an app to read license assignments for users and groups. As an application permission it works without a signed-in user and needs admin consent, and as a delegated permission it acts on behalf of the signed-in user.",
     publishedOn: "2026-11-28",
@@ -4054,7 +4054,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "software-metering",
     title: "Introducing Software Metering: see which Windows apps get started",
     description:
-      "LicenseMeter Software Metering shows, for every Windows app you deploy through Intune, how many devices have it installed and how many started it. Read live from Intune, no user names, included in Pro and MSP.",
+      "LicenseMeter Software Metering shows how many devices have each Intune-deployed Windows app installed and how many started it. Included in Pro and MSP.",
     excerpt:
       "Microsoft 365 tells you who signs in. It does not tell you whether the Visio, Acrobat Pro or AutoCAD on a laptop actually gets opened. Software Metering does, from the day you roll it out.",
     publishedOn: "2026-10-27",

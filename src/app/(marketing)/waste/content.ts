@@ -44,7 +44,7 @@ export const WASTE_EXPLAINERS: WasteExplainer[] = [
     name: "Disabled account still licensed",
     metaTitle: "Disabled Microsoft 365 accounts that still hold licenses",
     metaDescription:
-      "Why disabled Entra ID accounts keep their Microsoft 365 licenses after offboarding, how to find them with Get-MgUser, and how LicenseMeter flags and prices every one automatically.",
+      "Why disabled Entra ID accounts keep Microsoft 365 licenses, how to find them with Get-MgUser, and how LicenseMeter flags and prices them.",
     h1: "Disabled accounts that still hold Microsoft 365 licenses",
     intro:
       "The classic offboarding leak: someone leaves, IT disables the Entra ID account, and the Microsoft 365 licenses stay assigned. The person can no longer sign in, but the seat keeps billing every month until someone notices.",
@@ -95,7 +95,7 @@ Get-MgUser @p | Select-Object DisplayName, UserPrincipalName`,
     name: "Licensed but never active",
     metaTitle: "Microsoft 365 licenses assigned to users who were never active",
     metaDescription:
-      "How Microsoft 365 seats end up licensed but never used, how to spot empty signInActivity with Graph PowerShell, and how LicenseMeter flags never-active users after a 30-day grace period.",
+      "How Microsoft 365 seats go unused, how to spot empty signInActivity, and how LicenseMeter flags never-active users after a 30-day grace period.",
     h1: "Licensed users who were never active",
     intro:
       "A seat that never started: the license was assigned, the invoice arrived, and the user never signed in and never touched a workload. These accounts look perfectly healthy in the admin center because there is nothing wrong with them, except that nobody is behind them.",
@@ -144,7 +144,7 @@ Get-MgUser -All -Property 'displayName,userPrincipalName,createdDateTime,signInA
     name: "Inactive seat",
     metaTitle: "Inactive Microsoft 365 users who still hold licenses",
     metaDescription:
-      "How to find Microsoft 365 users with no sign-in or workload activity for 90+ days using the Graph signInActivity filter, and how LicenseMeter joins sign-ins with usage reports to price every idle seat.",
+      "Find Microsoft 365 users with no sign-in or workload activity for 90+ days. See how LicenseMeter uses sign-ins and usage reports to price idle seats.",
     h1: "Inactive users still holding Microsoft 365 licenses",
     intro:
       "Seats that went quiet: the user was real and active once, then changed roles, went on leave or moved to another tool, and the licensed account stopped signing in to Exchange, OneDrive, SharePoint and Teams. Without a last-activity check across those workloads, the seat looks fine in the admin center.",
@@ -239,7 +239,7 @@ Get-MgSubscribedSku | Select-Object SkuPartNumber,
     name: "Copilot seat unused",
     metaTitle: "Unused Microsoft 365 Copilot licenses",
     metaDescription:
-      "How to find assigned Microsoft 365 Copilot seats with no Copilot activity using the Graph usage report, and how LicenseMeter flags Copilot licenses idle for more than 60 days.",
+      "Find Microsoft 365 Copilot seats with no Copilot activity. See how LicenseMeter flags Copilot licenses idle for more than 60 days.",
     h1: "Unused Microsoft 365 Copilot licenses",
     intro:
       "Copilot is one of the most expensive per-seat add-ons in Microsoft 365, and it was often bought in batches for pilots and rollouts. A Copilot seat whose user stopped prompting months ago costs the full add-on price every month, on top of the base license that is actually being used.",
@@ -285,7 +285,7 @@ Invoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath copilot-usage.csv`,
     name: "Licensed guest account",
     metaTitle: "Guest accounts holding paid Microsoft 365 licenses",
     metaDescription:
-      "Why external guest accounts sometimes end up with paid Microsoft 365 licenses, how to list them with a Get-MgUser advanced query, and how LicenseMeter flags every licensed guest.",
+      "Why guest accounts end up with paid Microsoft 365 licenses, how to list them with Get-MgUser, and how LicenseMeter flags licensed guests.",
     h1: "Guest accounts holding paid Microsoft 365 licenses",
     intro:
       "Guest accounts exist so external people can collaborate in Teams and SharePoint without a seat in your tenant. When a guest ends up holding a paid license anyway, you are paying for an external user who usually should not consume one, and often for a collaboration that ended long ago.",

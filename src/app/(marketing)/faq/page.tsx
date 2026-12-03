@@ -5,11 +5,16 @@ import { publicSiteUrl, reverseTrialEnabled } from "~/env";
 import { REVERSE_TRIAL_COPY } from "~/lib/reverseTrialCopy";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { SUPPORT_MAILTO } from "~/lib/support";
+import { socialMetadata } from "~/lib/socialMetadata";
+
+const title = "FAQ";
+const description =
+  "The questions IT and security teams ask before granting LicenseMeter admin consent: write access, mailbox content, data residency, retention, Entra P1, DPA.";
 
 export const metadata: Metadata = {
-  title: "FAQ",
-  description:
-    "The questions IT and security teams ask before granting LicenseMeter admin consent: write access, mailbox content, data residency, retention, Entra P1, DPA.",
+  title,
+  description,
+  ...socialMetadata(`${title} | LicenseMeter`, description, "/faq"),
 };
 
 const FAQS = [
