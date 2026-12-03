@@ -67,9 +67,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           For reach measurement we use Vercel Web Analytics, a cookieless method
-          that records only aggregated, anonymized page views (Art. 6(1)(f)
-          GDPR). No cross-device profiles are built and no IP addresses are
-          stored.
+          that records anonymized page views and clicks on Book a demo buttons,
+          including the clicked button’s placement on the site, for aggregated
+          statistics (Art. 6(1)(f) GDPR). No cross-device profiles are built and
+          no IP addresses are stored.
         </p>
       </Section>
 
