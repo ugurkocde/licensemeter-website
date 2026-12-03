@@ -7,3 +7,4 @@ export const INVOICE_MAILTO = `mailto:${BILLING_EMAIL}?subject=${encodeURICompon
 
 /** The 30-minute demo call, booked on Cal.com. */
 export const DEMO_BOOKING_URL = "https://cal.com/ugur-koc/licensemeter-demo";
+export const DEMO_EMBED_URL = `${DEMO_BOOKING_URL}?embed=true&layout=month_view&theme=light`;

@@ -1,3 +1,4 @@
+import { DemoBookingProvider } from "~/components/demo/DemoBooking";
 import { MarketingHeader } from "~/components/MarketingHeader";
 import { AnnouncementBanner } from "~/components/AnnouncementBanner";
 import { MarketingFooter } from "~/components/MarketingFooter";
@@ -24,9 +25,11 @@ export default function MarketingLayout({
       <div className="px-2 py-3 sm:p-5 lg:p-7">
         <div className="marketing-frame relative mx-auto max-w-[1600px] rounded-[24px] border border-white bg-white sm:rounded-[32px]">
           <MarketingLanguageSync />
-          <MarketingHeader />
+          <DemoBookingProvider>
+            <MarketingHeader />
 
-          <div id="content">{children}</div>
+            <div id="content">{children}</div>
+          </DemoBookingProvider>
           <MarketingFooter year={new Date().getFullYear()} />
         </div>
       </div>

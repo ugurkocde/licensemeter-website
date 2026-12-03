@@ -698,7 +698,7 @@ body:has(.marketing-menu-sheet[open]) {
 
 @media (min-width: 1024px) {
   .home-hero-lead {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.55fr) minmax(22rem, 1fr);
   }
 
   .home-hero-title {
@@ -778,4 +778,100 @@ body:has(.marketing-menu-sheet[open]) {
 
 .marketing-brand .brand-mark-bars {
   fill: var(--color-ink);
+}
+
+.demo-booking-button {
+  --demo-icon-width: 2.25rem;
+  position: relative;
+  min-height: 2.75rem;
+  padding-inline: calc(var(--demo-icon-width) + 0.875rem) 1rem;
+  border-color: var(--color-brand);
+  white-space: nowrap;
+}
+
+.demo-booking-button-header {
+  --demo-icon-width: 1.875rem;
+  padding-inline: calc(var(--demo-icon-width) + 0.75rem) 0.75rem;
+}
+
+@media (width < 640px) {
+  .demo-booking-button-hero {
+    padding-inline: calc(var(--demo-icon-width) + 0.875rem);
+  }
+}
+
+.demo-booking-button::before {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: var(--demo-icon-width);
+  border-radius: 0.5rem;
+  background: var(--color-brand-soft);
+  content: "";
+}
+
+.demo-booking-button:is(:hover, :focus-visible) {
+  background: var(--color-card);
+}
+
+.demo-booking-button:is(:hover, :focus-visible)::before {
+  width: calc(100% - 6px);
+}
+
+.demo-booking-button-icon {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  display: grid;
+  width: var(--demo-icon-width);
+  place-items: center;
+  color: var(--color-brand-text);
+}
+
+.demo-booking-dialog {
+  inset: 0;
+  width: min(1000px, calc(100dvw - 2rem));
+  height: min(720px, 90dvh);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  background: var(--color-card);
+  box-shadow: var(--shadow-float);
+}
+
+.demo-booking-dialog::backdrop {
+  background: rgb(23 27 35 / 0.55);
+  backdrop-filter: blur(3px);
+}
+
+@media (width < 640px) {
+  .demo-booking-dialog {
+    width: 100dvw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-booking-button::before {
+    transition: width 400ms cubic-bezier(0.6, 0.6, 0, 1);
+  }
+
+  .demo-booking-dialog[open] {
+    animation: demo-booking-enter 180ms ease-out;
+  }
+}
+
+@keyframes demo-booking-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
