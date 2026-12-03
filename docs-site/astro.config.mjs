@@ -45,6 +45,7 @@ export default defineConfig({
 					},
 				},
 			},
+			routeMiddleware: './src/social-metadata.ts',
 			components: {
 				SocialIcons: './src/components/HeaderLinks.astro',
 				PageTitle: './src/components/PageTitle.astro',
