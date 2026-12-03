@@ -241,7 +241,15 @@ export default function PrivacyPolicyPage() {
           The demo booking buttons on this website open a scheduling calendar
           from Cal.com, Inc. (USA) in a dialog. The calendar loads only after
           you click a demo booking button. Before that, no data is sent to
-          Cal.com. Without JavaScript, the button opens Cal.com directly.
+          Cal.com. Without JavaScript, the button opens Cal.com directly. See
+          our{" "}
+          <a
+            href="/cookies"
+            className="hover:text-ink underline underline-offset-4"
+          >
+            Cookie Policy
+          </a>{" "}
+          for details about the cookie the calendar sets.
         </p>
         <p>
           When you book, Cal.com processes your name, email address, the booking
@@ -256,7 +264,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           Cal.com is a US company, so data may be processed in the United
-          States. For more information, see{" "}
+          States. A data processing agreement is in place with Cal.com. Cal.com
+          is certified under the EU-U.S. Data Privacy Framework, and the EU
+          Standard Contractual Clauses apply where the framework does not cover
+          a transfer. For more information, see{" "}
           <a
             href="https://cal.com/privacy"
             className="hover:text-ink underline underline-offset-4"
