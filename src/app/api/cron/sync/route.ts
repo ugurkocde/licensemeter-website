@@ -1,4 +1,4 @@
-import { eq, exists, isNotNull, or } from "drizzle-orm";
+import { and, eq, exists, isNotNull, or } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "~/env";
@@ -6,6 +6,7 @@ import { sweepConsentStalls } from "~/server/consentState";
 import { db } from "~/server/db";
 import { adobeConnections, saasConnections, tenants } from "~/server/db/schema";
 import { notifyOps } from "~/server/ops";
+import { eligibleForNightlyConsentCheck } from "~/server/sync/consentPause";
 import { requestDeadline } from "~/server/sync/deadline";
 import { dispatchTenantSyncs } from "~/server/sync/dispatch";
 import { runSync } from "~/server/sync/runSync";
@@ -59,19 +60,22 @@ export const GET = async (req: NextRequest) => {
   // consentedAt set by its seed) or at least one Adobe/SaaS connection.
   // Pure CSV-import workspaces have no live source and are left out.
   const allTenants = await db.query.tenants.findMany({
-    where: or(
-      isNotNull(tenants.consentedAt),
-      exists(
-        db
-          .select({ tenantId: saasConnections.tenantId })
-          .from(saasConnections)
-          .where(eq(saasConnections.tenantId, tenants.id)),
-      ),
-      exists(
-        db
-          .select({ tenantId: adobeConnections.tenantId })
-          .from(adobeConnections)
-          .where(eq(adobeConnections.tenantId, tenants.id)),
+    where: and(
+      eligibleForNightlyConsentCheck(start),
+      or(
+        isNotNull(tenants.consentedAt),
+        exists(
+          db
+            .select({ tenantId: saasConnections.tenantId })
+            .from(saasConnections)
+            .where(eq(saasConnections.tenantId, tenants.id)),
+        ),
+        exists(
+          db
+            .select({ tenantId: adobeConnections.tenantId })
+            .from(adobeConnections)
+            .where(eq(adobeConnections.tenantId, tenants.id)),
+        ),
       ),
     ),
   });

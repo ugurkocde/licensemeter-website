@@ -5,6 +5,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_MISSING_VERIFY_ERROR } from "~/lib/msAuthError";
 import * as schema from "~/server/db/schema";
 import {
   GraphHttpError,
@@ -141,12 +142,15 @@ vi.mock("~/server/exchangeRates", () => ({
   ),
 }));
 
-// Every test injects a fake GraphClient; the MSAL-backed factory must never run.
-const msGraphClientForTenantMock = vi.fn(() => {
+// Stub the live factory for tests that exercise client selection.
+const msGraphClientForTenantMock = vi.fn<
+  (...args: unknown[]) => Promise<GraphClient>
+>(() => {
   throw new Error("msGraphClientForTenant must not be called in tests");
 });
 vi.mock("~/server/graph/msConnection", () => ({
-  msGraphClientForTenant: () => msGraphClientForTenantMock(),
+  msGraphClientForTenant: (...args: unknown[]) =>
+    msGraphClientForTenantMock(...args),
 }));
 
 // SaaS connectors are stubbed per test; the registry's other exports are real.
@@ -364,6 +368,93 @@ beforeEach(async ({ onTestFinished }) => {
   redirectMock.mockClear();
   msGraphClientForTenantMock.mockClear();
   buildSaasClientMock.mockReset();
+});
+
+describe("runSync missing consent", () => {
+  const consentError =
+    "invalid_client: AADSTS7000229: The client application is missing service principal in the tenant.";
+  const consentAlert = { key: `sync:consent-missing:${TENANT_ID}` };
+
+  beforeEach(async () => {
+    await seedTenant();
+    await currentDb.insert(schema.msConnections).values({
+      tenantId: TENANT_ID,
+      mode: "managed",
+      tid: TID,
+    });
+  });
+
+  const failSync = (message: string) =>
+    runSync(TENANT_ID, {
+      client: makeGraphClient({
+        getSubscribedSkus: () => Promise.reject(new Error(message)),
+      }),
+    });
+  const verificationError = async () =>
+    (
+      await currentDb.query.msConnections.findFirst({
+        where: eq(schema.msConnections.tenantId, TENANT_ID),
+      })
+    )?.lastVerifyError;
+
+  it("alerts once for repeated loss and alerts again after a healthy sync", async ({
+    onTestFinished,
+  }) => {
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(await verificationError()).toBe(CONSENT_MISSING_VERIFY_ERROR);
+    const logError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => logError.mockRestore());
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(logError).not.toHaveBeenCalled();
+    expect(
+      (await getRuns()).filter((run) => run.status === "failed"),
+    ).toHaveLength(2);
+    expect(notifyOpsMock).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("Nightly sync is paused"),
+      consentAlert,
+    );
+
+    expect(
+      (await runSync(TENANT_ID, { client: makeGraphClient() })).status,
+    ).toBe("success");
+    expect(await verificationError()).toBeNull();
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(notifyOpsMock).toHaveBeenCalledTimes(2);
+    expect(notifyOpsMock).toHaveBeenLastCalledWith(
+      expect.any(String),
+      consentAlert,
+    );
+  });
+
+  it("passes no token waits when testing a paused connection", async () => {
+    await failSync(consentError);
+    msGraphClientForTenantMock.mockResolvedValueOnce(
+      makeGraphClient({
+        getSubscribedSkus: () => Promise.reject(new Error(consentError)),
+      }),
+    );
+    expect((await runSync(TENANT_ID)).status).toBe("failed");
+    expect(msGraphClientForTenantMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TENANT_ID }),
+      undefined,
+      { waits: [] },
+    );
+  });
+
+  it("keeps the existing alert and marker for credential failures", async () => {
+    await failSync(
+      "AADSTS7000222: The provided client secret keys are expired.",
+    );
+    expect(await verificationError()).toContain(
+      "Microsoft rejected the stored credential",
+    );
+    expect(notifyOpsMock).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      key: `sync:${TENANT_ID}`,
+      cooldownMs: 30 * 60 * 1000,
+    });
+  });
 });
 
 describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {

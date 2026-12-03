@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { isAppAuthError, isConnectorCredentialError } from "./msAuthError";
+import {
+  classifyMsAuthError,
+  isAppAuthError,
+  isConnectorCredentialError,
+} from "./msAuthError";
 
 describe("isConnectorCredentialError", () => {
   it("flags rejected LicenseMeter credentials", () => {
@@ -57,5 +61,34 @@ describe("isAppAuthError", () => {
     expect(isAppAuthError("fetch failed: getaddrinfo ENOTFOUND")).toBe(false);
     expect(isAppAuthError("Graph 429: too many requests")).toBe(false);
     expect(isAppAuthError("certificate in a Graph error body")).toBe(false);
+  });
+});
+
+describe("classifyMsAuthError", () => {
+  it.each([
+    "invalid_client: Error(s): 7000229 - Description: AADSTS7000229: The client application is missing service principal in the tenant.",
+    "AADSTS65001: The user or administrator has not consented to use the application.",
+    "AADSTS700016",
+    "The application is MISSING SERVICE PRINCIPAL in the tenant.",
+    "Application WAS NOT FOUND IN THE DIRECTORY.",
+  ])("recognizes missing consent in %s", (message) => {
+    expect(classifyMsAuthError(message)).toBe("consent_missing");
+    expect(isAppAuthError(message)).toBe(true);
+  });
+
+  it.each([
+    "AADSTS7000215",
+    "AADSTS7000222",
+    "AADSTS700027",
+    "Client assertion rejected",
+  ])("recognizes a connector credential failure in %s", (message) =>
+    expect(classifyMsAuthError(message)).toBe("connector_credential"),
+  );
+
+  it("distinguishes generic authentication failures from network failures", () => {
+    expect(classifyMsAuthError("invalid_client")).toBe("other_auth");
+    expect(
+      classifyMsAuthError("fetch failed: getaddrinfo ENOTFOUND"),
+    ).toBeNull();
   });
 });
