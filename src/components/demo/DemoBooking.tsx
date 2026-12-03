@@ -11,6 +11,19 @@ import { DEMO_BOOKING_URL, DEMO_EMBED_URL } from "~/lib/support";
 
 type Placement = "header" | "menu" | "hero";
 
+function isBackdropEvent(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < left ||
+    event.clientX >= right ||
+    event.clientY < top ||
+    event.clientY >= bottom
+  );
+}
+
 const DemoBookingContext = createContext<{
   german: boolean;
   open: (placement: Placement, opener: HTMLAnchorElement) => void;
@@ -23,6 +36,7 @@ export function DemoBookingProvider({
 }) {
   const german = usePathname().startsWith("/de/");
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const restoreScroll = useRef<(() => void) | null>(null);
@@ -66,21 +80,22 @@ export function DemoBookingProvider({
         aria-labelledby="demo-booking-heading"
         aria-describedby="demo-booking-description"
         onClose={() => {
+          pressedBackdrop.current = false;
           restoreScroll.current?.();
           restoreScroll.current = null;
           returnFocus.current?.focus();
           returnFocus.current = null;
         }}
+        onPointerDown={(event) => {
+          pressedBackdrop.current = isBackdropEvent(event);
+        }}
+        onPointerCancel={() => {
+          pressedBackdrop.current = false;
+        }}
         onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const { left, right, top, bottom } =
-            event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < left ||
-            event.clientX >= right ||
-            event.clientY < top ||
-            event.clientY >= bottom
-          ) {
+          const shouldClose = pressedBackdrop.current && isBackdropEvent(event);
+          pressedBackdrop.current = false;
+          if (shouldClose) {
             event.currentTarget.close();
           }
         }}
