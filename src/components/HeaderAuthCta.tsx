@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
+import { DemoButton } from "~/components/demo/DemoBooking";
 import { ButtonAnchor, ButtonLink } from "~/components/ui";
 import { SIGN_IN_PAGE } from "~/lib/signIn";
-import { DEMO_BOOKING_URL } from "~/lib/support";
 
 /**
  * Session-aware header CTA, resolved client-side so the marketing pages can
@@ -43,13 +43,9 @@ export function HeaderAuthCta() {
     </ButtonLink>
   ) : (
     <>
-      {german && (
-        <div className="hidden xl:block">
-          <a href={DEMO_BOOKING_URL} className="marketing-nav-link">
-            Demo buchen
-          </a>
-        </div>
-      )}
+      <div className={german ? "hidden xl:block" : "hidden lg:block"}>
+        <DemoButton placement="header" className="marketing-header-cta" />
+      </div>
       <div className="hidden lg:block">
         <a href={SIGN_IN_PAGE} className="marketing-nav-link">
           {german ? "Anmelden" : "Sign in"}

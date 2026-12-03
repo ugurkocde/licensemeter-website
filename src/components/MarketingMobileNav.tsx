@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ChangelogBell } from "~/components/changelog/ChangelogBell";
+import { DemoButton } from "~/components/demo/DemoBooking";
 import {
   germanLinks,
   pricing,
@@ -13,7 +14,6 @@ import {
   resourceLinks,
 } from "~/components/marketingNavItems";
 import { SIGN_IN_PAGE } from "~/lib/signIn";
-import { DEMO_BOOKING_URL } from "~/lib/support";
 
 const sheetGroups = [
   { title: "Product", items: [...productLinks, pricing] },
@@ -133,16 +133,18 @@ export function MarketingMobileNav() {
                     </div>
                   ))}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 border-t border-current/15 pt-3">
-              <a href={SIGN_IN_PAGE} className="marketing-nav-link">
-                {german ? "Anmelden" : "Sign in"}
-              </a>
-              <a href={DEMO_BOOKING_URL} className="marketing-nav-link">
-                {german ? "Demo buchen" : "Book a demo"}
-              </a>
-              <ChangelogBell />
-            </div>
           </nav>
+          <DemoButton placement="menu" size="hero" className="mb-3 w-full" />
+          <div className="flex flex-wrap items-center gap-x-4 border-t border-current/15 pt-3">
+            <a
+              href={SIGN_IN_PAGE}
+              className="marketing-nav-link"
+              onClick={() => dialog.current?.close()}
+            >
+              {german ? "Anmelden" : "Sign in"}
+            </a>
+            <ChangelogBell />
+          </div>
         </div>
       </dialog>
     </>

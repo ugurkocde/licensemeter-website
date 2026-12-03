@@ -16,6 +16,7 @@ export const SignInButtons = ({
   primaryLabel = "Sign in with Microsoft",
   centered = false,
   primaryVariant = "primary",
+  afterPrimary,
 }: {
   /** Whether sign-in is configured on this deployment. */
   signInEnabled: boolean;
@@ -27,6 +28,7 @@ export const SignInButtons = ({
   primaryLabel?: string;
   centered?: boolean;
   primaryVariant?: ButtonVariant;
+  afterPrimary?: React.ReactNode;
 }) => {
   const width = "w-full sm:w-auto";
   return (
@@ -46,6 +48,7 @@ export const SignInButtons = ({
             Request scan access
           </Link>
         )}
+        {afterPrimary}
         {demoEnabled && (
           <form action="/api/auth/demo" method="post">
             <button className={buttonClass("secondary", width)}>

@@ -5,6 +5,7 @@ import {
   CONNECTOR_BRANDS,
   type ConnectorBrand,
 } from "~/components/ConnectorLogo";
+import { DemoButton } from "~/components/demo/DemoBooking";
 import { SignInButtons } from "~/components/SignInButtons";
 import type { LandingActionProps } from "~/components/landing/LandingSections";
 import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
@@ -130,6 +131,13 @@ export function HomeHero(action: LandingActionProps) {
                 {...action}
                 primaryLabel="Run my free scan"
                 showNote={false}
+                afterPrimary={
+                  <DemoButton
+                    placement="hero"
+                    size="hero"
+                    className="w-full sm:w-auto"
+                  />
+                }
               />
             </div>
             <TrustLine />

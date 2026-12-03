@@ -54,6 +54,64 @@ test("home page fits a mobile viewport and menu closes with Escape", async ({
   expect(narrowLayout.headerHeight).toBeLessThanOrEqual(90);
 });
 
+test("hero booking loads the calendar on demand and restores focus", async ({
+  page,
+}) => {
+  await page.route("https://cal.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Calendar</p>" }),
+  );
+  await page.goto("/");
+
+  const iframe = page.locator('iframe[src*="cal.com"]');
+  await expect(iframe).toHaveCount(0);
+  const trigger = page.locator("#get-started").getByRole("link", {
+    name: "Book a demo",
+    exact: true,
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Book a 30-minute demo" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(iframe).toHaveAttribute(
+    "src",
+    /cal\.com\/ugur-koc\/licensemeter-demo/,
+  );
+  await expect(
+    iframe.contentFrame().getByText("Calendar", { exact: true }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(iframe).toHaveCount(1);
+});
+
+test("mobile booking replaces the menu and restores focus to its trigger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("https://cal.com/**", (route) => route.abort());
+  await page.goto("/");
+
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page
+    .getByRole("dialog", { name: "Menu" })
+    .getByRole("link", {
+      name: "Book a demo",
+    })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Book a 30-minute demo" });
+  await expect(dialog).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(dialog).toHaveCSS("width", "320px");
+  await expect(dialog).toHaveCSS("height", "568px");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(menu).toBeFocused();
+});
+
 test("home metadata and conversion labels describe the product consistently", async ({
   page,
 }) => {

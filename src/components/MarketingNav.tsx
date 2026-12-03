@@ -12,21 +12,10 @@ import {
   productLinks,
   resourceLinks,
 } from "~/components/marketingNavItems";
-import { DEMO_BOOKING_URL } from "~/lib/support";
 
 const groups = [
   { title: "Product", items: productLinks },
-  {
-    title: "Resources",
-    items: [
-      ...resourceLinks,
-      {
-        href: DEMO_BOOKING_URL,
-        label: "Book a demo",
-        detail: "Walk through a scan with us",
-      },
-    ],
-  },
+  { title: "Resources", items: resourceLinks },
 ] as const;
 
 export function MarketingNav() {
