@@ -60,6 +60,589 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "check-microsoft-365-copilot-usage",
+    title: "How to check who is using their Microsoft 365 Copilot license",
+    description:
+      "Check which licensed users actively use Microsoft 365 Copilot: read the admin center Copilot usage report, query Microsoft Graph, handle concealed names and join with current assignments.",
+    excerpt:
+      "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center under Reports > Usage or query the Microsoft Graph Copilot usage user detail report. Then join those last activity dates with your current Copilot license assignments, because the user table includes everyone licensed over the past 180 days and activity alone does not prove whether a seat should be reassigned.",
+    publishedOn: "2026-12-03",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review unused Copilot seats in your tenant",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads available Copilot usage reports and joins them with current license assignments so you can review idle seats before changing access.",
+      primary: {
+        label: "Review the unused Copilot finding",
+        href: "/waste/unused-copilot-licenses",
+      },
+      secondary: {
+        label: "Read the report privacy guide",
+        href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "A user can sign in to Microsoft 365 every day and still leave a Microsoft 365 Copilot add-on untouched. This guide walks through the built-in admin center report, the Microsoft Graph endpoint, report-privacy limits, and how to join usage data with current license assignments before you change any seat. For the broader tenant review, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Confirm your role and report privacy.",
+            body: [
+              "Use a least-privileged reporting role, and check whether the tenant conceals user names in usage reports.",
+            ],
+          },
+          {
+            title: "Open the Microsoft Copilot usage report.",
+            body: [
+              "Review the summary metrics, timeframes and per-user last activity table in the Microsoft 365 admin center, then export to CSV.",
+            ],
+          },
+          {
+            title: "Pull the report via Microsoft Graph if you script it.",
+            body: [
+              "Know that the classic /reports user detail endpoint is beta only, and requires Reports.Read.All.",
+            ],
+          },
+          {
+            title: "Join the report with current Copilot assignments.",
+            body: [
+              "Filter out users who no longer hold a seat, and spot newly assigned users who do not appear yet.",
+            ],
+          },
+          {
+            title: "Check report caveats and user context.",
+            body: [
+              "Allow for reporting delays and confirm with the user or manager before removing or reassigning any license.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center-report",
+        text: "Check the Microsoft 365 admin center Copilot usage report",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft recommends using roles with the fewest permissions and limiting Global Administrator to emergency scenarios. To view user-level usage reports, Microsoft lists roles including ",
+          { strong: "Reports Reader" },
+          ", ",
+          { strong: "Exchange Administrator" },
+          ", ",
+          { strong: "SharePoint Administrator" },
+          ", ",
+          { strong: "Teams Administrator" },
+          " and ",
+          { strong: "Teams Communications Administrator" },
+          " alongside ",
+          { strong: "Global Administrator" },
+          ". ",
+          { strong: "Usage Summary Reports Reader" },
+          " and ",
+          { strong: "User Experience Success Manager" },
+          " show summary metrics without user details. See the full role list in ",
+          {
+            text: "Microsoft's usage reports overview",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the Copilot usage report.",
+            body: [
+              "In the Microsoft 365 admin center, select ",
+              { strong: "Reports" },
+              " (select ",
+              { strong: "Show all" },
+              " first if Reports is hidden), then ",
+              { strong: "Usage" },
+              ". Under Reports, select ",
+              { strong: "Microsoft Copilot" },
+              ", choose ",
+              { strong: "Copilot" },
+              ", and open the ",
+              { strong: "Usage" },
+              " tab.",
+            ],
+          },
+          {
+            title: "Pick a timeframe.",
+            body: [
+              "Filter the report at the top for the last ",
+              { strong: "7, 28, 90 or 180 days" },
+              ". The top cards show ",
+              { strong: "Enabled Users" },
+              " (unique users with Microsoft Copilot licenses over the selected timeframe), ",
+              { strong: "Active Users" },
+              " (enabled users who tried a user-initiated Copilot feature in one or more Microsoft 365 apps over that period) and ",
+              { strong: "Active users rate" },
+              ".",
+            ],
+          },
+          {
+            title: "Inspect and export the user table.",
+            body: [
+              "Scroll to the ",
+              { strong: "User last activity" },
+              " table. Use ",
+              { strong: "Choose columns" },
+              " to add or remove columns, and select ",
+              { strong: "Export" },
+              " to download a CSV file covering all users in the table.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For Copilot activity on a given day, Microsoft says the report typically becomes available within 48 hours of the end of that UTC day. The system also performs daily data validation checks for the past three days and fills any gaps it detects, so recent historical numbers can shift slightly. See ",
+          {
+            text: "Microsoft's Copilot usage report documentation",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/microsoft-365-copilot-usage?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft counts a user as active in an app only when they perform an intentional action for a Copilot capability. Opening the Copilot chat pane from the Word ribbon does not count toward active usage; submitting a prompt in that pane does.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The user-level table mixes period-scoped counts with fixed last-activity dates:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Identity columns:" },
+            " User name (the user's principal name) and Display name.",
+          ],
+          [
+            { strong: "Timeframe-scoped columns:" },
+            " Prompts submitted (any app), Copilot Chat (work) prompts submitted, Copilot Chat (web) prompts submitted, and Active Days (days the user submitted prompts to Microsoft Copilot Chat within the selected timeframe).",
+          ],
+          [
+            { strong: "Overall Last activity date (UTC):" },
+            " The most recent date the user sent a message to Microsoft Copilot Chat in Teams, Outlook, m365.cloud.microsoft/chat, Microsoft Edge, the Microsoft Copilot app, Word, Excel, PowerPoint or OneNote. Microsoft notes this date stays fixed even when you change the report timeframe.",
+          ],
+          [
+            { strong: "Per-app last activity dates (UTC):" },
+            " Separate columns for Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat (work), Copilot Chat (web), Microsoft 365 App and Microsoft Edge. Each shows the latest date of intentional activity in that app regardless of whether you selected 7, 28, 90 or 180 days.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "The user table covers a 180-day licensing window",
+        text: [
+          "Microsoft notes that the user-level table lists every user who was licensed for Microsoft Copilot at any point over the past 180 days, even if the license was later removed or the user never had any Copilot activity. Do not treat every row in the export as an active license holder without checking current assignments.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-api-report",
+        text: "Query the Microsoft Graph Copilot usage user detail report",
+      },
+      {
+        type: "p",
+        text: [
+          "If you want to pull the same per-user activity programmatically, Microsoft documents ",
+          { strong: "reportRoot: getMicrosoft365CopilotUsageUserDetail" },
+          " under the ",
+          { strong: "Microsoft Graph beta endpoint only" },
+          " (there is no v1.0 version on ",
+          { strong: "/reports" },
+          "). Microsoft states that APIs under ",
+          { strong: "/beta" },
+          " are subject to change and are not supported in production applications. See ",
+          {
+            text: "Microsoft's reportRoot getMicrosoft365CopilotUsageUserDetail reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getmicrosoft365copilotusageuserdetail?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The least-privileged permission is ",
+          { strong: "Reports.Read.All" },
+          " (delegated for a work or school account, or application). For delegated access, the signed-in admin must also hold a supported Microsoft Entra role such as Reports Reader, Global Reader, Exchange Administrator, SharePoint Administrator, Teams Service Administrator or Teams Communications Administrator. Supported period values on ",
+          { strong: "/beta/reports" },
+          " are ",
+          { strong: "D7, D30, D90, D180" },
+          " and ",
+          { strong: "ALL" },
+          ". Requesting ",
+          { strong: "$format=text/csv" },
+          " returns a ",
+          { strong: "302 Found" },
+          " redirect to a short-lived preauthenticated download URL in the ",
+          { strong: "Location" },
+          " header (the default format is ",
+          { strong: "application/json" },
+          "). Microsoft lists this API as available in the Global service only, not in US Government L4, US Government L5 (DOD) or China operated by 21Vianet.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: export the beta Copilot usage user detail CSV",
+        code: "Connect-MgGraph -Scopes 'Reports.Read.All'\n$uri = \"https://graph.microsoft.com/beta/reports/getMicrosoft365CopilotUsageUserDetail(period='D90')?`$format=text/csv\"\nInvoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath copilot-usage.csv",
+      },
+      {
+        type: "p",
+        text: [
+          "The beta ",
+          { strong: "/reports" },
+          " CSV includes ",
+          { strong: "Report Refresh Date" },
+          ", ",
+          { strong: "Report Period" },
+          ", ",
+          { strong: "User Principal Name" },
+          ", ",
+          { strong: "Display Name" },
+          ", ",
+          { strong: "Last Activity Date" },
+          " and per-app last activity dates for Microsoft Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop and Copilot Chat.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On that same reference page, Microsoft adds a note directing callers going forward to the Copilot usage APIs under the ",
+          { strong: "/copilot" },
+          " URL path segment (",
+          {
+            text: "copilotReportRoot: getMicrosoft365CopilotUsageUserDetail",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/admin-settings/reports/copilotreportroot-getmicrosoft365copilotusageuserdetail",
+          },
+          "). That reference lists ",
+          { strong: "Reports.Read.All" },
+          ", uses period values ",
+          { strong: "D7, D28, D90, D180" },
+          " and ",
+          { strong: "ALL" },
+          ", and notes that the API returns usage data only for users who hold a Microsoft 365 Copilot license; unlicensed Copilot Chat usage is not returned through Microsoft Graph reports APIs.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "concealed-user-names",
+        text: "Handle concealed user names and report privacy",
+      },
+      {
+        type: "p",
+        text: [
+          "Since September 1, 2021, Microsoft hides user, group and site names by default in Microsoft 365 usage reports to help organizations support local privacy laws. That setting applies across the Microsoft 365 admin center, Microsoft Graph usage reports, Power BI and Microsoft Teams admin center reports. When it is turned on, ",
+          { strong: "User Principal Name" },
+          " and ",
+          { strong: "Display Name" },
+          " come back as anonymous strings, so you cannot match report rows to individual users. See ",
+          {
+            text: "Microsoft's article on anonymous user names in reports",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/microsoft-365/admin/miscellaneous/reports-show-anonymous-user-name",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Get internal privacy approval before changing this setting. It applies across the entire tenant, and Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview portal audit log. After approval, a ",
+          { strong: "Global Administrator" },
+          " can open ",
+          { strong: "Settings > Org Settings > Services > Reports" },
+          " in the Microsoft 365 admin center, clear ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          " and select ",
+          { strong: "Save" },
+          ". Allow a few minutes for the change to take effect before running a new export.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Keeping user names concealed is a valid choice when local privacy rules or works-council agreements require it. In that setup, use the aggregate active-user counts to gauge adoption and run license reviews through team owners instead of user-level exports. See ",
+          {
+            text: "how report privacy affects detection coverage",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "join-with-assignments",
+        text: "Join the usage report with current license assignments",
+      },
+      {
+        type: "p",
+        text: [
+          "Because the usage report includes everyone who held a Copilot license at any point over the past 180 days, you must join it with today's license assignments before building a review list. Joining also shows whether an account is disabled and whether the license is assigned directly or through a group.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In the Microsoft 365 admin center, open ",
+          { strong: "Billing > Licenses" },
+          " and select your Copilot product. Direct assignments list individual users; group-based assignments list the group name, so open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " to see group members. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In Microsoft Graph PowerShell, read tenant SKUs and licensed users with ",
+          { strong: "User.Read.All" },
+          " and ",
+          { strong: "Organization.Read.All" },
+          ", as documented in ",
+          {
+            text: "Microsoft's guide to viewing licensed users with PowerShell",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-licensed-and-unlicensed-users-with-microsoft-365-powershell?view=o365-worldwide",
+          },
+          ". Run ",
+          { strong: "Get-MgSubscribedSku" },
+          " first to confirm the exact ",
+          { strong: "SkuPartNumber" },
+          " in your tenant (",
+          {
+            text: "Microsoft's licensing service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " lists ",
+          { strong: "Microsoft_365_Copilot" },
+          " for Copilot for Microsoft 365), then join those users with your exported CSV on ",
+          { strong: "UserPrincipalName" },
+          " when report names are visible.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: join current Copilot license holders with the usage CSV",
+        code: "Connect-MgGraph -Scopes 'User.Read.All', 'Organization.Read.All'\n$sku = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq 'Microsoft_365_Copilot'\n$licensed = Get-MgUser -Filter \"assignedLicenses/any(x:x/skuId eq $($sku.SkuId))\" `\n  -ConsistencyLevel eventual -CountVariable copilotCount -All `\n  -Property UserPrincipalName, DisplayName, AccountEnabled\n\n$usageByUpn = @{}\nImport-Csv copilot-usage.csv | ForEach-Object {\n  if ($_.'User Principal Name') {\n    $usageByUpn[$_.'User Principal Name'.ToLowerInvariant()] = $_\n  }\n}\n\n$licensed | ForEach-Object {\n  $row = $usageByUpn[$_.UserPrincipalName.ToLowerInvariant()]\n  [pscustomobject]@{\n    UserPrincipalName = $_.UserPrincipalName\n    AccountEnabled    = $_.AccountEnabled\n    LastActivityDate  = $row.'Last Activity Date'\n  }\n}",
+      },
+      {
+        type: "table",
+        caption: "How to read the join between assignments and Copilot usage",
+        head: ["What you see", "What it means", "Next step"],
+        rows: [
+          [
+            ["Licensed today, recent Last Activity Date"],
+            ["The user triggered at least one Copilot action recently."],
+            ["Keep the seat out of the idle review list."],
+          ],
+          [
+            ["Licensed today, stale or blank Last Activity Date"],
+            ["No recorded Copilot action within your review window."],
+            [
+              "Treat as a candidate for review after checking assignment date and user context.",
+            ],
+          ],
+          [
+            ["Not licensed today, row present in CSV"],
+            [
+              "Historical row from the 180-day window after the license was removed.",
+            ],
+            ["Ignore for active seat reclamation."],
+          ],
+          [
+            ["Licensed today, missing from CSV"],
+            ["Newly assigned seat or telemetry not yet reported."],
+            [
+              "Confirm when the license was assigned and allow for the 48-hour report delay.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "activity-is-not-value",
+        text: "Activity is not value: practical checks before any license change",
+      },
+      {
+        type: "p",
+        text: [
+          "A last activity date or prompt count tells you only that someone triggered a Copilot feature on a given day. It does not measure whether Copilot saved time, improved output quality or fits the person's role. One curiosity prompt during a rollout does not prove ongoing value, and a quiet month does not automatically mean the license is wasted.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Before removing or reassigning any Copilot seat, run these practical checks:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Rule out known reporting gaps." },
+            " Beyond the 48-hour reporting delay, Microsoft notes two cases where a user's last activity date can be blank or off: rare cases where the user only tried Copilot within less than 24 hours of license assignment and never afterward, and delayed client event uploads for Word, Excel, PowerPoint, OneNote or Outlook (for example, when someone disconnects from the internet right after an action).",
+          ],
+          [
+            { strong: "Check overall account activity first." },
+            " If the account is disabled or inactive across all Microsoft 365 workloads, address offboarding or account inactivity rather than only the Copilot add-on. See ",
+            {
+              text: "how to find inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+          [
+            { strong: "Treat usage data as a prompt to ask, not a verdict." },
+            " The same principle applies as when you ",
+            {
+              text: "check whether Microsoft 365 E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ": reports narrow the list of seats to verify, while the user or manager confirms whether the license is still needed or whether the person simply needs enablement.",
+          ],
+          [
+            { strong: "Check direct versus group assignment." },
+            " Removing a direct assignment will not release a seat that is also granted by a licensed group, and removing someone from a shared group can affect other licenses attached to that group.",
+          ],
+          [
+            { strong: "Record the assignment before changing anything." },
+            " Identify the affected account and services, check retention and downstream access, and write down the current assignments before making any license change.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-in-licensemeter",
+        text: "What LicenseMeter shows for Copilot seats",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's read-only Microsoft 365 connector reads directory users, assigned licenses, available Copilot usage reports through ",
+          { strong: "Reports.Read.All" },
+          " and report-privacy settings through ",
+          { strong: "ReportSettings.Read.All" },
+          ". It does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "When per-user reporting is identifiable, the ",
+          { strong: "Copilot seat unused" },
+          " rule joins the Copilot usage report against current Copilot assignments and flags users whose last Copilot activity is more than 60 days old, or who never used Copilot at all. See ",
+          {
+            text: "unused Microsoft 365 Copilot licenses",
+            href: "/waste/unused-copilot-licenses",
+          },
+          " and ",
+          {
+            text: "the detection rules reference",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not change report privacy on your behalf. If the tenant conceals user names, LicenseMeter reports the aggregate count of Copilot seats with no usage and prices only the portion not already covered by per-user findings. Check ",
+          { strong: "Settings > Detection capabilities" },
+          " for ",
+          { strong: "Identifiable usage reports" },
+          ", ",
+          { strong: "Entra ID P1 sign-in activity" },
+          " and ",
+          { strong: "Copilot usage data" },
+          ". An unavailable capability explains a limit in the evidence; it is not evidence that every Copilot seat is in use. Confirm report availability and adoption context before acting on any finding.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "How quickly does Copilot activity show up in the usage report?",
+            },
+            " Microsoft says activity for a given day typically becomes available within 48 hours of the end of that UTC day, and daily validation checks run across the past three days to fill gaps.",
+          ],
+          [
+            {
+              strong:
+                "Why do users who no longer have a Copilot license still appear in the table?",
+            },
+            " The user-level table includes all users who held a Microsoft Copilot license at any point over the past 180 days, even if the license was later removed. Join the export with current license assignments before taking action.",
+          ],
+          [
+            {
+              strong:
+                "Why does the report show random strings instead of user names?",
+            },
+            " Microsoft conceals user, group and site names by default since September 1, 2021. After internal approval, a Global Administrator can clear Conceal user, group, and site names in all reports under Settings > Org Settings > Services > Reports; the change is logged in the Microsoft Purview audit log.",
+          ],
+          [
+            {
+              strong:
+                "Can I use Microsoft Purview audit logs to measure Copilot usage instead?",
+            },
+            " Microsoft states that Purview audit log data is built for data security and compliance, not Copilot usage reporting, and aggregated metrics built from it may not match official Copilot usage reports. Microsoft recommends using the Microsoft Copilot usage report in the admin center or the Copilot Dashboard in Viva Insights.",
+          ],
+          [
+            {
+              strong:
+                "Is the Microsoft Graph Copilot usage user detail API in v1.0?",
+            },
+            " The classic reportRoot endpoint under /reports/getMicrosoft365CopilotUsageUserDetail is beta only and not supported in production applications. Microsoft's documentation directs callers going forward to the /copilot/reports/getMicrosoft365CopilotUsageUserDetail path, which requires Reports.Read.All and returns usage data only for licensed Microsoft 365 Copilot users.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "verify-license-removal-after-offboarding",
     title:
       "How to verify a Microsoft 365 license was removed after offboarding",
