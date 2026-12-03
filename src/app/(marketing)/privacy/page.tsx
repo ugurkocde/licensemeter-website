@@ -29,7 +29,7 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Privacy Policy</h1>
-      <p className="text-ink-faint mt-3 text-xs">Last updated: November 2026</p>
+      <p className="text-ink-faint mt-3 text-xs">Last updated: December 2026</p>
 
       <Section title="1. Controller">
         <p>
@@ -67,9 +67,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           For reach measurement we use Vercel Web Analytics, a cookieless method
-          that records only aggregated, anonymized page views (Art. 6(1)(f)
-          GDPR). No cross-device profiles are built and no IP addresses are
-          stored.
+          that records anonymized page views and clicks on Book a demo buttons,
+          including the clicked button’s placement on the site, for aggregated
+          statistics (Art. 6(1)(f) GDPR). No cross-device profiles are built and
+          no IP addresses are stored.
         </p>
       </Section>
 
@@ -232,6 +233,50 @@ export default function PrivacyPolicyPage() {
         <p>
           Contact {SUPPORT_EMAIL} for questions about or deletion of your
           support request.
+        </p>
+      </Section>
+
+      <Section title="6a. Demo booking">
+        <p>
+          The demo booking buttons on this website open a scheduling calendar
+          from Cal.com, Inc. (USA) in a dialog. The calendar loads only after
+          you click a demo booking button. Before that, no data is sent to
+          Cal.com. Without JavaScript, the button opens Cal.com directly. See
+          our{" "}
+          <a
+            href="/cookies"
+            className="hover:text-ink underline underline-offset-4"
+          >
+            Cookie Policy
+          </a>{" "}
+          for details about the cookie the calendar sets.
+        </p>
+        <p>
+          When you book, Cal.com processes your name, email address, the booking
+          details you enter (your chosen time and any notes), and technically
+          necessary data such as your IP address on our behalf to schedule the
+          demo call and send a confirmation. We use this data only to schedule
+          and hold the demo call.
+        </p>
+        <p>
+          The legal basis is Art. 6(1)(b) GDPR (steps taken at your request
+          prior to entering into a contract).
+        </p>
+        <p>
+          Cal.com is a US company, so data may be processed in the United
+          States. A data processing agreement is in place with Cal.com. Cal.com
+          is certified under the EU-U.S. Data Privacy Framework, and the EU
+          Standard Contractual Clauses apply where the framework does not cover
+          a transfer. For more information, see{" "}
+          <a
+            href="https://cal.com/privacy"
+            className="hover:text-ink underline underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Cal.com&apos;s privacy policy
+          </a>
+          .
         </p>
       </Section>
 
