@@ -24,6 +24,8 @@ describe("computeDigestDelta", () => {
     expect(computeDigestDelta([], NOW)).toEqual({
       newCount: 0,
       newCents: 0,
+      newlyIncludedRightSizeCount: 0,
+      newlyIncludedRightSizeCents: 0,
       resolvedCount: 0,
       resolvedCents: 0,
     });
@@ -116,6 +118,38 @@ describe("computeDigestDelta", () => {
     expect(delta.newCount).toBe(0);
     expect(delta.resolvedCount).toBe(1);
     expect(delta.resolvedCents).toBe(1200);
+  });
+
+  it("separates launch-day right_size findings from regular new findings", () => {
+    const launchAt = new Date(NOW.getTime() - 3 * DAY_MS);
+    const delta = computeDigestDelta(
+      [
+        // First seen on launch day -> newlyIncludedRightSize
+        row({
+          rule: "right_size",
+          firstSeenAt: new Date(launchAt.getTime() + 2 * 60 * 60 * 1000),
+          monthlyImpactCents: 2100,
+        }),
+        // First seen > 1 day after launch -> regular new finding
+        row({
+          rule: "right_size",
+          firstSeenAt: new Date(launchAt.getTime() + 2 * DAY_MS),
+          monthlyImpactCents: 1200,
+        }),
+        // Non-right_size finding on launch day -> regular new finding
+        row({
+          rule: "inactive_90d",
+          firstSeenAt: launchAt,
+          monthlyImpactCents: 3600,
+        }),
+      ],
+      NOW,
+      { firstRightSizeSnapshotAt: launchAt },
+    );
+    expect(delta.newlyIncludedRightSizeCount).toBe(1);
+    expect(delta.newlyIncludedRightSizeCents).toBe(2100);
+    expect(delta.newCount).toBe(2);
+    expect(delta.newCents).toBe(4800);
   });
 });
 

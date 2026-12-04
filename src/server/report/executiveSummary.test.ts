@@ -195,6 +195,7 @@ describe("buildExecutiveSummary", () => {
       month: "2026-09",
       spendCents: 355_000,
       wasteCents: 8_200,
+      rightSizeMonthlyCents: null,
       realizedCents: 0,
     });
     expect(summary.trend[4]!.wasteCents).toBeNull();
@@ -211,6 +212,30 @@ describe("buildExecutiveSummary", () => {
     });
     expect(precap.trend.at(-1)!.wasteCents).toBeLessThanOrEqual(1_000);
     expect(summary.trend[5]!.realizedCents).toBe(7_200);
+  });
+
+  it("computes like-for-like trendComparison when earliest snapshot predates right-sizing", () => {
+    const withRightSizing = buildExecutiveSummary({
+      ...input,
+      snapshots: [
+        {
+          day: "2026-09-30",
+          totalMonthlySpendCents: 355_000,
+          totalMonthlyWasteCents: 8_000,
+          rightSizeMonthlyCents: null,
+        },
+        {
+          day: "2026-11-01",
+          totalMonthlySpendCents: 360_000,
+          totalMonthlyWasteCents: 11_500,
+          rightSizeMonthlyCents: 4_000,
+        },
+      ],
+    });
+    expect(withRightSizing.trendComparison).toEqual({
+      deltaCents: -500,
+      newlyIncludedRightSizeCents: 4_000,
+    });
   });
 
   it("leaves out renewals past 90 days and caps the rows that fit on a page", () => {

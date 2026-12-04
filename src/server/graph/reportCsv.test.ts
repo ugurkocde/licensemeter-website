@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   csvToRecords,
+  parseActivationsUserDetail,
   parseActiveUserDetail,
   parseCsv,
+  parseM365AppUserDetail,
+  parseMailboxUsageDetail,
   reportDate,
 } from "./reportCsv";
 
@@ -115,5 +118,93 @@ describe("parseActiveUserDetail", () => {
         },
       ],
     });
+  });
+});
+
+describe("right-sizing Graph report parsers", () => {
+  const buf = (csv: string) => new TextEncoder().encode(csv).buffer;
+
+  it("parses Office 365 activations including Windows, Mac, and shared computer flags", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Display Name,Product Type,Last Activated Date,Windows,Mac,Windows 10 Mobile,iOS,Android,Activated On Shared Computer",
+      "2026-11-21,alice@example.test,Alice,MICROSOFT 365 APPS FOR ENTERPRISE,2026-10-01,2,1,0,0,0,False",
+      "2026-11-21,bob@example.test,Bob,MICROSOFT 365 APPS FOR BUSINESS,,0,0,0,0,0,True",
+    ].join("\n");
+    const parsed = parseActivationsUserDetail(buf(csv));
+    expect(parsed.hasHeader).toBe(true);
+    expect(parsed.reportRefreshDate).toBe("2026-11-21");
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 2,
+        mac: 1,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "bob@example.test",
+        productType: "MICROSOFT 365 APPS FOR BUSINESS",
+        windows: 0,
+        mac: 0,
+        activatedOnSharedComputer: true,
+      },
+    ]);
+  });
+
+  it("parses M365 app user detail for desktop usage across platform and app columns", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Last Activity Date,Windows,Mac,Mobile,Web,Outlook (Windows),Word (Windows),Excel (Mac)",
+      "2026-11-21,webonly@example.test,2026-11-20,No,No,Yes,Yes,No,No,No",
+      "2026-11-21,macuser@example.test,2026-11-19,No,No,No,Yes,No,No,Yes",
+      "2026-11-21,unknown@example.test,2026-11-18,,,No,Yes,,,",
+    ].join("\n");
+    const parsed = parseM365AppUserDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "webonly@example.test",
+        desktopAppUse: false,
+        lastActivityDate: "2026-11-20",
+      },
+      {
+        userPrincipalName: "macuser@example.test",
+        desktopAppUse: true,
+        lastActivityDate: "2026-11-19",
+      },
+      {
+        userPrincipalName: "unknown@example.test",
+        desktopAppUse: null,
+        lastActivityDate: "2026-11-18",
+      },
+    ]);
+  });
+
+  it("parses mailbox usage detail and leaves missing Recipient Type as null", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive,Recipient Type",
+      "2026-11-21,alice@example.test,5368709120,False,User",
+      "2026-11-21,shared@example.test,1073741824,True,Shared",
+      "2026-11-21,no-type@example.test,1048576,False,",
+    ].join("\n");
+    const parsed = parseMailboxUsageDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        storageUsedBytes: 5_368_709_120,
+        hasArchive: false,
+        recipientType: "User",
+      },
+      {
+        userPrincipalName: "shared@example.test",
+        storageUsedBytes: 1_073_741_824,
+        hasArchive: true,
+        recipientType: "Shared",
+      },
+      {
+        userPrincipalName: "no-type@example.test",
+        storageUsedBytes: 1_048_576,
+        hasArchive: false,
+        recipientType: null,
+      },
+    ]);
   });
 });

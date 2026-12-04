@@ -1,0 +1,726 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  SERVICE_PLAN_NAMES,
+  SKU_CATALOG,
+  skuDefaultPriceCents,
+} from "~/server/graph/skuCatalog";
+import type { UsageProfile } from "~/server/types";
+import { analyzeWaste, type WasteInput, type WasteUser } from "./engine";
+import {
+  BUSINESS_PREMIUM_CAUTION,
+  DOWNGRADE_PATHS,
+  MAILBOX_HEADROOM_BYTES,
+  RIGHT_SIZE_PLANS,
+} from "./rightSize";
+
+const NOW = new Date("2026-12-04T12:00:00Z");
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
+
+const M365_E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
+const M365_E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
+const M365_E5_NO_TEAMS = "18a4bd3f-0b5b-4887-b04f-61dd0ee15f5e";
+const M365_E3_NO_TEAMS = "dcf0408c-aaec-446c-afd4-43e3683943ea";
+const M365_E5_EEA = "3271cf8e-2be5-4a09-a549-70fd05baaa17";
+const M365_E3_EEA = "c2fe850d-fbbb-4858-b67d-bd0c6e746da3";
+const O365_E5 = "c7df2760-2c81-4ef7-b578-5b5392b571df";
+const O365_E3 = "6fd2c87f-b296-42f0-b197-1e91e994b900";
+const O365_E1 = "18181a46-0d4e-45cd-891e-60aabd171b4e";
+const BUS_PREMIUM = "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46";
+const BUS_STANDARD = "f245ecc8-75af-4f8e-b61f-27d8114de5f3";
+const BUS_BASIC = "3b555118-da6a-4418-894f-7df1e2096870";
+const EXCHANGE_P1 = "4b9405b0-7788-4568-add1-99614e613b69";
+
+const E5_ALL_DISABLED = [
+  RIGHT_SIZE_PLANS.MCOEV,
+  RIGHT_SIZE_PLANS.MCOMEETADV,
+  RIGHT_SIZE_PLANS.BI_AZURE_P2,
+  RIGHT_SIZE_PLANS.THREAT_INTELLIGENCE,
+  RIGHT_SIZE_PLANS.WINDEFATP,
+  RIGHT_SIZE_PLANS.ATA,
+  RIGHT_SIZE_PLANS.ADALLOM_S_STANDALONE,
+  RIGHT_SIZE_PLANS.AAD_PREMIUM_P2,
+  RIGHT_SIZE_PLANS.RMS_S_PREMIUM2,
+  RIGHT_SIZE_PLANS.LOCKBOX_ENTERPRISE,
+  RIGHT_SIZE_PLANS.EQUIVIO_ANALYTICS,
+];
+
+const BP_DIFF_DISABLED = [
+  RIGHT_SIZE_PLANS.AAD_PREMIUM,
+  RIGHT_SIZE_PLANS.INTUNE_A,
+  RIGHT_SIZE_PLANS.MDE_SMB,
+  RIGHT_SIZE_PLANS.ATP_ENTERPRISE,
+  RIGHT_SIZE_PLANS.RMS_S_ENTERPRISE,
+];
+
+const WEB_ONLY_PROFILE: UsageProfile = {
+  desktopActivations: 0,
+  desktopAppUse: false,
+  mailboxBytes: 5 * 1024 * 1024 * 1024,
+  hasArchive: false,
+  recipientType: "User",
+  appLastActivity: "2026-12-03",
+  observedAt: "2026-12-03",
+};
+
+const makeUser = (overrides: Partial<WasteUser> = {}): WasteUser => ({
+  graphId: "u1",
+  upn: "alex.rivera@northwind.example",
+  displayName: "Alex Rivera",
+  accountEnabled: true,
+  userType: "Member",
+  createdDateTime: daysAgo(240),
+  lastActivity: daysAgo(2),
+  copilotLastActivity: null,
+  licenses: [
+    {
+      skuId: M365_E5,
+      assignedByGroup: null,
+      disabledPlans: [],
+      state: "Active",
+    },
+  ],
+  usageProfile: null,
+  ...overrides,
+});
+
+const baseInput = (overrides: Partial<WasteInput> = {}): WasteInput => ({
+  now: NOW,
+  inactiveDays: 90,
+  activitySignal: "full",
+  copilotSignal: "none",
+  prices: {
+    [M365_E5]: 5700,
+    [M365_E3]: 3600,
+    [O365_E5]: 3800,
+    [O365_E3]: 2300,
+    [O365_E1]: 1000,
+    [BUS_PREMIUM]: 2200,
+    [BUS_STANDARD]: 1250,
+    [BUS_BASIC]: 600,
+    [EXCHANGE_P1]: 400,
+  },
+  priceSources: {
+    [M365_E5]: "custom",
+    [M365_E3]: "custom",
+    [O365_E3]: "default",
+    [BUS_STANDARD]: "custom",
+    [BUS_PREMIUM]: "custom",
+  },
+  skus: [
+    {
+      skuId: M365_E5,
+      skuPartNumber: "SPE_E5",
+      prepaidEnabled: 10,
+      consumedUnits: 10,
+    },
+    {
+      skuId: M365_E3,
+      skuPartNumber: "SPE_E3",
+      prepaidEnabled: 20,
+      consumedUnits: 17,
+    },
+  ],
+  users: [],
+  ...overrides,
+});
+
+describe("DOWNGRADE_PATHS table invariants", () => {
+  it("references valid SKU catalog entries and service plan names", () => {
+    for (const path of DOWNGRADE_PATHS) {
+      expect(
+        SKU_CATALOG[path.fromSkuId],
+        `Missing source SKU ${path.fromSkuId}`,
+      ).toBeDefined();
+      expect(
+        SKU_CATALOG[path.toSkuId],
+        `Missing target SKU ${path.toSkuId}`,
+      ).toBeDefined();
+      expect(path.differentiatingPlans.length).toBeGreaterThan(0);
+      for (const planId of path.differentiatingPlans) {
+        expect(
+          SERVICE_PLAN_NAMES[planId],
+          `Missing service plan name for ${planId}`,
+        ).toBeDefined();
+      }
+    }
+  });
+
+  it("ensures every target SKU is strictly cheaper than its source SKU in the catalog", () => {
+    for (const path of DOWNGRADE_PATHS) {
+      const fromCents = skuDefaultPriceCents(path.fromSkuId);
+      const toCents = skuDefaultPriceCents(path.toSkuId);
+      expect(fromCents).toBeGreaterThan(0);
+      expect(toCents).toBeGreaterThan(0);
+      expect(toCents).toBeLessThan(fromCents);
+    }
+  });
+
+  it("contains no cycles and covers every v1 downgrade pair", () => {
+    const edges = new Map<string, string[]>();
+    for (const p of DOWNGRADE_PATHS) {
+      edges.set(p.fromSkuId, [...(edges.get(p.fromSkuId) ?? []), p.toSkuId]);
+    }
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const hasCycle = (node: string): boolean => {
+      if (visiting.has(node)) return true;
+      if (visited.has(node)) return false;
+      visiting.add(node);
+      for (const next of edges.get(node) ?? []) {
+        if (hasCycle(next)) return true;
+      }
+      visiting.delete(node);
+      visited.add(node);
+      return false;
+    };
+    for (const node of edges.keys()) {
+      expect(hasCycle(node)).toBe(false);
+    }
+
+    const pairs = DOWNGRADE_PATHS.map((p) => `${p.fromSkuId}->${p.toSkuId}`);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        `${M365_E5}->${M365_E3}`,
+        `${M365_E5_NO_TEAMS}->${M365_E3_NO_TEAMS}`,
+        `${M365_E5_EEA}->${M365_E3_EEA}`,
+        `${O365_E5}->${O365_E3}`,
+        `${O365_E3}->${O365_E1}`,
+        `${BUS_STANDARD}->${BUS_BASIC}`,
+        `${BUS_PREMIUM}->${BUS_STANDARD}`,
+      ]),
+    );
+  });
+});
+
+describe("analyzeWaste right_size rule", () => {
+  it("emits proven M365 E5 -> E3 when all differentiating plans are disabled", () => {
+    const out = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]).toMatchObject({
+      rule: "right_size",
+      dedupeKey: `right_size|u1|${M365_E5}`,
+      skuId: M365_E5,
+      graphUserId: "u1",
+      monthlyImpactCents: 2100,
+      detail: {
+        tier: "proven",
+        fromSkuId: M365_E5,
+        toSkuId: M365_E3,
+        fromPriceCents: 5700,
+        toPriceCents: 3600,
+        fromPriceSource: "custom",
+        toPriceSource: "custom",
+        estimate: false,
+        targetIdleSeats: 3,
+      },
+    });
+  });
+
+  it("supports no-Teams and EEA M365 E5 -> E3 variants", () => {
+    const out = analyzeWaste(
+      baseInput({
+        prices: {
+          [M365_E5_NO_TEAMS]: 5475,
+          [M365_E3_NO_TEAMS]: 3375,
+          [M365_E5_EEA]: 5475,
+          [M365_E3_EEA]: 3375,
+        },
+        users: [
+          makeUser({
+            graphId: "u-nt",
+            upn: "nt@northwind.example",
+            licenses: [
+              {
+                skuId: M365_E5_NO_TEAMS,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+          makeUser({
+            graphId: "u-eea",
+            upn: "eea@northwind.example",
+            licenses: [
+              {
+                skuId: M365_E5_EEA,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(2);
+    expect(rs.map((f) => f.detail.toSkuId).sort()).toEqual(
+      [M365_E3_NO_TEAMS, M365_E3_EEA].sort(),
+    );
+  });
+
+  it("emits Business Premium -> Standard only on proven tier with caution text", () => {
+    const provenOut = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: BUS_PREMIUM,
+                assignedByGroup: null,
+                disabledPlans: BP_DIFF_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = provenOut.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.monthlyImpactCents).toBe(950);
+    expect(rs[0]!.detail.tier).toBe("proven");
+    expect(rs[0]!.detail.caution).toBe(BUSINESS_PREMIUM_CAUTION);
+
+    // Even with web-only profile and full unused-feature statement, BP never emits on usage tier.
+    const usageOut = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: [
+          "teams_phone",
+          "power_bi_pro",
+          "advanced_security",
+          "advanced_compliance",
+        ],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: BUS_PREMIUM,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: WEB_ONLY_PROFILE,
+          }),
+        ],
+      }),
+    );
+    expect(usageOut.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("emits usage-tier desktop_apps for O365 E3 -> E1 and Bus Standard -> Basic when all signals qualify", () => {
+    const out = analyzeWaste(
+      baseInput({
+        prices: {
+          [O365_E3]: 2300,
+          [BUS_STANDARD]: 1250,
+          // Leave O365_E1 and BUS_BASIC unowned to verify catalog fallback pricing
+        },
+        users: [
+          makeUser({
+            graphId: "u-o365",
+            upn: "o365@northwind.example",
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: WEB_ONLY_PROFILE,
+          }),
+          makeUser({
+            graphId: "u-bus",
+            upn: "bus@northwind.example",
+            licenses: [
+              {
+                skuId: BUS_STANDARD,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: WEB_ONLY_PROFILE,
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(2);
+    const o365 = rs.find((f) => f.graphUserId === "u-o365")!;
+    expect(o365.detail).toMatchObject({
+      tier: "usage",
+      toSkuId: O365_E1,
+      toPriceSource: "catalog",
+      estimate: true,
+    });
+    expect(o365.monthlyImpactCents).toBe(2300 - skuDefaultPriceCents(O365_E1));
+  });
+
+  it("fails safe on every desktop_apps guard condition", () => {
+    const cases: { name: string; user: Partial<WasteUser> }[] = [
+      { name: "missing usageProfile", user: { usageProfile: null } },
+      {
+        name: "has desktop activation",
+        user: {
+          usageProfile: { ...WEB_ONLY_PROFILE, desktopActivations: 1 },
+        },
+      },
+      {
+        name: "null desktopActivations",
+        user: {
+          usageProfile: { ...WEB_ONLY_PROFILE, desktopActivations: null },
+        },
+      },
+      {
+        name: "desktopAppUse true",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, desktopAppUse: true } },
+      },
+      {
+        name: "desktopAppUse null",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, desktopAppUse: null } },
+      },
+      {
+        name: "mailbox >= 45 GiB",
+        user: {
+          usageProfile: {
+            ...WEB_ONLY_PROFILE,
+            mailboxBytes: MAILBOX_HEADROOM_BYTES,
+          },
+        },
+      },
+      {
+        name: "mailboxBytes null",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, mailboxBytes: null } },
+      },
+      {
+        name: "hasArchive true",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, hasArchive: true } },
+      },
+      {
+        name: "hasArchive null",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, hasArchive: null } },
+      },
+      {
+        name: "Shared mailbox",
+        user: {
+          usageProfile: { ...WEB_ONLY_PROFILE, recipientType: "Shared" },
+        },
+      },
+      {
+        name: "missing recipientType",
+        user: { usageProfile: { ...WEB_ONLY_PROFILE, recipientType: null } },
+      },
+      {
+        name: "account younger than 90 days",
+        user: { createdDateTime: daysAgo(45), usageProfile: WEB_ONLY_PROFILE },
+      },
+      {
+        name: "missing createdDateTime",
+        user: { createdDateTime: null, usageProfile: WEB_ONLY_PROFILE },
+      },
+    ];
+
+    for (const c of cases) {
+      const out = analyzeWaste(
+        baseInput({
+          users: [
+            makeUser({
+              licenses: [
+                {
+                  skuId: O365_E3,
+                  assignedByGroup: null,
+                  disabledPlans: [],
+                  state: "Active",
+                },
+              ],
+              ...c.user,
+            }),
+          ],
+        }),
+      );
+      expect(
+        out.filter((f) => f.rule === "right_size"),
+        `Expected no finding for ${c.name}`,
+      ).toHaveLength(0);
+    }
+  });
+
+  it("emits usage-tier e5_capabilities when statement + disabled plans cover all differentiating plans", () => {
+    const out = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: ["advanced_security", "advanced_compliance"],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: [
+                  RIGHT_SIZE_PLANS.MCOEV,
+                  RIGHT_SIZE_PLANS.MCOMEETADV,
+                  RIGHT_SIZE_PLANS.BI_AZURE_P2,
+                ],
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.detail.tier).toBe("usage");
+    expect(rs[0]!.monthlyImpactCents).toBe(2100);
+
+    // Without one required group -> no finding
+    const incomplete = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: ["advanced_security"],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: [
+                  RIGHT_SIZE_PLANS.MCOEV,
+                  RIGHT_SIZE_PLANS.MCOMEETADV,
+                  RIGHT_SIZE_PLANS.BI_AZURE_P2,
+                ],
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(incomplete.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("skips right_size for users with overlapping_licenses, inactive, disabled, guest, or excluded users", () => {
+    const out = analyzeWaste(
+      baseInput({
+        exclusions: ["excluded@northwind.example"],
+        users: [
+          // Overlapping M365 E5 + Exchange Online P1 -> overlapping_licenses wins, no right_size
+          makeUser({
+            graphId: "u-overlap",
+            upn: "overlap@northwind.example",
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+              {
+                skuId: EXCHANGE_P1,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+          }),
+          // Inactive > 90d
+          makeUser({
+            graphId: "u-inactive",
+            upn: "inactive@northwind.example",
+            lastActivity: daysAgo(120),
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+          // Disabled account
+          makeUser({
+            graphId: "u-disabled",
+            upn: "disabled@northwind.example",
+            accountEnabled: false,
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+          // Guest
+          makeUser({
+            graphId: "u-guest",
+            upn: "guest@northwind.example",
+            userType: "Guest",
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+          // Excluded
+          makeUser({
+            graphId: "u-excluded",
+            upn: "excluded@northwind.example",
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(out.filter((f) => f.rule === "right_size")).toHaveLength(0);
+    expect(
+      out.some(
+        (f) =>
+          f.rule === "overlapping_licenses" && f.graphUserId === "u-overlap",
+      ),
+    ).toBe(true);
+  });
+
+  it("handles unpriced source SKUs and skips negative or zero price deltas", () => {
+    const unpriced = analyzeWaste(
+      baseInput({
+        prices: { [M365_E5]: 0, [M365_E3]: 3600 },
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = unpriced.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.monthlyImpactCents).toBe(0);
+    expect(rs[0]!.detail.priceMissing).toBe(true);
+
+    const negativeDelta = analyzeWaste(
+      baseInput({
+        prices: { [M365_E5]: 3000, [M365_E3]: 3600 },
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(negativeDelta.filter((f) => f.rule === "right_size")).toHaveLength(
+      0,
+    );
+  });
+
+  it("carries forward previous usage-tier desktop_apps findings on report outage with refreshed prices", () => {
+    const dedupeKey = `right_size|u1|${O365_E3}`;
+    const prev = new Map([
+      [
+        dedupeKey,
+        {
+          dedupeKey,
+          rule: "right_size" as const,
+          skuId: O365_E3,
+          graphUserId: "u1",
+          title: "Right-size Alex Rivera: Office 365 E3 to Office 365 E1",
+          monthlyImpactCents: 1300,
+          detail: {
+            tier: "usage",
+            fromSkuId: O365_E3,
+            toSkuId: O365_E1,
+            evidence: [{ label: "Desktop activations", value: "0" }],
+            lostCapabilities: ["Microsoft 365 Apps for enterprise"],
+          },
+        },
+      ],
+    ]);
+    const out = analyzeWaste(
+      baseInput({
+        prices: { [O365_E3]: 2500, [O365_E1]: 900 },
+        rightSizeReportsUnavailable: true,
+        previousRightSize: prev,
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: null,
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.monthlyImpactCents).toBe(1600);
+    expect(rs[0]!.detail.tier).toBe("usage");
+  });
+
+  it("updates the Rule 8 service_plans_disabled hint when right-sizing findings exist for the SKU", () => {
+    const out = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const r8 = out.find((f) => f.rule === "service_plans_disabled");
+    expect(r8).toBeDefined();
+    expect(String(r8!.detail.hint)).toContain("Right-size findings");
+  });
+});
