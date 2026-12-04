@@ -130,8 +130,8 @@ export function LandingSections({
               mailbox or file content. The Microsoft 365 connection is
               read-only; removing licenses is an optional Pro and MSP feature
               that is off until an Owner connects it, and it changes nothing
-              without an approved request. Hosted in the EU, with deletion when
-              you disconnect.
+              without an approved request. Your data is hosted in the EU, and
+              the workspace Owner can delete it at any time.
             </p>
             <Link
               href="/trust-center"

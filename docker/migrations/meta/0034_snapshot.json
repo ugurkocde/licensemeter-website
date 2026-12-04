@@ -1,5 +1,5 @@
 {
-  "id": "8d65af9b-4005-47b1-93e0-729e914dcdfc",
+  "id": "ae672172-d561-4101-b204-d520099e209a",
   "prevId": "3a49c73f-9069-4299-a0a6-f1becf858e72",
   "version": "7",
   "dialect": "postgresql",
@@ -50,6 +50,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
         }
       },
       "indexes": {},
@@ -1651,7 +1658,7 @@
       "checkConstraints": {
         "findings_resolution_reason_check": {
           "name": "findings_resolution_reason_check",
-          "value": "\"findings\".\"resolution_reason\" in ('license_removed', 'seats_reduced', 'license_right_sized', 'excluded', 'threshold_changed', 'activity_resumed', 'seats_assigned', 'source_removed', 'price_changed', 'other')"
+          "value": "\"findings\".\"resolution_reason\" in ('license_removed', 'seats_reduced', 'excluded', 'threshold_changed', 'activity_resumed', 'seats_assigned', 'source_removed', 'price_changed', 'other')"
         },
         "findings_monthly_impact_nonneg": {
           "name": "findings_monthly_impact_nonneg",
@@ -2297,6 +2304,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
         }
       },
       "indexes": {
@@ -3841,6 +3855,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "generation": {
+          "name": "generation",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
         }
       },
       "indexes": {},
@@ -4177,7 +4198,7 @@
         },
         "savings_ledger_reason_check": {
           "name": "savings_ledger_reason_check",
-          "value": "\"savings_ledger\".\"reason\" in ('license_removed', 'seats_reduced', 'license_right_sized')"
+          "value": "\"savings_ledger\".\"reason\" in ('license_removed', 'seats_reduced')"
         },
         "savings_ledger_reversal_check": {
           "name": "savings_ledger_reversal_check",
@@ -4313,12 +4334,6 @@
           "notNull": true,
           "default": 0
         },
-        "right_size_monthly_cents": {
-          "name": "right_size_monthly_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "purchased_seats": {
           "name": "purchased_seats",
           "type": "integer",
@@ -4390,10 +4405,6 @@
         "snapshots_total_monthly_waste_nonneg": {
           "name": "snapshots_total_monthly_waste_nonneg",
           "value": "\"snapshots\".\"total_monthly_waste_cents\" >= 0"
-        },
-        "snapshots_right_size_monthly_nonneg": {
-          "name": "snapshots_right_size_monthly_nonneg",
-          "value": "\"snapshots\".\"right_size_monthly_cents\" is null or \"snapshots\".\"right_size_monthly_cents\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -4694,12 +4705,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "usage_profile": {
-          "name": "usage_profile",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "licenses": {
           "name": "licenses",
           "type": "jsonb",
@@ -4845,13 +4850,6 @@
         },
         "finding_exclusions": {
           "name": "finding_exclusions",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "right_size_unused_features": {
-          "name": "right_size_unused_features",
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,

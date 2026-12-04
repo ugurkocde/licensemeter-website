@@ -27,6 +27,7 @@ import {
   isHandoffToken,
   loadConsentState,
 } from "~/server/consentState";
+import { withSourceLock } from "~/server/connectorPurge";
 import { db } from "~/server/db";
 import { isUniqueViolation } from "~/server/db/errors";
 import {
@@ -286,7 +287,7 @@ export const GET = async (req: NextRequest) => {
   // derived from it.
   const handoffUsedAt = new Date();
   try {
-    await db.transaction(async (tx) => {
+    await withSourceLock(tenantId, async (tx) => {
       const [target] = await tx
         .select({ tid: tenants.tid, isDemo: tenants.isDemo })
         .from(tenants)
@@ -346,7 +347,7 @@ export const GET = async (req: NextRequest) => {
       else
         await connection.onConflictDoUpdate({
           target: msConnections.tenantId,
-          set: managedConnection,
+          set: { ...managedConnection, generation: sql`gen_random_uuid()` },
         });
     });
   } catch (err) {
