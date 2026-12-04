@@ -11,6 +11,7 @@ import {
   BUSINESS_PREMIUM_CAUTION,
   DOWNGRADE_PATHS,
   MAILBOX_HEADROOM_BYTES,
+  RIGHT_SIZE_CAPABILITY_KEYS,
   RIGHT_SIZE_PLANS,
 } from "./rightSize";
 
@@ -31,27 +32,15 @@ const BUS_STANDARD = "f245ecc8-75af-4f8e-b61f-27d8114de5f3";
 const BUS_BASIC = "3b555118-da6a-4418-894f-7df1e2096870";
 const EXCHANGE_P1 = "4b9405b0-7788-4568-add1-99614e613b69";
 
-const E5_ALL_DISABLED = [
-  RIGHT_SIZE_PLANS.MCOEV,
-  RIGHT_SIZE_PLANS.MCOMEETADV,
-  RIGHT_SIZE_PLANS.BI_AZURE_P2,
-  RIGHT_SIZE_PLANS.THREAT_INTELLIGENCE,
-  RIGHT_SIZE_PLANS.WINDEFATP,
-  RIGHT_SIZE_PLANS.ATA,
-  RIGHT_SIZE_PLANS.ADALLOM_S_STANDALONE,
-  RIGHT_SIZE_PLANS.AAD_PREMIUM_P2,
-  RIGHT_SIZE_PLANS.RMS_S_PREMIUM2,
-  RIGHT_SIZE_PLANS.LOCKBOX_ENTERPRISE,
-  RIGHT_SIZE_PLANS.EQUIVIO_ANALYTICS,
+const plansFor = (fromSkuId: string): string[] => [
+  ...(DOWNGRADE_PATHS.find((p) => p.fromSkuId === fromSkuId)
+    ?.differentiatingPlans ?? []),
 ];
 
-const BP_DIFF_DISABLED = [
-  RIGHT_SIZE_PLANS.AAD_PREMIUM,
-  RIGHT_SIZE_PLANS.INTUNE_A,
-  RIGHT_SIZE_PLANS.MDE_SMB,
-  RIGHT_SIZE_PLANS.ATP_ENTERPRISE,
-  RIGHT_SIZE_PLANS.RMS_S_ENTERPRISE,
-];
+const E5_ALL_DISABLED = plansFor(M365_E5);
+const E5_NO_TEAMS_ALL_DISABLED = plansFor(M365_E5_NO_TEAMS);
+const E5_EEA_ALL_DISABLED = plansFor(M365_E5_EEA);
+const BP_DIFF_DISABLED = plansFor(BUS_PREMIUM);
 
 const WEB_ONLY_PROFILE: UsageProfile = {
   desktopActivations: 0,
@@ -137,11 +126,26 @@ describe("DOWNGRADE_PATHS table invariants", () => {
         `Missing target SKU ${path.toSkuId}`,
       ).toBeDefined();
       expect(path.differentiatingPlans.length).toBeGreaterThan(0);
+      expect(new Set(path.differentiatingPlans).size).toBe(
+        path.differentiatingPlans.length,
+      );
       for (const planId of path.differentiatingPlans) {
         expect(
           SERVICE_PLAN_NAMES[planId],
           `Missing service plan name for ${planId}`,
         ).toBeDefined();
+        if (path.usageKind === "e5_capabilities") {
+          const group = path.capabilityGroups[planId];
+          expect(
+            group && RIGHT_SIZE_CAPABILITY_KEYS.includes(group),
+            `Missing capability group for E5 plan ${planId} on ${path.fromSkuId}`,
+          ).toBe(true);
+        }
+      }
+      if (path.usageKind === "e5_capabilities") {
+        expect(path.differentiatingPlans).toContain(
+          RIGHT_SIZE_PLANS.CUSTOMER_KEY,
+        );
       }
     }
   });
@@ -250,7 +254,7 @@ describe("analyzeWaste right_size rule", () => {
               {
                 skuId: M365_E5_NO_TEAMS,
                 assignedByGroup: null,
-                disabledPlans: E5_ALL_DISABLED,
+                disabledPlans: E5_NO_TEAMS_ALL_DISABLED,
                 state: "Active",
               },
             ],
@@ -262,7 +266,7 @@ describe("analyzeWaste right_size rule", () => {
               {
                 skuId: M365_E5_EEA,
                 assignedByGroup: null,
-                disabledPlans: E5_ALL_DISABLED,
+                disabledPlans: E5_EEA_ALL_DISABLED,
                 state: "Active",
               },
             ],
@@ -275,6 +279,54 @@ describe("analyzeWaste right_size rule", () => {
     expect(rs.map((f) => f.detail.toSkuId).sort()).toEqual(
       [M365_E3_NO_TEAMS, M365_E3_EEA].sort(),
     );
+  });
+
+  it("does not mark an E5 candidate as proven when Customer Key is still enabled", () => {
+    const withoutCustomerKey = E5_ALL_DISABLED.filter(
+      (id) => id !== RIGHT_SIZE_PLANS.CUSTOMER_KEY,
+    );
+    expect(withoutCustomerKey).toHaveLength(E5_ALL_DISABLED.length - 1);
+
+    const out = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: withoutCustomerKey,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(out.filter((f) => f.rule === "right_size")).toHaveLength(0);
+
+    // With advanced_compliance statement covering Customer Key, it qualifies as usage (not proven).
+    const withStatement = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: ["advanced_compliance"],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: withoutCustomerKey,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = withStatement.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.detail.tier).toBe("usage");
+    expect(rs[0]!.detail.lostCapabilities).toContain("Microsoft Customer Key");
   });
 
   it("emits Business Premium -> Standard only on proven tier with caution text", () => {
