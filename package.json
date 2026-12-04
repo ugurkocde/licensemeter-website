@@ -48,7 +48,7 @@
     "@emnapi/wasi-threads": "^2.3.0",
     "@eslint/eslintrc": "^3.3.7",
     "@napi-rs/wasm-runtime": "^1.2.7",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@tybys/wasm-util": "^0.10.5",
     "@types/node": "^24.19.4",
