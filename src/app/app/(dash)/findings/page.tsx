@@ -309,7 +309,6 @@ export default async function FindingsPage({
     !showResolved &&
     !query &&
     !ruleParam &&
-    !skuParam &&
     !sourceParam &&
     rowCount === 0 &&
     rightSizeAgg.count > 0;
@@ -454,10 +453,14 @@ export default async function FindingsPage({
         !rightSizeLockedView &&
         ruleParam === null &&
         rightSizeAgg.count > 0 && (
-          <div className="rise rise-3 mt-5">
+          <div
+            className={`rise rise-3 mt-5${onlyLockedRightSize ? "mb-8" : ""}`}
+          >
             <RightSizeTeaser summary={{ ...rightSizeAgg, currency }}>
               {onlyLockedRightSize
-                ? "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
+                ? skuParam
+                  ? "The open findings for this license are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
+                  : "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
                 : `Upgrade to ${planName(planFor("rightSizing"))} to view each user, the evidence, and the recommended swap.`}
             </RightSizeTeaser>
           </div>

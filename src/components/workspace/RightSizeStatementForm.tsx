@@ -6,7 +6,10 @@ import { useEffect, useState, useTransition } from "react";
 import { Button } from "~/components/ui";
 import { setRightSizeUnusedFeatures } from "~/server/actions";
 import type { RightSizeCapabilityGroup } from "~/server/types";
-import { RIGHT_SIZE_CAPABILITY_GROUPS } from "~/server/waste/rightSize";
+import {
+  RIGHT_SIZE_CAPABILITY_GROUP_PLANS,
+  RIGHT_SIZE_CAPABILITY_GROUPS,
+} from "~/server/waste/rightSize";
 
 const sameSet = (
   a: readonly RightSizeCapabilityGroup[],
@@ -84,31 +87,46 @@ export const RightSizeStatementForm = ({
         </legend>
         {RIGHT_SIZE_CAPABILITY_GROUPS.map((group) => {
           const checked = selected.includes(group.key);
+          const plans = RIGHT_SIZE_CAPABILITY_GROUP_PLANS[group.key];
           return (
-            <label
+            <div
               key={group.key}
-              className={`flex items-start gap-3 px-3.5 py-2.5 ${
-                readOnly ? "cursor-default" : "hover:bg-card/80 cursor-pointer"
-              }`}
+              className={`px-3.5 py-2.5 ${readOnly ? "" : "hover:bg-card/80"}`}
             >
-              <input
-                type="checkbox"
-                name="rightSizeUnusedFeatures"
-                value={group.key}
-                checked={checked}
-                disabled={readOnly || pending}
-                onChange={() => toggle(group.key)}
-                className="accent-brand-strong mt-0.5 size-4 shrink-0 rounded"
-              />
-              <span className="min-w-0">
-                <span className="text-ink block text-[13px] font-medium">
-                  {group.label}
+              <label
+                className={`flex items-start gap-3 ${
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  name="rightSizeUnusedFeatures"
+                  value={group.key}
+                  checked={checked}
+                  disabled={readOnly || pending}
+                  onChange={() => toggle(group.key)}
+                  className="accent-brand-strong mt-0.5 size-4 shrink-0 rounded"
+                />
+                <span className="min-w-0">
+                  <span className="text-ink block text-[13px] font-medium">
+                    {group.label}
+                  </span>
+                  <span className="text-ink-soft block text-xs leading-relaxed text-pretty">
+                    {group.description}
+                  </span>
                 </span>
-                <span className="text-ink-soft block text-xs leading-relaxed text-pretty">
-                  {group.description}
-                </span>
-              </span>
-            </label>
+              </label>
+              <details className="mt-1.5 pl-7">
+                <summary className="text-ink-faint hover:text-ink inline-flex min-h-8 cursor-pointer items-center text-xs font-medium underline-offset-4 hover:underline">
+                  Covers {plans.length} {plans.length === 1 ? "plan" : "plans"}
+                </summary>
+                <ul className="text-ink-soft mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-relaxed">
+                  {plans.map((plan) => (
+                    <li key={plan.id}>{plan.name}</li>
+                  ))}
+                </ul>
+              </details>
+            </div>
           );
         })}
       </fieldset>
