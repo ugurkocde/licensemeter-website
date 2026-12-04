@@ -50,3 +50,26 @@ export const compareWasteLikeForLike = (
     newlyIncludedRightSizeCents: null,
   };
 };
+
+/**
+ * Snapshot right-sizing contribution to the capped monthly waste figure:
+ * comparableWaste(total) - comparableWaste(total minus right-size), never negative.
+ * Storing this value at write time guarantees that subtracting it from the
+ * snapshot's capped wasteCents yields the exact capped waste excluding
+ * right-sizing, even when total waste is capped by monthly spend.
+ */
+export const snapshotRightSizeCents = (
+  rawTotalWasteCents: number,
+  rawRightSizeCents: number,
+  totalSpendCents: number,
+  comparableWasteFn: (waste: number, spend: number) => number = (w, s) =>
+    Math.min(w, s),
+): number =>
+  Math.max(
+    0,
+    comparableWasteFn(rawTotalWasteCents, totalSpendCents) -
+      comparableWasteFn(
+        Math.max(0, rawTotalWasteCents - rawRightSizeCents),
+        totalSpendCents,
+      ),
+  );

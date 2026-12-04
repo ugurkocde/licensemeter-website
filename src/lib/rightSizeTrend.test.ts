@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { compareWasteLikeForLike } from "./rightSizeTrend";
+import {
+  compareWasteLikeForLike,
+  snapshotRightSizeCents,
+} from "./rightSizeTrend";
 
 describe("compareWasteLikeForLike", () => {
   it("subtracts current right-sizing when comparing against a pre-feature snapshot", () => {
@@ -56,5 +59,38 @@ describe("compareWasteLikeForLike", () => {
     expect(compared.comparableLatestWasteCents).toBe(0);
     expect(compared.deltaCents).toBe(-5_000);
     expect(compared.newlyIncludedRightSizeCents).toBe(4_000);
+  });
+});
+
+describe("snapshotRightSizeCents", () => {
+  it("stores only the uncapped marginal right-sizing share when spend caps total waste", () => {
+    // Spend 10,000, other waste 9,000, right-size 3,000 -> raw total 12,000 capped to 10,000.
+    // Comparable waste excluding right-size is 9,000, so stored right-size is 1,000.
+    const storedRightSize = snapshotRightSizeCents(12_000, 3_000, 10_000);
+    expect(storedRightSize).toBe(1_000);
+    const compared = compareWasteLikeForLike(
+      { wasteCents: 9_000, rightSizeMonthlyCents: null },
+      { wasteCents: 10_000, rightSizeMonthlyCents: storedRightSize },
+    );
+    expect(compared.comparableLatestWasteCents).toBe(9_000);
+    expect(compared.deltaCents).toBe(0);
+    expect(compared.newlyIncludedRightSizeCents).toBe(1_000);
+  });
+
+  it("stores full right-sizing when the spend cap does not bind", () => {
+    const storedRightSize = snapshotRightSizeCents(12_000, 3_000, 20_000);
+    expect(storedRightSize).toBe(3_000);
+    const compared = compareWasteLikeForLike(
+      { wasteCents: 9_000, rightSizeMonthlyCents: null },
+      { wasteCents: 12_000, rightSizeMonthlyCents: storedRightSize },
+    );
+    expect(compared.comparableLatestWasteCents).toBe(9_000);
+    expect(compared.deltaCents).toBe(0);
+    expect(compared.newlyIncludedRightSizeCents).toBe(3_000);
+  });
+
+  it("never goes negative when other waste alone already exceeds spend", () => {
+    expect(snapshotRightSizeCents(14_000, 3_000, 10_000)).toBe(0);
+    expect(snapshotRightSizeCents(3_000, 3_000, 0)).toBe(0);
   });
 });

@@ -91,6 +91,7 @@ import {
 import { notifyOps } from "~/server/ops";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
+import { snapshotRightSizeCents } from "~/lib/rightSizeTrend";
 import { optionalStepDeadline } from "~/server/sync/deadline";
 import { errText } from "~/server/sync/errText";
 import { createStepLog, persistRunSteps } from "~/server/sync/stepProgress";
@@ -189,7 +190,10 @@ const analyzeWasteWithCoverage = async (
 ) => {
   const needInactivity = input.activitySignal === "unknown";
   const needRightSize =
-    input.rightSizeReportsUnavailable === true &&
+    (input.rightSizeReportsUnavailable === true ||
+      input.rightSizeReportAvailability?.activations === false ||
+      input.rightSizeReportAvailability?.appUsage === false ||
+      input.rightSizeReportAvailability?.mailbox === false) &&
     input.activitySignal === "full";
   if (!needInactivity && !needRightSize) return analyzeWaste(input);
   const rulesToLoad: WasteRuleId[] = [
@@ -1593,6 +1597,11 @@ export const runSync = async (
       exclusions: tenant.findingExclusions,
       rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
       rightSizeReportsUnavailable,
+      rightSizeReportAvailability: {
+        activations: !activationsUnavailable,
+        appUsage: !appUsageUnavailable,
+        mailbox: !mailboxUnavailable,
+      },
     });
     // Every sign-in name plus mail alias of each directory user, so connector
     // seats registered under an alias still match. The aliases are stored on
@@ -1670,7 +1679,6 @@ export const runSync = async (
       persistInventory,
       joined.activitySignal,
       readWith,
-      rightSizeReportsUnavailable,
     );
 
     record({
@@ -1697,13 +1705,23 @@ export const runSync = async (
           inArray(findings.status, ["open", "acknowledged"]),
         ),
       });
-      const totalMonthlyWasteCents = comparableWaste(
-        openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
-        totalMonthlySpendCents,
+      const rawTotalWasteCents = openRows.reduce(
+        (sum, f) => sum + f.monthlyImpactCents,
+        0,
       );
-      const rightSizeMonthlyCents = openRows
+      const rawRightSizeCents = openRows
         .filter((f) => f.rule === "right_size")
         .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
+      const totalMonthlyWasteCents = comparableWaste(
+        rawTotalWasteCents,
+        totalMonthlySpendCents,
+      );
+      const rightSizeMonthlyCents = snapshotRightSizeCents(
+        rawTotalWasteCents,
+        rawRightSizeCents,
+        totalMonthlySpendCents,
+        comparableWaste,
+      );
 
       const day = now.toISOString().slice(0, 10);
       const purchasedSeats = purchasedSeatsOf(storedSkus);
@@ -2180,13 +2198,23 @@ async function analyzeStoredInventory(
       inArray(findings.status, ["open", "acknowledged"]),
     ),
   });
-  const totalMonthlyWasteCents = comparableWaste(
-    openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
-    totalMonthlySpendCents,
+  const rawTotalWasteCents = openRows.reduce(
+    (sum, f) => sum + f.monthlyImpactCents,
+    0,
   );
-  const rightSizeMonthlyCents = openRows
+  const rawRightSizeCents = openRows
     .filter((f) => f.rule === "right_size")
     .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
+  const totalMonthlyWasteCents = comparableWaste(
+    rawTotalWasteCents,
+    totalMonthlySpendCents,
+  );
+  const rightSizeMonthlyCents = snapshotRightSizeCents(
+    rawTotalWasteCents,
+    rawRightSizeCents,
+    totalMonthlySpendCents,
+    comparableWaste,
+  );
   const day = now.toISOString().slice(0, 10);
   const purchasedSeats = purchasedSeatsOf(skuRows);
   const assignedSeats = assignedSeatsOf(skuRows);
@@ -2270,7 +2298,6 @@ export const diffFindings = async (
   persistInventory?: (tx: SyncTransaction) => Promise<void>,
   activitySignal?: ActivitySignal,
   readWith?: SourceTokens,
-  rightSizeReportsUnavailable = false,
 ): Promise<InsertedFinding[]> => {
   // One transaction so a mid-loop failure can't leave findings half-diffed
   // (some inserted/reopened, others never resolved) for the tenant.
@@ -2310,7 +2337,6 @@ export const diffFindings = async (
       preserveMicrosoft,
       activitySignal,
       current,
-      rightSizeReportsUnavailable,
     );
   });
 };
@@ -2423,7 +2449,6 @@ async function reconcileFindings(
   preserveMicrosoft: MicrosoftPreservation = "none",
   activitySignal?: ActivitySignal,
   current?: (finding: Pick<WasteFinding, "rule" | "detail">) => boolean,
-  rightSizeReportsUnavailable = false,
 ): Promise<InsertedFinding[]> {
   const classify = state && resolutionOf(state);
   const entries: (typeof savingsLedger.$inferInsert)[] = [];
@@ -2491,10 +2516,7 @@ async function reconcileFindings(
     // Carried findings are refreshed without recording an observation.
     const carried =
       (activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule)) ||
-      (rightSizeReportsUnavailable &&
-        f.rule === "right_size" &&
-        f.detail.tier === "usage" &&
-        f.detail.usageKind === "desktop_apps");
+      (fresh?.rule === "right_size" && fresh.detail.carriedForward === true);
     // A purchase cut can reclaim some shelfware while the finding stays
     // open. Classify against its previous detail before refreshing it.
     const resolution =

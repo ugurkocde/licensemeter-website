@@ -22,6 +22,7 @@ import {
   MAILBOX_HEADROOM_BYTES,
   RIGHT_SIZE_CAPABILITY_GROUPS,
   USAGE_MIN_ACCOUNT_AGE_DAYS,
+  USAGE_PROFILE_MAX_AGE_DAYS,
   type DowngradePath,
   type RightSizeTier,
 } from "./rightSize";
@@ -89,6 +90,16 @@ export type WasteInput = {
    * previous usage-tier right_size findings carry forward with refreshed prices.
    */
   rightSizeReportsUnavailable?: boolean;
+  /**
+   * Per-report availability for right-sizing usage reports on this run.
+   * When omitted and rightSizeReportsUnavailable is true, all three reports
+   * are treated as unavailable.
+   */
+  rightSizeReportAvailability?: {
+    activations: boolean;
+    appUsage: boolean;
+    mailbox: boolean;
+  };
   previousRightSize?: ReadonlyMap<string, WasteFinding>;
   /** Capability groups the admin stated the organization does not use (E5 -> E3). */
   rightSizeUnusedFeatures?: readonly RightSizeCapabilityGroup[];
@@ -408,31 +419,152 @@ const priceRightSize = (
   };
 };
 
+const isFreshObservation = (
+  dateStr: string | null | undefined,
+  now: Date,
+  maxAgeDays = USAGE_PROFILE_MAX_AGE_DAYS,
+): boolean => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const observed = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(observed.getTime())) return false;
+  return daysBetween(observed, now) <= maxAgeDays;
+};
+
+const activationsDateOf = (profile: UsageProfile): string | null =>
+  profile.activationsObservedAt !== undefined
+    ? profile.activationsObservedAt
+    : profile.desktopActivations !== null
+      ? profile.observedAt
+      : null;
+
+const appUsageDateOf = (profile: UsageProfile): string | null =>
+  profile.appUsageObservedAt !== undefined
+    ? profile.appUsageObservedAt
+    : profile.desktopAppUse !== null || profile.appLastActivity !== null
+      ? profile.observedAt
+      : null;
+
+const mailboxDateOf = (profile: UsageProfile): string | null =>
+  profile.mailboxObservedAt !== undefined
+    ? profile.mailboxObservedAt
+    : profile.mailboxBytes !== null ||
+        profile.hasArchive !== null ||
+        profile.recipientType !== null
+      ? profile.observedAt
+      : null;
+
+const earliestIsoDay = (
+  ...dates: (string | null | undefined)[]
+): string | null => {
+  let min: string | null = null;
+  for (const d of dates) {
+    if (d && (!min || d < min)) min = d;
+  }
+  return min;
+};
+
+const hasCompatibleFreshMailbox = (
+  profile: UsageProfile | null | undefined,
+  now: Date,
+):
+  | { ok: true; recipientTypeUnreported: boolean; mailboxBytes: number }
+  | { ok: false } => {
+  if (!profile) return { ok: false };
+  if (!isFreshObservation(mailboxDateOf(profile), now)) return { ok: false };
+  if (
+    profile.mailboxBytes === null ||
+    profile.mailboxBytes >= MAILBOX_HEADROOM_BYTES
+  ) {
+    return { ok: false };
+  }
+  if (profile.hasArchive !== false) return { ok: false };
+  const recipientTypeUnreported = isUnreportedMailboxType(
+    profile.recipientType,
+  );
+  if (!recipientTypeUnreported && !isUserMailboxType(profile.recipientType)) {
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    recipientTypeUnreported,
+    mailboxBytes: profile.mailboxBytes,
+  };
+};
+
+const isUnbilledSourceAssignment = (
+  fromSkuId: string,
+  fromSku: WasteSku | undefined,
+  listPrices: Record<string, number>,
+  assignedPrices: Record<string, number>,
+): boolean => {
+  if (!fromSku) return false;
+  if (paidSeatsOf(fromSku) === 0) return true;
+  const listPrice = Math.max(0, listPrices[fromSkuId] ?? 0);
+  return listPrice > 0 && (assignedPrices[fromSkuId] ?? 0) === 0;
+};
+
 const evaluateDowngradePath = (
   path: DowngradePath,
   disabledSet: ReadonlySet<string>,
   opts: {
+    now: Date;
     usageAllowed: boolean;
     usageProfile: UsageProfile | null | undefined;
     statement: ReadonlySet<RightSizeCapabilityGroup>;
   },
-): { tier: RightSizeTier; evidence: RightSizeEvidence[] } | null => {
+): {
+  tier: RightSizeTier;
+  evidence: RightSizeEvidence[];
+  evidenceObservedAt?: string;
+} | null => {
   // Proven tier: every differentiating service plan is switched off on the assignment.
+  // Paths whose target has a smaller mailbox (e.g. Office 365 E3 -> E1) also
+  // require a fresh compatible mailbox profile (< 45 GB, no archive).
   if (
     path.tiers.includes("proven") &&
     path.differentiatingPlans.length > 0 &&
     path.differentiatingPlans.every((plan) => disabledSet.has(plan))
   ) {
     const count = path.differentiatingPlans.length;
-    return {
-      tier: "proven",
-      evidence: [
-        {
-          kind: "disabled_plans",
-          text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
-        },
-      ],
-    };
+    if (path.requiresMailboxCompatibility) {
+      const mailbox = hasCompatibleFreshMailbox(opts.usageProfile, opts.now);
+      if (mailbox.ok) {
+        const evidence: RightSizeEvidence[] = [
+          {
+            kind: "disabled_plans",
+            text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
+          },
+          {
+            kind: "mailbox",
+            text: `${mailbox.recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(mailbox.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+          },
+        ];
+        if (mailbox.recipientTypeUnreported) {
+          evidence.push({
+            kind: "mailbox_type",
+            text: "Mailbox type not reported by Microsoft.",
+          });
+        }
+        return {
+          tier: "proven",
+          evidence,
+          evidenceObservedAt:
+            (opts.usageProfile && mailboxDateOf(opts.usageProfile)) ??
+            undefined,
+        };
+      }
+      // Unknown, stale, or incompatible mailbox cannot qualify as proven.
+    } else {
+      return {
+        tier: "proven",
+        evidence: [
+          {
+            kind: "disabled_plans",
+            text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
+          },
+        ],
+      };
+    }
   }
 
   if (!opts.usageAllowed || !path.tiers.includes("usage")) return null;
@@ -440,21 +572,20 @@ const evaluateDowngradePath = (
   if (path.usageKind === "desktop_apps") {
     const profile = opts.usageProfile;
     if (!profile) return null;
-    if (profile.desktopActivations !== 0) return null;
-    if (profile.desktopAppUse !== false) return null;
+    const actDate = activationsDateOf(profile);
+    const appDate = appUsageDateOf(profile);
+    const mbxDate = mailboxDateOf(profile);
     if (
-      profile.mailboxBytes === null ||
-      profile.mailboxBytes >= MAILBOX_HEADROOM_BYTES
+      !isFreshObservation(actDate, opts.now) ||
+      !isFreshObservation(appDate, opts.now) ||
+      !isFreshObservation(mbxDate, opts.now)
     ) {
       return null;
     }
-    if (profile.hasArchive !== false) return null;
-    const recipientTypeUnreported = isUnreportedMailboxType(
-      profile.recipientType,
-    );
-    if (!recipientTypeUnreported && !isUserMailboxType(profile.recipientType)) {
-      return null;
-    }
+    if (profile.desktopActivations !== 0) return null;
+    if (profile.desktopAppUse !== false) return null;
+    const mailbox = hasCompatibleFreshMailbox(profile, opts.now);
+    if (!mailbox.ok) return null;
     const evidence: RightSizeEvidence[] = [
       {
         kind: "activations",
@@ -468,16 +599,21 @@ const evaluateDowngradePath = (
       },
       {
         kind: "mailbox",
-        text: `${recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(profile.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+        text: `${mailbox.recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(mailbox.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
       },
     ];
-    if (recipientTypeUnreported) {
+    if (mailbox.recipientTypeUnreported) {
       evidence.push({
         kind: "mailbox_type",
         text: "Mailbox type not reported by Microsoft.",
       });
     }
-    return { tier: "usage", evidence };
+    return {
+      tier: "usage",
+      evidence,
+      evidenceObservedAt:
+        earliestIsoDay(actDate, appDate, mbxDate) ?? profile.observedAt,
+    };
   }
 
   if (path.usageKind === "e5_capabilities") {
@@ -542,6 +678,13 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   const unusedFeatureStatement = new Set<RightSizeCapabilityGroup>(
     input.rightSizeUnusedFeatures ?? [],
   );
+  const reportAvail = input.rightSizeReportAvailability ?? {
+    activations: !input.rightSizeReportsUnavailable,
+    appUsage: !input.rightSizeReportsUnavailable,
+    mailbox: !input.rightSizeReportsUnavailable,
+  };
+  const anyRightSizeReportUnavailable =
+    !reportAvail.activations || !reportAvail.appUsage || !reportAvail.mailbox;
   const rightSizeBySourceSku = new Set<string>();
   const isExcluded = exclusionMatcher(input.exclusions ?? []);
   let hasInactivityEligibleUser = false;
@@ -753,26 +896,36 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           path: DowngradePath;
           tier: RightSizeTier;
           evidence: RightSizeEvidence[];
+          evidenceObservedAt?: string;
           priced: PricedRightSize;
         };
         const candidates: Candidate[] = [];
-        for (const path of paths) {
-          const match = evaluateDowngradePath(path, disabledSet, {
-            usageAllowed,
-            usageProfile: u.usageProfile,
-            statement: unusedFeatureStatement,
-          });
-          if (!match) continue;
-          const priced = priceRightSize(
-            path.fromSkuId,
-            path.toSkuId,
-            partNumberOf.get(path.fromSkuId),
-            listPrices,
-            input.priceSources,
-            currencyRatePpm,
-          );
-          if (!priced.eligible) continue;
-          candidates.push({ path, ...match, priced });
+        const sourceUnbilled = isUnbilledSourceAssignment(
+          license.skuId,
+          fromSku,
+          listPrices,
+          prices,
+        );
+        if (!sourceUnbilled) {
+          for (const path of paths) {
+            const match = evaluateDowngradePath(path, disabledSet, {
+              now,
+              usageAllowed,
+              usageProfile: u.usageProfile,
+              statement: unusedFeatureStatement,
+            });
+            if (!match) continue;
+            const priced = priceRightSize(
+              path.fromSkuId,
+              path.toSkuId,
+              partNumberOf.get(path.fromSkuId),
+              listPrices,
+              input.priceSources,
+              currencyRatePpm,
+            );
+            if (!priced.eligible) continue;
+            candidates.push({ path, ...match, priced });
+          }
         }
 
         const dedupeKey = key("right_size", u.graphId, license.skuId);
@@ -815,6 +968,9 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               estimate: best.priced.estimate,
               ...(best.priced.priceMissing ? { priceMissing: true } : {}),
               evidence: best.evidence,
+              ...(best.evidenceObservedAt
+                ? { evidenceObservedAt: best.evidenceObservedAt }
+                : {}),
               lostCapabilities: lostCapabilitiesForPath(best.path),
               assignedByGroup: license.assignedByGroup,
               assignedVia: license.assignedVia ?? [license.assignedByGroup],
@@ -826,9 +982,14 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
             },
             monthlyImpactCents: best.priced.monthlyImpactCents,
           });
-        } else if (input.rightSizeReportsUnavailable && fullActivity) {
-          // Report-failure carry forward: keep previous usage-tier right_size
-          // findings for users who still hold the source SKU, refreshing prices.
+        } else if (
+          !sourceUnbilled &&
+          anyRightSizeReportUnavailable &&
+          usageAllowed
+        ) {
+          // Report-failure carry forward: only when an unavailable report is
+          // the sole blocker. Any successful report this run that rules the
+          // user out prevents carrying the previous finding.
           const prev = input.previousRightSize?.get(dedupeKey);
           const prevToSkuId =
             typeof prev?.detail.toSkuId === "string"
@@ -839,9 +1000,27 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                 (p) => p.toSkuId.toLowerCase() === prevToSkuId.toLowerCase(),
               )
             : undefined;
+          const profile = u.usageProfile;
+          const activationsPassIfAvailable =
+            !reportAvail.activations ||
+            (profile !== null &&
+              profile !== undefined &&
+              isFreshObservation(activationsDateOf(profile), now) &&
+              profile.desktopActivations === 0);
+          const appUsagePassIfAvailable =
+            !reportAvail.appUsage ||
+            (profile !== null &&
+              profile !== undefined &&
+              isFreshObservation(appUsageDateOf(profile), now) &&
+              profile.desktopAppUse === false);
+          const mailboxPassIfAvailable =
+            !reportAvail.mailbox || hasCompatibleFreshMailbox(profile, now).ok;
           if (
             prev?.detail.tier === "usage" &&
-            carriedPath?.usageKind === "desktop_apps"
+            carriedPath?.usageKind === "desktop_apps" &&
+            activationsPassIfAvailable &&
+            appUsagePassIfAvailable &&
+            mailboxPassIfAvailable
           ) {
             const priced = priceRightSize(
               carriedPath.fromSkuId,
@@ -858,6 +1037,36 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               );
               const toName = skuDisplayName(carriedPath.toSkuId);
               const targetSku = skuById.get(carriedPath.toSkuId.toLowerCase());
+              const observedDate =
+                (typeof prev.detail.evidenceObservedAt === "string"
+                  ? prev.detail.evidenceObservedAt
+                  : null) ??
+                (profile
+                  ? (earliestIsoDay(
+                      activationsDateOf(profile),
+                      appUsageDateOf(profile),
+                      mailboxDateOf(profile),
+                    ) ?? profile.observedAt)
+                  : null);
+              const priorEvidence = Array.isArray(prev.detail.evidence)
+                ? prev.detail.evidence.filter(
+                    (e) =>
+                      !(
+                        e &&
+                        typeof e === "object" &&
+                        (e as { kind?: unknown }).kind === "carried_forward"
+                      ),
+                  )
+                : [];
+              const carriedEvidence = observedDate
+                ? [
+                    ...priorEvidence,
+                    {
+                      kind: "carried_forward",
+                      text: `Usage data from ${observedDate}`,
+                    },
+                  ]
+                : priorEvidence;
               rightSizeBySourceSku.add(carriedPath.fromSkuId.toLowerCase());
               findings.push({
                 dedupeKey,
@@ -875,6 +1084,9 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                   toName,
                   tier: "usage",
                   usageKind: carriedPath.usageKind,
+                  carriedForward: true,
+                  evidence: carriedEvidence,
+                  ...(observedDate ? { evidenceObservedAt: observedDate } : {}),
                   fromPriceCents: priced.fromPriceCents,
                   toPriceCents: priced.toPriceCents,
                   fromPriceSource: priced.fromPriceSource,

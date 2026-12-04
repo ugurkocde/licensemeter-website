@@ -785,6 +785,385 @@ describe("analyzeWaste right_size rule", () => {
     expect(rs).toHaveLength(1);
     expect(rs[0]!.monthlyImpactCents).toBe(1600);
     expect(rs[0]!.detail.tier).toBe("usage");
+    expect(rs[0]!.detail.carriedForward).toBe(true);
+  });
+
+  it("requires a fresh compatible mailbox for proven O365 E3 -> E1, but not for Business Standard -> Basic", () => {
+    const o365E3Plans = plansFor(O365_E3);
+    const busStdPlans = plansFor(BUS_STANDARD);
+
+    // O365 E3 -> E1 with 80 GB mailbox is NOT proven even if all plans are disabled.
+    const bigMailbox = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: o365E3Plans,
+                state: "Active",
+              },
+            ],
+            usageProfile: {
+              ...WEB_ONLY_PROFILE,
+              mailboxBytes: 80 * 1024 * 1024 * 1024,
+            },
+          }),
+        ],
+      }),
+    );
+    expect(bigMailbox.filter((f) => f.rule === "right_size")).toHaveLength(0);
+
+    // O365 E3 -> E1 with unknown mailbox is NOT proven.
+    const unknownMailbox = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: o365E3Plans,
+                state: "Active",
+              },
+            ],
+            usageProfile: null,
+          }),
+        ],
+      }),
+    );
+    expect(unknownMailbox.filter((f) => f.rule === "right_size")).toHaveLength(
+      0,
+    );
+
+    // O365 E3 -> E1 with archive enabled is NOT proven.
+    const archived = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: o365E3Plans,
+                state: "Active",
+              },
+            ],
+            usageProfile: { ...WEB_ONLY_PROFILE, hasArchive: true },
+          }),
+        ],
+      }),
+    );
+    expect(archived.filter((f) => f.rule === "right_size")).toHaveLength(0);
+
+    // O365 E3 -> E1 with fresh compatible mailbox (< 45 GB, no archive) IS proven.
+    const compatible = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: o365E3Plans,
+                state: "Active",
+              },
+            ],
+            usageProfile: {
+              ...WEB_ONLY_PROFILE,
+              desktopActivations: 2,
+              desktopAppUse: true,
+            },
+          }),
+        ],
+      }),
+    );
+    const rsCompat = compatible.filter((f) => f.rule === "right_size");
+    expect(rsCompat).toHaveLength(1);
+    expect(rsCompat[0]!.detail.tier).toBe("proven");
+
+    // Business Standard -> Business Basic has the same 50 GB mailbox limit: proven without mailbox data.
+    const busStd = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: BUS_STANDARD,
+                assignedByGroup: null,
+                disabledPlans: busStdPlans,
+                state: "Active",
+              },
+            ],
+            usageProfile: null,
+          }),
+        ],
+      }),
+    );
+    const rsBus = busStd.filter((f) => f.rule === "right_size");
+    expect(rsBus).toHaveLength(1);
+    expect(rsBus[0]!.detail.tier).toBe("proven");
+  });
+
+  it("rejects stale usage profiles older than 14 days for fresh findings, and shows observation date on carry-forward", () => {
+    const staleDate = "2026-11-10"; // 24 days before NOW (2026-12-04)
+    const freshDate = "2026-12-03";
+    const stale = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: {
+              ...WEB_ONLY_PROFILE,
+              observedAt: freshDate,
+              activationsObservedAt: freshDate,
+              appUsageObservedAt: staleDate,
+              mailboxObservedAt: freshDate,
+            },
+          }),
+        ],
+      }),
+    );
+    expect(stale.filter((f) => f.rule === "right_size")).toHaveLength(0);
+
+    // During an app-usage outage, carry-forward keeps original evidence and stamps "Usage data from <date>".
+    const dedupeKey = `right_size|u1|${O365_E3}`;
+    const prev = new Map([
+      [
+        dedupeKey,
+        {
+          dedupeKey,
+          rule: "right_size" as const,
+          skuId: O365_E3,
+          graphUserId: "u1",
+          title: "Right-size Alex Rivera: Office 365 E3 to Office 365 E1",
+          monthlyImpactCents: 1300,
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            fromSkuId: O365_E3,
+            toSkuId: O365_E1,
+            evidenceObservedAt: staleDate,
+            evidence: [
+              { kind: "activations", text: "0 desktop activations." },
+              {
+                kind: "carried_forward",
+                text: `Usage data from ${staleDate}`,
+              },
+            ],
+            lostCapabilities: ["Microsoft 365 Apps for enterprise"],
+          },
+        },
+      ],
+    ]);
+    const carried = analyzeWaste(
+      baseInput({
+        rightSizeReportAvailability: {
+          activations: true,
+          appUsage: false,
+          mailbox: true,
+        },
+        previousRightSize: prev,
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: {
+              ...WEB_ONLY_PROFILE,
+              observedAt: freshDate,
+              activationsObservedAt: freshDate,
+              appUsageObservedAt: staleDate,
+              mailboxObservedAt: freshDate,
+            },
+          }),
+        ],
+      }),
+    );
+    const rs = carried.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.detail.carriedForward).toBe(true);
+    expect(rs[0]!.detail.evidence).toEqual([
+      { kind: "activations", text: "0 desktop activations." },
+      { kind: "carried_forward", text: `Usage data from ${staleDate}` },
+    ]);
+  });
+
+  it("skips right-sizing on trial-only SKUs for both live and carry-forward paths", () => {
+    const trialSku = {
+      skuId: M365_E5,
+      skuPartNumber: "SPE_E5",
+      prepaidEnabled: 5,
+      trialUnits: 5,
+      consumedUnits: 2,
+    };
+    const liveOut = analyzeWaste(
+      baseInput({
+        skus: [trialSku],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(liveOut.filter((f) => f.rule === "right_size")).toHaveLength(0);
+
+    const trialE3Sku = {
+      skuId: O365_E3,
+      skuPartNumber: "ENTERPRISEPACK",
+      prepaidEnabled: 5,
+      trialUnits: 5,
+      consumedUnits: 1,
+    };
+    const dedupeKey = `right_size|u1|${O365_E3}`;
+    const prev = new Map([
+      [
+        dedupeKey,
+        {
+          dedupeKey,
+          rule: "right_size" as const,
+          skuId: O365_E3,
+          graphUserId: "u1",
+          title: "Right-size Alex Rivera: Office 365 E3 to Office 365 E1",
+          monthlyImpactCents: 1300,
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            fromSkuId: O365_E3,
+            toSkuId: O365_E1,
+            evidence: [{ kind: "activations", text: "0 desktop activations." }],
+          },
+        },
+      ],
+    ]);
+    const carriedOut = analyzeWaste(
+      baseInput({
+        skus: [trialE3Sku],
+        rightSizeReportsUnavailable: true,
+        previousRightSize: prev,
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: null,
+          }),
+        ],
+      }),
+    );
+    expect(carriedOut.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("refuses carry-forward when any successful report this run rules the user out", () => {
+    const dedupeKey = `right_size|u1|${O365_E3}`;
+    const prev = new Map([
+      [
+        dedupeKey,
+        {
+          dedupeKey,
+          rule: "right_size" as const,
+          skuId: O365_E3,
+          graphUserId: "u1",
+          title: "Right-size Alex Rivera: Office 365 E3 to Office 365 E1",
+          monthlyImpactCents: 1300,
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            fromSkuId: O365_E3,
+            toSkuId: O365_E1,
+            evidenceObservedAt: "2026-12-01",
+            evidence: [{ kind: "activations", text: "0 desktop activations." }],
+          },
+        },
+      ],
+    ]);
+
+    const blockers: {
+      name: string;
+      avail: { activations: boolean; appUsage: boolean; mailbox: boolean };
+      profile: UsageProfile;
+    }[] = [
+      {
+        name: "mailbox grew to 80 GB while appUsage failed",
+        avail: { activations: true, appUsage: false, mailbox: true },
+        profile: {
+          ...WEB_ONLY_PROFILE,
+          mailboxBytes: 80 * 1024 * 1024 * 1024,
+        },
+      },
+      {
+        name: "archive enabled while appUsage failed",
+        avail: { activations: true, appUsage: false, mailbox: true },
+        profile: { ...WEB_ONLY_PROFILE, hasArchive: true },
+      },
+      {
+        name: "shared mailbox while appUsage failed",
+        avail: { activations: true, appUsage: false, mailbox: true },
+        profile: { ...WEB_ONLY_PROFILE, recipientType: "Shared" },
+      },
+      {
+        name: "desktop activation appeared while mailbox failed",
+        avail: { activations: true, appUsage: true, mailbox: false },
+        profile: { ...WEB_ONLY_PROFILE, desktopActivations: 1 },
+      },
+      {
+        name: "desktop app use appeared while mailbox failed",
+        avail: { activations: true, appUsage: true, mailbox: false },
+        profile: { ...WEB_ONLY_PROFILE, desktopAppUse: true },
+      },
+    ];
+
+    for (const b of blockers) {
+      const out = analyzeWaste(
+        baseInput({
+          rightSizeReportAvailability: b.avail,
+          previousRightSize: prev,
+          users: [
+            makeUser({
+              licenses: [
+                {
+                  skuId: O365_E3,
+                  assignedByGroup: null,
+                  disabledPlans: [],
+                  state: "Active",
+                },
+              ],
+              usageProfile: b.profile,
+            }),
+          ],
+        }),
+      );
+      expect(
+        out.filter((f) => f.rule === "right_size"),
+        `Should not carry when ${b.name}`,
+      ).toHaveLength(0);
+    }
   });
 
   it("updates the Rule 8 service_plans_disabled hint when right-sizing findings exist for the SKU", () => {

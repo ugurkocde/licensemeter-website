@@ -340,7 +340,8 @@ function makeCtx(
 }
 
 // Imported after the mocks are registered (top-level vi.mock is hoisted).
-const { runAnalysis, runSync } = await import("~/server/sync/runSync");
+const { diffFindings, runAnalysis, runSync } =
+  await import("~/server/sync/runSync");
 const { disconnectMicrosoft, disconnectTenant, triggerSync, updatePrice } =
   await import("~/server/actions");
 
@@ -1913,4 +1914,113 @@ describe("runSync with unavailable Microsoft usage data", () => {
       });
     },
   );
+});
+
+describe("right-sizing sync safeguards", () => {
+  it("skips optional right-sizing reports when sync time is inside the reserve", async () => {
+    await seedTenant({ tid: TID, consentedAt: new Date() });
+    await currentDb.insert(schema.msConnections).values({
+      tenantId: TENANT_ID,
+      mode: "managed",
+      tid: TID,
+    });
+    const activationsSpy = vi.fn();
+    const appUsageSpy = vi.fn();
+    const mailboxSpy = vi.fn();
+    msGraphClientForTenantMock.mockResolvedValueOnce(
+      makeGraphClient({
+        getOffice365ActivationsUserDetail: activationsSpy,
+        getM365AppUserDetail: appUsageSpy,
+        getMailboxUsageDetail: mailboxSpy,
+      }),
+    );
+
+    const result = await runSync(TENANT_ID, {
+      deadline: Date.now() + 10_000,
+    });
+    expect(activationsSpy).not.toHaveBeenCalled();
+    expect(appUsageSpy).not.toHaveBeenCalled();
+    expect(mailboxSpy).not.toHaveBeenCalled();
+    for (const stepName of [
+      "activationsReport",
+      "m365AppUsage",
+      "mailboxUsage",
+    ] as const) {
+      const step = result.steps.find((s) => s.step === stepName);
+      expect(step).toMatchObject({
+        step: stepName,
+        status: "skipped",
+      });
+      expect(step?.message).toContain("Not enough sync time left");
+    }
+  });
+
+  it("only treats right_size findings with carriedForward=true as carried in diffFindings", async () => {
+    await seedTenant();
+    const t0 = new Date("2026-12-01T10:00:00Z");
+    const t1 = new Date("2026-12-02T10:00:00Z");
+    const t2 = new Date("2026-12-03T10:00:00Z");
+    const dedupeKey = "right_size|u1|6fd2c87f-b296-42f0-b197-1e91e994b900";
+
+    await currentDb.insert(schema.findings).values({
+      tenantId: TENANT_ID,
+      dedupeKey,
+      rule: "right_size",
+      graphUserId: "u1",
+      skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+      title: "Right-size User: Office 365 E3 to Office 365 E1",
+      detail: { tier: "usage", usageKind: "desktop_apps" },
+      monthlyImpactCents: 1300,
+      status: "resolved",
+      resolutionReason: "other",
+      firstSeenAt: t0,
+      lastSeenAt: t0,
+      resolvedAt: t0,
+    });
+
+    // Carried-forward finding must NOT reopen a resolved row or advance lastSeenAt.
+    await diffFindings(
+      TENANT_ID,
+      [
+        {
+          dedupeKey,
+          rule: "right_size",
+          graphUserId: "u1",
+          skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+          title: "Right-size User: Office 365 E3 to Office 365 E1",
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            carriedForward: true,
+          },
+          monthlyImpactCents: 1300,
+        },
+      ],
+      t1,
+    );
+    let [row] = await currentDb.select().from(schema.findings);
+    expect(row?.status).toBe("resolved");
+    expect(row?.lastSeenAt.toISOString()).toBe(t0.toISOString());
+
+    // Fresh proven result (no carriedForward flag) MUST reopen and advance lastSeenAt.
+    await diffFindings(
+      TENANT_ID,
+      [
+        {
+          dedupeKey,
+          rule: "right_size",
+          graphUserId: "u1",
+          skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+          title: "Right-size User: Office 365 E3 to Office 365 E1",
+          detail: { tier: "proven", usageKind: null },
+          monthlyImpactCents: 1300,
+        },
+      ],
+      t2,
+    );
+    [row] = await currentDb.select().from(schema.findings);
+    expect(row?.status).toBe("open");
+    expect(row?.resolvedAt).toBeNull();
+    expect(row?.lastSeenAt.toISOString()).toBe(t2.toISOString());
+  });
 });
