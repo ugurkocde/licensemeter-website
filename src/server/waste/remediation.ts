@@ -91,7 +91,7 @@ export const generateRemediationScript = (
     "# Review every line before running. Requires the Microsoft Graph PowerShell SDK",
     "# and a role allowed to manage licenses (e.g. License Administrator).",
     "#",
-    "# Connect-MgGraph -Scopes 'User.ReadWrite.All'",
+    "# Connect-MgGraph -Scopes 'User.ReadWrite.All', 'LicenseAssignment.Read.All'",
     "",
   ];
 
@@ -175,7 +175,8 @@ export const generateRemediationScript = (
         if (groups.length > 0) {
           for (const group of groups) {
             lines.push(
-              `#   ${fromName} is assigned through group ${oneLine(group)}. Change the group's license in Microsoft Entra, not the user.`,
+              `#   ${fromName} is assigned through group ${oneLine(group)}. After review, move ${upn} to a group that assigns ${toName} in Microsoft Entra.`,
+              `#   Only change the group's license after checking every affected member.`,
             );
           }
         } else if (
@@ -183,10 +184,14 @@ export const generateRemediationScript = (
           SKU_ID_PATTERN.test(toSkuId)
         ) {
           lines.push(
-            `$targetPlans = (Get-MgSubscribedSku | Where-Object SkuId -eq '${toSkuId}').ServicePlans.ServicePlanId`,
-            `$prevDisabled = (Get-MgUserLicenseDetail -UserId '${upn}' | Where-Object SkuId -eq '${fromSkuId}').ServicePlans | Where-Object ProvisioningStatus -eq 'Disabled' | Select-Object -ExpandProperty ServicePlanId`,
-            `$keepDisabled = @($prevDisabled | Where-Object { $targetPlans -contains $_ })`,
-            `Set-MgUserLicense -UserId '${upn}' -AddLicenses @(@{ SkuId = '${toSkuId}'; DisabledPlans = $keepDisabled }) -RemoveLicenses @('${fromSkuId}')`,
+            `try {`,
+            `  $targetPlans = (Get-MgSubscribedSku -ErrorAction Stop | Where-Object SkuId -eq '${toSkuId}').ServicePlans.ServicePlanId`,
+            `  $prevDisabled = (Get-MgUserLicenseDetail -UserId '${upn}' -ErrorAction Stop | Where-Object SkuId -eq '${fromSkuId}').ServicePlans | Where-Object ProvisioningStatus -eq 'Disabled' | Select-Object -ExpandProperty ServicePlanId`,
+            `  $keepDisabled = @($prevDisabled | Where-Object { $targetPlans -contains $_ })`,
+            `  Set-MgUserLicense -UserId '${upn}' -AddLicenses @(@{ SkuId = '${toSkuId}'; DisabledPlans = $keepDisabled }) -RemoveLicenses @('${fromSkuId}') -ErrorAction Stop`,
+            `} catch {`,
+            `  Write-Warning ('Skipping ${upn}: ' + $_.Exception.Message)`,
+            `}`,
           );
         }
         lines.push("");

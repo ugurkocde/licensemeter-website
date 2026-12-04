@@ -519,8 +519,9 @@ export default async function FindingDetailPage({
                     <span className="text-ink font-mono text-xs break-all">
                       {rightSize.groups.join(", ")}
                     </span>
-                    . Change the group&apos;s license in Microsoft Entra, not
-                    the user.
+                    . After review, move this user to a group that assigns{" "}
+                    {rightSize.toName} in Microsoft Entra. Only change the
+                    group&apos;s license after checking every affected member.
                   </>
                 ) : (
                   "Assigned directly to this user. Swap the license in Microsoft 365 admin center or with PowerShell."
