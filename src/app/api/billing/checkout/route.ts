@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { appBaseUrl, polarEnabled } from "~/env";
 import { paidPlan } from "~/server/entitlement";
-import { hadReverseTrial } from "~/server/trialStore";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { isSameOrigin } from "~/server/auth/origin";
@@ -11,6 +10,14 @@ import {
   ownerRef,
   type EntitlementOwner,
 } from "~/server/billing/entitlementWrites";
+import {
+  checkoutAllowsTrial,
+  mspCheckoutBlocker,
+} from "~/server/billing/checkoutEligibility";
+import {
+  createOrReuseCheckout,
+  reusableCheckout,
+} from "~/server/billing/pendingCheckouts";
 import { ensureMspAccount, MspAccountError } from "~/server/billing/mspAccount";
 import {
   createPolarCheckout,
@@ -64,8 +71,8 @@ export const POST = async (req: Request) => {
     // The active workspace becomes a client tenant of the MSP plan. While its
     // own Pro plan still runs, that plan would keep billing next to the new
     // one, so it has to end first.
-    const own = await entitlementRowOf({ tenantId: ctx.tenant.id });
-    if (own && grantsNow(own)) {
+    const own = await mspCheckoutBlocker(ctx.tenant.id);
+    if (own) {
       return NextResponse.json(
         { error: "alreadyEntitled", source: own.source },
         { status: 409 },
@@ -105,41 +112,46 @@ export const POST = async (req: Request) => {
     );
   }
 
-  // Two clicks or two tabs must not each get a payable checkout for the same
-  // owner before the first webhook lands. Polar checkouts expire on their
-  // own, so a short serialisation per owner is enough.
-  if (
-    !(await rateLimitDurable(`checkout-owner:${ownerRef(owner)}`, 1, 20_000))
-  ) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
-  }
-
-  const base = appBaseUrl();
-  let url: string;
-  try {
-    ({ url } = await createPolarCheckout({
-      product,
-      owner,
-      customerEmail: ctx.membership.email,
-      successUrl: `${base}/app/billing?checkout=success`,
-      returnUrl: `${base}/app/billing`,
-      // One trial per owner, and no Pro card trial on top of the reverse
-      // trial: a tenant that already had 14 free days of Pro goes straight
-      // to paid. The MSP plan is a different product and keeps its trial.
-      allowTrial:
-        existing === null &&
-        (product.plan !== "pro" || !(await hadReverseTrial(ctx.tenant))),
-    }));
-  } catch (err) {
-    if (!(err instanceof PolarApiError)) throw err;
-    console.error(`[billing] ${err.message}`);
-    return NextResponse.json({ error: "providerError" }, { status: 502 });
+  const ref = ownerRef(owner);
+  let url = await reusableCheckout(ref, product);
+  let reused = url !== null;
+  if (!url) {
+    if (!(await rateLimitDurable(`checkout-owner:${ref}`, 1, 20_000))) {
+      return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+    }
+    const base = appBaseUrl();
+    const allowTrial = await checkoutAllowsTrial(
+      product.plan,
+      existing,
+      ctx.tenant,
+    );
+    try {
+      ({ url, reused } = await createOrReuseCheckout(ref, product, () =>
+        createPolarCheckout({
+          product,
+          owner,
+          customerEmail: ctx.membership.email,
+          successUrl: `${base}/app/billing?checkout=success`,
+          returnUrl: `${base}/app/billing`,
+          allowTrial,
+        }),
+      ));
+    } catch (err) {
+      if (!(err instanceof PolarApiError)) throw err;
+      console.error(`[billing] ${err.message}`);
+      return NextResponse.json({ error: "providerError" }, { status: 502 });
+    }
   }
 
   await audit(
     ctx,
     product.plan === "msp" ? "msp_checkout_started" : "checkout_started",
-    { provider: "polar", plan: product.plan, interval: product.interval },
+    {
+      provider: "polar",
+      plan: product.plan,
+      interval: product.interval,
+      reused,
+    },
   );
   return NextResponse.json({ url });
 };

@@ -47,7 +47,17 @@ export type EntitlementEvent = {
   providerCustomerId: string | null;
 };
 
-export type ApplyResult = "applied" | "duplicate" | "stale" | "comped";
+export const planFitsOwner = (
+  plan: PaidPlan,
+  owner: EntitlementOwner,
+  quantity: number,
+): boolean =>
+  plan === "pro"
+    ? "tenantId" in owner && quantity === 1
+    : "mspAccountId" in owner;
+
+export type ApplyResult =
+  "applied" | "duplicate" | "stale" | "comped" | "rejected";
 
 /**
  * The only writer of provider-driven entitlement rows. One transaction: the
@@ -58,6 +68,8 @@ export type ApplyResult = "applied" | "duplicate" | "stale" | "comped";
 export async function applyEntitlementEvent(
   event: EntitlementEvent,
 ): Promise<ApplyResult> {
+  if (!planFitsOwner(event.plan, event.owner, event.quantity))
+    return "rejected";
   return db.transaction(async (tx) => {
     const ledger = await tx
       .insert(billingEvents)

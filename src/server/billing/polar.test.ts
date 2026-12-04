@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("~/env", () => ({
   env: {
     NODE_ENV: "test",
+    POLAR_ACCESS_TOKEN: "test-only",
     POLAR_PRODUCT_PRO_MONTH: "prod-pro-month",
     POLAR_PRODUCT_PRO_YEAR: "prod-pro-year",
     POLAR_PRODUCT_MSP_MONTH: "prod-msp-month",
@@ -16,6 +17,7 @@ vi.mock("~/server/db", () => ({ db: {} }));
 vi.mock("~/server/ops", () => ({ notifyOps: vi.fn() }));
 
 const {
+  createPolarCheckout,
   entitlementEventOf,
   polarProductId,
   polarProductOf,
@@ -58,6 +60,38 @@ const mapped = (overrides: Partial<PolarSubscription> = {}) => {
   if (!result.ok) throw new Error(`not mapped: ${result.reason}`);
   return result.event;
 };
+
+describe("Polar checkout", () => {
+  it("uses the provider's absolute checkout expiry", async () => {
+    const url = "https://sandbox.polar.sh/checkout/fixture";
+    const expiresAt = "2026-12-05T12:00:00+00:00";
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        Response.json({ id: "fixture", url, expires_at: expiresAt }),
+      );
+
+    try {
+      await expect(
+        createPolarCheckout({
+          product: { plan: "pro", interval: "month" },
+          owner: { tenantId: TENANT_ID },
+          customerEmail: null,
+          successUrl:
+            "https://licensemeter.example/app/billing?checkout=success",
+          returnUrl: "https://licensemeter.example/app/billing",
+          allowTrial: false,
+        }),
+      ).resolves.toEqual({
+        id: "fixture",
+        url,
+        expiresAt: new Date(expiresAt),
+      });
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+});
 
 describe("Polar product mapping", () => {
   it("maps every configured product id to its plan and interval and back", () => {

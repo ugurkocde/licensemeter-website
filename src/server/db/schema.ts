@@ -1300,6 +1300,23 @@ export const entitlements = pgTable(
   ],
 ).enableRLS();
 
+/** Hosted Polar checkout sessions reusable by the same billing owner. */
+export const pendingCheckouts = pgTable(
+  "pending_checkouts",
+  {
+    ownerRef: text("owner_ref").notNull(),
+    plan: text("plan").$type<PaidPlan>().notNull(),
+    interval: text("interval").$type<PlanInterval>().notNull(),
+    providerCheckoutId: text("provider_checkout_id").notNull(),
+    url: text("url").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerRef, t.plan, t.interval] })],
+).enableRLS();
+
 export type EntitlementRow = typeof entitlements.$inferSelect;
 
 /**

@@ -225,6 +225,13 @@
       "when": 1796163921235,
       "tag": "0031_saas_seat_assigned_at",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796392691619,
+      "tag": "0032_pending_checkouts",
+      "breakpoints": true
     }
   ]
 }

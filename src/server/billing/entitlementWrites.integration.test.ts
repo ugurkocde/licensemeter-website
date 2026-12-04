@@ -89,6 +89,31 @@ beforeEach(async () => {
 });
 
 describe("applyEntitlementEvent", () => {
+  it("rejects both cross-tier changes and a Pro quantity above one before recording a write", async () => {
+    const pro = event({ provider: "marketplace" });
+    const msp = event({
+      provider: "marketplace",
+      eventId: "msp",
+      providerSubscriptionId: "sub_msp",
+      owner: { mspAccountId: MSP_ID },
+      plan: "msp",
+      quantity: 10,
+    });
+    await applyEntitlementEvent(pro);
+    await applyEntitlementEvent(msp);
+    const before = await rows();
+    const beforeLedger = await ledger();
+    for (const change of [
+      { ...pro, eventId: "pro-to-msp", plan: "msp" as const, quantity: 10 },
+      { ...msp, eventId: "msp-to-pro", plan: "pro" as const, quantity: 1 },
+      { ...pro, eventId: "change-quantity", quantity: 2 },
+    ]) {
+      expect(await applyEntitlementEvent(change)).toBe("rejected");
+    }
+    expect(await rows()).toEqual(before);
+    expect(await ledger()).toEqual(beforeLedger);
+  });
+
   it("applies a first event for a Pro owner and records it in the ledger", async () => {
     expect(await applyEntitlementEvent(event())).toBe("applied");
 
