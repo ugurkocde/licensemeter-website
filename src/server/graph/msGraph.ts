@@ -962,21 +962,53 @@ export class MsGraphClient implements GraphClient {
     );
   }
 
-  async getOffice365ActivationsUserDetail(): Promise<ActivationsReport> {
-    return this.withAppIdentityRetry((token) =>
-      fetchActivationsUserDetail(token, this.deadline),
+  async getOffice365ActivationsUserDetail(
+    deadline?: number,
+  ): Promise<ActivationsReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(
+      this.withAppIdentityRetry(
+        (token) => fetchActivationsUserDetail(token, until),
+        until,
+      ),
+      until,
     );
   }
 
-  async getM365AppUserDetail(period: "D90"): Promise<M365AppUsageReport> {
-    return this.withAppIdentityRetry((token) =>
-      fetchM365AppUserDetail(token, period, this.deadline),
+  async getM365AppUserDetail(
+    period: "D90",
+    deadline?: number,
+  ): Promise<M365AppUsageReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(
+      this.withAppIdentityRetry(
+        (token) => fetchM365AppUserDetail(token, period, until),
+        until,
+      ),
+      until,
     );
   }
 
-  async getMailboxUsageDetail(period: "D7"): Promise<MailboxUsageReport> {
-    return this.withAppIdentityRetry((token) =>
-      fetchMailboxUsageDetail(token, period, this.deadline),
+  async getMailboxUsageDetail(
+    period: "D7",
+    deadline?: number,
+  ): Promise<MailboxUsageReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(
+      this.withAppIdentityRetry(
+        (token) => fetchMailboxUsageDetail(token, period, until),
+        until,
+      ),
+      until,
     );
   }
 }
@@ -1116,15 +1148,41 @@ export class DelegatedGraphClient implements GraphClient {
     return fetchCopilotUsage(this.accessToken, period, this.deadline);
   }
 
-  async getOffice365ActivationsUserDetail(): Promise<ActivationsReport> {
-    return fetchActivationsUserDetail(this.accessToken, this.deadline);
+  async getOffice365ActivationsUserDetail(
+    deadline?: number,
+  ): Promise<ActivationsReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(fetchActivationsUserDetail(this.accessToken, until), until);
   }
 
-  async getM365AppUserDetail(period: "D90"): Promise<M365AppUsageReport> {
-    return fetchM365AppUserDetail(this.accessToken, period, this.deadline);
+  async getM365AppUserDetail(
+    period: "D90",
+    deadline?: number,
+  ): Promise<M365AppUsageReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(
+      fetchM365AppUserDetail(this.accessToken, period, until),
+      until,
+    );
   }
 
-  async getMailboxUsageDetail(period: "D7"): Promise<MailboxUsageReport> {
-    return fetchMailboxUsageDetail(this.accessToken, period, this.deadline);
+  async getMailboxUsageDetail(
+    period: "D7",
+    deadline?: number,
+  ): Promise<MailboxUsageReport> {
+    const until =
+      deadline === undefined
+        ? this.deadline
+        : Math.min(deadline, this.deadline);
+    return settleBy(
+      fetchMailboxUsageDetail(this.accessToken, period, until),
+      until,
+    );
   }
 }

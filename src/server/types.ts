@@ -124,7 +124,12 @@ export type UsageProfile = {
   mailboxBytes: number | null;
   hasArchive: boolean | null;
   recipientType: string | null;
+  /** Latest observation date across available reports (legacy fallback when per-report dates are absent). */
   observedAt: string;
+  /** Per-report ISO observation dates (yyyy-mm-dd); retained unchanged when a report fails. */
+  activationsObservedAt?: string | null;
+  appUsageObservedAt?: string | null;
+  mailboxObservedAt?: string | null;
 };
 
 /** Capability groups an admin may mark as unused organization-wide for E5 -> E3 right-sizing. */

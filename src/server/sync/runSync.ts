@@ -508,6 +508,12 @@ export const runSync = async (
     let activationRows: ActivationReportRow[] = [];
     let appUsageRows: M365AppUsageRow[] = [];
     let mailboxRows: MailboxUsageRow[] = [];
+    let activationsAvailable = false;
+    let appUsageAvailable = false;
+    let mailboxAvailable = false;
+    let activationsUnavailable = false;
+    let appUsageUnavailable = false;
+    let mailboxUnavailable = false;
     let rightSizeReportsUnavailable = false;
     let previousUsageProfiles: Map<string, UsageProfile | null> | undefined;
 
@@ -765,24 +771,40 @@ export const runSync = async (
       }
 
       started = Date.now();
+      const activationsDeadline = optionalStepDeadline(deadline);
       if (!client.getOffice365ActivationsUserDetail) {
         record({
           step: "activationsReport",
           status: "skipped",
           durationMs: 0,
         });
+      } else if (activationsDeadline === null) {
+        activationsUnavailable = true;
+        record({
+          step: "activationsReport",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last activations report data",
+          durationMs: 0,
+        });
       } else {
         try {
-          const activations = await client.getOffice365ActivationsUserDetail();
+          const activations =
+            await client.getOffice365ActivationsUserDetail(activationsDeadline);
           activationRows = activations.rows;
+          activationsAvailable = activations.hasHeader;
+          if (!activations.hasHeader) activationsUnavailable = true;
           record({
             step: "activationsReport",
-            status: "ok",
+            status: activations.hasHeader ? "ok" : "warning",
+            message: activations.hasHeader
+              ? undefined
+              : "Activations report returned no usable header",
             count: activationRows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          rightSizeReportsUnavailable = true;
+          activationsUnavailable = true;
           record({
             step: "activationsReport",
             status: "warning",
@@ -793,24 +815,42 @@ export const runSync = async (
       }
 
       started = Date.now();
+      const appUsageDeadline = optionalStepDeadline(deadline);
       if (!client.getM365AppUserDetail) {
         record({
           step: "m365AppUsage",
           status: "skipped",
           durationMs: 0,
         });
+      } else if (appUsageDeadline === null) {
+        appUsageUnavailable = true;
+        record({
+          step: "m365AppUsage",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last Microsoft 365 app usage data",
+          durationMs: 0,
+        });
       } else {
         try {
-          const appUsage = await client.getM365AppUserDetail("D90");
+          const appUsage = await client.getM365AppUserDetail(
+            "D90",
+            appUsageDeadline,
+          );
           appUsageRows = appUsage.rows;
+          appUsageAvailable = appUsage.hasHeader;
+          if (!appUsage.hasHeader) appUsageUnavailable = true;
           record({
             step: "m365AppUsage",
-            status: "ok",
+            status: appUsage.hasHeader ? "ok" : "warning",
+            message: appUsage.hasHeader
+              ? undefined
+              : "Microsoft 365 app usage report returned no usable header",
             count: appUsageRows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          rightSizeReportsUnavailable = true;
+          appUsageUnavailable = true;
           record({
             step: "m365AppUsage",
             status: "warning",
@@ -821,24 +861,42 @@ export const runSync = async (
       }
 
       started = Date.now();
+      const mailboxDeadline = optionalStepDeadline(deadline);
       if (!client.getMailboxUsageDetail) {
         record({
           step: "mailboxUsage",
           status: "skipped",
           durationMs: 0,
         });
+      } else if (mailboxDeadline === null) {
+        mailboxUnavailable = true;
+        record({
+          step: "mailboxUsage",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last mailbox usage data",
+          durationMs: 0,
+        });
       } else {
         try {
-          const mailbox = await client.getMailboxUsageDetail("D7");
+          const mailbox = await client.getMailboxUsageDetail(
+            "D7",
+            mailboxDeadline,
+          );
           mailboxRows = mailbox.rows;
+          mailboxAvailable = mailbox.hasHeader;
+          if (!mailbox.hasHeader) mailboxUnavailable = true;
           record({
             step: "mailboxUsage",
-            status: "ok",
+            status: mailbox.hasHeader ? "ok" : "warning",
+            message: mailbox.hasHeader
+              ? undefined
+              : "Mailbox usage report returned no usable header",
             count: mailboxRows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          rightSizeReportsUnavailable = true;
+          mailboxUnavailable = true;
           record({
             step: "mailboxUsage",
             status: "warning",
@@ -848,7 +906,10 @@ export const runSync = async (
         }
       }
 
-      if (rightSizeReportsUnavailable) {
+      rightSizeReportsUnavailable =
+        activationsUnavailable || appUsageUnavailable || mailboxUnavailable;
+
+      if (!activationsAvailable || !appUsageAvailable || !mailboxAvailable) {
         const storedProfiles = await db.query.tenantUsers.findMany({
           where: eq(tenantUsers.tenantId, tenantId),
           columns: { graphId: true, usageProfile: true },
@@ -1096,6 +1157,12 @@ export const runSync = async (
       activationRows,
       appUsageRows,
       mailboxRows,
+      rightSizeReports: {
+        activations: activationsAvailable,
+        appUsage: appUsageAvailable,
+        mailbox: mailboxAvailable,
+      },
+      reportsConcealed: concealmentSetting === true,
       hasP1,
       previousActivity,
       previousUsageProfiles,

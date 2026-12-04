@@ -151,6 +151,39 @@ describe("right-sizing Graph report parsers", () => {
     ]);
   });
 
+  it("keeps blank or nonnumeric activation counts as null while preserving explicit zeros", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Product Type,Windows,Mac,Activated On Shared Computer",
+      "2026-11-21,blank@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,,0,False",
+      "2026-11-21,bad@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,0,n/a,False",
+      "2026-11-21,zero@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,0,0,False",
+    ].join("\n");
+    const parsed = parseActivationsUserDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "blank@example.test",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: null,
+        mac: 0,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "bad@example.test",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 0,
+        mac: null,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "zero@example.test",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 0,
+        mac: 0,
+        activatedOnSharedComputer: false,
+      },
+    ]);
+  });
+
   it("parses M365 app user detail for desktop usage across platform and app columns", () => {
     const csv = [
       "Report Refresh Date,User Principal Name,Last Activity Date,Windows,Mac,Mobile,Web,Outlook (Windows),Word (Windows),Excel (Mac)",

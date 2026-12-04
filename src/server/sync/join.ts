@@ -79,6 +79,23 @@ const isM365AppsProduct = (productType: string): boolean => {
   );
 };
 
+export type RightSizeReportAvailability = {
+  /** True when the activations report was retrieved with a valid header. */
+  activations: boolean;
+  /** True when the M365 app usage report was retrieved with a valid header. */
+  appUsage: boolean;
+  /** True when the mailbox usage report was retrieved with a valid header. */
+  mailbox: boolean;
+};
+
+const maxIsoDay = (...dates: (string | null | undefined)[]): string | null => {
+  let max: string | null = null;
+  for (const d of dates) {
+    if (d && (!max || d > max)) max = d;
+  }
+  return max;
+};
+
 /**
  * Merges directory users with usage/copilot report rows into the engine's
  * input shape, deciding which signals are usable:
@@ -93,9 +110,13 @@ export const joinSignals = (args: {
   activationRows?: ActivationReportRow[];
   appUsageRows?: M365AppUsageRow[];
   mailboxRows?: MailboxUsageRow[];
+  /** Per-report retrieval status; failed/skipped reports retain only their own stored fields. */
+  rightSizeReports?: Partial<RightSizeReportAvailability>;
+  /** True when /admin/reportSettings explicitly reports displayConcealedNames = true. */
+  reportsConcealed?: boolean;
   hasP1: boolean;
   previousActivity?: ReadonlyMap<string, StoredActivity>;
-  /** Stored profiles preserved when right-sizing reports failed to load. */
+  /** Stored profiles preserved per-report when right-sizing reports failed to load. */
   previousUsageProfiles?: ReadonlyMap<string, UsageProfile | null>;
   now?: Date;
   /**
@@ -115,15 +136,22 @@ export const joinSignals = (args: {
     hasP1,
   } = args;
 
-  const activationsConcealed = activationRows.some((r) =>
-    isConcealedUpn(r.userPrincipalName),
-  );
-  const appUsageConcealed = appUsageRows.some((r) =>
-    isConcealedUpn(r.userPrincipalName),
-  );
-  const mailboxConcealed = mailboxRows.some((r) =>
-    isConcealedUpn(r.userPrincipalName),
-  );
+  const activationsRetrieved =
+    args.rightSizeReports?.activations ?? activationRows.length > 0;
+  const appUsageRetrieved =
+    args.rightSizeReports?.appUsage ?? appUsageRows.length > 0;
+  const mailboxRetrieved =
+    args.rightSizeReports?.mailbox ?? mailboxRows.length > 0;
+
+  const activationsConcealed =
+    args.reportsConcealed === true ||
+    activationRows.some((r) => isConcealedUpn(r.userPrincipalName));
+  const appUsageConcealed =
+    args.reportsConcealed === true ||
+    appUsageRows.some((r) => isConcealedUpn(r.userPrincipalName));
+  const mailboxConcealed =
+    args.reportsConcealed === true ||
+    mailboxRows.some((r) => isConcealedUpn(r.userPrincipalName));
   const concealed =
     usageRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
     copilotRows.some((r) => isConcealedUpn(r.userPrincipalName));
@@ -134,18 +162,46 @@ export const joinSignals = (args: {
   const copilotByUpn = new Map(
     copilotRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
   );
-  const activationsByUpn = new Map<string, number>();
+  const activationsByUpn = new Map<string, number | null>();
   if (!activationsConcealed) {
     for (const row of activationRows) {
       if (!isM365AppsProduct(row.productType)) continue;
       const key = row.userPrincipalName.toLowerCase();
+      const prev = activationsByUpn.get(key);
+      if (row.windows === null || row.mac === null) {
+        const knownPositive =
+          (row.windows ?? 0) > 0 ||
+          (row.mac ?? 0) > 0 ||
+          row.activatedOnSharedComputer;
+        if (knownPositive) {
+          const added =
+            (row.windows ?? 0) +
+            (row.mac ?? 0) +
+            (row.activatedOnSharedComputer &&
+            (row.windows ?? 0) === 0 &&
+            (row.mac ?? 0) === 0
+              ? 1
+              : 0);
+          activationsByUpn.set(
+            key,
+            typeof prev === "number" ? prev + added : added,
+          );
+        } else if (typeof prev !== "number" || prev === 0) {
+          activationsByUpn.set(key, null);
+        }
+        continue;
+      }
       const count =
         row.windows +
         row.mac +
         (row.activatedOnSharedComputer && row.windows === 0 && row.mac === 0
           ? 1
           : 0);
-      activationsByUpn.set(key, (activationsByUpn.get(key) ?? 0) + count);
+      if (prev === null) {
+        activationsByUpn.set(key, count > 0 ? count : null);
+      } else {
+        activationsByUpn.set(key, (prev ?? 0) + count);
+      }
     }
   }
   const appUsageByUpn = !appUsageConcealed
@@ -160,24 +216,110 @@ export const joinSignals = (args: {
     const upnKey = g.userPrincipalName.toLowerCase();
     const usage = concealed ? undefined : usageByUpn.get(upnKey);
     const copilot = concealed ? undefined : copilotByUpn.get(upnKey);
-    const desktopActivations = activationsByUpn.get(upnKey);
-    const appUsage = appUsageByUpn.get(upnKey);
-    const mailbox = mailboxByUpn.get(upnKey);
-    const hasFreshProfile =
-      desktopActivations !== undefined ||
-      appUsage !== undefined ||
-      mailbox !== undefined;
-    const usageProfile: UsageProfile | null = hasFreshProfile
+    const prevProfile = args.previousUsageProfiles?.get(g.id) ?? null;
+
+    let desktopActivations: number | null;
+    let activationsObservedAt: string | null;
+    if (activationsRetrieved) {
+      if (!activationsConcealed) {
+        // Microsoft's activations report only lists users with an activation
+        // row, so absence from a retrieved, unconcealed report with a valid
+        // header means 0 desktop activations.
+        desktopActivations = activationsByUpn.has(upnKey)
+          ? activationsByUpn.get(upnKey)!
+          : 0;
+        activationsObservedAt = desktopActivations !== null ? observedAt : null;
+      } else {
+        desktopActivations = null;
+        activationsObservedAt = null;
+      }
+    } else {
+      desktopActivations = prevProfile?.desktopActivations ?? null;
+      activationsObservedAt = prevProfile
+        ? prevProfile.activationsObservedAt !== undefined
+          ? prevProfile.activationsObservedAt
+          : prevProfile.desktopActivations !== null
+            ? prevProfile.observedAt
+            : null
+        : null;
+    }
+
+    let desktopAppUse: boolean | null;
+    let appLastActivity: string | null;
+    let appUsageObservedAt: string | null;
+    if (appUsageRetrieved) {
+      const appUsage = !appUsageConcealed
+        ? appUsageByUpn.get(upnKey)
+        : undefined;
+      desktopAppUse = appUsage?.desktopAppUse ?? null;
+      appLastActivity = appUsage?.lastActivityDate ?? null;
+      appUsageObservedAt = appUsage ? observedAt : null;
+    } else {
+      desktopAppUse = prevProfile?.desktopAppUse ?? null;
+      appLastActivity = prevProfile?.appLastActivity ?? null;
+      appUsageObservedAt = prevProfile
+        ? prevProfile.appUsageObservedAt !== undefined
+          ? prevProfile.appUsageObservedAt
+          : prevProfile.desktopAppUse !== null ||
+              prevProfile.appLastActivity !== null
+            ? prevProfile.observedAt
+            : null
+        : null;
+    }
+
+    let mailboxBytes: number | null;
+    let hasArchive: boolean | null;
+    let recipientType: string | null;
+    let mailboxObservedAt: string | null;
+    if (mailboxRetrieved) {
+      const mailbox = !mailboxConcealed ? mailboxByUpn.get(upnKey) : undefined;
+      mailboxBytes = mailbox?.storageUsedBytes ?? null;
+      hasArchive = mailbox?.hasArchive ?? null;
+      recipientType = mailbox?.recipientType ?? null;
+      mailboxObservedAt = mailbox ? observedAt : null;
+    } else {
+      mailboxBytes = prevProfile?.mailboxBytes ?? null;
+      hasArchive = prevProfile?.hasArchive ?? null;
+      recipientType = prevProfile?.recipientType ?? null;
+      mailboxObservedAt = prevProfile
+        ? prevProfile.mailboxObservedAt !== undefined
+          ? prevProfile.mailboxObservedAt
+          : prevProfile.mailboxBytes !== null ||
+              prevProfile.hasArchive !== null ||
+              prevProfile.recipientType !== null
+            ? prevProfile.observedAt
+            : null
+        : null;
+    }
+
+    const hasAnyProfileData =
+      desktopActivations !== null ||
+      desktopAppUse !== null ||
+      appLastActivity !== null ||
+      mailboxBytes !== null ||
+      hasArchive !== null ||
+      recipientType !== null;
+    const usageProfile: UsageProfile | null = hasAnyProfileData
       ? {
-          desktopActivations: desktopActivations ?? null,
-          desktopAppUse: appUsage?.desktopAppUse ?? null,
-          appLastActivity: appUsage?.lastActivityDate ?? null,
-          mailboxBytes: mailbox?.storageUsedBytes ?? null,
-          hasArchive: mailbox?.hasArchive ?? null,
-          recipientType: mailbox?.recipientType ?? null,
-          observedAt,
+          desktopActivations,
+          desktopAppUse,
+          appLastActivity,
+          mailboxBytes,
+          hasArchive,
+          recipientType,
+          observedAt:
+            maxIsoDay(
+              activationsObservedAt,
+              appUsageObservedAt,
+              mailboxObservedAt,
+            ) ??
+            prevProfile?.observedAt ??
+            observedAt,
+          activationsObservedAt,
+          appUsageObservedAt,
+          mailboxObservedAt,
         }
-      : (args.previousUsageProfiles?.get(g.id) ?? null);
+      : null;
 
     const previous = args.previousActivity?.get(g.id);
     const storedWorkloads = previous?.workloadActivity;

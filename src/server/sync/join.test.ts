@@ -376,6 +376,153 @@ describe("joinSignals", () => {
     expect(result.users[0]!.usageProfile).toBeNull();
   });
 
+  it("keeps unknown activation counts as null through aggregation while explicit zeros stay 0", () => {
+    const result = joinSignals({
+      hasP1: true,
+      now: new Date("2026-12-04T12:00:00Z"),
+      graphUsers: [
+        graphUser({
+          id: "u-blank",
+          userPrincipalName: "blank@contoso.example",
+        }),
+        graphUser({ id: "u-zero", userPrincipalName: "zero@contoso.example" }),
+        graphUser({ id: "u-pos", userPrincipalName: "pos@contoso.example" }),
+      ],
+      usageRows: [],
+      copilotRows: [],
+      rightSizeReports: { activations: true, appUsage: false, mailbox: false },
+      activationRows: [
+        {
+          userPrincipalName: "blank@contoso.example",
+          productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+          windows: null,
+          mac: 0,
+          activatedOnSharedComputer: false,
+        },
+        {
+          userPrincipalName: "zero@contoso.example",
+          productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+          windows: 0,
+          mac: 0,
+          activatedOnSharedComputer: false,
+        },
+        {
+          userPrincipalName: "pos@contoso.example",
+          productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+          windows: 2,
+          mac: null,
+          activatedOnSharedComputer: false,
+        },
+      ],
+    });
+    const byId = new Map(result.users.map((u) => [u.graphId, u.usageProfile]));
+    expect(byId.get("u-blank")).toBeNull();
+    expect(byId.get("u-zero")?.desktopActivations).toBe(0);
+    expect(byId.get("u-zero")?.activationsObservedAt).toBe("2026-12-04");
+    expect(byId.get("u-pos")?.desktopActivations).toBe(2);
+  });
+
+  it("maps missing activation rows to 0 only when the activations report was retrieved and unconcealed", () => {
+    const retrieved = joinSignals({
+      hasP1: true,
+      now: new Date("2026-12-04T12:00:00Z"),
+      graphUsers: [
+        graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
+      ],
+      usageRows: [],
+      copilotRows: [],
+      activationRows: [],
+      rightSizeReports: { activations: true, appUsage: false, mailbox: false },
+    });
+    expect(retrieved.users[0]!.usageProfile?.desktopActivations).toBe(0);
+    expect(retrieved.users[0]!.usageProfile?.activationsObservedAt).toBe(
+      "2026-12-04",
+    );
+
+    const unavailable = joinSignals({
+      hasP1: true,
+      now: new Date("2026-12-04T12:00:00Z"),
+      graphUsers: [
+        graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
+      ],
+      usageRows: [],
+      copilotRows: [],
+      activationRows: [],
+      rightSizeReports: { activations: false, appUsage: false, mailbox: false },
+    });
+    expect(unavailable.users[0]!.usageProfile).toBeNull();
+
+    const concealed = joinSignals({
+      hasP1: true,
+      now: new Date("2026-12-04T12:00:00Z"),
+      graphUsers: [
+        graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
+      ],
+      usageRows: [],
+      copilotRows: [],
+      activationRows: [],
+      rightSizeReports: { activations: true, appUsage: false, mailbox: false },
+      reportsConcealed: true,
+    });
+    expect(concealed.users[0]!.usageProfile).toBeNull();
+  });
+
+  it("retains stored fields and observation dates only for failed reports while overwriting successful reports", () => {
+    const previousUsageProfiles = new Map([
+      [
+        "u1",
+        {
+          desktopActivations: 0,
+          desktopAppUse: false,
+          appLastActivity: "2026-11-20",
+          mailboxBytes: 5_000_000_000,
+          hasArchive: false,
+          recipientType: "User",
+          observedAt: "2026-11-25",
+          activationsObservedAt: "2026-11-25",
+          appUsageObservedAt: "2026-11-24",
+          mailboxObservedAt: "2026-11-25",
+        },
+      ],
+    ]);
+
+    // Activations failed; appUsage succeeded (no row -> clears); mailbox succeeded (updated size).
+    const result = joinSignals({
+      hasP1: true,
+      now: new Date("2026-12-04T12:00:00Z"),
+      graphUsers: [
+        graphUser({ id: "u1", userPrincipalName: "jane.doe@contoso.example" }),
+      ],
+      usageRows: [],
+      copilotRows: [],
+      activationRows: [],
+      appUsageRows: [],
+      mailboxRows: [
+        {
+          userPrincipalName: "jane.doe@contoso.example",
+          storageUsedBytes: 80_000_000_000,
+          hasArchive: true,
+          recipientType: "User",
+        },
+      ],
+      rightSizeReports: { activations: false, appUsage: true, mailbox: true },
+      previousUsageProfiles,
+    });
+
+    expect(result.users[0]!.usageProfile).toEqual({
+      desktopActivations: 0,
+      desktopAppUse: null,
+      appLastActivity: null,
+      mailboxBytes: 80_000_000_000,
+      hasArchive: true,
+      recipientType: "User",
+      observedAt: "2026-12-04",
+      activationsObservedAt: "2026-11-25",
+      appUsageObservedAt: null,
+      mailboxObservedAt: "2026-12-04",
+    });
+  });
+
   it("prefers licenseAssignmentStates (group info) over assignedLicenses", () => {
     const result = joinSignals({
       hasP1: true,

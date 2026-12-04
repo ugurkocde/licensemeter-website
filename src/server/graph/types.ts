@@ -76,8 +76,8 @@ export type CopilotUsageRow = {
 export type ActivationReportRow = {
   userPrincipalName: string;
   productType: string;
-  windows: number;
-  mac: number;
+  windows: number | null;
+  mac: number | null;
   activatedOnSharedComputer: boolean;
 };
 
@@ -161,11 +161,19 @@ export interface GraphClient {
   getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport>;
   getCopilotUsage(period: "D90"): Promise<CopilotUsageRow[]>;
   /** Per-user Microsoft 365 Apps activation counts; optional on test mocks. */
-  getOffice365ActivationsUserDetail?(): Promise<ActivationsReport>;
+  getOffice365ActivationsUserDetail?(
+    deadline?: number,
+  ): Promise<ActivationsReport>;
   /** Per-user desktop/web/mobile app usage over D90; optional on test mocks. */
-  getM365AppUserDetail?(period: "D90"): Promise<M365AppUsageReport>;
+  getM365AppUserDetail?(
+    period: "D90",
+    deadline?: number,
+  ): Promise<M365AppUsageReport>;
   /** Per-user mailbox storage, archive flag and recipient type; optional on test mocks. */
-  getMailboxUsageDetail?(period: "D7"): Promise<MailboxUsageReport>;
+  getMailboxUsageDetail?(
+    period: "D7",
+    deadline?: number,
+  ): Promise<MailboxUsageReport>;
 }
 
 /** Concealed report rows carry a 32-hex MD5 hash instead of a UPN. */

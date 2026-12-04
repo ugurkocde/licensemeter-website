@@ -149,8 +149,8 @@ export const parseActivationsUserDetail = (
     .map((r) => ({
       userPrincipalName: r["User Principal Name"]!.trim(),
       productType: r["Product Type"]?.trim() ?? "",
-      windows: reportNonNegInt(r.Windows) ?? 0,
-      mac: reportNonNegInt(r.Mac) ?? 0,
+      windows: reportNonNegInt(r.Windows),
+      mac: reportNonNegInt(r.Mac),
       activatedOnSharedComputer:
         reportBool(r["Activated On Shared Computer"]) === true,
     }));

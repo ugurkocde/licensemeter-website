@@ -246,7 +246,9 @@ export class DemoGraphClient implements GraphClient {
     );
   }
 
-  getOffice365ActivationsUserDetail(): Promise<ActivationsReport> {
+  getOffice365ActivationsUserDetail(
+    _deadline?: number,
+  ): Promise<ActivationsReport> {
     const rows = this.users
       .filter((u) => u.hasMailbox)
       .map((u, i) => ({
@@ -270,7 +272,10 @@ export class DemoGraphClient implements GraphClient {
     });
   }
 
-  getM365AppUserDetail(_period: "D90"): Promise<M365AppUsageReport> {
+  getM365AppUserDetail(
+    _period: "D90",
+    _deadline?: number,
+  ): Promise<M365AppUsageReport> {
     const rows = this.users
       .filter((u) => u.hasMailbox)
       .map((u, i) => ({
@@ -288,7 +293,10 @@ export class DemoGraphClient implements GraphClient {
     });
   }
 
-  getMailboxUsageDetail(_period: "D7"): Promise<MailboxUsageReport> {
+  getMailboxUsageDetail(
+    _period: "D7",
+    _deadline?: number,
+  ): Promise<MailboxUsageReport> {
     const rows = this.users
       .filter((u) => u.hasMailbox)
       .map((u, i) => ({
