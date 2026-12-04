@@ -126,10 +126,7 @@ export const joinSignals = (args: {
   );
   const concealed =
     usageRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
-    copilotRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
-    activationsConcealed ||
-    appUsageConcealed ||
-    mailboxConcealed;
+    copilotRows.some((r) => isConcealedUpn(r.userPrincipalName));
 
   const usageByUpn = new Map(
     usageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
@@ -138,7 +135,7 @@ export const joinSignals = (args: {
     copilotRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
   );
   const activationsByUpn = new Map<string, number>();
-  if (!concealed && !activationsConcealed) {
+  if (!activationsConcealed) {
     for (const row of activationRows) {
       if (!isM365AppsProduct(row.productType)) continue;
       const key = row.userPrincipalName.toLowerCase();
@@ -151,14 +148,12 @@ export const joinSignals = (args: {
       activationsByUpn.set(key, (activationsByUpn.get(key) ?? 0) + count);
     }
   }
-  const appUsageByUpn =
-    !concealed && !appUsageConcealed
-      ? new Map(appUsageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
-      : new Map<string, M365AppUsageRow>();
-  const mailboxByUpn =
-    !concealed && !mailboxConcealed
-      ? new Map(mailboxRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
-      : new Map<string, MailboxUsageRow>();
+  const appUsageByUpn = !appUsageConcealed
+    ? new Map(appUsageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
+    : new Map<string, M365AppUsageRow>();
+  const mailboxByUpn = !mailboxConcealed
+    ? new Map(mailboxRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
+    : new Map<string, MailboxUsageRow>();
   const observedAt = (args.now ?? new Date()).toISOString().slice(0, 10);
 
   const users: JoinedUser[] = graphUsers.map((g) => {

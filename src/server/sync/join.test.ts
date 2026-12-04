@@ -344,6 +344,38 @@ describe("joinSignals", () => {
     expect(result.activitySignal).toBe("full");
   });
 
+  it("keeps activitySignal and per-user lastActivity intact when activations are concealed but D90 usage is unconcealed", () => {
+    const result = joinSignals({
+      hasP1: false,
+      graphUsers: [graphUser({})],
+      usageRows: [
+        {
+          userPrincipalName: "jane.doe@contoso.example",
+          exchangeLastActivityDate: "2026-06-01",
+          oneDriveLastActivityDate: null,
+          sharePointLastActivityDate: null,
+          teamsLastActivityDate: null,
+        },
+      ],
+      copilotRows: [],
+      activationRows: [
+        {
+          userPrincipalName: "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+          windows: 0,
+          mac: 0,
+          activatedOnSharedComputer: false,
+        },
+      ],
+    });
+    expect(result.concealed).toBe(false);
+    expect(result.activitySignal).toBe("full");
+    expect(result.users[0]!.lastActivity?.toISOString().slice(0, 10)).toBe(
+      "2026-06-01",
+    );
+    expect(result.users[0]!.usageProfile).toBeNull();
+  });
+
   it("prefers licenseAssignmentStates (group info) over assignedLicenses", () => {
     const result = joinSignals({
       hasP1: true,

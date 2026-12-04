@@ -255,9 +255,16 @@ export const lostCapabilitiesForPath = (path: DowngradePath): string[] => {
   return names;
 };
 
+export const UNREPORTED_RECIPIENT_TYPE = "unreported";
+
 /** True when a mailbox report's recipient type is a standard user mailbox. */
 export const isUserMailboxType = (recipientType: string | null): boolean => {
   if (!recipientType) return false;
   const normalized = recipientType.trim().toLowerCase();
   return normalized === "user" || normalized === "usermailbox";
 };
+
+/** True when the mailbox report omitted the Recipient Type column entirely. */
+export const isUnreportedMailboxType = (
+  recipientType: string | null,
+): boolean => recipientType?.trim().toLowerCase() === UNREPORTED_RECIPIENT_TYPE;

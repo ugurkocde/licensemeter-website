@@ -33,7 +33,7 @@ export const renderWasteReportPdf = async (
   branding: ReportBranding | null = null,
   options: { includeRightSizeDetails?: boolean } = {},
 ): Promise<WasteReportPdf> => {
-  const includeRightSizeDetails = options.includeRightSizeDetails ?? true;
+  const includeRightSizeDetails = options.includeRightSizeDetails ?? false;
   const tenant = await db.query.tenants.findFirst({
     where: eq(tenants.id, tenantId),
   });

@@ -377,6 +377,39 @@ describe("analyzeWaste right_size rule", () => {
     expect(o365.monthlyImpactCents).toBe(2300 - skuDefaultPriceCents(O365_E1));
   });
 
+  it("allows desktop_apps usage tier when recipientType is unreported and records an evidence line", () => {
+    const out = analyzeWaste(
+      baseInput({
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: O365_E3,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+            usageProfile: {
+              ...WEB_ONLY_PROFILE,
+              recipientType: "unreported",
+            },
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.detail.tier).toBe("usage");
+    expect(rs[0]!.detail.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "Mailbox type not reported by Microsoft.",
+        }),
+      ]),
+    );
+  });
+
   it("fails safe on every desktop_apps guard condition", () => {
     const cases: { name: string; user: Partial<WasteUser> }[] = [
       { name: "missing usageProfile", user: { usageProfile: null } },

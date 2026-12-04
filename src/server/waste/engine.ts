@@ -16,6 +16,7 @@ import type {
 import { OVERLAP_MAP, suiteCoversSku } from "./overlap";
 import {
   downgradePathsFrom,
+  isUnreportedMailboxType,
   isUserMailboxType,
   lostCapabilitiesForPath,
   MAILBOX_HEADROOM_BYTES,
@@ -448,26 +449,35 @@ const evaluateDowngradePath = (
       return null;
     }
     if (profile.hasArchive !== false) return null;
-    if (!isUserMailboxType(profile.recipientType)) return null;
-    return {
-      tier: "usage",
-      evidence: [
-        {
-          kind: "activations",
-          text: "0 desktop activations (Windows and Mac) for Microsoft 365 Apps.",
-        },
-        {
-          kind: "app_usage",
-          text: profile.appLastActivity
-            ? `No desktop app use in the last 90 days (web or mobile activity last seen ${profile.appLastActivity}).`
-            : "No desktop app use in the last 90 days.",
-        },
-        {
-          kind: "mailbox",
-          text: `User mailbox uses ${formatGb(profile.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
-        },
-      ],
-    };
+    const recipientTypeUnreported = isUnreportedMailboxType(
+      profile.recipientType,
+    );
+    if (!recipientTypeUnreported && !isUserMailboxType(profile.recipientType)) {
+      return null;
+    }
+    const evidence: RightSizeEvidence[] = [
+      {
+        kind: "activations",
+        text: "0 desktop activations (Windows and Mac) for Microsoft 365 Apps.",
+      },
+      {
+        kind: "app_usage",
+        text: profile.appLastActivity
+          ? `No desktop app use in the last 90 days (web or mobile activity last seen ${profile.appLastActivity}).`
+          : "No desktop app use in the last 90 days.",
+      },
+      {
+        kind: "mailbox",
+        text: `${recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(profile.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+      },
+    ];
+    if (recipientTypeUnreported) {
+      evidence.push({
+        kind: "mailbox_type",
+        text: "Mailbox type not reported by Microsoft.",
+      });
+    }
+    return { tier: "usage", evidence };
   }
 
   if (path.usageKind === "e5_capabilities") {

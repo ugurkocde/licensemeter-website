@@ -178,7 +178,7 @@ describe("right-sizing Graph report parsers", () => {
     ]);
   });
 
-  it("parses mailbox usage detail and leaves missing Recipient Type as null", () => {
+  it("parses mailbox usage detail when Recipient Type column is present, keeping empty cells as null", () => {
     const csv = [
       "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive,Recipient Type",
       "2026-11-21,alice@example.test,5368709120,False,User",
@@ -204,6 +204,22 @@ describe("right-sizing Graph report parsers", () => {
         storageUsedBytes: 1_048_576,
         hasArchive: false,
         recipientType: null,
+      },
+    ]);
+  });
+
+  it("records recipientType as unreported when the Recipient Type column is absent from the CSV header", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive",
+      "2026-11-21,alice@example.test,5368709120,False",
+    ].join("\n");
+    const parsed = parseMailboxUsageDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        storageUsedBytes: 5_368_709_120,
+        hasArchive: false,
+        recipientType: "unreported",
       },
     ]);
   });

@@ -205,7 +205,9 @@ export const parseMailboxUsageDetail = (
   body: ArrayBuffer,
 ): MailboxUsageReport => {
   const csv = parseCsv(new TextDecoder().decode(body));
-  const hasHeader = csv[0]?.includes("User Principal Name") ?? false;
+  const header = csv[0] ?? [];
+  const hasHeader = header.includes("User Principal Name");
+  const hasRecipientTypeColumn = header.includes("Recipient Type");
   const records = hasHeader ? recordsFromRows(csv) : [];
   const rows: MailboxUsageRow[] = records
     .filter((r) => r["User Principal Name"]?.trim())
@@ -215,7 +217,11 @@ export const parseMailboxUsageDetail = (
         userPrincipalName: r["User Principal Name"]!.trim(),
         storageUsedBytes: reportNonNegInt(r["Storage Used (Byte)"]),
         hasArchive: reportBool(r["Has Archive"]),
-        recipientType: recipient && recipient.length > 0 ? recipient : null,
+        recipientType: hasRecipientTypeColumn
+          ? recipient && recipient.length > 0
+            ? recipient
+            : null
+          : "unreported",
       };
     });
   return {
