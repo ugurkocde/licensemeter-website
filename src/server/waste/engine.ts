@@ -1048,8 +1048,10 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                       mailboxDateOf(profile),
                     ) ?? profile.observedAt)
                   : null);
-              const priorEvidence = Array.isArray(prev.detail.evidence)
-                ? prev.detail.evidence.filter(
+              const priorEvidence: unknown[] = Array.isArray(
+                prev.detail.evidence,
+              )
+                ? (prev.detail.evidence as unknown[]).filter(
                     (e) =>
                       !(
                         e &&
@@ -1058,7 +1060,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                       ),
                   )
                 : [];
-              const carriedEvidence = observedDate
+              const carriedEvidence: unknown[] = observedDate
                 ? [
                     ...priorEvidence,
                     {
