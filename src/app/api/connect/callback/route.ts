@@ -170,10 +170,11 @@ export const GET = async (req: NextRequest) => {
     }
     return reject(declined ? "consent_declined" : "consent_incomplete");
   }
-  if (adminConsent !== "True" || !grantedTid) reject("consent_incomplete");
+  if (adminConsent !== "True" || !grantedTid)
+    return reject("consent_incomplete");
   // grantedTid is consumed below as the workspace tid and flows into the MSAL
   // authority URL; reject anything that is not a well-formed GUID before then.
-  if (!GUID_PATTERN.test(grantedTid!)) {
+  if (!GUID_PATTERN.test(grantedTid)) {
     reject("consent_incomplete", "granted tenant is not a GUID");
   }
 
@@ -191,7 +192,7 @@ export const GET = async (req: NextRequest) => {
     // come from a previous grant, so demand independent proof that this
     // browser authenticated as a Microsoft admin in the exact granted tenant.
     // That proof is bound to this link by the signed short-lived cookie.
-    if (!stateRow.tid || stateRow.tid.toLowerCase() !== grantedTid) {
+    if (stateRow.tid?.toLowerCase() !== grantedTid) {
       return reject("approval_tenant");
     }
     if (approver?.token !== state || approver.tid !== grantedTid) {
@@ -205,17 +206,19 @@ export const GET = async (req: NextRequest) => {
         "browser session is not the user who started the flow",
       );
     }
+    // Self-service connections are limited to the initiator's Entra home tenant.
+    if (stateRow.tid?.toLowerCase() !== grantedTid) {
+      return reject(
+        "not_allowed",
+        "granted tenant is not the initiator's home tenant",
+      );
+    }
   }
 
-  // The plaintext `tenant` and `admin_consent` query params are forgeable:
-  // anyone who starts their own flow and calls this callback directly can
-  // supply an arbitrary tenant GUID. Prove Microsoft actually authorized the
-  // granted tenant before binding. With the managed connector app configured,
-  // an app-only token can only be acquired for a tenant that consented to that
-  // app; without it (BYO-only), only the initiator's own home tenant (the
-  // tenant their app registration belongs to) may be attached.
+  // Once the tenant is confirmed, check that the managed app has consent and
+  // the required roles before binding the workspace.
   if (env.CONNECTOR_CLIENT_ID && env.CONNECTOR_CLIENT_SECRET) {
-    const consent = await verifyManagedConsent(grantedTid!, deadline);
+    const consent = await verifyManagedConsent(grantedTid, deadline);
     if (consent === "pending_roles") {
       return reject("consent_pending", "required app roles are missing");
     }
@@ -226,8 +229,6 @@ export const GET = async (req: NextRequest) => {
         handoff ? undefined : `granted ${grantedTid}`,
       );
     }
-  } else if (!stateRow.tid || stateRow.tid.toLowerCase() !== grantedTid) {
-    reject("not_allowed", "granted tenant is not the initiator's home tenant");
   }
 
   const consumeConditions = () =>
@@ -271,7 +272,7 @@ export const GET = async (req: NextRequest) => {
 
   const managedConnection = {
     mode: "managed" as const,
-    tid: grantedTid!,
+    tid: grantedTid,
     appClientId: null,
     credType: null,
     secretEnc: null,
@@ -294,7 +295,7 @@ export const GET = async (req: NextRequest) => {
       if (!target || (handoff && target.isDemo)) return reject("not_allowed");
 
       const owner = await tx.query.tenants.findFirst({
-        where: eq(sql`lower(${tenants.tid})`, grantedTid!),
+        where: eq(sql`lower(${tenants.tid})`, grantedTid),
       });
       if (owner && owner.id !== tenantId) {
         return reject(
@@ -336,7 +337,7 @@ export const GET = async (req: NextRequest) => {
 
       await tx
         .update(tenants)
-        .set({ tid: grantedTid!, consentedAt: new Date() })
+        .set({ tid: grantedTid, consentedAt: new Date() })
         .where(eq(tenants.id, tenantId));
       const connection = tx
         .insert(msConnections)

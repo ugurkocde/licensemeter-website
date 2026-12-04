@@ -1,0 +1,7 @@
+{
+  "title": "Verify tenant matches during self-service setup",
+  "summary": "When you connect Microsoft 365 through self-service setup, LicenseMeter checks that the tenant matches the home tenant of the account that started setup.",
+  "type": "fixed",
+  "publishedOn": "2026-12-04",
+  "idempotencyKey": "licensemeter:self-service-tenant-verification"
+}
