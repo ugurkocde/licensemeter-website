@@ -35,6 +35,7 @@ import { sameRenewalVendor } from "~/lib/renewalVendor";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { syncStatusRun } from "~/lib/syncStatusRun";
 import { ALL_RULES, RULE_META } from "~/lib/rules";
+import { planName } from "~/lib/planLabel";
 import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
 import { requireAccess, hasRole, type AccessContext } from "~/server/access";
@@ -57,7 +58,7 @@ import {
   loadTrial,
   startTrialOnVisit,
 } from "~/server/trialStore";
-import { hasFeature } from "~/server/entitlement";
+import { hasFeature, planFor } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
 import { auth } from "~/server/auth";
@@ -733,8 +734,26 @@ export default async function OverviewPage({
           ))}
           {topFindings.length === 0 && (
             <li className="text-ink-soft px-4 py-8 text-center text-sm">
-              No open findings. Either the tenant is spotless or the first sync
-              has not finished yet.
+              {openCount > 0 && !canRightSize ? (
+                <div className="flex flex-col items-center gap-3">
+                  <p>
+                    {openCount} open{" "}
+                    {openCount === 1
+                      ? "right-sizing finding is"
+                      : "right-sizing findings are"}{" "}
+                    locked on Free. Upgrade to inspect per-user downgrade
+                    recommendations and savings.
+                  </p>
+                  <ButtonLink
+                    href={upgradePath("rightSizing")}
+                    variant="primary"
+                  >
+                    Upgrade to {planName(planFor("rightSizing"))}
+                  </ButtonLink>
+                </div>
+              ) : (
+                "No open findings. Either the tenant is spotless or the first sync has not finished yet."
+              )}
             </li>
           )}
         </ul>

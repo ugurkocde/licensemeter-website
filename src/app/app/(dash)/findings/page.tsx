@@ -307,17 +307,34 @@ export default async function FindingsPage({
         : CONNECTOR_LABELS[sourceParam as keyof typeof CONNECTOR_LABELS]
       : null;
 
+  const onlyLockedRightSize =
+    !canRightSize &&
+    !showResolved &&
+    !query &&
+    !ruleParam &&
+    !skuParam &&
+    !sourceParam &&
+    rowCount === 0 &&
+    rightSizeAgg.count > 0;
+
   const empty = query
     ? { icon: SearchX, heading: "No findings match your search." }
     : showResolved
       ? { icon: CircleCheck, heading: "No resolved findings yet." }
       : ruleParam || skuParam || sourceParam
         ? { icon: SearchX, heading: "No findings match this filter." }
-        : {
-            icon: CircleCheck,
-            heading: "No open findings.",
-            subtext: "Nothing to reclaim right now.",
-          };
+        : onlyLockedRightSize
+          ? {
+              icon: Lock,
+              heading: `${rightSizeAgg.count} right-sizing ${rightSizeAgg.count === 1 ? "finding requires" : "findings require"} ${planName(planFor("rightSizing"))}.`,
+              subtext:
+                "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts.",
+            }
+          : {
+              icon: CircleCheck,
+              heading: "No open findings.",
+              subtext: "Nothing to reclaim right now.",
+            };
 
   return (
     <div className="mx-auto max-w-5xl">

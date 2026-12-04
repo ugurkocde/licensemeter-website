@@ -20,6 +20,7 @@ import {
   perYear,
   renewalsTotal,
   seatCount,
+  trendComparisonNote,
   trendMax,
 } from "~/server/report/executiveFormat";
 import type { ExecutiveSummary } from "~/server/report/executiveSummary";
@@ -357,12 +358,7 @@ export const ExecutiveReport = ({
               </View>
               {summary.trendComparison && (
                 <T style={[styles.muted, { marginTop: 3, fontSize: 6.5 }]}>
-                  Now includes right-sizing:{" "}
-                  {perMonth(
-                    summary.trendComparison.newlyIncludedRightSizeCents,
-                    currency,
-                  )}
-                  .
+                  {trendComparisonNote(summary.trendComparison, currency)}
                 </T>
               )}
             </View>

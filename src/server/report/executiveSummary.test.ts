@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ExecutiveReportPreview } from "~/components/workspace/ExecutiveReportPreview";
 import { buildRenewalPlan, type PlanFinding } from "~/server/renewals/plan";
 import type { WasteRuleId } from "~/server/types";
+import { trendComparisonNote } from "./executiveFormat";
 import {
   buildExecutiveSummary,
   executiveTeaserOf,
@@ -236,6 +237,28 @@ describe("buildExecutiveSummary", () => {
       deltaCents: -500,
       newlyIncludedRightSizeCents: 4_000,
     });
+    const expectedNote = trendComparisonNote(
+      withRightSizing.trendComparison!,
+      withRightSizing.currency,
+    );
+    expect(expectedNote).toContain("Comparable waste down");
+    expect(expectedNote).toContain("now includes right-sizing:");
+    const previewHtml = renderToStaticMarkup(
+      createElement(ExecutiveReportPreview, { summary: withRightSizing }),
+    );
+    expect(previewHtml).toContain(expectedNote);
+    expect(
+      trendComparisonNote(
+        { deltaCents: 0, newlyIncludedRightSizeCents: 4_000 },
+        "USD",
+      ),
+    ).toBe("Comparable waste unchanged (now includes right-sizing: $40/mo).");
+    expect(
+      trendComparisonNote(
+        { deltaCents: 1_500, newlyIncludedRightSizeCents: 4_000 },
+        "USD",
+      ),
+    ).toBe("Comparable waste up $15/mo (now includes right-sizing: $40/mo).");
   });
 
   it("leaves out renewals past 90 days and caps the rows that fit on a page", () => {
