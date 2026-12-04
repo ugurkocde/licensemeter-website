@@ -16,14 +16,8 @@ import * as schema from "~/server/db/schema";
 import type * as GraphModule from "~/server/graph/msGraph";
 import type * as OpsModule from "~/server/ops";
 
-/**
- * The admin-consent callback must not bind a Microsoft tenant just because the
- * query string says so. `admin_consent` and `tenant` are attacker-controlled,
- * so the callback proves consent with the managed connector app before writing
- * the binding; this suite drives the forged and legitimate paths against a real
- * PGlite database with the connector probe stubbed.
- */
-
+// Exercise tenant binding against a PGlite database with the managed consent
+// probe stubbed.
 const TENANT_ID = "11111111-1111-1111-1111-00000000000a";
 const HOME_TID = "22222222-2222-2222-2222-00000000000b";
 const VICTIM_TID = "33333333-3333-3333-3333-00000000000c";
@@ -127,7 +121,10 @@ const rejectionAlerts = () =>
     text.startsWith("consent callback rejected"),
   );
 
-const seedState = async (email = "admin@example.com") => {
+const seedState = async (
+  email = "admin@example.com",
+  tid: string | null = HOME_TID,
+) => {
   await currentDb
     .insert(schema.tenants)
     .values({ id: TENANT_ID, name: "Attacker Workspace" });
@@ -135,7 +132,7 @@ const seedState = async (email = "admin@example.com") => {
     state: STATE,
     tenantId: TENANT_ID,
     oid: OID,
-    tid: HOME_TID,
+    tid,
     email,
     name: "Admin",
   });
@@ -478,11 +475,11 @@ describe("admin consent handoff", () => {
     await currentDb.execute(sql`alter table consent_states drop column kind`);
     try {
       verifyManagedConsent.mockResolvedValue("verified");
-      await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+      await expect(GET(callback(HOME_TID))).rejects.toThrow(
         "redirect:/app/connectors/microsoft?status=syncing",
       );
       expect(await currentDb.query.tenants.findFirst()).toMatchObject({
-        tid: VICTIM_TID,
+        tid: HOME_TID,
       });
     } finally {
       await currentDb.execute(
@@ -496,11 +493,11 @@ describe("admin consent handoff", () => {
 });
 
 describe("admin-consent callback tenant binding", () => {
-  it("refuses a forged tenant the connector app has no consent in", async () => {
+  it("refuses a matching tenant the connector app has no consent in", async () => {
     await seedState();
     verifyManagedConsent.mockResolvedValue("not_granted");
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*consent_not_granted/,
     );
 
@@ -518,29 +515,53 @@ describe("admin-consent callback tenant binding", () => {
     expect(state?.usedAt ?? null).toBeNull();
   });
 
-  it("binds the tenant once the connector app confirms consent", async () => {
-    await seedState();
+  it.each([
+    { reason: "a different home tenant", tid: HOME_TID },
+    { reason: "no recorded home tenant", tid: null },
+  ])("rejects a managed self callback with $reason", async ({ tid }) => {
+    await seedState(undefined, tid);
     verifyManagedConsent.mockResolvedValue("verified");
 
     await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+      "redirect:/app/connectors/microsoft?error=not_allowed",
+    );
+
+    expect(verifyManagedConsent).not.toHaveBeenCalled();
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      tid: null,
+    });
+    expect(await currentDb.query.msConnections.findMany()).toEqual([]);
+    expect(await currentDb.query.consentStates.findFirst()).toMatchObject({
+      state: STATE,
+      usedAt: null,
+    });
+  });
+
+  it("binds a case-insensitive tenant match once the connector app confirms consent", async () => {
+    await seedState(undefined, HOME_TID.toUpperCase());
+    verifyManagedConsent.mockResolvedValue("verified");
+
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*status=syncing/,
     );
 
     expect(verifyManagedConsent).toHaveBeenCalledWith(
-      VICTIM_TID,
+      HOME_TID,
       expect.any(Number),
     );
     const [tenant] = await currentDb
       .select()
       .from(schema.tenants)
       .where(eq(schema.tenants.id, TENANT_ID));
-    expect(tenant?.tid).toBe(VICTIM_TID);
+    expect(tenant?.tid).toBe(HOME_TID);
     const conns = await currentDb
       .select()
       .from(schema.msConnections)
       .where(eq(schema.msConnections.tenantId, TENANT_ID));
     expect(conns).toHaveLength(1);
-    expect(conns[0]?.mode).toBe("managed");
+    expect(conns[0]).toMatchObject({ mode: "managed", tid: HOME_TID });
+    const state = await currentDb.query.consentStates.findFirst();
+    expect(state?.usedAt).toBeInstanceOf(Date);
   });
 
   it("logs a successful connection at info without a rejection alert", async () => {
@@ -554,7 +575,7 @@ describe("admin-consent callback tenant binding", () => {
       .mockImplementation(() => undefined);
 
     try {
-      await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+      await expect(GET(callback(HOME_TID))).rejects.toThrow(
         /redirect:.*status=syncing/,
       );
       expect(info).toHaveBeenCalledExactlyOnceWith(
@@ -587,14 +608,14 @@ describe("admin-consent callback rejection alerts", () => {
     await seedState();
     verifyManagedConsent.mockResolvedValue("not_granted");
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*consent_not_granted/,
     );
 
     expect(rejectionAlerts()).toHaveLength(1);
     const [text, opts] = rejectionAlerts()[0]!;
     expect(text).toBe(
-      `consent callback rejected: consent_not_granted for workspace ${TENANT_ID} (no app-only token for the granted tenant; granted ${VICTIM_TID})`,
+      `consent callback rejected: consent_not_granted for workspace ${TENANT_ID} (no app-only token for the granted tenant; granted ${HOME_TID})`,
     );
     expect(opts).toEqual({
       key: `consent-callback:${TENANT_ID}:consent_not_granted:no app-only token for the granted tenant`,
@@ -605,10 +626,12 @@ describe("admin-consent callback rejection alerts", () => {
 
   it("keys a replayed rejection identically so the cooldown holds", async () => {
     await seedState();
-    verifyManagedConsent.mockResolvedValue("not_granted");
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(/redirect:/);
-    await expect(GET(callback(OTHER_TID))).rejects.toThrow(/redirect:/);
+    for (const tid of [VICTIM_TID, OTHER_TID]) {
+      await expect(GET(callback(tid))).rejects.toThrow(
+        /redirect:.*error=not_allowed/,
+      );
+    }
 
     const keys = rejectionAlerts().map(([, opts]) => opts);
     expect(keys).toHaveLength(2);
@@ -764,7 +787,7 @@ describe("admin-consent callback rejection alerts", () => {
       .set({ tenantId: null })
       .where(eq(schema.consentStates.state, STATE));
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*error=not_allowed/,
     );
 
@@ -781,7 +804,7 @@ describe("admin-consent callback rejection alerts", () => {
     await seedState();
 
     await expect(
-      GET(callbackWith(`state=${STATE}&tenant=${VICTIM_TID}`)),
+      GET(callbackWith(`state=${STATE}&tenant=${HOME_TID}`)),
     ).rejects.toThrow(/redirect:.*consent_incomplete/);
     await expect(GET(callback("not-a-guid"))).rejects.toThrow(
       /redirect:.*consent_incomplete/,
@@ -816,6 +839,7 @@ describe("admin-consent callback rejection alerts", () => {
     },
     {
       why: "granted tenant is not the initiator's home tenant",
+      grantedTid: VICTIM_TID,
       consumes: false,
       setup: async () => {
         env.CONNECTOR_CLIENT_SECRET = undefined;
@@ -850,42 +874,45 @@ describe("admin-consent callback rejection alerts", () => {
         });
       },
     },
-  ])("alerts not_allowed: $why", async ({ why, consumes, setup }) => {
-    await seedState();
-    verifyManagedConsent.mockResolvedValue("verified");
-    await setup();
+  ])(
+    "alerts not_allowed: $why",
+    async ({ why, grantedTid = HOME_TID, consumes, setup }) => {
+      await seedState();
+      verifyManagedConsent.mockResolvedValue("verified");
+      await setup();
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
-      /redirect:.*error=not_allowed/,
-    );
+      await expect(GET(callback(grantedTid))).rejects.toThrow(
+        /redirect:.*error=not_allowed/,
+      );
 
-    expect(rejectionAlerts()).toHaveLength(1);
-    const [text, opts] = rejectionAlerts()[0]!;
-    expect(text).toBe(
-      `consent callback rejected: not_allowed for workspace ${TENANT_ID} (${why})`,
-    );
-    expect(opts).toEqual({
-      key: `consent-callback:${TENANT_ID}:not_allowed:${why}`,
-      cooldownMs: 15 * 60 * 1000,
-    });
-    expect(await stateUsed()).toBe(consumes);
-    expect(runSync).not.toHaveBeenCalled();
-  });
+      expect(rejectionAlerts()).toHaveLength(1);
+      const [text, opts] = rejectionAlerts()[0]!;
+      expect(text).toBe(
+        `consent callback rejected: not_allowed for workspace ${TENANT_ID} (${why})`,
+      );
+      expect(opts).toEqual({
+        key: `consent-callback:${TENANT_ID}:not_allowed:${why}`,
+        cooldownMs: 15 * 60 * 1000,
+      });
+      expect(await stateUsed()).toBe(consumes);
+      expect(runSync).not.toHaveBeenCalled();
+    },
+  );
 
   it("alerts a tenant already bound to another workspace", async () => {
     await seedState();
     await currentDb
       .insert(schema.tenants)
-      .values({ id: OTHER_TENANT_ID, name: "Other", tid: VICTIM_TID });
+      .values({ id: OTHER_TENANT_ID, name: "Other", tid: HOME_TID });
     verifyManagedConsent.mockResolvedValue("verified");
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*tenant_taken/,
     );
 
     const [text] = rejectionAlerts()[0]!;
     expect(text).toContain(
-      `(granted tenant belongs to another workspace; granted ${VICTIM_TID}, owner ${OTHER_TENANT_ID})`,
+      `(granted tenant belongs to another workspace; granted ${HOME_TID}, owner ${OTHER_TENANT_ID})`,
     );
   });
 
@@ -898,13 +925,13 @@ describe("admin-consent callback rejection alerts", () => {
       membership: { oid: OID, tenantId: TENANT_ID },
     });
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*already_connected/,
     );
 
     const [text] = rejectionAlerts()[0]!;
     expect(text).toContain(
-      `(workspace is bound to a different tenant; bound ${OTHER_TID}, granted ${VICTIM_TID})`,
+      `(workspace is bound to a different tenant; bound ${OTHER_TID}, granted ${HOME_TID})`,
     );
   });
 
@@ -915,7 +942,7 @@ describe("admin-consent callback rejection alerts", () => {
       .set({ createdAt: new Date(Date.now() - 16 * 60 * 1000) })
       .where(eq(schema.consentStates.state, STATE));
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*expired_state/,
     );
 
@@ -948,10 +975,10 @@ describe("admin-consent callback rejection alerts", () => {
     await seedState();
     verifyManagedConsent.mockResolvedValue("verified");
 
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*status=syncing/,
     );
-    await expect(GET(callback(VICTIM_TID))).rejects.toThrow(
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
       /redirect:.*invalid_state/,
     );
 
@@ -966,8 +993,8 @@ describe("admin-consent callback rejection alerts", () => {
     );
 
     const results = await Promise.allSettled([
-      GET(callback(VICTIM_TID)),
-      GET(callback(VICTIM_TID)),
+      GET(callback(HOME_TID)),
+      GET(callback(HOME_TID)),
     ]);
 
     const redirects = results
