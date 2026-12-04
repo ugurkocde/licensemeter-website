@@ -1760,3 +1760,37 @@ it("bounds purchase credits by billed-seat drops and reverses them when over-ass
     (await entriesFor()).find((entry) => entry.id === partial!.id)?.reversedAt,
   ).toBeInstanceOf(Date);
 });
+
+it("reports visible impact in the Free findings table caption and includes locked savings in the headline", async () => {
+  const { default: FindingsPage } =
+    await import("~/app/app/(dash)/findings/page");
+  const { fmtMoney } = await import("~/lib/format");
+  const seen = new Date();
+  await currentDb.insert(schema.findings).values([
+    {
+      tenantId: TENANT,
+      dedupeKey: "visible-caption-fixture",
+      rule: "shelfware",
+      title: "Unassigned paid seat",
+      monthlyImpactCents: 100,
+      firstSeenAt: seen,
+      lastSeenAt: seen,
+    },
+    {
+      tenantId: TENANT,
+      dedupeKey: "locked-caption-fixture",
+      rule: "right_size",
+      title: "Right-size a paid seat",
+      monthlyImpactCents: 200,
+      firstSeenAt: seen,
+      lastSeenAt: seen,
+    },
+  ]);
+  const html = renderToStaticMarkup(
+    await FindingsPage({ searchParams: Promise.resolve({}) }),
+  );
+  expect(html).toContain(
+    `<caption class="sr-only">1 active findings worth ${fmtMoney(100, "EUR")} per month</caption>`,
+  );
+  expect(html).toContain(`2 findings worth ${fmtMoney(300, "EUR")}/mo`);
+});

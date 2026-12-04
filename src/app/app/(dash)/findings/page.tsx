@@ -489,7 +489,7 @@ export default async function FindingsPage({
                 <caption className="sr-only">
                   {showResolved
                     ? `${rowCount} resolved findings`
-                    : `${rowCount} active findings worth ${fmtMoney(shownImpact, currency)} per month${ruleParam ? `, filtered to ${RULE_META[ruleParam].label}` : ""}`}
+                    : `${rowCount} active findings worth ${fmtMoney(totals.impact, currency)} per month${ruleParam ? `, filtered to ${RULE_META[ruleParam].label}` : ""}`}
                 </caption>
                 <thead>
                   <tr className="border-line text-ink-faint border-b text-left text-[11px] tracking-[0.14em] uppercase">
