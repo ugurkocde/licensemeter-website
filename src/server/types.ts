@@ -134,7 +134,11 @@ export type UsageProfile = {
 
 /** Capability groups an admin may mark as unused organization-wide for E5 -> E3 right-sizing. */
 export type RightSizeCapabilityGroup =
-  "teams_phone" | "power_bi_pro" | "advanced_security" | "advanced_compliance";
+  | "teams_phone"
+  | "power_bi_pro"
+  | "advanced_security"
+  | "advanced_compliance"
+  | "e5_productivity";
 
 export type SyncStep = {
   step:

@@ -71,13 +71,19 @@ export const RIGHT_SIZE_CAPABILITY_GROUPS: readonly {
     key: "advanced_security",
     label: "E5 advanced security",
     description:
-      "Defender for Office 365 P2, Defender for Endpoint P2, Defender for Identity, Defender for Cloud Apps, Entra ID P2, and other non-compliance E5 plans.",
+      "Defender for Office 365 P2, Defender for Endpoint P2, Defender for Identity, Defender for Cloud Apps, and Entra ID P2.",
   },
   {
     key: "advanced_compliance",
     label: "E5 advanced compliance",
     description:
       "Purview Information Protection P2, Customer Key, Customer Lockbox, Insider Risk, DLP, Advanced Auditing, Records Management, and eDiscovery (Premium).",
+  },
+  {
+    key: "e5_productivity",
+    label: "E5 productivity extras",
+    description:
+      "Power Apps and Power Automate premium plans, Forms E5, Teams Events, Stream E5, Project for Office E5, and Whiteboard Plan 3.",
   },
 ];
 
@@ -400,7 +406,9 @@ const BUS_PREMIUM_STANDARD_DIFF_PLANS = [
  * Capability-group mapping for every E5 differentiating service plan across all
  * M365 E5 and O365 E5 variants. Purview/compliance plans map to
  * advanced_compliance; telephony maps to teams_phone; Power BI Pro maps to
- * power_bi_pro; security and remaining E5-tier plans map to advanced_security.
+ * power_bi_pro; Defender and Entra ID P2 security plans map to
+ * advanced_security; E5 productivity and platform extras map to
+ * e5_productivity.
  */
 const E5_PLAN_CAPABILITY_GROUP: Readonly<
   Record<string, RightSizeCapabilityGroup>
@@ -435,7 +443,7 @@ const E5_PLAN_CAPABILITY_GROUP: Readonly<
   "c948ea65-2053-4a5a-8a62-9eaaaf11b522": "advanced_compliance", // PURVIEW_DISCOVERY
   "65cc641f-cccd-4643-97e0-a17e3045e541": "advanced_compliance", // RECORDS_MANAGEMENT
   "5689bec4-755d-4753-8b61-40975025187c": "advanced_compliance", // RMS_S_PREMIUM2
-  // Advanced security and remaining E5-tier plans
+  // Advanced security
   "eec0eb4f-6444-4f95-aba0-50c24d67f998": "advanced_security", // AAD_PREMIUM_P2
   "8c098270-9dd4-4350-9b30-ba4703f3b36b": "advanced_security", // ADALLOM_S_O365
   "2e2ddb96-6af9-4b1d-a3f0-d6ecfd22edb2": "advanced_security", // ADALLOM_S_STANDALONE
@@ -446,23 +454,23 @@ const E5_PLAN_CAPABILITY_GROUP: Readonly<
   "bf6f5520-59e3-4f82-974b-7dbbc4fd27c7": "advanced_security", // SAFEDOCS
   "8e0c0a52-6a6c-4d40-8370-dd62790dcd70": "advanced_security", // THREAT_INTELLIGENCE
   "871d91ec-ec1a-452b-a83f-bd76c7d770ef": "advanced_security", // WINDEFATP
-  // Non-compliance E5-tier productivity/platform plans (mapped to advanced_security fallback)
-  "3fb82609-8c27-4f7b-bd51-30634711ee67": "advanced_security", // BPOS_S_TODO_3
-  "afa73018-811e-46e9-988f-f75d2b1b8430": "advanced_security", // CDS_O365_P3
-  "28b0fa46-c39a-4188-89e2-58e979a6b014": "advanced_security", // DYN365_CDS_O365_P3
-  "531ee2f8-b1cb-453b-9c21-d2180d014ca5": "advanced_security", // EXCEL_PREMIUM
-  "34c0d7a0-a70f-4668-9238-47f9fc208882": "advanced_security", // EXCHANGE_ANALYTICS
-  "07699545-9485-468e-95b6-2fca3738be01": "advanced_security", // FLOW_O365_P3
-  "e212cbc7-0961-4c40-9825-01117710dcb1": "advanced_security", // FORMS_PLAN_E5
-  "a6520331-d7d4-4276-95f5-15c0933bc757": "advanced_security", // GRAPH_CONNECTORS_SEARCH_INDEX
-  "0898bdbb-73b0-471a-81e5-20f1fe4dd66e": "advanced_security", // KAIZALA_STANDALONE
-  "29c62f1c-8ffc-4304-9cb9-398a6aa1852b": "advanced_security", // MICROSOFT_TEAMS_EVENTS
-  "13b6da2c-0d84-450e-9f69-a33e221387ca": "advanced_security", // PEOPLE_SKILLS_FOUNDATION
-  "ded3d325-1bdc-453e-8432-5bac26d7a014": "advanced_security", // POWER_VIRTUAL_AGENTS_O365_P3
-  "9c0dab89-a30c-4117-86e7-97bda240acd2": "advanced_security", // POWERAPPS_O365_P3
-  "b21a6b06-1988-436e-a07b-51ec6d9f52ad": "advanced_security", // PROJECT_O365_P3
-  "6c6042f5-6f01-4d67-b8c1-eb99d36eed3e": "advanced_security", // STREAM_O365_E5
-  "4a51bca5-1eff-43f5-878c-177680f191af": "advanced_security", // WHITEBOARD_PLAN3
+  // E5 productivity and platform extras
+  "3fb82609-8c27-4f7b-bd51-30634711ee67": "e5_productivity", // BPOS_S_TODO_3
+  "afa73018-811e-46e9-988f-f75d2b1b8430": "e5_productivity", // CDS_O365_P3
+  "28b0fa46-c39a-4188-89e2-58e979a6b014": "e5_productivity", // DYN365_CDS_O365_P3
+  "531ee2f8-b1cb-453b-9c21-d2180d014ca5": "e5_productivity", // EXCEL_PREMIUM
+  "34c0d7a0-a70f-4668-9238-47f9fc208882": "e5_productivity", // EXCHANGE_ANALYTICS
+  "07699545-9485-468e-95b6-2fca3738be01": "e5_productivity", // FLOW_O365_P3
+  "e212cbc7-0961-4c40-9825-01117710dcb1": "e5_productivity", // FORMS_PLAN_E5
+  "a6520331-d7d4-4276-95f5-15c0933bc757": "e5_productivity", // GRAPH_CONNECTORS_SEARCH_INDEX
+  "0898bdbb-73b0-471a-81e5-20f1fe4dd66e": "e5_productivity", // KAIZALA_STANDALONE
+  "29c62f1c-8ffc-4304-9cb9-398a6aa1852b": "e5_productivity", // MICROSOFT_TEAMS_EVENTS
+  "13b6da2c-0d84-450e-9f69-a33e221387ca": "e5_productivity", // PEOPLE_SKILLS_FOUNDATION
+  "ded3d325-1bdc-453e-8432-5bac26d7a014": "e5_productivity", // POWER_VIRTUAL_AGENTS_O365_P3
+  "9c0dab89-a30c-4117-86e7-97bda240acd2": "e5_productivity", // POWERAPPS_O365_P3
+  "b21a6b06-1988-436e-a07b-51ec6d9f52ad": "e5_productivity", // PROJECT_O365_P3
+  "6c6042f5-6f01-4d67-b8c1-eb99d36eed3e": "e5_productivity", // STREAM_O365_E5
+  "4a51bca5-1eff-43f5-878c-177680f191af": "e5_productivity", // WHITEBOARD_PLAN3
 };
 
 const groupsFor = (

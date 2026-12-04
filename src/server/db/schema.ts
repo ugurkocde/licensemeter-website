@@ -163,7 +163,8 @@ export const tenants = pgTable(
       .default(sql`'{}'::text[]`),
     /**
      * E5 capability groups an admin stated the organization does not use
-     * (teams_phone, power_bi_pro, advanced_security, advanced_compliance).
+     * (teams_phone, power_bi_pro, advanced_security, advanced_compliance,
+     * e5_productivity).
      */
     rightSizeUnusedFeatures: text("right_size_unused_features")
       .array()

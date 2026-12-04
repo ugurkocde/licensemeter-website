@@ -987,7 +987,7 @@ export const setFindingExclusions = async (
 
 /**
  * Organization-wide statement of E5 capability groups not used (Pro + admin only).
- * Validated against the four known group keys, written to the audit log, and
+ * Validated against the five known group keys, written to the audit log, and
  * immediately re-runs the waste analysis so usage-tier E5 -> E3 findings update.
  */
 export const setRightSizeUnusedFeatures = async (

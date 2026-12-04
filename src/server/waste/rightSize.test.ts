@@ -195,6 +195,57 @@ describe("DOWNGRADE_PATHS table invariants", () => {
       ]),
     );
   });
+
+  it("maps all 16 E5 productivity plans to e5_productivity across every E5 path", () => {
+    const productivityPlans = [
+      "3fb82609-8c27-4f7b-bd51-30634711ee67", // BPOS_S_TODO_3
+      "afa73018-811e-46e9-988f-f75d2b1b8430", // CDS_O365_P3
+      "28b0fa46-c39a-4188-89e2-58e979a6b014", // DYN365_CDS_O365_P3
+      "531ee2f8-b1cb-453b-9c21-d2180d014ca5", // EXCEL_PREMIUM
+      "34c0d7a0-a70f-4668-9238-47f9fc208882", // EXCHANGE_ANALYTICS
+      "07699545-9485-468e-95b6-2fca3738be01", // FLOW_O365_P3
+      "e212cbc7-0961-4c40-9825-01117710dcb1", // FORMS_PLAN_E5
+      "a6520331-d7d4-4276-95f5-15c0933bc757", // GRAPH_CONNECTORS_SEARCH_INDEX
+      "0898bdbb-73b0-471a-81e5-20f1fe4dd66e", // KAIZALA_STANDALONE
+      "29c62f1c-8ffc-4304-9cb9-398a6aa1852b", // MICROSOFT_TEAMS_EVENTS
+      "13b6da2c-0d84-450e-9f69-a33e221387ca", // PEOPLE_SKILLS_FOUNDATION
+      "ded3d325-1bdc-453e-8432-5bac26d7a014", // POWER_VIRTUAL_AGENTS_O365_P3
+      "9c0dab89-a30c-4117-86e7-97bda240acd2", // POWERAPPS_O365_P3
+      "b21a6b06-1988-436e-a07b-51ec6d9f52ad", // PROJECT_O365_P3
+      "6c6042f5-6f01-4d67-b8c1-eb99d36eed3e", // STREAM_O365_E5
+      "4a51bca5-1eff-43f5-878c-177680f191af", // WHITEBOARD_PLAN3
+    ] as const;
+
+    const e5Paths = DOWNGRADE_PATHS.filter(
+      (p) => p.usageKind === "e5_capabilities",
+    );
+    expect(e5Paths.length).toBeGreaterThanOrEqual(4);
+
+    for (const planId of productivityPlans) {
+      const matchingPaths = e5Paths.filter((p) =>
+        p.differentiatingPlans.includes(planId),
+      );
+      expect(
+        matchingPaths.length,
+        `Expected ${planId} in at least one E5 downgrade path`,
+      ).toBeGreaterThan(0);
+      for (const path of matchingPaths) {
+        expect(
+          path.capabilityGroups[planId],
+          `Expected ${planId} on ${path.fromSkuId} to map to e5_productivity`,
+        ).toBe("e5_productivity");
+      }
+    }
+
+    const productivitySet = new Set<string>(productivityPlans);
+    for (const path of e5Paths) {
+      for (const [planId, group] of Object.entries(path.capabilityGroups)) {
+        if (productivitySet.has(planId)) {
+          expect(group).not.toBe("advanced_security");
+        }
+      }
+    }
+  });
 });
 
 describe("analyzeWaste right_size rule", () => {
@@ -360,6 +411,7 @@ describe("analyzeWaste right_size rule", () => {
           "power_bi_pro",
           "advanced_security",
           "advanced_compliance",
+          "e5_productivity",
         ],
         users: [
           makeUser({
@@ -554,7 +606,11 @@ describe("analyzeWaste right_size rule", () => {
   it("emits usage-tier e5_capabilities when statement + disabled plans cover all differentiating plans", () => {
     const out = analyzeWaste(
       baseInput({
-        rightSizeUnusedFeatures: ["advanced_security", "advanced_compliance"],
+        rightSizeUnusedFeatures: [
+          "advanced_security",
+          "advanced_compliance",
+          "e5_productivity",
+        ],
         users: [
           makeUser({
             licenses: [
@@ -601,6 +657,66 @@ describe("analyzeWaste right_size rule", () => {
       }),
     );
     expect(incomplete.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("requires e5_productivity in the statement when E5 productivity plans remain enabled", () => {
+    const withoutProductivity = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: [
+          "advanced_security",
+          "advanced_compliance",
+          "teams_phone",
+          "power_bi_pro",
+        ],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(
+      withoutProductivity.filter((f) => f.rule === "right_size"),
+    ).toHaveLength(0);
+
+    const withProductivity = analyzeWaste(
+      baseInput({
+        rightSizeUnusedFeatures: [
+          "advanced_security",
+          "advanced_compliance",
+          "teams_phone",
+          "power_bi_pro",
+          "e5_productivity",
+        ],
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    const rs = withProductivity.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.detail.tier).toBe("usage");
+    const evidence = rs[0]!.detail.evidence as
+      readonly { kind: string; text: string }[] | undefined;
+    expect(
+      evidence?.find((e) => e.kind === "tenant_statement")?.text,
+    ).toContain("E5 productivity extras");
   });
 
   it("skips right_size for users with overlapping_licenses, inactive, disabled, guest, or excluded users", () => {

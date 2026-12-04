@@ -156,6 +156,7 @@ describe("setRightSizeUnusedFeatures", () => {
       "power_bi_pro",
       "advanced_security",
       "advanced_compliance",
+      "e5_productivity",
     ]);
     expect(result).toEqual({ ok: true });
 
@@ -167,6 +168,7 @@ describe("setRightSizeUnusedFeatures", () => {
       "power_bi_pro",
       "advanced_security",
       "advanced_compliance",
+      "e5_productivity",
     ]);
 
     const [audit] = await currentDb.query.auditLog.findMany();
