@@ -25,3 +25,14 @@ Rules:
 - Published entries cannot be edited or deleted through this workflow. Fix a
   mistake with a new entry rather than editing the old file.
 - Validate locally with `node scripts/changelog-publish.mjs --check`.
+
+## Pending entries
+
+Files in `changelog/pending/` are written ahead of a release that is switched
+on later (for example by an environment flag). The publish workflow reads only
+`changelog/entries/`, so nothing in `pending/` is published. In the release
+that switches the feature on, move the file to `entries/`, set `publishedOn`
+to that day, and run `node scripts/changelog-publish.mjs --check`.
+
+- `pending/reverse-trial-launch.json`: the free Pro trial. Move it with the
+  change that sets `REVERSE_TRIAL_ENABLED=true` (see `docs/reverse-trial.md`).

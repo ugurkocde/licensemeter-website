@@ -11,25 +11,19 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("hero logos follow the pointer, settle on exit, and respect reduced motion", async ({
+test("home shows the connector strip below the sample savings", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  const logo = page.locator(".orbit-logo-1");
-  const transform = () =>
-    logo.evaluate((element) => getComputedStyle(element).transform);
-  const resting = await transform();
-  const hero = await page.locator(".orbit-hero").boundingBox();
-  expect(hero).not.toBeNull();
-  await page.mouse.move(hero!.x + hero!.width * 0.85, hero!.y + 150);
-  await expect.poll(transform).not.toBe(resting);
-  await page.mouse.move(1, 1);
-  await expect.poll(transform).toBe(resting);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.mouse.move(hero!.x + hero!.width * 0.85, hero!.y + 150);
-  await expect.poll(transform).toBe("none");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const savings = page.locator("#sample-tenant");
+  const connector = page
+    .locator("#get-started")
+    .getByRole("link", { name: "Microsoft 365", exact: true });
+  await expect(savings).toBeVisible();
+  await expect(connector).toBeVisible();
+  const panel = await savings.boundingBox();
+  const logo = await connector.boundingBox();
+  expect(logo!.y).toBeGreaterThan(panel!.y + panel!.height);
 });
 
 test("home page fits a mobile viewport and menu closes with Escape", async ({
@@ -44,7 +38,7 @@ test("home page fits a mobile viewport and menu closes with Escape", async ({
   );
   expect(overflow).toBeLessThanOrEqual(1);
 
-  const menuButton = page.getByRole("button", { name: "Open menu" });
+  const menuButton = page.getByRole("button", { name: "Menu", exact: true });
   await menuButton.click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -59,6 +53,123 @@ test("home page fits a mobile viewport and menu closes with Escape", async ({
   expect(narrowLayout.overflow).toBeLessThanOrEqual(1);
   expect(narrowLayout.headerHeight).toBeLessThanOrEqual(90);
 });
+
+test("hero booking loads the calendar on demand and restores focus", async ({
+  page,
+}) => {
+  await page.route("https://cal.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Calendar</p>" }),
+  );
+  await page.goto("/");
+
+  const iframe = page.locator('iframe[src*="cal.com"]');
+  await expect(iframe).toHaveCount(0);
+  const trigger = page.locator("#get-started").getByRole("link", {
+    name: "Book a demo",
+    exact: true,
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Book a 30-minute demo" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(iframe).toHaveAttribute(
+    "src",
+    /cal\.com\/ugur-koc\/licensemeter-demo/,
+  );
+  await expect(
+    iframe.contentFrame().getByText("Calendar", { exact: true }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(iframe).toHaveCount(1);
+});
+
+test("mobile booking replaces the menu and restores focus to its trigger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("https://cal.com/**", (route) => route.abort());
+  await page.goto("/");
+
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page
+    .getByRole("dialog", { name: "Menu" })
+    .getByRole("link", {
+      name: "Book a demo",
+    })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Book a 30-minute demo" });
+  await expect(dialog).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(dialog).toHaveCSS("width", "320px");
+  await expect(dialog).toHaveCSS("height", "568px");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(menu).toBeFocused();
+});
+
+for (const { path, placement, label, heading } of [
+  {
+    path: "/pricing",
+    placement: "pricing",
+    label: "Book a demo",
+    heading: "Book a 30-minute demo",
+  },
+  {
+    path: "/de/pricing",
+    placement: "pricing",
+    label: "Demo buchen",
+    heading: "30-minütige Demo buchen",
+  },
+  {
+    path: "/msp",
+    placement: "msp",
+    label: "Book a demo",
+    heading: "Book a 30-minute demo",
+  },
+  {
+    path: "/",
+    placement: "landing",
+    label: "Book a 30-minute demo",
+    heading: "Book a 30-minute demo",
+  },
+]) {
+  test(`demo link on ${path} opens the booking dialog`, async ({ page }) => {
+    await page.route("https://cal.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<p>Calendar</p>" }),
+    );
+    await page.goto(path);
+
+    const triggers = page
+      .locator("main")
+      .getByRole("link", { name: label, exact: true });
+    await expect(triggers).toHaveCount(path === "/msp" ? 2 : 1);
+    const dialog = page.getByRole("dialog", { name: heading });
+    for (const trigger of await triggers.all()) {
+      await expect(trigger).toHaveAttribute(
+        "href",
+        "https://cal.com/ugur-koc/licensemeter-demo",
+      );
+      await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+      await expect(trigger).toHaveAttribute(
+        "data-analytics-event",
+        "Demo click",
+      );
+      await expect(trigger).toHaveAttribute(
+        "data-analytics-placement",
+        placement,
+      );
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
+}
 
 test("home metadata and conversion labels describe the product consistently", async ({
   page,
@@ -79,6 +190,14 @@ test("home metadata and conversion labels describe the product consistently", as
     .locator('meta[property="og:url"]')
     .getAttribute("content");
   expect(openGraphUrl).toMatch(/^https?:\/\//);
+  expect(openGraphUrl).not.toMatch(/\/$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    openGraphUrl!,
+  );
+  expect(await (await page.request.get("/sitemap.xml")).text()).toContain(
+    `<loc>${openGraphUrl}</loc>`,
+  );
 });
 
 test("pricing page renders the three plans and is linked from the header", async ({
@@ -299,7 +418,7 @@ test("connector index ends with a clear next step", async ({ page }) => {
     "Connect what",
   );
   await expect(
-    page.getByRole("link", { name: "Start Free", exact: true }),
+    page.locator("main").getByRole("link", { name: "Start Free", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Review Security" }),
@@ -324,6 +443,14 @@ test("light mode persists under a dark system preference across public and dashb
     ).toBeLessThanOrEqual(1);
   }
   await page.goto("/");
+  await expect(page.locator("header.marketing-header")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(page.locator("#sample-tenant")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
   await page
     .getByRole("button", { name: "Open the sample tenant" })
     .first()
@@ -362,9 +489,10 @@ test("support runs through the form and no third-party chat widget loads", async
     }
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Resources" }).click();
   await page
     .getByRole("navigation", { name: "Main", exact: true })
-    .getByRole("link", { name: "Support", exact: true })
+    .getByRole("link", { name: /^Support/ })
     .click();
   await expect(
     page.getByRole("heading", { name: "Contact support", exact: true }),

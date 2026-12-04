@@ -1,4 +1,8 @@
-import { CONNECTORS, MICROSOFT_CONNECTOR } from "~/lib/connectors";
+import {
+  CONNECTORS,
+  MICROSOFT_CONNECTOR,
+  connectorSpec,
+} from "~/lib/connectors";
 
 /**
  * Public setup guides for every connector, rendered at /connectors/<slug>
@@ -41,11 +45,11 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     summary:
       "Connect your Microsoft 365 tenant read-only: one-click admin consent, or bring your own Entra app registration (client secret or certificate).",
     intro:
-      "Microsoft 365 is the core directory LicenseMeter reads to find license waste. Most teams use the managed one-click path: a Global Administrator grants read-only application permissions once. If you prefer to own the app registration, the BYO path takes your own Entra app's credentials, stored encrypted and used only for the nightly read-only sync.",
+      "Microsoft 365 is the core directory LicenseMeter reads to find license waste. Most teams use the managed one-click path: a Global Administrator or Privileged Role Administrator grants read-only application permissions once. If you prefer to own the app registration, the BYO path takes your own Entra app's credentials, stored encrypted and used only for the nightly read-only sync.",
     steps: [
       {
         title: "Managed (recommended): one-click admin consent",
-        body: "On the Microsoft connector page, choose Grant admin consent. A Global Administrator approves LicenseMeter's read-only application permissions for your tenant in the Microsoft dialog. Nothing is stored on your side and this connector never writes to your tenant. This is the default and needs no app registration.",
+        body: "On the Microsoft connector page, choose Grant admin consent. A Global Administrator or Privileged Role Administrator approves LicenseMeter's read-only application permissions for your tenant in the Microsoft dialog. Nothing is stored on your side and this connector never writes to your tenant. This is the default and needs no app registration.",
       },
       {
         title: "BYO (advanced): create your own app registration",
@@ -190,6 +194,33 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     settingsPath: "/app/connectors/atlassian",
   },
   {
+    slug: "github",
+    name: "GitHub Copilot",
+    kind: "api",
+    summary:
+      "Review Copilot Business and Enterprise seats with stale or missing activity using a read-only GitHub connection.",
+    intro:
+      "GitHub only returns Copilot seats to organization owners. Your organization may need to allow fine-grained tokens or approve the token request before LicenseMeter can read the roster.",
+    steps: [
+      ...(connectorSpec("github").setupSteps ?? []),
+      {
+        title: "Check the reported activity",
+        body: "After syncing, review the seat findings. GitHub only reflects Copilot activity from an IDE when the user has IDE telemetry enabled.",
+        doc: {
+          label: "GitHub Copilot seat assignment API",
+          href: "https://docs.github.com/en/rest/copilot/copilot-user-management?apiVersion=2026-03-10#list-all-copilot-seat-assignments-for-an-organization",
+        },
+      },
+    ],
+    reads: [
+      "Copilot seat list, including assignee logins, assignment dates and last activity",
+      "Copilot billing summary for the organization plan type",
+    ],
+    neverReads: ["Repositories, source code, prompts or suggestions"],
+    detects: detectsOf("github"),
+    settingsPath: "/app/connectors/github",
+  },
+  {
     slug: "salesforce",
     name: "Salesforce",
     kind: "api",
@@ -327,7 +358,7 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
       },
       {
         title: "Price the seats",
-        body: "Set your per-seat price under Licenses & prices (chatgpt:<seat type>) so findings carry your real numbers. Re-import any time. Each paste replaces the previous snapshot.",
+        body: "Set your per-seat price under Licenses & prices (chatgpt:<seat type>) so findings carry your real numbers. Re-import the complete member export in one paste. Each import replaces the entire roster.",
       },
     ],
     reads: [
@@ -362,7 +393,7 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
       },
       {
         title: "Price the seats",
-        body: "Set your per-seat price under Licenses & prices (claude:<seat type>). Re-import any time. Each paste replaces the previous snapshot.",
+        body: "Set your per-seat price under Licenses & prices (claude:<seat type>). Re-import the complete member export in one paste. Each import replaces the entire roster.",
       },
     ],
     reads: [

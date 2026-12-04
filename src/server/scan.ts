@@ -12,6 +12,7 @@ import {
   meteringConnections,
   msConnections,
   priceBook,
+  reclaimConnections,
   saasConnections,
   saasSeats,
   snapshots,
@@ -123,7 +124,7 @@ export const resolveScanTenant = async (
         name: ms.upn.split("@")[1] ?? null,
         consentedAt: null,
 
-        concealedNames: false,
+        concealedNames: null,
         hasP1: false,
         activitySignal: "none",
         copilotSignal: "none",
@@ -181,6 +182,7 @@ const WORKSPACE_DATA = [
   vendorRenewals,
   msConnections,
   meteringConnections,
+  reclaimConnections,
   adobeConnections,
   adobeUsers,
   saasConnections,
@@ -241,7 +243,7 @@ const bindOwnEmptyWorkspace = async (
         // Same placeholder as a fresh scan workspace when sign-in left no name;
         // the scan replaces it with the name from /organization.
         name: sql`coalesce(${tenants.name}, ${upn.split("@")[1] ?? null})`,
-        concealedNames: false,
+        concealedNames: null,
         hasP1: false,
         activitySignal: "none",
         copilotSignal: "none",

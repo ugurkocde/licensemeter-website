@@ -33,6 +33,7 @@ const ENGLISH = {
         ["/pricing", "Pricing"],
         ["/connectors", "Connectors"],
         ["/security", "Security"],
+        ["/about", "About"],
         ["/faq", "FAQ"],
       ],
     },

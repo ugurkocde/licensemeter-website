@@ -192,10 +192,11 @@ export default async function MeteringSetupPage({
         ) : (
           <>
             <p className="text-ink-soft">
-              A Global Administrator approves a separate app. It reads Intune
-              devices and apps, and creates or updates LicenseMeter&rsquo;s own
-              collector script only when you ask it to. Your Microsoft 365
-              connection keeps its own read-only permissions.
+              A Global Administrator or Privileged Role Administrator approves a
+              separate app. It reads Intune devices and apps, and creates or
+              updates LicenseMeter&rsquo;s own collector script only when you
+              ask it to. Your Microsoft 365 connection keeps its own read-only
+              permissions.
             </p>
             <ul className="text-ink-faint space-y-0.5 text-xs">
               {METERING_SCOPES.map((scope) => (

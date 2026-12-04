@@ -126,7 +126,7 @@ export const AppSidebar = ({
               aria-label={collapsed ? "LicenseMeter overview" : undefined}
               className="flex items-center gap-2 rounded-lg p-1"
             >
-              <BrandMark size={20} tone="light" />
+              <BrandMark size={20} />
               {!collapsed && (
                 <span className="font-display text-ink text-[17px] font-semibold tracking-tight">
                   License<span className="text-brand-text">Meter</span>

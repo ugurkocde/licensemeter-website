@@ -64,6 +64,19 @@ describe("planBadge", () => {
     expect(planBadge(entitlement("pro", "trialing"))?.detail).toBe("Trial");
   });
 
+  it("counts the reverse trial down in days", () => {
+    const inTenDays = new Date(Date.now() + 9.5 * 86_400_000);
+    expect(planBadge(entitlement("pro", "reverseTrial", inTenDays))).toEqual({
+      label: "Pro",
+      detail: "Trial · 10 days left",
+      tone: "brand",
+    });
+    const soon = new Date(Date.now() + 3_600_000);
+    expect(planBadge(entitlement("pro", "reverseTrial", soon))?.detail).toBe(
+      "Trial · 1 day left",
+    );
+  });
+
   it("says when a canceled plan ends", () => {
     expect(planBadge(entitlement("msp", "canceling", END))).toEqual({
       label: "MSP",

@@ -379,7 +379,11 @@ describe("writes of a run that read before a disconnect", () => {
         },
       ],
       new Date(),
-      { keep: (tx) => currentFindingFilter(tx, tenantId, readWith) },
+      undefined,
+      "none",
+      undefined,
+      undefined,
+      readWith,
     );
 
     // Only the imported ChatGPT finding, whose seats still exist, is written.
@@ -423,7 +427,11 @@ describe("writes of a run that read before a disconnect", () => {
         },
       ],
       new Date(),
-      { keep: (tx) => currentFindingFilter(tx, tenantId, readWith) },
+      undefined,
+      "none",
+      undefined,
+      undefined,
+      readWith,
     );
     expect(await rules()).not.toContain("adobe_disabled_in_entra");
   });

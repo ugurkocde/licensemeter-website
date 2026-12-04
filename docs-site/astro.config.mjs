@@ -45,6 +45,7 @@ export default defineConfig({
 					},
 				},
 			},
+			routeMiddleware: './src/social-metadata.ts',
 			components: {
 				SocialIcons: './src/components/HeaderLinks.astro',
 				PageTitle: './src/components/PageTitle.astro',
@@ -83,6 +84,7 @@ export default defineConfig({
 						{ label: 'Overview', slug: 'findings' },
 						{ label: 'Detection rules', slug: 'findings/rules' },
 						{ label: 'Remediation workflow', slug: 'findings/workflow' },
+						{ label: 'One-click reclaim', slug: 'findings/reclaim' },
 					],
 				},
 				{ label: 'Licenses and prices', slug: 'licenses-and-prices' },

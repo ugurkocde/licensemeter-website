@@ -1,3 +1,4 @@
+import { reclaimSecretAad } from "~/server/reclaim/secret";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
@@ -84,6 +85,18 @@ const seed = async (adobeKey: Buffer) => {
       secretEnc: enc(saas, T2, "openai", NEW),
     },
   ]);
+  await database.insert(schema.reclaimConnections).values([
+    {
+      tenantId: T1,
+      mode: "byo",
+      tid: "tid-1",
+      appClientId: "reclaim-app",
+      credType: "secret",
+      // Encrypted the way the app stores it, not via the rotation entry.
+      secretEnc: encryptWithKey("plain-reclaim-1", reclaimSecretAad(T1), OLD),
+    },
+    { tenantId: T2, mode: "managed", tid: "tid-2" },
+  ]);
 };
 
 const stored = async () => ({
@@ -98,6 +111,9 @@ const stored = async () => ({
   openai: (await database.select().from(schema.saasConnections)).find(
     (r) => r.provider === "openai",
   )!.secretEnc,
+  reclaim: (await database.select().from(schema.reclaimConnections)).find(
+    (r) => r.tenantId === T1,
+  )!.secretEnc!,
 });
 
 beforeEach(async () => {
@@ -133,6 +149,12 @@ describe("reencryptSecrets", () => {
           migrate: 1,
           unreadable: 0,
         },
+        "reclaim_connections.secret_enc": {
+          total: 1,
+          current: 0,
+          migrate: 1,
+          unreadable: 0,
+        },
       },
     });
     expect(await stored()).toEqual(before);
@@ -142,7 +164,7 @@ describe("reencryptSecrets", () => {
     await seed(OLD);
     const before = await stored();
     const result = await reencryptSecrets(database, KEYS, { dryRun: false });
-    expect(result.reencrypted).toBe(3);
+    expect(result.reencrypted).toBe(4);
 
     const after = await stored();
     expect(after.openai).toBe(before.openai);
@@ -167,6 +189,9 @@ describe("reencryptSecrets", () => {
         [NEW],
       ),
     ).toBe("plain-zoom-1");
+    expect(decryptWithKeys(after.reclaim, reclaimSecretAad(T1), [NEW])).toBe(
+      "plain-reclaim-1",
+    );
 
     const rerun = await reencryptSecrets(database, KEYS, { dryRun: false });
     expect(rerun.reencrypted).toBe(0);

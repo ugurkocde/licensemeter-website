@@ -1,0 +1,7 @@
+{
+  "title": "Confirm no Entra roles when using your own reclaim app",
+  "summary": "Connecting your own app registration for one-click reclaim now asks the Owner to confirm that the app has no Microsoft Entra role assignments. LicenseMeter already refuses built-in administrator roles, but Microsoft does not show custom or app-scoped roles to it, so the confirmation covers those. It is recorded in the activity log with the application ID.",
+  "type": "improved",
+  "publishedOn": "2026-11-28",
+  "idempotencyKey": "licensemeter:reclaim-own-app-role-confirmation"
+}

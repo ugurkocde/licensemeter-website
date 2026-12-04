@@ -1,6 +1,11 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
+import {
+  canonicalHostedOrigin,
+  resolvePublicSiteOrigin,
+} from "./lib/publicSiteOrigin.js";
+
 export const env = createEnv({
   /**
    * Server-side environment variables schema. The app fails the build on invalid env.
@@ -71,6 +76,13 @@ export const env = createEnv({
     /** Optional, separate metering registration. Never reuse sign-in or core connector IDs. */
     METERING_CLIENT_ID: z.guid().optional(),
     METERING_CLIENT_SECRET: z.string().optional(),
+    /**
+     * Optional, separate reclaim registration holding only the license write
+     * permission (LicenseAssignment.ReadWrite.All). Never reuse the sign-in,
+     * core connector or metering IDs: the core connector stays read-only.
+     */
+    RECLAIM_CLIENT_ID: z.guid().optional(),
+    RECLAIM_CLIENT_SECRET: z.string().optional(),
 
     /**
      * Gates the "bring your own app registration" Microsoft connector path.
@@ -84,6 +96,12 @@ export const env = createEnv({
      * so workspaces without an entitlement row are on Free.
      */
     BILLING_ENABLED: z.enum(["true", "false"]).optional(),
+    /**
+     * Kill switch for the reverse trial (14 days of Pro without a card, one
+     * per Microsoft Entra tenant). Off unless set to "true". Turning it off
+     * stops new trials; running trials keep their end date.
+     */
+    REVERSE_TRIAL_ENABLED: z.enum(["true", "false"]).optional(),
     /** Polar (card payments, merchant of record). All optional; see polarEnabled(). */
     POLAR_ACCESS_TOKEN: z.string().optional(),
     POLAR_WEBHOOK_SECRET: z.string().optional(),
@@ -149,13 +167,22 @@ export const env = createEnv({
     RESEND_WEBHOOK_SECRET: z.string().optional(),
 
     /**
-     * Public base URL, used to build the admin-consent redirect URI.
+     * App origin used to build the admin-consent redirect URI.
      * Required on Vercel builds: without it the consent flow would send a
      * relative redirect_uri, which Microsoft rejects.
      */
     APP_BASE_URL: process.env.VERCEL
       ? z.string().url()
       : z.string().url().optional(),
+    /** Optional public origin for search metadata and discovery files. */
+    PUBLIC_SITE_URL: z
+      .string()
+      .url()
+      .regex(
+        /^https?:\/\/[^/?#@\\\s]+\/?$/i,
+        "Must be an HTTP(S) origin without a path, query, fragment, or credentials",
+      )
+      .optional(),
   },
 
   client: {},
@@ -174,8 +201,11 @@ export const env = createEnv({
     CONNECTOR_CLIENT_SECRET: process.env.CONNECTOR_CLIENT_SECRET,
     METERING_CLIENT_ID: process.env.METERING_CLIENT_ID,
     METERING_CLIENT_SECRET: process.env.METERING_CLIENT_SECRET,
+    RECLAIM_CLIENT_ID: process.env.RECLAIM_CLIENT_ID,
+    RECLAIM_CLIENT_SECRET: process.env.RECLAIM_CLIENT_SECRET,
     MS_BYO_ENABLED: process.env.MS_BYO_ENABLED,
     BILLING_ENABLED: process.env.BILLING_ENABLED,
+    REVERSE_TRIAL_ENABLED: process.env.REVERSE_TRIAL_ENABLED,
     POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN,
     POLAR_WEBHOOK_SECRET: process.env.POLAR_WEBHOOK_SECRET,
     POLAR_SERVER: process.env.POLAR_SERVER,
@@ -193,6 +223,7 @@ export const env = createEnv({
     DEMO_MODE: process.env.DEMO_MODE,
     TENANT_DB_ROLE: process.env.TENANT_DB_ROLE,
     APP_BASE_URL: process.env.APP_BASE_URL,
+    PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL,
     ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL,
     ALERT_EMAIL: process.env.ALERT_EMAIL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
@@ -230,6 +261,10 @@ export const byoConnectorEnabled = () => env.MS_BYO_ENABLED !== "false";
  */
 export const billingEnabled = () => env.BILLING_ENABLED === "true";
 
+/** New reverse trials start only with billing on and the kill switch set. */
+export const reverseTrialEnabled = () =>
+  billingEnabled() && env.REVERSE_TRIAL_ENABLED === "true";
+
 /** Card checkout through Polar is offered only when billing is on and Polar is configured. */
 export const polarEnabled = () =>
   billingEnabled() &&
@@ -250,11 +285,11 @@ export const marketplaceOfferUrl = () =>
     ? env.MARKETPLACE_OFFER_URL
     : null;
 
-/**
- * Like appBaseUrl but never throws, for sitemap/OG metadata where a localhost
- * fallback during local production builds is harmless.
- */
+/** App links for callers that also run without a configured app origin. */
 export const siteUrl = () => env.APP_BASE_URL ?? "http://localhost:3000";
+
+/** Public metadata uses the hosted origin, or the app origin on self-hosts. */
+export const publicSiteUrl = () => resolvePublicSiteOrigin(env);
 
 export const appBaseUrl = () => {
   if (env.APP_BASE_URL) return env.APP_BASE_URL;
@@ -263,3 +298,10 @@ export const appBaseUrl = () => {
   }
   return "http://localhost:3000";
 };
+
+/**
+ * Origin for the reclaim consent flow. Its app registration lists only the
+ * www callback, so the hosted apex in APP_BASE_URL maps to www. The connector
+ * consent keeps appBaseUrl(): its registration names the apex.
+ */
+export const reclaimOrigin = () => canonicalHostedOrigin(appBaseUrl());

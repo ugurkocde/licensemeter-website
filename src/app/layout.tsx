@@ -3,14 +3,14 @@ import "~/styles/globals.css";
 import { type Metadata, type Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
-import { Analytics } from "@vercel/analytics/react";
+import { SiteAnalytics } from "~/components/SiteAnalytics";
 import { connection } from "next/server";
 
-import { env, siteUrl } from "~/env";
+import { env, publicSiteUrl } from "~/env";
 import { SITE_DEFINITION, SITE_DESCRIPTION, SITE_TITLE } from "~/lib/site";
 import { SUPPORT_EMAIL } from "~/lib/support";
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /* Organization + WebSite entities on every page: the anchor Google and AI
  * answer engines use to resolve what LicenseMeter is and who runs it.
@@ -48,6 +48,7 @@ const SITE_LD = {
         email: SUPPORT_EMAIL,
         availableLanguage: ["English", "German"],
       },
+      sameAs: ["https://github.com/ugurkocde/licensemeter-website"],
       knowsAbout: [
         "Microsoft 365 license management",
         "SaaS license optimization",
@@ -128,7 +129,7 @@ export default async function RootLayout({
             __html: JSON.stringify(SITE_LD).replaceAll("<", "\\u003c"),
           }}
         />
-        {process.env.VERCEL === "1" && <Analytics />}
+        {process.env.VERCEL === "1" && <SiteAnalytics />}
       </body>
     </html>
   );

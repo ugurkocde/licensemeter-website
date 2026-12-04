@@ -25,7 +25,7 @@ export const SOURCE_LABEL: Record<EntitlementSource, string> = {
   comped: "Provided by LicenseMeter",
 };
 
-/** In the MSP plan on paper, not built yet. Never sold as available. */
+/** Paid features listed on the plan cards before they can be used. */
 export const COMING_SOON: readonly Feature[] = ["portfolioAlerts", "mspTeam"];
 
 export const isComingSoon = (feature: Feature) => COMING_SOON.includes(feature);
@@ -80,6 +80,7 @@ const STATE_LABEL: Record<EntitlementState, string> = {
   pastDue: "Payment due",
   canceling: "Canceled",
   comped: "Active",
+  reverseTrial: "Free trial",
   overQuantity: "Not covered",
 };
 
@@ -109,6 +110,10 @@ export const planDateLine = (
       return "The last payment did not go through. The plan stays on while the payment is retried.";
     case "comped":
       return end ? `Until ${fmtDate(end)}` : null;
+    case "reverseTrial":
+      return end
+        ? `Free trial until ${fmtDate(end)}. No card, and nothing is charged.`
+        : "Free trial";
     default:
       return null;
   }
@@ -136,7 +141,7 @@ export const planCardLines = (
 ): PlanCardLine[] => {
   if (plan === "pro") {
     return [
-      { text: "One tenant" },
+      { text: "Your whole tenant, unlimited users and devices" },
       ...PRO_SERVICE_LINES,
       ...PLAN_FEATURES.pro.map(featureLine),
     ];

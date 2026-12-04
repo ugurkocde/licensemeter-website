@@ -1,11 +1,32 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
-import { and, eq, isNotNull, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 
+import { env } from "~/env";
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
 import { RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
-import { findings, rateLimits, seenSignins } from "~/server/db/schema";
+import {
+  findings,
+  rateLimits,
+  reclaimActions,
+  seenSignins,
+} from "~/server/db/schema";
+import { cancelPendingWithoutReclaim } from "~/server/reclaim/planEnded";
+import {
+  cancelOpenRequests,
+  REQUEST_TTL_DAYS,
+} from "~/server/reclaim/requests";
 import type { WasteRuleId } from "~/server/types";
 
 /**
@@ -36,6 +57,28 @@ export const pseudonymisedDedupeKey = (key: string): string =>
     ? PSEUDONYMISED_KEY_PREFIX +
       createHash("sha256").update(key, "utf8").digest("hex")
     : key;
+
+/** A version change makes prior HMACs impossible to match against live seats. */
+export const savingsSubjectVersion = () =>
+  createHash("sha256")
+    .update("savings-ledger-subject-version:")
+    .update(env.AUTH_SECRET ?? "")
+    .digest("hex")
+    .slice(0, 16);
+
+/** Pseudonymous, non-reversible identifier scoped to a workspace and identity type. */
+export const savingsSubjectKey = (
+  tenantId: string,
+  scope: string,
+  identity: string,
+): string => {
+  const data = JSON.stringify(["savings-ledger", tenantId, scope, identity]);
+  const secret = env.AUTH_SECRET;
+  const digest = (secret ? createHmac("sha256", secret) : createHash("sha256"))
+    .update(data, "utf8")
+    .digest("hex");
+  return `${savingsSubjectVersion()}:${digest}`;
+};
 
 const hashedKeySql = sql`case when position('@' in ${findings.dedupeKey}) > 0 then '${sql.raw(PSEUDONYMISED_KEY_PREFIX)}' || encode(sha256(convert_to(${findings.dedupeKey}, 'UTF8')), 'hex') else ${findings.dedupeKey} end`;
 
@@ -136,11 +179,72 @@ export const clearResolvedFindingNotes = async (
   return rows.length;
 };
 
+/** Marks an object id replaced by its keyed hash. */
+export const RECLAIM_HASH_PREFIX = "hash:";
+
+/**
+ * Replaces the Entra object id of settled reclaim actions with a keyed,
+ * one-way hash once nothing can need the real id again: a cancelled,
+ * skipped, failed or restored action at once, a removal once its 14-day
+ * undo window has closed. Licenses and amounts stay, so the history still
+ * adds up; the user can no longer be looked up from it.
+ */
+export const hashSettledReclaimUsers = async (
+  now = new Date(),
+): Promise<number> => {
+  const rows = await db
+    .select({
+      id: reclaimActions.id,
+      tenantId: reclaimActions.tenantId,
+      graphUserId: reclaimActions.graphUserId,
+    })
+    .from(reclaimActions)
+    .where(
+      and(
+        notInArray(reclaimActions.status, ["queued", "removing", "restoring"]),
+        sql`${reclaimActions.graphUserId} not like ${`${RECLAIM_HASH_PREFIX}%`}`,
+        or(
+          isNull(reclaimActions.undoUntil),
+          lt(reclaimActions.undoUntil, now),
+          notInArray(reclaimActions.status, ["removed"]),
+        ),
+      ),
+    );
+  for (const row of rows)
+    await db
+      .update(reclaimActions)
+      .set({
+        graphUserId: `${RECLAIM_HASH_PREFIX}${savingsSubjectKey(row.tenantId, "reclaim", row.graphUserId)}`,
+      })
+      .where(
+        and(
+          eq(reclaimActions.id, row.id),
+          eq(reclaimActions.graphUserId, row.graphUserId),
+        ),
+      );
+  return rows.length;
+};
+
+/**
+ * Ends reclaim requests that were neither approved and run nor stopped
+ * within their time to live, so old approvals never run against today's
+ * licenses.
+ */
+export const settleReclaimRequests = (now = new Date()): Promise<number> =>
+  cancelOpenRequests(
+    null,
+    new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
+  );
+
 export type RetentionResult = {
   seenSignins: number;
   rateLimits: number;
   findingsPseudonymised: number;
   findingNotesCleared: number;
+  reclaimRequestsExpired: number;
+  /** Pending requests of workspaces whose plan no longer includes reclaim. */
+  reclaimRequestsPlanEnded: number;
+  reclaimUsersHashed: number;
 };
 
 export const runRetention = async (
@@ -150,4 +254,7 @@ export const runRetention = async (
   rateLimits: await purgeRateLimits(now),
   findingsPseudonymised: await pseudonymiseResolvedFindings(now),
   findingNotesCleared: await clearResolvedFindingNotes(now),
+  reclaimRequestsExpired: await settleReclaimRequests(now),
+  reclaimRequestsPlanEnded: await cancelPendingWithoutReclaim(now),
+  reclaimUsersHashed: await hashSettledReclaimUsers(now),
 });

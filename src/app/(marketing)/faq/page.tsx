@@ -1,21 +1,35 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { siteUrl } from "~/env";
-import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
+import { publicSiteUrl, reverseTrialEnabled } from "~/env";
+import { REVERSE_TRIAL_COPY } from "~/lib/reverseTrialCopy";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
+import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
 import { SUPPORT_MAILTO } from "~/lib/support";
+import { socialMetadata } from "~/lib/socialMetadata";
+
+const title = "FAQ";
+const description =
+  "The questions IT and security teams ask before granting LicenseMeter admin consent: write access, mailbox content, data residency, retention, Entra P1, DPA.";
 
 export const metadata: Metadata = {
-  title: "FAQ",
-  description:
-    "The questions IT and security teams ask before granting LicenseMeter admin consent: write access, mailbox content, data residency, retention, Entra P1, DPA.",
+  title,
+  description,
+  ...socialMetadata(`${title} | LicenseMeter`, description, "/faq"),
 };
 
 const FAQS = [
   {
+    q: "What is LicenseMeter, and where is the official website?",
+    a: "LicenseMeter is a hosted SaaS product that finds and prices unused Microsoft 365 and SaaS licenses. Its official website is licensemeter.com (www.licensemeter.com) and its documentation is at docs.licensemeter.com. It is a web application you sign in to with a Microsoft account, operated by Ugurlabs UG, not a script you run yourself. The Free plan has no time limit. An MIT-licensed self-hosted edition (Docker) also exists, with its source on GitHub at ugurkocde/licensemeter-website.",
+  },
+  {
+    q: "Does LicenseMeter automatically remove licenses?",
+    a: "No. LicenseMeter never removes a license on its own, and the Microsoft 365 connector cannot change your tenant. On every plan, findings are review candidates and remediation can be a PowerShell script that your admins review and run themselves. On the hosted Pro and MSP plans, an Owner can optionally connect one-click reclaim, a separate Microsoft app that holds exactly one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All. With it, LicenseMeter removes licenses that are assigned directly to a user, only after a request is approved (by a different admin or owner by default, or by the requesting admin alone if the Owner chooses one-admin approval), and every removal can be undone for 14 days while reclaim stays connected. It is off until an Owner connects it. See the reclaim documentation at docs.licensemeter.com/findings/reclaim/.",
+  },
+  {
     q: "Can LicenseMeter change anything in our tenant?",
-    a: "Not through the core application. The Microsoft 365 connector holds read-only application permissions only: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. The optional Software Metering module uses a separate app registration with DeviceManagementScripts.ReadWrite.All, used solely to create, assign and update LicenseMeter's own Intune Remediation script for software usage metering. It requires separate admin consent and is inactive unless you enable it. No other write permissions are used. License remediation happens through PowerShell scripts we generate for your admins to review and run themselves.",
+    a: "Not through the core application. The Microsoft 365 connector holds read-only application permissions only: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. Two optional modules have their own app registration and separate admin consent, and are inactive unless you enable them: Software Metering uses DeviceManagementScripts.ReadWrite.All, solely to create, assign and update LicenseMeter's own Intune Remediation script for software usage metering; and one-click reclaim (Pro and MSP) uses LicenseAssignment.ReadWrite.All, solely to remove directly assigned licenses after an approved request and to restore them on undo. No other write permissions are used. By default, license remediation happens through PowerShell scripts we generate for your admins to review and run themselves.",
   },
   {
     q: "Can you read our email, files or Teams messages?",
@@ -43,11 +57,11 @@ const FAQS = [
   },
   {
     q: "Are you a verified Microsoft publisher?",
-    a: "Not yet. Publisher verification is in progress; until it lands, the consent dialog shows the app id instead of a verified publisher name. Microsoft displays the current verification status directly in the consent dialog, so your admin can confirm it independently of this site. See the security overview for details.",
+    a: "Yes. All LicenseMeter Microsoft apps (the read-only LicenseMeter Connector, the sign-in app, the Software Metering app and the opt-in one-click reclaim app) are publisher verified by Microsoft as Ugurlabs UG (haftungsbeschränkt). Microsoft displays the current verification status directly in the consent dialog, so your admin can confirm it independently of this site.",
   },
   {
     q: "Does connecting really require a Global Administrator?",
-    a: `Consent for the connector's Microsoft Graph application permissions can be granted by a Global Administrator or a Privileged Role Administrator. An Application Administrator is not sufficient for Graph application permissions, which is a Microsoft platform rule, not ours. An Application Administrator can also run a one-time instant scan with delegated permissions: no standing access, no stored tokens. Larger organizations can delegate consent for exactly LicenseMeter's ${CONNECTOR_SCOPES.length} read-only permissions to a designated role via an app consent policy; the security overview documents the setup. And you can start without any consent at all: the CSV import computes your waste number from two Microsoft 365 admin center exports.`,
+    a: `Consent for the connector's Microsoft Graph application permissions can be granted by a Global Administrator or Privileged Role Administrator. An Application Administrator is not sufficient for Graph application permissions, which is a Microsoft platform rule, not ours. An Application Administrator can also run a one-time instant scan with delegated permissions: no standing access, no stored tokens. Larger organizations can delegate consent for exactly LicenseMeter's ${CONNECTOR_SCOPES.length} read-only permissions to a designated role via an app consent policy; the security overview documents the setup. And you can start without any consent at all: the CSV import computes your waste number from two Microsoft 365 admin center exports.`,
   },
   {
     q: "Do you offer a DPA (AVV)?",
@@ -55,15 +69,15 @@ const FAQS = [
   },
   {
     q: "Is LicenseMeter really free? What is the catch?",
-    a: "There is no catch. LicenseMeter is free to use, including continuous monitoring, nightly syncs, new findings as people join and leave, exports and remediation scripts. The Free plan has no time limit and needs no credit card. The optional Pro and MSP plans add support by email, a signed DPA (AVV), an MCP server and 24 months of waste history. The pricing page lists what each plan includes.",
+    a: "There is no catch. LicenseMeter is free to use, including continuous monitoring, nightly syncs, new findings as people join and leave, exports and remediation scripts. The Free plan has no time limit and needs no credit card. The optional Pro and MSP plans add one-click reclaim with approval and a 14-day undo, a savings ledger of realized savings, Software Metering for Windows apps, support by email, a signed DPA (AVV), white-label PDF reports, an MCP server and 24 months of waste history. The pricing page lists what each plan includes.",
   },
   {
     q: "We are an MSP. Can we manage several client tenants?",
-    a: `Yes. Each client tenant is its own workspace, and the client's Global Admin completes Microsoft's consent dialog, so there are no shared credentials. Once you belong to two or more workspaces, because clients invited you or because you connected them yourself, a portfolio view sorts them by monthly waste, each with its own price book and a PDF waste report for the QBR. Every client workspace and the portfolio are free. See the MSP page for details.`,
+    a: `Yes. Each client tenant is its own workspace, and a Global Administrator or Privileged Role Administrator on the client side completes Microsoft's consent dialog, so there are no shared credentials. Once you belong to two or more workspaces, because clients invited you or because you connected them yourself, a portfolio view sorts them by monthly waste, each with its own price book and a PDF waste report for the QBR. Every client workspace and the portfolio are free. See the MSP page for details.`,
   },
 ] as const;
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /** Stable anchor per question so answers can be deep-linked. */
 const slugify = (s: string): string =>
@@ -73,6 +87,10 @@ const slugify = (s: string): string =>
     .replace(/^-+|-+$/g, "");
 
 export default function FaqPage() {
+  // The free Pro trial's two main questions, only while trials are on.
+  const faqs = reverseTrialEnabled()
+    ? [...FAQS, ...REVERSE_TRIAL_COPY.en.faq.slice(0, 2)]
+    : FAQS;
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <p className="text-brand-text text-xs font-medium tracking-[0.2em] uppercase">
@@ -89,7 +107,7 @@ export default function FaqPage() {
         aria-labelledby="faq-list-heading"
         className="border-line bg-card mt-10 border"
       >
-        {FAQS.map((item) => (
+        {faqs.map((item) => (
           <div
             key={item.q}
             id={slugify(item.q)}
@@ -123,7 +141,8 @@ export default function FaqPage() {
 
       <script
         type="application/ld+json"
-        // Static content from the local FAQS const; "<" escaped so nothing can
+        // Static content from the local FAQS const (plus the trial entries
+        // while trials are on); "<" escaped so nothing can
         // terminate the script element.
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -131,7 +150,7 @@ export default function FaqPage() {
             "@graph": [
               {
                 "@type": "FAQPage",
-                mainEntity: FAQS.map((item) => ({
+                mainEntity: faqs.map((item) => ({
                   "@type": "Question",
                   name: item.q,
                   acceptedAnswer: { "@type": "Answer", text: item.a },

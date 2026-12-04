@@ -1,5 +1,5 @@
 {
-  "id": "981a72d5-a481-46fb-a48e-709193111b3e",
+  "id": "6a85b1e1-4863-41bd-9769-5fb2dcf911f0",
   "prevId": "878827a4-9c9f-499d-94e2-c7e1fcb8838e",
   "version": "7",
   "dialect": "postgresql",
@@ -43,13 +43,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
         },
         "created_at": {
           "name": "created_at",
@@ -2179,13 +2172,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2658,13 +2644,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
         },
         "created_at": {
           "name": "created_at",
@@ -3468,6 +3447,12 @@
         "copilot_signal": {
           "name": "copilot_signal",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usage_report_unavailable": {
+          "name": "usage_report_unavailable",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         },

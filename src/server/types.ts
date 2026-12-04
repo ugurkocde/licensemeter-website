@@ -7,6 +7,9 @@ export type DomainJoinMode = "off" | "approval" | "auto";
 
 export type JoinRequestStatus = "pending" | "approved" | "declined";
 
+/** Billing term of a Microsoft SKU for renewal planning; monthly is NCE month to month. */
+export type RenewalTerm = "annual" | "monthly";
+
 export type FindingStatus = "open" | "acknowledged" | "resolved";
 
 export type SyncRunStatus = "running" | "success" | "partial" | "failed";
@@ -55,9 +58,51 @@ export type UserLicense = {
   skuId: string;
   /** Group object id when the license is inherited via group-based licensing, null when direct. */
   assignedByGroup: string | null;
+  /** All assignment paths. Null denotes direct assignment. */
+  assignedVia?: (string | null)[];
   disabledPlans: string[];
   state: string;
+  /**
+   * Graph returned no licenseAssignmentStates for the user, so whether the
+   * license is direct or comes through a group is unknown. Reclaim never
+   * treats such a license as direct.
+   */
+  pathUnknown?: true;
 };
+
+export type ReclaimBatchStatus =
+  | "pending_approval"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "running"
+  | "done";
+
+export type ReclaimActionStatus =
+  | "queued"
+  | "removing"
+  | "removed"
+  | "failed"
+  | "skipped"
+  | "cancelled"
+  | "restoring"
+  | "restored"
+  | "restore_failed";
+
+/** A license a reclaim request asks to remove, priced when requested. */
+export type ReclaimLicense = {
+  skuId: string;
+  name: string;
+  monthlyCents: number;
+  /** The finding that priced this license, for the savings ledger. */
+  findingId?: string;
+  rule?: WasteRuleId;
+};
+
+/** A license as Microsoft held it right before removal. */
+export type RemovedLicense = { skuId: string; disabledPlans: string[] };
+
+export type ActivitySignal = "full" | "none" | "unknown";
 
 /** ISO date (yyyy-mm-dd) of the last activity per workload, null when never active. */
 export type WorkloadActivity = {
@@ -80,6 +125,7 @@ export type SyncStep = {
     | "adobeUsers"
     | "zoomSeats"
     | "atlassianSeats"
+    | "githubSeats"
     | "salesforceSeats"
     | "openaiSeats"
     | "anthropicSeats"
@@ -112,12 +158,13 @@ export type WasteRuleId =
 
 /**
  * Connectors built on the generic SaaS framework (Adobe predates it).
- * zoom/atlassian/salesforce/openai/anthropic authenticate with stored
+ * API connectors authenticate with stored
  * credentials; chatgpt/claude are CSV-import connectors with no API client.
  */
 export type SaasProvider =
   | "zoom"
   | "atlassian"
+  | "github"
   | "salesforce"
   | "openai"
   | "anthropic"
@@ -134,6 +181,8 @@ export type SaasSeat = {
   products: string[];
   /** Last sign-in/activity, null when the provider exposes no signal. */
   lastActiveAt: Date | null;
+  /** When the provider assigned the seat, if available. */
+  assignedAt?: Date | null;
 };
 
 /** One day of API spend for an AI connector, in USD cents as billed. */
@@ -171,18 +220,32 @@ export type AuditAction =
   | "member_removed"
   | "member_role_changed"
   | "finding_status_changed"
+  | "usage_outage_backfilled"
   | "finding_workflow_updated"
   | "sync_triggered"
   | "currency_changed"
   | "adobe_connected"
   | "adobe_disconnected"
   | "microsoft_connected"
+  | "microsoft_approval_link_created"
+  | "microsoft_approval_link_revoked"
+  | "microsoft_connected_by_approval"
   | "microsoft_disconnected"
   | "connector_connected"
+  | "reclaim_connected"
+  | "reclaim_disconnected"
+  | "reclaim_approval_mode_changed"
+  | "reclaim_requested"
+  | "reclaim_approved"
+  | "reclaim_rejected"
+  | "reclaim_cancelled"
+  | "reclaim_executed"
+  | "reclaim_undone"
   | "connector_disconnected"
   | "workspace_switched"
   | "invite_resent"
   | "export_report"
+  | "export_executive_report"
   | "threshold_changed"
   | "finding_exclusions_changed"
   | "findings_bulk_updated"
@@ -193,6 +256,10 @@ export type AuditAction =
   | "renewal_created"
   | "renewal_updated"
   | "renewal_deleted"
+  | "renewal_alerts_changed"
+  | "renewal_buffer_changed"
+  | "renewal_sku_term_changed"
+  | "export_renewal_ics"
   | "export_audit_log_csv"
   | "leak_alerts_changed"
   | "monthly_report_changed"
@@ -209,6 +276,8 @@ export type AuditAction =
   | "msp_workspace_attached"
   | "msp_workspace_detached"
   | "msp_checkout_started"
+  | "reverse_trial_extended"
+  | "reverse_trial_ended_early"
   | "mcp_token_created"
   | "mcp_token_revoked"
   | "dpa_accepted"
@@ -231,7 +300,17 @@ export type AuditAction =
   | "notification_address_removed"
   | "notification_address_preference_changed"
   | "current_findings_sent"
-  | "email_block_removed";
+  | "email_block_removed"
+  | "report_share_link_created"
+  | "report_share_link_revoked"
+  | "report_recipient_requested"
+  | "report_recipient_verified"
+  | "report_recipient_removed";
+
+/** A live share link renders current data; a snapshot freezes it at creation. */
+export type ShareLinkMode = "live" | "snapshot";
+/** Who a report recipient is. Only "finance" has a product surface today. */
+export type ReportRecipientKind = "finance" | "client";
 
 /** Aggregate counts captured when user identities are concealed in usage reports. */
 export type AggregateUsage = {
@@ -239,3 +318,14 @@ export type AggregateUsage = {
   inactiveCount: number;
   totalCount: number;
 };
+
+export type SavingsReason = "license_removed" | "seats_reduced";
+export type ResolutionReason =
+  | SavingsReason
+  | "excluded"
+  | "threshold_changed"
+  | "activity_resumed"
+  | "seats_assigned"
+  | "source_removed"
+  | "price_changed"
+  | "other";

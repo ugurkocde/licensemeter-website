@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { isDemoMode, signInEnabled, signInPath, siteUrl } from "~/env";
+import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
+import { DemoLink } from "~/components/demo/DemoBooking";
 import { buttonClass } from "~/components/ui";
 import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
 import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
-import { DEMO_BOOKING_URL, SUPPORT_MAILTO } from "~/lib/support";
+import { SUPPORT_MAILTO } from "~/lib/support";
 
 export const metadata: Metadata = {
   title: "For MSPs",
@@ -51,13 +52,13 @@ const FEATURES = [
 ] as const;
 
 const TRUST_ITEMS = [
-  "Read-only application permissions for the core connector. The only write permission belongs to the optional, separately consented Software Metering module.",
-  "Licenses never change in the client tenant unless their IT team reviews and runs the generated script themselves.",
+  "Read-only application permissions for the core connector. Write permissions belong only to two optional, separately consented modules: Software Metering and one-click reclaim.",
+  "LicenseMeter itself changes licenses in a client tenant only through reclaim, after an approved request and with a 14-day undo. Otherwise their IT team reviews and runs the generated script.",
   "Data stays in the EU (Postgres, Frankfurt).",
   `Deleting a workspace removes its data from the live database immediately; copies in the database provider's daily backups expire after ${BACKUP_RETENTION_DAYS} days.`,
 ] as const;
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /* Static breadcrumb; "<" escaped so nothing can terminate the script. */
 const MSP_LD = {
@@ -110,12 +111,12 @@ const Ctas = ({
         </button>
       </form>
     )}
-    <a
-      href={DEMO_BOOKING_URL}
+    <DemoLink
+      placement="msp"
       className={buttonClass("secondary", "w-full sm:w-auto")}
     >
       Book a demo
-    </a>
+    </DemoLink>
     {signInOk && (
       <a
         href={SUPPORT_MAILTO}

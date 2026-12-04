@@ -15,13 +15,16 @@ import { JoinRequestActions } from "~/components/workspace/JoinRequestActions";
 import { LeakAlertsToggle } from "~/components/workspace/LeakAlertsToggle";
 import { MemberActions } from "~/components/workspace/MemberActions";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
+import { PlanBadge } from "~/components/workspace/FeatureLock";
+import { RenewalAlertsToggle } from "~/components/workspace/RenewalAlertsToggle";
 import { RemoveEmailBlock } from "~/components/workspace/RemoveEmailBlock";
 import { ReplayTourButton } from "~/components/workspace/ReplayTourButton";
 import { RoleSelect } from "~/components/workspace/RoleSelect";
 import { SendCurrentFindings } from "~/components/workspace/SendCurrentFindings";
 import { SharedNotificationAddress } from "~/components/workspace/SharedNotificationAddress";
+import { FinanceRecipients } from "~/components/workspace/FinanceRecipients";
 import { Card, Pill } from "~/components/ui";
-import { env } from "~/env";
+import { env, reverseTrialEnabled } from "~/env";
 import {
   BLOCK_REASON_LABELS,
   deliveryLabel,
@@ -30,6 +33,8 @@ import {
 import { exclusionLikePatterns } from "~/lib/findingExclusions";
 import { fmtDate, fmtDateTime, workspaceLabel } from "~/lib/format";
 import { ROLE_DESCRIPTION } from "~/lib/roles";
+import { upgradePath } from "~/lib/upgrade";
+import { loadTrial } from "~/server/trialStore";
 import { hasRole, inviteExpiry, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
 import {
@@ -43,7 +48,14 @@ import {
 import { currentFindingsRecipients } from "~/server/currentFindings";
 import { holdsJoinableDomain, pendingJoinRequests } from "~/server/domainJoin";
 import { emailEnabled } from "~/server/email";
+import { hasFeature } from "~/server/entitlement";
 import { loadSharedAddress } from "~/server/notificationAddress";
+import {
+  listRecipients,
+  MAX_RECIPIENTS_PER_KIND,
+  RECIPIENT_NAME_MAX,
+  recipientState,
+} from "~/server/report/recipients";
 import { SyncStepList } from "~/components/workspace/SyncStepList";
 
 const Capability = ({
@@ -82,12 +94,19 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const ctx = await requireAccess("viewer");
+  // The trial email switch stays reachable once the workspace had a trial,
+  // also after the switch is turned off, so a choice can always be undone.
+  const hadTrial = ctx.tenant.isDemo
+    ? false
+    : (await loadTrial(ctx.tenant)) !== null;
   const isAdmin = hasRole(ctx, "admin");
   const isOwner = hasRole(ctx, "owner");
   // Workspace settings are read-only in the shared demo: an admin role there is
   // granted to every visitor, so editable controls would mutate shared state.
   const canEdit = isAdmin && !ctx.tenant.isDemo;
   const inviteEmailsActive = emailEnabled() && !ctx.tenant.isDemo;
+  // Renewal reminders belong to the renewal savings plan.
+  const renewalReminders = hasFeature(ctx.entitlement, "renewalPlans");
 
   const [
     members,
@@ -100,6 +119,7 @@ export default async function SettingsPage() {
     sharedAddress,
     findingsRecipients,
     excludedAccounts,
+    financeRecipients,
   ] = await Promise.all([
     db.query.memberships.findMany({
       where: eq(memberships.tenantId, ctx.tenant.id),
@@ -167,7 +187,15 @@ export default async function SettingsPage() {
           )
           .then((rows) => rows[0]?.n ?? 0)
       : Promise.resolve(null),
+    // Finance recipients are addresses outside the workspace: owners and
+    // admins of a real workspace only.
+    canEdit ? listRecipients(ctx.tenant.id, "finance") : Promise.resolve([]),
   ]);
+  // The monthly executive report to finance belongs to the executive report.
+  const execReport = hasFeature(ctx.entitlement, "execReport");
+  // Without the plan nothing is sent and a switch can only be turned off, so
+  // a switch is shown while it is still on and disappears once it is off.
+  const sharedRenewal = sharedAddress?.renewalAlerts ?? true;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
@@ -288,6 +316,44 @@ export default async function SettingsPage() {
               </dd>
             </div>
             <div>
+              <dt className="text-ink-faint flex items-center gap-2">
+                Renewal reminders
+                <PlanBadge feature="renewalPlans" locked={!renewalReminders} />
+              </dt>
+              <dd className="mt-0.5">
+                {!renewalReminders ? (
+                  <>
+                    <span className="text-ink-soft text-sm">
+                      Emails 90, 60 and 30 days before annual renewals, on Pro.{" "}
+                      <Link
+                        href={upgradePath("renewalPlans")}
+                        className="hover:text-ink underline underline-offset-4"
+                      >
+                        See plans
+                      </Link>
+                    </span>
+                    {canEdit && ctx.tenant.renewalAlerts && (
+                      <div className="mt-1">
+                        <RenewalAlertsToggle initial />
+                      </div>
+                    )}
+                  </>
+                ) : canEdit ? (
+                  <RenewalAlertsToggle initial={ctx.tenant.renewalAlerts} />
+                ) : ctx.tenant.renewalAlerts ? (
+                  "On"
+                ) : (
+                  "Off"
+                )}
+                {renewalReminders && (
+                  <p className="text-ink-faint mt-1 text-xs">
+                    Monthly subscriptions get the 30 day one only when included
+                    on the Renewals page. Trial-only subscriptions get none.
+                  </p>
+                )}
+              </dd>
+            </div>
+            <div>
               <dt className="text-ink-faint">Product tour</dt>
               <dd className="mt-0.5">
                 <ReplayTourButton storageId={ctx.membership.id} />
@@ -330,6 +396,36 @@ export default async function SettingsPage() {
                     )}
                   </dd>
                 </div>
+                {(renewalReminders || !ctx.membership.renewalOptOut) && (
+                  <div>
+                    <dt className="sr-only">Renewal reminder emails</dt>
+                    <dd>
+                      <EmailPreferenceToggle
+                        job="renewal"
+                        label="Renewal reminders"
+                        initial={!ctx.membership.renewalOptOut}
+                      />
+                      {!ctx.tenant.renewalAlerts && (
+                        <p className="text-ink-faint mt-1 text-xs">
+                          Applies once renewal reminders are on for this
+                          workspace.
+                        </p>
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {(reverseTrialEnabled() || hadTrial) && (
+                  <div>
+                    <dt className="sr-only">Pro trial emails</dt>
+                    <dd>
+                      <EmailPreferenceToggle
+                        job="trial"
+                        label="Pro trial emails"
+                        initial={!ctx.membership.trialOptOut}
+                      />
+                    </dd>
+                  </div>
+                )}
               </>
             )}
           </dl>
@@ -350,15 +446,68 @@ export default async function SettingsPage() {
               digest={sharedAddress?.digest ?? true}
               report={sharedAddress?.report ?? true}
               leakAlerts={sharedAddress?.leakAlerts ?? true}
+              renewalAlerts={
+                renewalReminders || sharedRenewal ? sharedRenewal : null
+              }
             />
           </Card>
+        )}
+
+        {canEdit && (execReport || financeRecipients.length > 0) && (
+          <div id="finance-delivery" className="scroll-mt-6">
+            <Card
+              title="Monthly executive report to finance"
+              badge={<PlanBadge feature="execReport" locked={!execReport} />}
+            >
+              <FinanceRecipients
+                recipients={financeRecipients.map((r) => ({
+                  id: r.id,
+                  email: r.email,
+                  name: r.name,
+                  state: recipientState(r),
+                  pendingExpires:
+                    r.verifyExpiresAt &&
+                    r.verifyExpiresAt.getTime() > Date.now()
+                      ? fmtDateTime(r.verifyExpiresAt)
+                      : null,
+                }))}
+                canManage={canEdit}
+                addBlocked={
+                  execReport
+                    ? null
+                    : "Adding finance recipients is included in Pro. Nothing is sent without it; existing recipients can still be removed."
+                }
+                max={MAX_RECIPIENTS_PER_KIND}
+                nameMax={RECIPIENT_NAME_MAX}
+              />
+            </Card>
+          </div>
+        )}
+        {canEdit && !execReport && financeRecipients.length === 0 && (
+          <div id="finance-delivery" className="scroll-mt-6">
+            <Card
+              title="Monthly executive report to finance"
+              badge={<PlanBadge feature="execReport" locked />}
+            >
+              <p className="text-ink-soft text-sm">
+                Email the one-page executive savings report to your CFO or
+                finance team on the first of each month, on Pro.{" "}
+                <Link
+                  href={upgradePath("execReport")}
+                  className="hover:text-ink underline underline-offset-4"
+                >
+                  See plans
+                </Link>
+              </p>
+            </Card>
+          </div>
         )}
 
         {canEdit && (
           <Card title="Email delivery">
             <p className="text-ink-soft text-sm">
               {env.RESEND_WEBHOOK_SECRET
-                ? "The weekly digest, the monthly report and leak alerts, with what the mail provider reported back."
+                ? "The weekly digest, the monthly report, renewal reminders, leak alerts and the executive report to finance, with what the mail provider reported back."
                 : "Delivery tracking is not available on this installation. Sent only means the mail provider accepted the message, not that it arrived."}
             </p>
             {deliveries.length === 0 ? (
@@ -394,9 +543,9 @@ export default async function SettingsPage() {
               <div className="border-line mt-4 border-t pt-4">
                 <h3 className="text-sm font-medium">Blocked addresses</h3>
                 <p className="text-ink-faint mt-0.5 text-xs">
-                  LicenseMeter no longer sends the digest, the report or leak
-                  alerts to these addresses, because the mail provider reported
-                  a permanent failure.
+                  LicenseMeter no longer sends the digest, the report, renewal
+                  reminders or leak alerts to these addresses, because the mail
+                  provider reported a permanent failure.
                 </p>
                 <ul className="mt-1 flex flex-col">
                   {blocks.map((b) => (
@@ -469,7 +618,7 @@ export default async function SettingsPage() {
             label="Identifiable usage reports"
             okText="Usage reports include user names. Per-user findings enabled."
             warnText="Report names are concealed (Microsoft default since 2021); usage-based findings are aggregate only."
-            hint="A Global Admin can change this in Microsoft 365 admin center > Settings > Org settings > Reports (the change is audit-logged)."
+            hint="A Global Administrator can change this in Microsoft 365 admin center > Settings > Org settings > Reports (the change is audit-logged)."
           />
           <Capability
             ok={

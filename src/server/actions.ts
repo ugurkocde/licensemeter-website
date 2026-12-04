@@ -16,6 +16,7 @@ import {
   type AccessContext,
 } from "~/server/access";
 import { audit } from "~/server/audit";
+import { hasFeature } from "~/server/entitlement";
 import {
   purgeAdobeSource,
   purgeMicrosoftSource,
@@ -27,17 +28,21 @@ import {
   declineJoinRequestRow,
   holdsJoinableDomain,
 } from "~/server/domainJoin";
+import { pendingApprovalLinks } from "~/server/consentState";
 import { db } from "~/server/db";
 import {
   adobeConnections,
   emailBlocks,
   emailSignups,
+  consentStates,
   findings,
   memberships,
+  reclaimConnections,
   msConnections,
   priceBook,
   saasConnections,
   saasSeats,
+  savingsLedger,
   snapshots,
   syncRuns,
   tenants,
@@ -91,8 +96,16 @@ import {
   sendWorkspaceDeleted,
   workspaceAdminEmails,
 } from "~/server/workspaceEmail";
-import { byoConnectorEnabled, siteUrl } from "~/env";
-import { runAnalysis, runSync } from "~/server/sync/runSync";
+import { byoConnectorEnabled, env, siteUrl } from "~/env";
+import { importEarnsCredits } from "~/server/savings/importTrust";
+import { reverseDisconnectedSavings } from "~/server/savings/ledger";
+import { WorkspaceUpdateInProgressError } from "~/server/sync/lockTenant";
+import {
+  AnalysisCurrencyChanged,
+  runAnalysis,
+  runSync,
+  type AnalysisChanges,
+} from "~/server/sync/runSync";
 import { requestDeadline } from "~/server/sync/deadline";
 import { fetchEcbReferenceRates } from "~/server/exchangeRates";
 import type {
@@ -107,6 +120,23 @@ const fail = (error: string): ActionResult => ({ ok: false, error });
 const ok = (): ActionResult => ({ ok: true });
 
 const revalidateApp = () => revalidatePath("/app", "layout");
+
+/** The mutation is already saved even if the findings refresh must be retried. */
+async function refreshAnalysis(
+  tenantId: string,
+  changes?: AnalysisChanges,
+): Promise<ActionResult> {
+  try {
+    await runAnalysis(tenantId, changes);
+    return ok();
+  } catch (error) {
+    if (error instanceof WorkspaceUpdateInProgressError)
+      return fail(error.message);
+    throw error;
+  } finally {
+    revalidateApp();
+  }
+}
 
 const chunk = <T>(arr: T[], size: number): T[][] => {
   const out: T[][] = [];
@@ -136,7 +166,11 @@ export const setFindingStatus = async (
     .update(findings)
     .set({ status })
     .where(
-      and(eq(findings.id, findingId), eq(findings.tenantId, ctx.tenant.id)),
+      and(
+        eq(findings.id, findingId),
+        eq(findings.tenantId, ctx.tenant.id),
+        inArray(findings.status, ["open", "acknowledged"]),
+      ),
     )
     .returning({ id: findings.id });
   if (updated.length === 0) return fail("Finding not found");
@@ -163,8 +197,15 @@ export const bulkSetFindingStatus = async (
   const updated = await db
     .update(findings)
     .set({ status })
-    .where(and(inArray(findings.id, ids), eq(findings.tenantId, ctx.tenant.id)))
+    .where(
+      and(
+        inArray(findings.id, ids),
+        eq(findings.tenantId, ctx.tenant.id),
+        inArray(findings.status, ["open", "acknowledged"]),
+      ),
+    )
     .returning({ id: findings.id });
+  if (updated.length === 0) return fail("No selected findings can be updated");
   await audit(ctx, "findings_bulk_updated", { count: updated.length, status });
   revalidateApp();
   return ok();
@@ -291,6 +332,38 @@ export const saveVendorRenewal = async (
     });
     if (!owner) return fail("Choose a member of this workspace");
   }
+  // The plan fields belong to the Pro renewal savings plan. Without it the
+  // form does not show them and a save keeps whatever is stored.
+  const planFields: { skuIds?: string[]; targetSeats?: number | null } = {};
+  if (hasFeature(ctx.entitlement, "renewalPlans")) {
+    const requested = [
+      ...new Set(
+        formData
+          .getAll("skuIds")
+          .filter((v): v is string => typeof v === "string" && v.length > 0),
+      ),
+    ];
+    if (requested.length > 200) return fail("Choose fewer subscriptions");
+    const known = requested.length
+      ? await db.query.tenantSkus.findMany({
+          where: and(
+            eq(tenantSkus.tenantId, ctx.tenant.id),
+            inArray(tenantSkus.skuId, requested),
+          ),
+          columns: { skuId: true },
+        })
+      : [];
+    if (known.length !== requested.length)
+      return fail("Choose subscriptions from this workspace");
+    const targetRaw = field(formData, "targetSeats", 32);
+    if (targetRaw !== "" && !/^\d{1,7}$/.test(targetRaw))
+      return fail("Target seats must be a whole number from 0 to 1,000,000");
+    const targetSeats = targetRaw === "" ? null : Number(targetRaw);
+    if (targetSeats !== null && targetSeats > 1_000_000)
+      return fail("Target seats must be a whole number from 0 to 1,000,000");
+    planFields.skuIds = requested;
+    planFields.targetSeats = targetSeats;
+  }
   const values = {
     vendor,
     contractName,
@@ -299,6 +372,7 @@ export const saveVendorRenewal = async (
     annualValueCents,
     ownerMembershipId: ownerMembershipId || null,
     notes: notes || null,
+    ...planFields,
     updatedAt: new Date(),
   };
   if (id) {
@@ -376,9 +450,7 @@ export const updatePrice = async (
   if (updated.length === 0) return fail("Unknown SKU");
 
   await audit(ctx, "price_updated", { skuId, monthlyPriceCents: cents });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id);
 };
 
 export type ImportPricesResult = ActionResult & {
@@ -485,9 +557,8 @@ export const importPrices = async (
     skipped: skipped.length,
     invalid: invalid.length,
   });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return { ok: true, applied: bySku.size, skipped, invalid: invalid.length };
+  const result = await refreshAnalysis(ctx.tenant.id);
+  return { ...result, applied: bySku.size, skipped, invalid: invalid.length };
 };
 
 /** Invite a member by email/UPN; they get access on their first sign-in. */
@@ -659,7 +730,14 @@ export const removeMember = async (
   if (target.id === ctx.membership.id)
     return fail("You cannot remove yourself");
 
-  await db.delete(memberships).where(eq(memberships.id, target.id));
+  await db.transaction(async (tx) => {
+    await tx.delete(memberships).where(eq(memberships.id, target.id));
+    if (target.oid) {
+      await tx
+        .delete(consentStates)
+        .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
+    }
+  });
   await audit(ctx, "member_removed", {
     email: target.email,
     role: target.role,
@@ -709,10 +787,17 @@ export const changeMemberRole = async (
   }
   if (target.role === newRole) return ok();
 
-  await db
-    .update(memberships)
-    .set({ role: newRole })
-    .where(eq(memberships.id, target.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(memberships)
+      .set({ role: newRole })
+      .where(eq(memberships.id, target.id));
+    if (target.oid && (newRole === "viewer" || target.role === "owner")) {
+      await tx
+        .delete(consentStates)
+        .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
+    }
+  });
   await audit(ctx, "member_role_changed", {
     email: target.email,
     from: target.role,
@@ -862,9 +947,9 @@ export const setInactiveDays = async (
     .set({ inactiveDays: days })
     .where(eq(tenants.id, ctx.tenant.id));
   await audit(ctx, "threshold_changed", { inactiveDays: days });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id, {
+    previousInactiveDays: ctx.tenant.inactiveDays,
+  });
 };
 
 /**
@@ -892,9 +977,7 @@ export const setFindingExclusions = async (
   await audit(ctx, "finding_exclusions_changed", {
     patterns: parsed.patterns.length,
   });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id);
 };
 
 /** Email alerts when a sync finds new offboarding leaks. */
@@ -909,6 +992,38 @@ export const setLeakAlerts = async (
     .set({ leakAlerts: enabled === true })
     .where(eq(tenants.id, ctx.tenant.id));
   await audit(ctx, "leak_alerts_changed", { enabled: enabled === true });
+  revalidateApp();
+  return ok();
+};
+
+/**
+ * Renewal reminders belong to the renewal savings plan. Switching them on
+ * needs the plan; switching them off is always allowed, so a lapsed plan can
+ * still opt out. The reminder job checks the plan again on every run.
+ */
+const renewalRemindersRefused = (
+  ctx: AccessContext,
+  enabled: boolean,
+): ActionResult | null =>
+  enabled && !hasFeature(ctx.entitlement, "renewalPlans")
+    ? fail("Renewal reminders are included in Pro.")
+    : null;
+
+/** Workspace switch for the 90, 60 and 30 day renewal reminders. */
+export const setRenewalAlerts = async (
+  enabled: boolean,
+): Promise<ActionResult> => {
+  const ctx = await apiAccess("admin");
+  if (!ctx) return fail("Not allowed");
+  if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
+  if (typeof enabled !== "boolean") return fail("Invalid value");
+  const refused = renewalRemindersRefused(ctx, enabled);
+  if (refused) return refused;
+  await db
+    .update(tenants)
+    .set({ renewalAlerts: enabled })
+    .where(eq(tenants.id, ctx.tenant.id));
+  await audit(ctx, "renewal_alerts_changed", { enabled });
   revalidateApp();
   return ok();
 };
@@ -931,25 +1046,40 @@ export const setMonthlyReport = async (
 
 /**
  * Personal email preference of the signed-in owner/admin for this workspace:
- * whether they get the weekly digest or the monthly report. Only touches the
- * caller's own membership; the workspace-level switches stay separate.
+ * whether they get the weekly digest, the monthly report or the renewal
+ * reminders. Only touches the caller's own membership; the workspace-level
+ * switches stay separate.
  */
 export const setMyEmailPreference = async (
-  job: "digest" | "report",
+  job: "digest" | "report" | "renewal" | "trial",
   enabled: boolean,
 ): Promise<ActionResult> => {
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  if (job !== "digest" && job !== "report") return fail("Unknown email");
+  if (
+    job !== "digest" &&
+    job !== "report" &&
+    job !== "renewal" &&
+    job !== "trial"
+  )
+    return fail("Unknown email");
   if (typeof enabled !== "boolean") return fail("Invalid value");
+  if (job === "renewal") {
+    const refused = renewalRemindersRefused(ctx, enabled);
+    if (refused) return refused;
+  }
 
   await db
     .update(memberships)
     .set(
       job === "digest"
         ? { digestOptOut: !enabled }
-        : { reportOptOut: !enabled },
+        : job === "report"
+          ? { reportOptOut: !enabled }
+          : job === "trial"
+            ? { trialOptOut: !enabled }
+            : { renewalOptOut: !enabled },
     )
     .where(eq(memberships.id, ctx.membership.id));
   await audit(ctx, "email_preference_changed", { email: job, enabled });
@@ -1023,7 +1153,7 @@ export const removeNotificationAddress = async (): Promise<ActionResult> => {
   return ok();
 };
 
-/** One of the three emails the shared address receives. */
+/** One of the emails the shared address receives. */
 export const setNotificationAddressPreference = async (
   job: SharedEmailJob,
   enabled: boolean,
@@ -1031,10 +1161,19 @@ export const setNotificationAddressPreference = async (
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  if (job !== "digest" && job !== "report" && job !== "leak") {
+  if (
+    job !== "digest" &&
+    job !== "report" &&
+    job !== "leak" &&
+    job !== "renewal"
+  ) {
     return fail("Unknown email");
   }
   if (typeof enabled !== "boolean") return fail("Invalid value");
+  if (job === "renewal") {
+    const refused = renewalRemindersRefused(ctx, enabled);
+    if (refused) return refused;
+  }
   await setSharedJob(ctx.tenant.id, job, enabled);
   await audit(ctx, "notification_address_preference_changed", {
     email: job,
@@ -1175,34 +1314,41 @@ export const setCurrency = async (
   if (!isSupportedCurrency(ctx.tenant.currency)) {
     return fail("The current workspace currency is unsupported");
   }
-  if (currency === ctx.tenant.currency) return ok();
-
-  const running = await db.query.syncRuns.findFirst({
-    where: and(
-      eq(syncRuns.tenantId, ctx.tenant.id),
-      eq(syncRuns.status, "running"),
-    ),
-    columns: { id: true },
-  });
-  if (running) return fail("Wait for the current sync to finish, then retry");
-
+  const from = ctx.tenant.currency;
   let reference;
-  let rate: number;
-  let targetPerEur: number;
-  try {
-    reference = await fetchEcbReferenceRates();
-    rate = rateBetween(reference, ctx.tenant.currency, currency);
-    targetPerEur = rateBetween(reference, "EUR", currency);
-  } catch (error) {
-    console.error("currency change: ECB reference rates unavailable", error);
-    return fail("Exchange rates are temporarily unavailable. Please retry.");
+  let rate = 1;
+  let targetPerEur = 1;
+  if (from !== currency) {
+    const running = await db.query.syncRuns.findFirst({
+      where: and(
+        eq(syncRuns.tenantId, ctx.tenant.id),
+        eq(syncRuns.status, "running"),
+      ),
+      columns: { id: true },
+    });
+    if (running) return fail("Wait for the current sync to finish, then retry");
+
+    try {
+      reference = await fetchEcbReferenceRates();
+      rate = rateBetween(reference, from, currency);
+      targetPerEur = rateBetween(reference, "EUR", currency);
+    } catch (error) {
+      console.error("currency change: ECB reference rates unavailable", error);
+      return fail("Exchange rates are temporarily unavailable. Please retry.");
+    }
   }
 
-  const from = ctx.tenant.currency;
-
   try {
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
+      const [lockedTenant] = await tx
+        .select({ currency: tenants.currency })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenant.id))
+        .for("update");
+      if (lockedTenant?.currency === currency) return "unchanged";
+      if (lockedTenant?.currency !== from) return "stale";
       const convertedPrice = sql<number>`round(${priceBook.monthlyPriceCents}::numeric * ${rate})::integer`;
+      const convertedSavings = sql<number>`round(${savingsLedger.monthlyCents}::numeric * ${rate})::integer`;
       const convertedImpact = sql<number>`round(${findings.monthlyImpactCents}::numeric * ${rate})::integer`;
       const convertedSpend = sql<number>`round(${snapshots.totalMonthlySpendCents}::numeric * ${rate})::integer`;
       const convertedWaste = sql<number>`round(${snapshots.totalMonthlyWasteCents}::numeric * ${rate})::integer`;
@@ -1216,6 +1362,15 @@ export const setCurrency = async (
         .update(findings)
         .set({ monthlyImpactCents: convertedImpact })
         .where(eq(findings.tenantId, ctx.tenant.id));
+      await tx
+        .update(savingsLedger)
+        .set({ monthlyCents: convertedSavings, currency })
+        .where(
+          and(
+            eq(savingsLedger.tenantId, ctx.tenant.id),
+            eq(savingsLedger.currency, from),
+          ),
+        );
       await tx
         .update(snapshots)
         .set({
@@ -1234,7 +1389,11 @@ export const setCurrency = async (
           currencyRatePpm: Math.round(targetPerEur * 1_000_000),
         })
         .where(eq(tenants.id, ctx.tenant.id));
+      return "converted";
     });
+    if (result === "stale")
+      return fail("The workspace currency changed. Refresh and retry.");
+    if (result === "unchanged" || !reference) return ok();
   } catch (error) {
     console.error("currency change: conversion failed", error);
     return fail("Currency conversion failed. No values were changed.");
@@ -1272,6 +1431,8 @@ export const triggerSync = async (): Promise<
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
   await audit(ctx, "sync_triggered", {});
   const result = await runSync(ctx.tenant.id, { deadline: requestDeadline() });
+  if (result.runId === null)
+    return fail("Wait for the current workspace update to finish, then retry");
   revalidateApp();
   return {
     ...(result.status === "failed"
@@ -1352,12 +1513,10 @@ export const disconnectAdobe = async (): Promise<ActionResult> => {
 
   await purgeAdobeSource(ctx.tenant.id);
   await audit(ctx, "adobe_disconnected", {});
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id, { removedSources: ["adobe"] });
 };
 
-/** Connect a SaaS connector (Zoom / Atlassian / Salesforce). */
+/** Connect an API-based SaaS connector. */
 export const connectSaasConnector = async (
   formData: FormData,
 ): Promise<ActionResult> => {
@@ -1394,6 +1553,11 @@ export const connectSaasConnector = async (
         "The instance URL must be your Salesforce My Domain, for example https://<domain>.my.salesforce.com or https://<domain>.sandbox.my.salesforce.com",
       );
     orgRef = origin;
+  } else if (
+    provider === "github" &&
+    !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(orgRef)
+  ) {
+    return fail("Enter the GitHub organization login, for example your-org");
   }
   const clientId = values.clientId ?? null;
   const secret = values.secret!;
@@ -1462,9 +1626,7 @@ export const disconnectSaasConnector = async (
 
   await purgeSaasSource(ctx.tenant.id, provider);
   await audit(ctx, "connector_disconnected", { provider });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id, { removedSources: [provider] });
 };
 
 /** GUID shape for tenant/app ids (lenient case). */
@@ -1511,7 +1673,7 @@ export const connectMicrosoftByo = async (
     const v = formData.get(name);
     return typeof v === "string" ? v.trim() : "";
   };
-  const tid = read("tid");
+  const tid = read("tid").toLowerCase();
   const appClientId = read("appClientId");
   const credType = read("credType");
   if (!tid || !appClientId)
@@ -1520,9 +1682,24 @@ export const connectMicrosoftByo = async (
     return { ok: false, error: "Tenant ID and Application ID must be GUIDs" };
   if (credType !== "secret" && credType !== "cert")
     return { ok: false, error: "Choose a credential type" };
+  // The connector stays read-only: never the app that holds license write.
+  const reclaimApp = await db.query.reclaimConnections.findFirst({
+    where: eq(reclaimConnections.tenantId, ctx.tenant.id),
+    columns: { appClientId: true },
+  });
+  if (
+    [env.RECLAIM_CLIENT_ID, reclaimApp?.appClientId].some(
+      (id) => id?.toLowerCase() === appClientId.toLowerCase(),
+    )
+  )
+    return {
+      ok: false,
+      error:
+        "Use a separate app registration for the connector, not the reclaim app.",
+    };
   // Refuse to silently repoint a workspace already bound to another tenant
   // (mirrors the managed consent callback's already_connected check).
-  if (ctx.tenant.tid && ctx.tenant.tid !== tid)
+  if (ctx.tenant.tid && ctx.tenant.tid.toLowerCase() !== tid)
     return {
       ok: false,
       error:
@@ -1532,7 +1709,7 @@ export const connectMicrosoftByo = async (
   // A given Microsoft tenant belongs to exactly one workspace (the partial-
   // unique tid index); refuse to silently steal it from another workspace.
   const tidOwner = await db.query.tenants.findFirst({
-    where: eq(tenants.tid, tid),
+    where: eq(sql`lower(${tenants.tid})`, tid),
   });
   if (tidOwner && tidOwner.id !== ctx.tenant.id)
     return {
@@ -1624,8 +1801,22 @@ export const connectMicrosoftByo = async (
   // application-level steal guard above (a concurrent connect to the same tid
   // loses the race here rather than corrupting state).
   try {
-    // Under the source lock with a new generation (see connectAdobe).
-    await withSourceLock(ctx.tenant.id, async (tx) => {
+    const connected = await withSourceLock(ctx.tenant.id, async (tx) => {
+      const [current] = await tx
+        .select({ tid: tenants.tid })
+        .from(tenants)
+        .where(eq(tenants.id, ctx.tenant.id))
+        .for("no key update");
+      if (!current || (current.tid && current.tid.toLowerCase() !== tid))
+        return false;
+      // Under the same lock as the reclaim save: never the write app.
+      const [reclaimRow] = await tx
+        .select({ appClientId: reclaimConnections.appClientId })
+        .from(reclaimConnections)
+        .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
+      if (reclaimRow?.appClientId?.toLowerCase() === appClientId.toLowerCase())
+        return "reclaim_app" as const;
+
       await tx
         .insert(msConnections)
         .values({
@@ -1666,7 +1857,20 @@ export const connectMicrosoftByo = async (
           consentedAt: sql`coalesce(${tenants.consentedAt}, now())`,
         })
         .where(eq(tenants.id, ctx.tenant.id));
+      return true;
     });
+    if (connected === "reclaim_app")
+      return {
+        ok: false,
+        error:
+          "Use a separate app registration for the connector, not the reclaim app.",
+      };
+    if (!connected)
+      return {
+        ok: false,
+        error:
+          "This workspace is already connected to a different Microsoft tenant. Disconnect it first.",
+      };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (/tid_idx|unique/i.test(message)) {
@@ -1705,9 +1909,7 @@ export const disconnectMicrosoft = async (): Promise<ActionResult> => {
   // with the connection; customer-entered prices stay (see connectorPurge).
   await purgeMicrosoftSource(ctx.tenant.id);
   await audit(ctx, "microsoft_disconnected", {});
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id);
 };
 
 export type ImportSeatsResult = ActionResult & {
@@ -1748,7 +1950,9 @@ export const importSeats = async (
   if (text.trim() === "") return none(fail("Paste the member table first"));
   if (text.length > 1_000_000)
     return none(
-      fail("Paste is too large. Split the export and import it in parts"),
+      fail(
+        "The paste is too large. Import the complete member export in one paste.",
+      ),
     );
 
   const parsed = parseMembers(text);
@@ -1772,33 +1976,66 @@ export const importSeats = async (
     syncedAt: now,
   }));
 
-  await db
-    .delete(saasSeats)
+  const previousSeats = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(saasSeats)
     .where(
       and(
         eq(saasSeats.tenantId, ctx.tenant.id),
         eq(saasSeats.provider, provider),
       ),
-    );
-  for (const batch of chunk(rows, 250)) {
-    await db.insert(saasSeats).values(batch);
-  }
+    )
+    .then((r) => r[0]?.n ?? 0);
+  const verified = importEarnsCredits({
+    invalidRows: parsed.invalid.length,
+    previousSeats,
+    importedSeats: rows.length,
+  });
 
-  // Prefill price keys for the imported products so they appear on the
-  // licenses page; admins enter real per-seat prices there.
-  const products = [...new Set(rows.flatMap((r) => r.products))];
-  if (products.length > 0) {
-    await db
-      .insert(priceBook)
-      .values(
-        products.map((p) => ({
-          tenantId: ctx.tenant.id,
-          skuId: `${provider}:${p}`,
-          monthlyPriceCents: 0,
-          source: "default" as const,
-        })),
-      )
-      .onConflictDoNothing();
+  try {
+    await runAnalysis(
+      ctx.tenant.id,
+      verified ? { verifiedSources: new Set([provider]) } : {},
+      {
+        expectedCurrency: ctx.tenant.currency,
+        persist: async (tx) => {
+          await tx
+            .delete(saasSeats)
+            .where(
+              and(
+                eq(saasSeats.tenantId, ctx.tenant.id),
+                eq(saasSeats.provider, provider),
+              ),
+            );
+          for (const batch of chunk(rows, 250)) {
+            await tx.insert(saasSeats).values(batch);
+          }
+
+          // Prefill price keys for the imported products so they appear on the
+          // licenses page; admins enter real per-seat prices there.
+          const products = [...new Set(rows.flatMap((r) => r.products))];
+          if (products.length > 0) {
+            await tx
+              .insert(priceBook)
+              .values(
+                products.map((p) => ({
+                  tenantId: ctx.tenant.id,
+                  skuId: `${provider}:${p}`,
+                  monthlyPriceCents: 0,
+                  source: "default" as const,
+                })),
+              )
+              .onConflictDoNothing();
+          }
+        },
+      },
+    );
+  } catch (err) {
+    if (err instanceof AnalysisCurrencyChanged)
+      return none(fail("The workspace currency changed. Retry the import."));
+    if (err instanceof WorkspaceUpdateInProgressError)
+      return none(fail(err.message));
+    throw err;
   }
 
   await audit(ctx, "seats_imported", {
@@ -1806,7 +2043,6 @@ export const importSeats = async (
     imported: rows.length,
     invalid: parsed.invalid.length,
   });
-  await runAnalysis(ctx.tenant.id);
   revalidateApp();
   return { ok: true, imported: rows.length, invalid: parsed.invalid.length };
 };
@@ -1823,18 +2059,19 @@ export const clearImportedSeats = async (
     return fail("Unknown connector");
   const provider = providerRaw;
 
-  await db
-    .delete(saasSeats)
-    .where(
-      and(
-        eq(saasSeats.tenantId, ctx.tenant.id),
-        eq(saasSeats.provider, provider),
-      ),
-    );
+  await withSourceLock(ctx.tenant.id, async (tx) => {
+    await reverseDisconnectedSavings(tx, ctx.tenant.id, provider);
+    await tx
+      .delete(saasSeats)
+      .where(
+        and(
+          eq(saasSeats.tenantId, ctx.tenant.id),
+          eq(saasSeats.provider, provider),
+        ),
+      );
+  });
   await audit(ctx, "seats_import_cleared", { provider });
-  await runAnalysis(ctx.tenant.id);
-  revalidateApp();
-  return ok();
+  return refreshAnalysis(ctx.tenant.id, { removedSources: [provider] });
 };
 
 /** Switch the active workspace (MSP/multi-tenant users). */
@@ -1882,7 +2119,9 @@ export const captureEmail = async (
     })
     .returning({ inserted: sql<boolean>`(xmax = 0)` });
   if (row?.inserted) {
-    void notifyOps("new email signup from the landing page");
+    void notifyOps("new email signup from the landing page", {
+      logLevel: "info",
+    });
   }
   // Duplicates go through the same send path: the welcomeSentAt stamp makes
   // it a no-op once delivered, so resubmitting the form is the natural retry

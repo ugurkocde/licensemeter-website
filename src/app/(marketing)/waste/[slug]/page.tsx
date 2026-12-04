@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { isDemoMode, signInEnabled, signInPath, siteUrl } from "~/env";
+import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
 import { DemoClip } from "~/components/landing/DemoClip";
 import { SignInButtons } from "~/components/SignInButtons";
+import { socialMetadata, socialTitle } from "~/lib/socialMetadata";
 
 import { WASTE_EXPLAINERS, wasteExplainer } from "../content";
 
@@ -22,14 +23,20 @@ export const generateMetadata = async ({
 }): Promise<Metadata> => {
   const entry = wasteExplainer((await params).slug);
   if (!entry) return {};
+  const path = `/waste/${entry.slug}`;
   return {
     title: entry.metaTitle,
     description: entry.metaDescription,
-    alternates: { canonical: `/waste/${entry.slug}` },
+    alternates: { canonical: path },
+    ...socialMetadata(
+      socialTitle(entry.metaTitle),
+      entry.metaDescription,
+      path,
+    ),
   };
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 export default async function WasteExplainerPage({
   params,

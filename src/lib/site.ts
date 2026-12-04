@@ -6,10 +6,10 @@
  * never fork the wording.
  */
 export const SITE_DEFINITION =
-  "LicenseMeter is a free SaaS license optimization tool that connects read-only to Microsoft 365, cross-checks Adobe, Zoom, Atlassian, Salesforce, ChatGPT and Claude seats against your directory, tracks OpenAI and Anthropic API spend, and prices every leaked, unused or forgotten seat in euros per month.";
+  "LicenseMeter is a hosted SaaS product with its official website at licensemeter.com, not a script you run yourself: it connects to Microsoft 365 with read-only permissions, cross-checks Adobe, Zoom, Atlassian, Salesforce, ChatGPT and Claude seats against your directory, tracks OpenAI and Anthropic API spend, and prices every leaked, unused or forgotten seat in euros per month.";
 
 /** Search and share metadata for the canonical landing page. */
 export const SITE_TITLE =
   "Microsoft 365 License Optimization Software | LicenseMeter";
 export const SITE_DESCRIPTION =
-  "Find unused Microsoft 365 and SaaS licenses, price the waste in euros, and reclaim spend with free, read-only, EU-hosted license optimization software.";
+  "Hosted software at licensemeter.com that finds unused Microsoft 365 and SaaS licenses and prices the waste in euros. Free plan, read-only scan, EU-hosted.";

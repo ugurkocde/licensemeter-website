@@ -7,6 +7,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   usageReports: "Microsoft usage reports",
   copilotUsage: "Copilot usage",
   adobeUsers: "Adobe users",
+  githubSeats: "GitHub Copilot seats",
   wasteAnalysis: "Waste analysis",
 };
 
@@ -17,6 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   metering_collector_created: "Metering collector created in Intune",
   metering_collector_updated: "Metering collector updated in Intune",
   finding_status_changed: "Finding status changed",
+  usage_outage_backfilled: "Usage activity restored",
   finding_workflow_updated: "Finding workflow updated",
   findings_bulk_updated: "Findings updated in bulk",
   sync_triggered: "Sync started",
@@ -25,9 +27,21 @@ const ACTION_LABELS: Record<string, string> = {
   seats_imported: "Connector seats imported",
   seats_import_cleared: "Imported connector seats cleared",
   microsoft_connected: "Microsoft 365 connected",
+  microsoft_approval_link_created: "Microsoft approval link created",
+  microsoft_approval_link_revoked: "Microsoft approval link revoked",
+  microsoft_connected_by_approval: "Microsoft 365 connected by approval link",
   microsoft_disconnected: "Microsoft 365 disconnected",
   connector_connected: "Connector connected",
   connector_disconnected: "Connector disconnected",
+  reclaim_connected: "Reclaim write access connected",
+  reclaim_disconnected: "Reclaim write access disconnected",
+  reclaim_approval_mode_changed: "Reclaim approval rule changed",
+  reclaim_requested: "License reclaim requested",
+  reclaim_approved: "License reclaim approved",
+  reclaim_rejected: "License reclaim rejected",
+  reclaim_cancelled: "License reclaim cancelled",
+  reclaim_executed: "License reclaim ran",
+  reclaim_undone: "Reclaimed license restored",
   adobe_connected: "Adobe connected",
   adobe_disconnected: "Adobe disconnected",
   member_added: "Member invited",
@@ -48,6 +62,7 @@ const ACTION_LABELS: Record<string, string> = {
   renewal_updated: "Renewal updated",
   renewal_deleted: "Renewal deleted",
   leak_alerts_changed: "Leak alerts changed",
+  renewal_alerts_changed: "Renewal reminders changed",
   monthly_report_changed: "Monthly report changed",
   email_preference_changed: "Personal email preference changed",
   notification_address_requested: "Shared notification address requested",
@@ -64,6 +79,11 @@ const ACTION_LABELS: Record<string, string> = {
   branding_updated: "Report branding updated",
   branding_cleared: "Report branding reset",
   trial_reminders_changed: "Trial reminders changed",
+  report_share_link_created: "Executive report share link created",
+  report_share_link_revoked: "Executive report share link revoked",
+  report_recipient_requested: "Finance recipient requested",
+  report_recipient_verified: "Finance recipient confirmed",
+  report_recipient_removed: "Finance recipient removed",
 };
 
 const DETAIL_LABELS: Record<string, string> = {
@@ -76,7 +96,10 @@ const DETAIL_LABELS: Record<string, string> = {
   inactiveDays: "Inactivity threshold",
   renewalDate: "Renewal date",
   credType: "Credential type",
+  grantedTid: "Microsoft tenant ID",
   to: "Workspace",
+  appClientId: "Application ID",
+  noRoleAssignmentsConfirmed: "No Entra roles confirmed by the Owner",
 };
 
 const words = (value: string) =>
@@ -87,8 +110,10 @@ const words = (value: string) =>
 
 export const syncStepLabel = (step: string) => {
   const providerMatch = /^(.+)Seats$/.exec(step);
-  if (providerMatch?.[1]) return `${words(providerMatch[1])} seats`;
-  return SYNC_STEP_LABELS[step] ?? words(step);
+  return (
+    SYNC_STEP_LABELS[step] ??
+    (providerMatch?.[1] ? `${words(providerMatch[1])} seats` : words(step))
+  );
 };
 
 export const auditActionLabel = (action: string) =>

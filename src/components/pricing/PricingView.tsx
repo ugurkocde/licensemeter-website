@@ -8,14 +8,17 @@ import {
   MonitorSmartphone,
   ShieldCheck,
   Sparkles,
+  Timer,
   UsersRound,
 } from "lucide-react";
 
 import { MeteringSample } from "~/components/blog/MeteringSample";
+import { DemoLink } from "~/components/demo/DemoBooking";
 
 import {
   marketplaceOfferUrl,
   polarEnabled,
+  reverseTrialEnabled,
   signInEnabled,
   signInPath,
 } from "~/env";
@@ -33,7 +36,7 @@ import {
 } from "~/lib/pricingContent";
 import { ANNOUNCED_POST } from "~/lib/blog";
 import { planName } from "~/lib/planLabel";
-import { DEMO_BOOKING_URL, SUPPORT_MAILTO } from "~/lib/support";
+import { SUPPORT_MAILTO } from "~/lib/support";
 import { UPGRADE_PATH } from "~/lib/upgrade";
 
 /**
@@ -155,7 +158,10 @@ const Cell = ({
 
 export const PricingView = ({ lang }: { lang: PricingLang }) => {
   const marketplaceHref = marketplaceOfferUrl();
-  const channels = { marketplace: marketplaceHref !== null };
+  const channels = {
+    marketplace: marketplaceHref !== null,
+    reverseTrial: reverseTrialEnabled(),
+  };
   const c = pricingContent(lang, channels);
   const groups = comparisonGroups(lang, channels);
   const langs: { id: PricingLang; label: string }[] = [
@@ -303,6 +309,31 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
         </span>
       </section>
 
+      {/* The free Pro trial, only while REVERSE_TRIAL_ENABLED is on: a tinted
+          strip in the same shape as the band above, so it reads as an offer
+          next to the facts every price covers. */}
+      {c.trialBand && (
+        <section
+          aria-labelledby="trial-heading"
+          className="mt-4 flex flex-col gap-4 rounded-[24px] border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center sm:gap-5 sm:px-6"
+        >
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-white text-blue-700">
+            <Timer aria-hidden="true" className="size-5" strokeWidth={2} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2
+              id="trial-heading"
+              className="font-display text-lg font-semibold tracking-tight text-balance"
+            >
+              {c.trialBand.title}
+            </h2>
+            <p className="text-ink-soft mt-1 text-sm leading-relaxed text-pretty">
+              {c.trialBand.body}
+            </p>
+          </div>
+        </section>
+      )}
+
       <section
         aria-label={c.plansLabel}
         className="mt-6 grid gap-6 lg:mt-10 lg:grid-cols-3"
@@ -425,7 +456,11 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
               </ul>
               <div className="mt-auto pt-7">
                 <p className="text-ink-soft mb-3 text-center text-xs">
-                  {paid ? c.trialTag : c.freeTag}
+                  {paid
+                    ? id === "pro" && c.trialBand
+                      ? c.trialBand.proTag
+                      : c.trialTag
+                    : c.freeTag}
                 </p>
                 <div className="mt-5 flex flex-col gap-2.5">
                   {paid ? (
@@ -773,12 +808,12 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
             >
               {c.cta.talk}
             </a>
-            <a
-              href={DEMO_BOOKING_URL}
+            <DemoLink
+              placement="pricing"
               className="inline-flex min-h-12 touch-manipulation items-center justify-center rounded-xl border border-white/30 px-5 py-3 text-[15px] font-medium text-white transition hover:border-white"
             >
               {c.cta.demo}
-            </a>
+            </DemoLink>
           </div>
         </div>
       </section>

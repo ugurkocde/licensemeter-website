@@ -18,6 +18,26 @@ export const FEATURE_COPY: Record<Feature, FeatureCopy> = {
     description:
       "Waste history and trends go back 24 months instead of the 12 months every workspace keeps.",
   },
+  savingsLedger: {
+    label: "Savings ledger",
+    description:
+      "Track reclaimed licenses, monthly savings and how much spend uses your prices.",
+  },
+  renewalPlans: {
+    label: "Renewal savings plan",
+    description:
+      "For every upcoming renewal, the seats to renew, the seats to cut and the yearly savings, with reminder emails 90, 60 and 30 days before annual and multi-year renewals and a calendar (.ics) export.",
+  },
+  execReport: {
+    label: "Executive savings report",
+    description:
+      "A one-page PDF for finance and leadership: license spend, open waste, realized savings, renewal actions for the next 90 days and a 6-month trend. Share it with a read-only link or email it to finance every month.",
+  },
+  reclaim: {
+    label: "One-click reclaim",
+    description:
+      "Remove unused Microsoft 365 licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in app. The Microsoft 365 connector stays read-only.",
+  },
   mcp: {
     label: "MCP server",
     description:

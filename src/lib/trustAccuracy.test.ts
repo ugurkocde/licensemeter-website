@@ -174,7 +174,7 @@ describe("status page", () => {
 });
 
 describe("DPA version", () => {
-  it("is 2.5, carrying the backup wording", () => {
-    expect(DPA_VERSION).toBe("2.5");
+  it("is 2.6, carrying the backup wording", () => {
+    expect(DPA_VERSION).toBe("2.6");
   });
 });

@@ -49,10 +49,15 @@ export const PlanBadge = ({
 export const FeatureLockPanel = ({
   feature,
   overQuantity = false,
+  actionLabel,
+  summary,
 }: {
   feature: Feature;
   /** The account has an MSP plan, but this workspace is beyond its quantity. */
   overQuantity?: boolean;
+  actionLabel?: string;
+  /** Read-only figures the workspace keeps on Free, shown above the prompt. */
+  summary?: ReactNode;
 }) => {
   const { label, description } = featureCopy(feature);
   const plan = planName(planFor(feature));
@@ -74,6 +79,7 @@ export const FeatureLockPanel = ({
       <p className="text-ink-soft mt-1 text-sm leading-relaxed">
         {description}
       </p>
+      {summary}
       <p className="text-ink-faint mt-4 text-xs font-medium tracking-[0.14em] uppercase">
         {overQuantity ? "Not covered by your MSP plan" : `Included in ${plan}`}
       </p>
@@ -82,7 +88,9 @@ export const FeatureLockPanel = ({
         variant="primary"
         className="mt-4"
       >
-        {overQuantity ? "Review your plan" : `Upgrade to ${plan}`}
+        {overQuantity
+          ? "Review your plan"
+          : (actionLabel ?? `Upgrade to ${plan}`)}
       </ButtonLink>
     </section>
   );

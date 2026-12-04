@@ -1,10 +1,12 @@
-import { eq, exists, isNotNull, or } from "drizzle-orm";
+import { and, eq, exists, isNotNull, or } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { sweepConsentStalls } from "~/server/consentState";
 import { db } from "~/server/db";
 import { adobeConnections, saasConnections, tenants } from "~/server/db/schema";
 import { notifyOps } from "~/server/ops";
+import { eligibleForNightlyConsentCheck } from "~/server/sync/consentPause";
 import { requestDeadline } from "~/server/sync/deadline";
 import { dispatchTenantSyncs } from "~/server/sync/dispatch";
 import { runSync } from "~/server/sync/runSync";
@@ -42,23 +44,38 @@ export const GET = async (req: NextRequest) => {
   // the function is never killed mid-sync even when the queue is long.
   const deadline = requestDeadline();
 
+  // Sweep before draining the sync queue so a long run cannot skip detection.
+  try {
+    await sweepConsentStalls();
+  } catch (err) {
+    void notifyOps(
+      `Microsoft consent stall sweep failed: ${opsErrorText(err)}`,
+      {
+        key: "cron:sync:consent-stalls",
+        cooldownMs: 60 * 60 * 1000,
+      },
+    );
+  }
   // Tenants with anything to sync: a Microsoft consent (the demo tenant has
   // consentedAt set by its seed) or at least one Adobe/SaaS connection.
   // Pure CSV-import workspaces have no live source and are left out.
   const allTenants = await db.query.tenants.findMany({
-    where: or(
-      isNotNull(tenants.consentedAt),
-      exists(
-        db
-          .select({ tenantId: saasConnections.tenantId })
-          .from(saasConnections)
-          .where(eq(saasConnections.tenantId, tenants.id)),
-      ),
-      exists(
-        db
-          .select({ tenantId: adobeConnections.tenantId })
-          .from(adobeConnections)
-          .where(eq(adobeConnections.tenantId, tenants.id)),
+    where: and(
+      eligibleForNightlyConsentCheck(start),
+      or(
+        isNotNull(tenants.consentedAt),
+        exists(
+          db
+            .select({ tenantId: saasConnections.tenantId })
+            .from(saasConnections)
+            .where(eq(saasConnections.tenantId, tenants.id)),
+        ),
+        exists(
+          db
+            .select({ tenantId: adobeConnections.tenantId })
+            .from(adobeConnections)
+            .where(eq(adobeConnections.tenantId, tenants.id)),
+        ),
       ),
     ),
   });
@@ -101,7 +118,10 @@ export const GET = async (req: NextRequest) => {
       const tenant = queue[cursor++]!;
       try {
         const result = await runSync(tenant.id, { deadline });
-        results.push({ tenantId: tenant.id, status: result.status });
+        results.push({
+          tenantId: tenant.id,
+          status: result.runId === null ? "tenant_lock_timeout" : result.status,
+        });
       } catch (err) {
         void notifyOps(
           `sync failed for workspace ${tenant.id}: ${opsErrorText(err)}`,
@@ -126,7 +146,7 @@ export const GET = async (req: NextRequest) => {
 
   return NextResponse.json({
     dispatched,
-    synced: results.length,
+    synced: results.filter((r) => r.status !== "tenant_lock_timeout").length,
     results,
     unsynced,
   });

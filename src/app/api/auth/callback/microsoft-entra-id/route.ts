@@ -2,6 +2,7 @@ import { requestBaseUrl } from "~/server/auth/requestBaseUrl";
 import { after, NextResponse, type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { finishHandoffAuthentication } from "~/server/auth/consentHandoff";
 import {
   getScanClient,
   getSignInClient,
@@ -27,6 +28,7 @@ import { WORKSPACE_COOKIE, workspaceCookieOptions } from "~/server/access";
 import { db } from "~/server/db";
 import { notifyOps } from "~/server/ops";
 import { firstSignInAlert, recordSignin } from "~/server/signinStats";
+import { startTrialsAtSignIn } from "~/server/trialStore";
 import { resolveScanTenant, runDelegatedScan } from "~/server/scan";
 import { requestDeadline } from "~/server/sync/deadline";
 
@@ -145,7 +147,9 @@ const handleScanCallback = async (
   if (!resolved.ok) return backToConnect(req, resolved.error, "guard matrix");
   const tenantId = resolved.tenantId;
 
-  void notifyOps(`instant scan started for workspace ${tenantId}`);
+  void notifyOps(`instant scan started for workspace ${tenantId}`, {
+    logLevel: "info",
+  });
 
   // The scan runs after the redirect is sent; the connect page polls the
   // sync status exactly like the consent flow's first sync.
@@ -170,6 +174,8 @@ const handleScanCallback = async (
  * kind branches the delegated instant scan off before the sign-in logic.
  */
 export const GET = async (req: NextRequest) => {
+  const handoff = await finishHandoffAuthentication(req);
+  if (handoff) return handoff;
   const params = req.nextUrl.searchParams;
   const code = params.get("code");
   const state = params.get("state");
@@ -227,10 +233,21 @@ export const GET = async (req: NextRequest) => {
       signupSource: oauth.from ?? null,
     });
     if (count === 1) {
-      void notifyOps(firstSignInAlert(claims.tid));
+      void notifyOps(firstSignInAlert(claims.tid), { logLevel: "info" });
     }
   } catch (err) {
     console.error("[auth] sign-in tracking failed", err);
+  }
+
+  // An existing workspace starts its reverse trial at the next sign-in of an
+  // owner or admin. Best effort: it never blocks the sign-in.
+  try {
+    await startTrialsAtSignIn(claims.oid);
+  } catch (err) {
+    console.error(
+      "[auth] reverse trial start failed",
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const token = await createSessionToken(identity);

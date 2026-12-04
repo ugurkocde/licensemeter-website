@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { SUBPROCESSORS } from "~/lib/dpa";
 import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
 import { SUPPORT_EMAIL } from "~/lib/support";
+import { reverseTrialEnabled } from "~/env";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -29,7 +30,7 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Privacy Policy</h1>
-      <p className="text-ink-faint mt-3 text-xs">Last updated: November 2026</p>
+      <p className="text-ink-faint mt-3 text-xs">Last updated: December 2026</p>
 
       <Section title="1. Controller">
         <p>
@@ -67,9 +68,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           For reach measurement we use Vercel Web Analytics, a cookieless method
-          that records only aggregated, anonymized page views (Art. 6(1)(f)
-          GDPR). No cross-device profiles are built and no IP addresses are
-          stored.
+          that records anonymized page views and clicks on Book a demo buttons,
+          including the clicked button’s placement on the site, for aggregated
+          statistics (Art. 6(1)(f) GDPR). No cross-device profiles are built and
+          no IP addresses are stored.
         </p>
       </Section>
 
@@ -187,6 +189,39 @@ export default function PrivacyPolicyPage() {
         </p>
       </Section>
 
+      {/* Shown from the enable release on. The follow-up PR after enabling
+          drops this condition, so the section stays even if the kill switch
+          is used later: trial records outlive the offer. */}
+      {reverseTrialEnabled() && (
+        <Section title="5a. Free Pro trial">
+          <p>
+            Workspaces that never had a paid plan can try Pro free for 14 days,
+            once per Microsoft Entra tenant. To make sure each tenant gets the
+            trial only once, we keep one record per tenant: a keyed one-way hash
+            (HMAC) of the tenant ID, when the trial started and ends, whether
+            and when it was extended or ended early, and whether it started at
+            the first sync or at a sign-in or visit. This record contains no
+            names, email addresses or the tenant ID itself, and it is not linked
+            to a workspace, so it stays when a workspace is deleted. We keep it
+            for as long as the service runs, also after we stop offering the
+            trial, because deleting it would let the same tenant start another
+            one. The legal basis is our legitimate interest in offering the
+            trial once per organization (Art. 6(1)(f) GDPR).
+          </p>
+          <p>
+            Owners and admins of the workspace receive at most five emails about
+            the trial: when it starts, five days before the end, on the last day
+            and after it ends. Each email has an unsubscribe link, and the
+            emails can be switched off under Settings. The weekly digest may
+            mention the trial once before it starts, while it runs and for 30
+            days after it ends. Each trial email is logged with its recipient
+            address so it is not sent twice. When a trial starts, we receive an
+            internal notice with the workspace ID, how the trial started and its
+            end date, and no names or email addresses.
+          </p>
+        </Section>
+      )}
+
       <Section title="6. Support conversations">
         <p>
           Messages and contact details you choose to provide through the support
@@ -201,6 +236,50 @@ export default function PrivacyPolicyPage() {
         <p>
           Contact {SUPPORT_EMAIL} for questions about or deletion of your
           support request.
+        </p>
+      </Section>
+
+      <Section title="6a. Demo booking">
+        <p>
+          The demo booking buttons on this website open a scheduling calendar
+          from Cal.com, Inc. (USA) in a dialog. The calendar loads only after
+          you click a demo booking button. Before that, no data is sent to
+          Cal.com. Without JavaScript, the button opens Cal.com directly. See
+          our{" "}
+          <a
+            href="/cookies"
+            className="hover:text-ink underline underline-offset-4"
+          >
+            Cookie Policy
+          </a>{" "}
+          for details about the cookie the calendar sets.
+        </p>
+        <p>
+          When you book, Cal.com processes your name, email address, the booking
+          details you enter (your chosen time and any notes), and technically
+          necessary data such as your IP address on our behalf to schedule the
+          demo call and send a confirmation. We use this data only to schedule
+          and hold the demo call.
+        </p>
+        <p>
+          The legal basis is Art. 6(1)(b) GDPR (steps taken at your request
+          prior to entering into a contract).
+        </p>
+        <p>
+          Cal.com is a US company, so data may be processed in the United
+          States. A data processing agreement is in place with Cal.com. Cal.com
+          is certified under the EU-U.S. Data Privacy Framework, and the EU
+          Standard Contractual Clauses apply where the framework does not cover
+          a transfer. For more information, see{" "}
+          <a
+            href="https://cal.com/privacy"
+            className="hover:text-ink underline underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Cal.com&apos;s privacy policy
+          </a>
+          .
         </p>
       </Section>
 

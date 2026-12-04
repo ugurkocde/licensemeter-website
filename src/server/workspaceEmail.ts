@@ -10,6 +10,7 @@ import {
   joinApprovedHtml,
   joinDeclinedHtml,
   joinRequestHtml,
+  reclaimRequestHtml,
   sendEmail,
   workspaceDeletedHtml,
 } from "~/server/email";
@@ -40,7 +41,7 @@ export type EmailRecipient =
  */
 export const workspaceEmailRecipients = async (
   tenantId: string,
-  job?: SharedEmailJob,
+  job?: SharedEmailJob | "trial",
 ): Promise<{ recipients: EmailRecipient[]; optedOut: number }> => {
   const rows = await db.query.memberships.findMany({
     where: and(
@@ -49,7 +50,14 @@ export const workspaceEmailRecipients = async (
       // Only signed-in members receive workspace notices; exclude pending invites.
       isNotNull(memberships.oid),
     ),
-    columns: { id: true, email: true, digestOptOut: true, reportOptOut: true },
+    columns: {
+      id: true,
+      email: true,
+      digestOptOut: true,
+      reportOptOut: true,
+      renewalOptOut: true,
+      trialOptOut: true,
+    },
   });
   const seen = new Set<string>();
   const recipients: EmailRecipient[] = [];
@@ -63,11 +71,17 @@ export const workspaceEmailRecipients = async (
         ? row.digestOptOut
         : job === "report"
           ? row.reportOptOut
-          : false;
+          : job === "renewal"
+            ? row.renewalOptOut
+            : job === "trial"
+              ? row.trialOptOut
+              : false;
     if (out) optedOut++;
     else recipients.push({ kind: "membership", membershipId: row.id, email });
   }
-  const shared = job ? await sharedRecipient(tenantId, job) : null;
+  // The trial emails are about buying a plan: owners and admins only.
+  const shared =
+    job && job !== "trial" ? await sharedRecipient(tenantId, job) : null;
   if (shared && !seen.has(shared.toLowerCase())) {
     recipients.push({ kind: "shared", email: shared });
   }
@@ -196,5 +210,43 @@ export const sendJoinDeclined = async (
       html: joinDeclinedHtml({ tenantName: name, appUrl: siteUrl() }),
     },
     "join-declined",
+  );
+};
+
+/**
+ * Tells the other owners and admins that a reclaim request needs approval.
+ * The requester is left out: they cannot approve it. Never throws.
+ */
+export const sendReclaimRequestNotice = async (
+  tenant: Tenant,
+  request: {
+    id: string;
+    requesterEmail: string;
+    users: number;
+    seats: number;
+    monthly: string;
+  },
+): Promise<void> => {
+  if (!emailEnabled() || tenant.isDemo) return;
+  const name = workspaceLabel(tenant);
+  const to = (await workspaceAdminEmails(tenant.id)).filter(
+    (email) => email.toLowerCase() !== request.requesterEmail.toLowerCase(),
+  );
+  await sendToEach(
+    to,
+    {
+      subject: `License reclaim waiting for approval: ${name}`,
+      html: reclaimRequestHtml({
+        tenantName: name,
+        users: request.users,
+        seats: request.seats,
+        monthly: request.monthly,
+        // The workspace travels in the link, so an admin whose active
+        // workspace is another one can switch to it from the page.
+        requestPath: `/app/reclaim/requests/${request.id}?workspace=${tenant.id}`,
+        appUrl: siteUrl(),
+      }),
+    },
+    "reclaim-request",
   );
 };

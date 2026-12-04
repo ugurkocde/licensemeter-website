@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
 
+import { ConsentApprovalPanel } from "~/components/workspace/ConsentApprovalPanel";
 import { ConnectPoller } from "~/components/workspace/ConnectPoller";
 import {
   MicrosoftByoForm,
@@ -13,9 +14,17 @@ import { MICROSOFT_CONNECTOR } from "~/lib/connectors";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { fmtDate } from "~/lib/format";
 import { hasRole, requireAccess } from "~/server/access";
+import {
+  approvalLink,
+  detectConsentStalls,
+  findApprovalLinkToken,
+  handoffConfigured,
+} from "~/server/consentState";
 import { db } from "~/server/db";
 import { msConnections } from "~/server/db/schema";
 import { loadAccessLoss, type AccessLossCause } from "~/server/msAccessLoss";
+
+import { requestApprovalLink, revokeApprovalLink } from "./approvalAction";
 
 export const metadata = { title: "Microsoft 365 connector" };
 // BYO connect action syncs in after(); same 300s budget as other sync paths.
@@ -77,8 +86,7 @@ const SetupOptions = ({
           Settings
         </Link>
         . They sign in with their own account and grant the consent from this
-        page. A forwarded link does not work: the consent has to finish in the
-        session that started it.
+        page.
       </p>
     </div>
 
@@ -145,22 +153,23 @@ const SupportLink = () => (
 /** Heading and explanation per cause; see loadAccessLoss for the causes. */
 const ACCESS_LOST_COPY: Record<
   AccessLossCause,
-  { title: string; until: string; why: string }
+  { title: string; syncStatus: string; why: string }
 > = {
   consent: {
     title:
-      "Microsoft no longer accepts LicenseMeter\u2019s access to this tenant",
-    until: "access is restored",
+      "Admin consent for LicenseMeter is missing or was removed in your tenant",
+    syncStatus:
+      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week.",
     why: "This usually means the LicenseMeter Connector app was removed from Enterprise applications in Microsoft Entra, or its admin consent was revoked.",
   },
   connector: {
     title: "LicenseMeter could not sign in to Microsoft for this workspace",
-    until: "this is fixed",
+    syncStatus: "The nightly sync is failing until this is fixed.",
     why: "The problem is with LicenseMeter\u2019s own connector credential, not your tenant, so nothing needs to change in Microsoft Entra.",
   },
   unknown: {
     title: "LicenseMeter could not sign in to Microsoft for this workspace",
-    until: "this is fixed",
+    syncStatus: "The nightly sync is failing until this is fixed.",
     why: "Microsoft rejected the sign-in, and the recent sync history does not show why.",
   },
 };
@@ -191,14 +200,15 @@ const AccessLostNotice = ({
       <div className="flex flex-col gap-1">
         <p className="text-danger-text font-medium">{copy.title}</p>
         <p className="text-ink-soft">
-          The nightly sync stops until {copy.until}
+          {copy.syncStatus}
           {lastSyncedAt ? (
             <>
-              ; the figures shown are from the last successful sync on{" "}
-              {fmtDate(lastSyncedAt)}
+              {" "}
+              The figures shown are from the last successful sync on{" "}
+              {fmtDate(lastSyncedAt)}.
             </>
-          ) : null}
-          . {copy.why}
+          ) : null}{" "}
+          {copy.why}
         </p>
       </div>
       {cause !== "consent" ? (
@@ -216,16 +226,17 @@ const AccessLostNotice = ({
             </ButtonAnchor>
           </div>
           <p className="text-ink-faint text-xs">
-            Needs a Global Administrator or Privileged Role Administrator of
-            this tenant. Your workspace, prices and settings stay as they are,
+            A Global Administrator or Privileged Role Administrator can grant it
+            again here. Your workspace, prices and settings stay as they are,
             and a fresh sync starts right after. If the consent fails or the
             sync still does not resume, <SupportLink />.
           </p>
         </div>
       ) : (
         <p className="text-ink-soft">
-          Ask a workspace admin who is a Global Administrator of this tenant to
-          grant admin consent again on this page.
+          Ask a workspace admin who is a Global Administrator or Privileged Role
+          Administrator of this tenant to grant admin consent again on this
+          page.
         </p>
       )}
     </div>
@@ -248,11 +259,28 @@ export default async function MicrosoftConnectorPage({
   const conn = await db.query.msConnections.findFirst({
     where: eq(msConnections.tenantId, ctx.tenant.id),
   });
+  const usageReportUnavailable =
+    ctx.tenant.usageReportUnavailable ??
+    ctx.tenant.activitySignal === "unknown";
   const lostAccess =
     conn?.mode === "managed" && conn.lastVerifyError
       ? await loadAccessLoss(ctx.tenant.id)
       : null;
   const byoEnabled = byoConnectorEnabled();
+  const showApproval =
+    !conn &&
+    !ctx.tenant.tid &&
+    !ctx.tenant.isDemo &&
+    isAdmin &&
+    handoffConfigured();
+  const approvalToken = showApproval
+    ? await findApprovalLinkToken(ctx.tenant.id)
+    : undefined;
+  const stalled =
+    showApproval &&
+    ((error === "approval_required" &&
+      sp.approvalWorkspace === ctx.tenant.id) ||
+      (await detectConsentStalls(ctx.tenant.id)).length > 0);
   const connectorConfigured = Boolean(env.CONNECTOR_CLIENT_ID);
   const scanConfigured = Boolean(env.AUTH_MICROSOFT_ENTRA_ID_ID);
   // Why a failed first sync cannot be retried from the poller, if it cannot.
@@ -317,6 +345,54 @@ export default async function MicrosoftConnectorPage({
       )}
 
       <div className="rise rise-3 flex flex-col gap-6">
+        {showApproval && (stalled || approvalToken) && (
+          <ConsentApprovalPanel
+            initialLink={
+              approvalToken
+                ? {
+                    token: approvalToken,
+                    link: approvalLink(approvalToken),
+                  }
+                : null
+            }
+            createLink={requestApprovalLink.bind(null, ctx.tenant.id)}
+            revokeLink={revokeApprovalLink.bind(null, ctx.tenant.id)}
+          />
+        )}
+        {ctx.tenant.concealedNames && (
+          <Card title="Microsoft 365 conceals names in usage reports">
+            <div className="text-ink-soft flex flex-col gap-2 text-sm">
+              <p>
+                {ctx.tenant.hasP1
+                  ? "Sign-in activity still supports per-user inactivity findings. Concealed names hide each user’s workload activity."
+                  : "LicenseMeter can’t match report activity to individual users while names are concealed."}
+              </p>
+              <p>
+                A Global Administrator can open the Microsoft 365 admin center
+                and go to{" "}
+                <strong>
+                  Settings &gt; Org settings &gt; Services &gt; Reports
+                </strong>
+                . Clear{" "}
+                <strong>
+                  Display concealed user, group, and site names in all reports
+                </strong>{" "}
+                and save. The next nightly or manual sync picks up the change.
+              </p>
+            </div>
+          </Card>
+        )}
+        {usageReportUnavailable && (
+          <Card title="Microsoft 365 usage data is unavailable">
+            <p className="text-ink-soft text-sm">
+              LicenseMeter keeps the last known workload activity when
+              available.{" "}
+              {ctx.tenant.hasP1
+                ? "Per-user inactivity findings continue to update using sign-in activity."
+                : "Inactivity findings are carried forward until report data is available again."}
+            </p>
+          </Card>
+        )}
         <Card title="Connection">
           {ctx.tenant.isDemo ? (
             <div className="flex flex-col gap-4">

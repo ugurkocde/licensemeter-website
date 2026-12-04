@@ -145,8 +145,99 @@
     {
       "idx": 20,
       "version": "7",
-      "when": 1794485324085,
-      "tag": "0020_connection_generation",
+      "when": 1795520240723,
+      "tag": "0020_usage_report_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795564189576,
+      "tag": "0021_consent_state_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795729387384,
+      "tag": "0022_savings_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795791917946,
+      "tag": "0023_renewal_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795811309715,
+      "tag": "0024_renewal_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795818828338,
+      "tag": "0025_exec_report_share_and_recipients",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795869139819,
+      "tag": "0026_reclaim_connection",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795870812012,
+      "tag": "0027_reclaim_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795878460146,
+      "tag": "0028_reclaim_ids_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795968052381,
+      "tag": "0029_workspace_trials",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795974331216,
+      "tag": "0030_trial_emails",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796163921235,
+      "tag": "0031_saas_seat_assigned_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796392691619,
+      "tag": "0032_pending_checkouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796407976332,
+      "tag": "0033_connection_generation",
       "breakpoints": true
     }
   ]

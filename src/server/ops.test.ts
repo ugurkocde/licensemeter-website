@@ -1,9 +1,11 @@
 import { PGlite } from "@electric-sql/pglite";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as schema from "~/server/db/schema";
+import type * as ops from "~/server/ops";
 
 /**
  * notifyOps dedup against a real PGlite database: the cooldown claim is one
@@ -11,11 +13,12 @@ import * as schema from "~/server/db/schema";
  */
 
 let currentDb: ReturnType<typeof drizzle<typeof schema>>;
+let client: PGlite;
 
 const mocks = vi.hoisted(() => ({
   env: {
     NODE_ENV: "test",
-    ALERT_WEBHOOK_URL: "https://hooks.example.test/ops",
+    ALERT_WEBHOOK_URL: undefined as string | undefined,
     ALERT_EMAIL: undefined as string | undefined,
   },
   emailEnabled: vi.fn(() => false),
@@ -48,29 +51,37 @@ vi.mock("~/server/email", () => ({
   sendEmail: mocks.sendEmail,
 }));
 
-const { notifyOps } = await import("~/server/ops");
+let notifyOps: typeof ops.notifyOps;
+let sendDemoOpenDigest: typeof ops.sendDemoOpenDigest;
 
 const fetchMock = vi.fn((_input: string | URL | Request, _init?: RequestInit) =>
   Promise.resolve(new Response(null)),
 );
 
 beforeEach(async () => {
-  const client = new PGlite();
+  vi.resetModules();
+  ({ notifyOps, sendDemoOpenDigest } = await import("~/server/ops"));
+  client = new PGlite();
   const ddl = await generateMigration(
     generateDrizzleJson({}),
     generateDrizzleJson({ opsAlerts: schema.opsAlerts }),
   );
   for (const stmt of ddl) await client.exec(stmt);
   currentDb = drizzle(client, { schema });
-  fetchMock.mockClear();
+  fetchMock.mockReset();
   mocks.after.mockClear();
+  mocks.env.ALERT_WEBHOOK_URL = "https://hooks.example.test/ops";
+  mocks.env.ALERT_EMAIL = undefined;
+  mocks.emailEnabled.mockReset();
+  mocks.sendEmail.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("VERCEL_ENV", "");
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await client.close();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -122,6 +133,43 @@ describe("notifyOps dedup", () => {
 });
 
 describe("notifyOps delivery", () => {
+  it.each([
+    "someone opened the demo workspace",
+    "first sign-in from Microsoft tenant test-tenant",
+    "workspace test-workspace connected its Microsoft tenant, first sync starting",
+  ])("logs %s at info and still delivers it", async (message) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    mocks.env.ALERT_EMAIL = "ops@example.test";
+    mocks.emailEnabled.mockReturnValue(true);
+
+    await notifyOps(message, { logLevel: "info" });
+
+    expect(info).toHaveBeenCalledExactlyOnceWith(`[ops] ${message}`);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({ text: `LicenseMeter: ${message}` }),
+    );
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail.mock.calls[0]?.[0].html).toContain(message);
+  });
+
+  it("deduplicates keyed info notices in the logs without delivery channels", async () => {
+    mocks.env.ALERT_WEBHOOK_URL = undefined;
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const options = {
+      logLevel: "info" as const,
+      key: "notice:workspace",
+      cooldownMs: 60_000,
+    };
+    await notifyOps("workspace has a stalled consent", options);
+    await notifyOps("workspace has a stalled consent", options);
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      "[ops] workspace has a stalled consent",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("hands the delivery to after() inside a request scope", async () => {
     mocks.after.mockImplementationOnce(() => undefined);
     const pending = notifyOps("sync FAILED");
@@ -133,6 +181,7 @@ describe("notifyOps delivery", () => {
 
   it("still delivers when after() is unavailable", async () => {
     await notifyOps("sync FAILED");
+    expect(console.error).toHaveBeenCalledWith("[ops] sync FAILED");
     expect(mocks.after).toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -175,6 +224,268 @@ describe("notifyOps delivery", () => {
       mocks.emailEnabled.mockReturnValue(false);
       mocks.sendEmail.mockClear();
     }
+  });
+});
+
+describe("daily demo open digest", () => {
+  const recordOpen = () =>
+    notifyOps("someone opened the demo workspace", {
+      key: "demo-session",
+      countForDigest: true,
+    });
+  const digestRow = eq(schema.opsAlerts.key, "daily-digest:demo-session");
+  const readDigest = async () => {
+    const [row] = await currentDb
+      .select()
+      .from(schema.opsAlerts)
+      .where(digestRow);
+    return row;
+  };
+  const useEmail = () => {
+    mocks.env.ALERT_EMAIL = "ops@example.test";
+    mocks.emailEnabled.mockReturnValue(true);
+  };
+  const moveClaimBackOneDay = () =>
+    currentDb
+      .update(schema.opsAlerts)
+      .set({
+        lastSentAt: sql`${schema.opsAlerts.lastSentAt} - interval '24 hours'`,
+      })
+      .where(digestRow);
+  const webhookText = (index: number) =>
+    (
+      JSON.parse(fetchMock.mock.calls[index]![1]?.body as string) as {
+        text: string;
+      }
+    ).text;
+
+  it("does not deliver or record a digest event without a key", async () => {
+    await notifyOps("someone opened the demo workspace", {
+      countForDigest: true,
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "[ops] digest event requires a key",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(currentDb.select().from(schema.opsAlerts)).resolves.toEqual(
+      [],
+    );
+  });
+
+  it("counts overlapping demo notifications and sends one digest for repeated cron calls in PGlite", async () => {
+    await Promise.all(Array.from({ length: 7 }, recordOpen));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      "[ops] someone opened the demo workspace",
+    );
+
+    await Promise.all(Array.from({ length: 5 }, sendDemoOpenDigest));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(webhookText(0)).toBe(
+      "LicenseMeter: Demo workspace opened 7 times since tracking began",
+    );
+    const row = await readDigest();
+    expect(row?.suppressedCount).toBe(0);
+    expect(row?.lastSentAt.toISOString()).toMatch(/T05:00:00\.000Z$/);
+  });
+
+  it("keeps new opens for the next 24-hour window", async () => {
+    await recordOpen();
+    await sendDemoOpenDigest();
+    await recordOpen();
+    await sendDemoOpenDigest();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await moveClaimBackOneDay();
+    await sendDemoOpenDigest();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(webhookText(1)).toBe(
+      "LicenseMeter: Demo workspace opened 1 time since the last digest",
+    );
+  });
+
+  it("accounts for an open queued alongside repeated digest calls in PGlite", async () => {
+    await recordOpen();
+    await Promise.all([
+      sendDemoOpenDigest(),
+      recordOpen(),
+      sendDemoOpenDigest(),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sentCount = Number(/opened (\d+)/.exec(webhookText(0))?.[1]);
+    const row = await readDigest();
+    expect(sentCount + row!.suppressedCount).toBe(2);
+  });
+
+  it.each([
+    [
+      "the webhook rejects",
+      () => fetchMock.mockRejectedValueOnce(new Error("offline")),
+    ],
+    [
+      "the webhook returns HTTP 500",
+      () =>
+        fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 })),
+    ],
+    [
+      "Resend throws",
+      () => {
+        mocks.env.ALERT_WEBHOOK_URL = undefined;
+        useEmail();
+        mocks.sendEmail.mockRejectedValueOnce(new Error("Resend unavailable"));
+      },
+    ],
+    [
+      "Resend returns false",
+      () => {
+        mocks.env.ALERT_WEBHOOK_URL = undefined;
+        useEmail();
+        mocks.sendEmail.mockResolvedValueOnce(false);
+      },
+    ],
+  ])(
+    "restores the count and prior window when %s",
+    async (_failure, configure) => {
+      await Promise.all([recordOpen(), recordOpen()]);
+      const previousSentAt = new Date("2000-01-01T05:00:00Z");
+      await currentDb
+        .update(schema.opsAlerts)
+        .set({ lastSentAt: previousSentAt })
+        .where(digestRow);
+      configure();
+      await sendDemoOpenDigest();
+
+      expect(console.error).toHaveBeenCalledWith(
+        "[ops] digest delivery failed",
+      );
+      expect(await readDigest()).toMatchObject({
+        suppressedCount: 2,
+        lastSentAt: previousSentAt,
+      });
+      await sendDemoOpenDigest();
+      expect((await readDigest())?.suppressedCount).toBe(0);
+    },
+  );
+
+  it("adds failed delivery counts to opens recorded while it was sending", async () => {
+    await recordOpen();
+    fetchMock.mockImplementationOnce(async () => {
+      await recordOpen();
+      return new Response(null, { status: 500 });
+    });
+    await sendDemoOpenDigest();
+    expect(await readDigest()).toMatchObject({
+      suppressedCount: 2,
+      lastSentAt: new Date(0),
+    });
+  });
+
+  it("restores the count without overwriting a newer window claim", async () => {
+    await recordOpen();
+    const newerWindow = new Date("2100-01-01T05:00:00Z");
+    fetchMock.mockImplementationOnce(async () => {
+      await currentDb
+        .update(schema.opsAlerts)
+        .set({ lastSentAt: newerWindow })
+        .where(digestRow);
+      return new Response(null, { status: 500 });
+    });
+    await sendDemoOpenDigest();
+    expect(await readDigest()).toMatchObject({
+      suppressedCount: 1,
+      lastSentAt: newerWindow,
+    });
+  });
+
+  it("keeps counting without claiming when no alert channels are configured", async () => {
+    mocks.env.ALERT_WEBHOOK_URL = undefined;
+    await recordOpen();
+    await sendDemoOpenDigest();
+    await recordOpen();
+    expect(await readDigest()).toMatchObject({
+      suppressedCount: 2,
+      lastSentAt: new Date(0),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("neither counts nor claims in a preview deployment", async () => {
+    await recordOpen();
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await recordOpen();
+    await sendDemoOpenDigest();
+    expect(await readDigest()).toMatchObject({
+      suppressedCount: 1,
+      lastSentAt: new Date(0),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("delivers through email alone with a digest subject and body", async () => {
+    mocks.env.ALERT_WEBHOOK_URL = undefined;
+    useEmail();
+    await recordOpen();
+    await currentDb
+      .update(schema.opsAlerts)
+      .set({ lastSentAt: new Date("2000-01-01T05:00:00Z") })
+      .where(digestRow);
+    await recordOpen();
+    await sendDemoOpenDigest();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    const { subject, html } = mocks.sendEmail.mock.calls[0]![0];
+    expect(subject).toBe(
+      "LicenseMeter: demo workspace opened 2 times since the last digest",
+    );
+    expect(html).toContain(
+      "Demo workspace opened 2 times since the last digest",
+    );
+    expect(html).not.toContain("Sync failures and crashes");
+    expect((await readDigest())?.suppressedCount).toBe(0);
+  });
+
+  it("keeps the claim when one channel accepts the digest", async () => {
+    useEmail();
+    mocks.sendEmail.mockRejectedValueOnce(new Error("Resend unavailable"));
+    await recordOpen();
+    await sendDemoOpenDigest();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    expect((await readDigest())?.suppressedCount).toBe(0);
+  });
+
+  it("sends nothing on empty days and ignores legacy and other ops keys", async () => {
+    await notifyOps("legacy demo alert", {
+      key: "demo-session",
+      cooldownMs: 60_000,
+    });
+    await notifyOps("legacy demo alert", {
+      key: "demo-session",
+      cooldownMs: 60_000,
+    });
+    await sendDemoOpenDigest();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await recordOpen();
+    await notifyOps("sync FAILED", { key: "sync:t1", cooldownMs: 60_000 });
+    await notifyOps("sync FAILED", { key: "sync:t1", cooldownMs: 60_000 });
+    await sendDemoOpenDigest();
+    expect(webhookText(1)).toBe("LicenseMeter: sync FAILED");
+    expect(webhookText(2)).toBe(
+      "LicenseMeter: Demo workspace opened 1 time since tracking began",
+    );
+
+    await moveClaimBackOneDay();
+    await sendDemoOpenDigest();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const [sync] = await currentDb
+      .select()
+      .from(schema.opsAlerts)
+      .where(eq(schema.opsAlerts.key, "sync:t1"));
+    expect(sync?.suppressedCount).toBe(1);
   });
 });
 
@@ -237,3 +548,94 @@ describe("redactForOps", () => {
     );
   });
 });
+
+it("bounds alert sends when database dedup is unavailable", async () => {
+  vi.spyOn(currentDb, "insert").mockImplementation(() => {
+    throw new Error("Database unavailable");
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const options = { key: "pool-outage", cooldownMs: 60_000 };
+    await notifyOps("Pool unavailable", options);
+    await notifyOps("Pool unavailable again", options);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await notifyOps("Other failure", { ...options, key: "other-failure" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(60_000);
+    await notifyOps("Pool unavailable", options);
+    expect(fetchMock.mock.lastCall?.[1]?.body).toContain(
+      "1 similar suppressed",
+    );
+
+    for (let index = 0; index < 10; index++) await notifyOps("Unkeyed alert");
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    await notifyOps("New keyed alert", { ...options, key: "rate-limited" });
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+
+    vi.advanceTimersByTime(15 * 60_000);
+    await notifyOps("New keyed alert", { ...options, key: "rate-limited" });
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the cooldown of a database-path send when dedup then fails", async () => {
+  const options = { key: "flapping", cooldownMs: 60_000 };
+  await notifyOps("Pool unavailable", options);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  vi.spyOn(currentDb, "insert").mockImplementation(() => {
+    throw new Error("Database unavailable");
+  });
+  await notifyOps("Pool unavailable", options);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("does not claim a cooldown for an alert the send limit rejects", async () => {
+  for (let index = 0; index < 9; index++) await notifyOps("Unkeyed alert");
+  expect(fetchMock).toHaveBeenCalledTimes(9);
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const options = { cooldownMs: 30 * 60_000 };
+    await Promise.all([
+      notifyOps("First", { ...options, key: "first" }),
+      notifyOps("Second", { ...options, key: "second" }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+
+    // The rejected alert left no claim behind, so it sends once there is room.
+    vi.advanceTimersByTime(15 * 60_000);
+    await notifyOps("Second", { ...options, key: "second" });
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("records a database-path send even when the local cooldown map is full", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const options = { cooldownMs: 24 * 60 * 60_000 };
+    // 256 distinct keys through the healthy path, 10 per send window.
+    for (let index = 0; index < 256; index++) {
+      if (index > 0 && index % 10 === 0) vi.advanceTimersByTime(15 * 60_000);
+      await notifyOps("Sync failed", { ...options, key: `fill-${index}` });
+    }
+    vi.advanceTimersByTime(15 * 60_000);
+    await notifyOps("Pool unavailable", { ...options, key: "late" });
+    const sent = fetchMock.mock.calls.length;
+    expect(sent).toBe(257);
+
+    vi.spyOn(currentDb, "insert").mockImplementation(() => {
+      throw new Error("Database unavailable");
+    });
+    await notifyOps("Pool unavailable", { ...options, key: "late" });
+    expect(fetchMock).toHaveBeenCalledTimes(sent);
+  } finally {
+    vi.useRealTimers();
+  }
+}, 60_000);

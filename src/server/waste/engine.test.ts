@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { UserLicense } from "~/server/types";
 import {
   analyzeWaste,
+  assignedSeatsOf,
+  billedSeatsOf,
+  COPILOT_BUSINESS_SKU_ID,
   COPILOT_SKU_ID,
   isShelfwareExempt,
   purchasedSeatsOf,
-  spendSeatsOf,
+  paidSeatsOf,
   unpricedSkuCount,
   userLicensePricing,
   type WasteInput,
@@ -45,7 +48,23 @@ const user = (overrides: Partial<WasteUser>): WasteUser => ({
 const run = (overrides: Partial<WasteInput>) =>
   analyzeWaste({
     users: [],
-    skus: [],
+    skus: Object.keys(overrides.prices ?? PRICES).map((skuId) => {
+      const count =
+        overrides.users?.filter((user) =>
+          user.licenses.some((license) => license.skuId === skuId),
+        ).length ?? 0;
+      const seats =
+        count ||
+        (skuId === COPILOT_SKU_ID
+          ? (overrides.copilotAggregate?.totalCount ?? 0)
+          : 0);
+      return {
+        skuId,
+        skuPartNumber: "PRODUCT",
+        prepaidEnabled: seats,
+        consumedUnits: seats,
+      };
+    }),
     prices: PRICES,
     now: NOW,
     activitySignal: "full",
@@ -135,7 +154,10 @@ describe("inactive_90d", () => {
   it("flags users inactive for more than 90 days", () => {
     const findings = run({ users: [user({ lastActivity: daysAgo(91) })] });
     expect(findings.map((f) => f.rule)).toEqual(["inactive_90d"]);
-    expect(findings[0]!.detail.inactiveDays).toBe(91);
+    expect(findings[0]!.detail).toMatchObject({
+      inactiveDays: 91,
+      inactiveThresholdDays: 90,
+    });
   });
 
   it("does not flag at exactly 90 days or below", () => {
@@ -171,6 +193,14 @@ describe("inactive_90d", () => {
 });
 
 describe("copilot_unused", () => {
+  const businessPrices = { [COPILOT_BUSINESS_SKU_ID]: 1800 };
+  const copilotSku = (skuId: string, seats: number) => ({
+    skuId,
+    skuPartNumber: "COPILOT",
+    prepaidEnabled: seats,
+    consumedUnits: seats,
+  });
+
   it("flags copilot seats with no usage", () => {
     const findings = run({
       users: [user({ licenses: [lic(E3), lic(COPILOT_SKU_ID)] })],
@@ -201,6 +231,47 @@ describe("copilot_unused", () => {
     expect(recent).toHaveLength(0);
   });
 
+  it("flags the idle Copilot Business seat and skips the active seat", () => {
+    const licenses = [lic(COPILOT_BUSINESS_SKU_ID)];
+    const findings = run({
+      prices: businessPrices,
+      users: [
+        user({ licenses }),
+        user({ graphId: "active", licenses, copilotLastActivity: daysAgo(2) }),
+      ],
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      rule: "copilot_unused",
+      skuId: COPILOT_BUSINESS_SKU_ID,
+      dedupeKey: `copilot_unused|u-1|${COPILOT_BUSINESS_SKU_ID}`,
+      monthlyImpactCents: 1800,
+    });
+  });
+
+  it("flags both idle Copilot SKUs and evaluates activity once per user", () => {
+    const evaluated: string[] = [];
+    const findings = run({
+      prices: { ...PRICES, ...businessPrices },
+      users: [
+        user({ licenses: [lic(COPILOT_SKU_ID), lic(COPILOT_BUSINESS_SKU_ID)] }),
+      ],
+      onActivityEvaluated: (user, rule) => {
+        if (rule === "copilot_unused") evaluated.push(user.graphId);
+      },
+    });
+    expect(
+      findings.map(({ skuId, monthlyImpactCents }) => [
+        skuId,
+        monthlyImpactCents,
+      ]),
+    ).toEqual([
+      [COPILOT_SKU_ID, 2810],
+      [COPILOT_BUSINESS_SKU_ID, 1800],
+    ]);
+    expect(evaluated).toEqual(["u-1"]);
+  });
+
   it("computes aggregate copilot impact when identities are concealed", () => {
     const findings = run({
       copilotSignal: "aggregate",
@@ -209,12 +280,139 @@ describe("copilot_unused", () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]!.monthlyImpactCents).toBe(5 * 2810);
   });
+
+  it("prices concealed Copilot Business seats after accounting for a disabled user", () => {
+    const findings = run({
+      prices: businessPrices,
+      skus: [copilotSku(COPILOT_BUSINESS_SKU_ID, 10)],
+      users: [
+        user({
+          accountEnabled: false,
+          licenses: [lic(COPILOT_BUSINESS_SKU_ID)],
+        }),
+      ],
+      copilotSignal: "aggregate",
+      copilotAggregate: { inactiveCount: 5, totalCount: 10 },
+    });
+    expect(
+      findings.find((finding) => finding.rule === "copilot_unused"),
+    ).toMatchObject({
+      skuId: COPILOT_BUSINESS_SKU_ID,
+      dedupeKey: `copilot_unused|aggregate|${COPILOT_BUSINESS_SKU_ID}`,
+      detail: { pricedInactiveCount: 4 },
+      monthlyImpactCents: 4 * 1800,
+    });
+  });
+
+  it("uses the lowest assigned Copilot price and prefers enterprise on a seat-count tie", () => {
+    const findings = run({
+      prices: { ...PRICES, ...businessPrices },
+      skus: [
+        copilotSku(COPILOT_BUSINESS_SKU_ID, 5),
+        copilotSku(COPILOT_SKU_ID, 5),
+      ],
+      copilotSignal: "aggregate",
+      copilotAggregate: { inactiveCount: 8, totalCount: 10 },
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      skuId: COPILOT_SKU_ID,
+      dedupeKey: `copilot_unused|aggregate|${COPILOT_SKU_ID}`,
+      monthlyImpactCents: 8 * 1800,
+    });
+  });
+
+  it("does not count 40 priced holders again among 40 aggregate inactive seats", () => {
+    const findings = run({
+      copilotSignal: "aggregate",
+      copilotAggregate: { inactiveCount: 40, totalCount: 100 },
+      users: Array.from({ length: 40 }, (_, index) =>
+        user({
+          graphId: `disabled-${index}`,
+          accountEnabled: false,
+          licenses: [lic(COPILOT_SKU_ID)],
+        }),
+      ),
+      skus: [
+        {
+          skuId: COPILOT_SKU_ID,
+          skuPartNumber: "COPILOT",
+          prepaidEnabled: 100,
+          consumedUnits: 100,
+        },
+      ],
+    });
+    expect(
+      findings.filter((row) => row.rule === "disabled_account_with_license"),
+    ).toHaveLength(40);
+    expect(
+      findings.find((row) => row.rule === "copilot_unused")?.monthlyImpactCents,
+    ).toBe(0);
+    expect(findings.reduce((sum, row) => sum + row.monthlyImpactCents, 0)).toBe(
+      40 * 2810,
+    );
+  });
+
+  it.each([
+    [5, 1],
+    [2, 0],
+  ])(
+    "conservatively prices %i concealed inactive seats after user findings",
+    (inactiveCount, pricedInactiveCount) => {
+      const licenses = [lic(COPILOT_SKU_ID)];
+      const findings = run({
+        copilotSignal: "aggregate",
+        copilotAggregate: { inactiveCount, totalCount: 10 },
+        users: [
+          user({ graphId: "disabled", accountEnabled: false, licenses }),
+          user({ graphId: "guest", userType: "Guest", licenses }),
+          user({ graphId: "never-active", lastActivity: null, licenses }),
+          user({ graphId: "inactive", lastActivity: daysAgo(100), licenses }),
+          user({ graphId: "active", licenses }),
+          user({ graphId: "without-copilot", accountEnabled: false }),
+        ],
+      });
+      expect(findings.filter((f) => f.rule !== "copilot_unused")).toHaveLength(
+        5,
+      );
+      expect(findings.find((f) => f.rule === "copilot_unused")).toMatchObject({
+        detail: { inactiveCount, pricedInactiveCount, totalCount: 10 },
+        monthlyImpactCents: pricedInactiveCount * 2810,
+      });
+    },
+  );
 });
 
 describe("overlapping_licenses", () => {
   const EXO_P1 = "4b9405b0-7788-4568-add1-99614e613b69";
   const E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
   const PBI = "f8a1db68-be16-40ed-86d5-cb42ce701560";
+
+  const E1 = "18181a46-0d4e-45cd-891e-60aabd171b4e";
+  const PLANNER = "b737dad2-2f6c-4c65-90e3-ca563267e8b9";
+
+  it.each([
+    { suite: [PLANNER], standalone: [], expected: false },
+    { suite: [PLANNER], standalone: [PLANNER.toUpperCase()], expected: true },
+    { suite: [], standalone: [], expected: true },
+  ])(
+    "checks E1 overlap with suite plans $suite and standalone plans $standalone disabled",
+    ({ suite, standalone, expected }) => {
+      const findings = run({
+        users: [
+          user({
+            licenses: [
+              { ...lic(E3), disabledPlans: suite },
+              { ...lic(E1), disabledPlans: standalone },
+            ],
+          }),
+        ],
+      });
+      expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(
+        expected,
+      );
+    },
+  );
 
   it("prices the redundant standalone next to a suite", () => {
     const findings = run({
@@ -223,6 +421,57 @@ describe("overlapping_licenses", () => {
     });
     expect(findings.map((f) => f.rule)).toEqual(["overlapping_licenses"]);
     expect(findings[0]!.monthlyImpactCents).toBe(370);
+  });
+
+  it.each([
+    ["efb87545-963c-4e0d-99df-69c6916d9eb0", false], // EXCHANGE_S_ENTERPRISE
+    ["57ff2da0-773e-42df-b2af-ffb7a2317929", true], // TEAMS1
+    [PLANNER, true],
+  ])(
+    "uses the suite's disabled plan %s to decide Exchange overlap",
+    (plan, expected) => {
+      const findings = run({
+        users: [
+          user({
+            licenses: [{ ...lic(E3), disabledPlans: [plan] }, lic(EXO_P1)],
+          }),
+        ],
+      });
+      expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(
+        expected,
+      );
+    },
+  );
+
+  it("does not infer coverage for an unmapped SKU in a suite with disabled plans", () => {
+    const findings = run({
+      users: [
+        user({
+          licenses: [
+            { ...lic(E3), disabledPlans: ["unknown-plan"] },
+            lic("unknown-sku"),
+          ],
+        }),
+      ],
+    });
+    expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(false);
+  });
+
+  it("requires Teams to cover an Office 365 E1 bundle", () => {
+    const findings = run({
+      users: [
+        user({
+          licenses: [
+            {
+              ...lic(E3),
+              disabledPlans: ["57ff2da0-773e-42df-b2af-ffb7a2317929"],
+            },
+            lic(E1),
+          ],
+        }),
+      ],
+    });
+    expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(false);
   });
 
   it("collects multiple redundant SKUs under one finding", () => {
@@ -331,12 +580,6 @@ describe("shelfware", () => {
           prepaidEnabled: 10_000,
           consumedUnits: 1,
         },
-        {
-          skuId: "capacity-sku",
-          skuPartNumber: "SOME_FUTURE_CAPACITY_SKU",
-          prepaidEnabled: 50_000,
-          consumedUnits: 3,
-        },
       ],
     });
     expect(findings).toHaveLength(0);
@@ -372,37 +615,91 @@ describe("purchasedSeatsOf", () => {
     expect(seats).toBe(26);
   });
 
-  it("drops capacity-style allotments at or above the threshold", () => {
-    expect(
-      purchasedSeatsOf([
-        { skuPartNumber: "SPE_E5", prepaidEnabled: 100 },
-        { skuPartNumber: "SOME_FUTURE_CAPACITY_SKU", prepaidEnabled: 50_000 },
-      ]),
-    ).toBe(100);
-  });
+  it.each([4_999, 5_000, 50_000])(
+    "counts a paid SKU with %i seats",
+    (seats) => {
+      const sku = {
+        skuId: E3,
+        skuPartNumber: "SPE_E3",
+        prepaidEnabled: seats,
+        consumedUnits: 0,
+      };
+      expect(purchasedSeatsOf([sku])).toBe(seats);
+      expect(run({ skus: [sku] })[0]?.monthlyImpactCents).toBe(seats * 3670);
+    },
+  );
 
   it("is zero for an empty tenant", () => {
     expect(purchasedSeatsOf([])).toBe(0);
   });
 });
 
+describe("billedSeatsOf", () => {
+  it.each([
+    ["unused paid seats", "SPE_E3", 10, 1, 0, 10],
+    ["over-assignment", "SPE_E3", 10, 12, 0, 12],
+    ["idle seats on a mixed subscription", "SPE_E3", 15, 1, 5, 10],
+    ["assigned trial seats", "SPE_E3", 15, 12, 5, 10],
+    ["trial-only subscription", "SPE_E3", 5, 5, 5, 0],
+    ["large paid SKU", "SPE_E3", 5_000, 3, 0, 5_000],
+    ["free SKU", "FLOW_FREE", 10, 1, 0, 0],
+    ["catalog capacity SKU", "WINDOWS_STORE", 1_000_000, 3, 0, 0],
+  ])(
+    "counts %s correctly",
+    (
+      _case,
+      skuPartNumber,
+      prepaidEnabled,
+      consumedUnits,
+      trialUnits,
+      expected,
+    ) => {
+      expect(
+        billedSeatsOf({
+          skuPartNumber,
+          prepaidEnabled,
+          consumedUnits,
+          trialUnits,
+        }),
+      ).toBe(expected);
+    },
+  );
+});
+
+describe("assignedSeatsOf", () => {
+  it("counts assignments on the same SKUs as the purchased total", () => {
+    const skus = [
+      { skuPartNumber: "SPE_E3", prepaidEnabled: 10, consumedUnits: 12 },
+      {
+        skuPartNumber: "EMS",
+        prepaidEnabled: 5,
+        consumedUnits: 3,
+        trialUnits: 5,
+      },
+      { skuPartNumber: "FLOW_FREE", prepaidEnabled: 10, consumedUnits: 8 },
+      {
+        skuPartNumber: "WINDOWS_STORE",
+        prepaidEnabled: 1_000_000,
+        consumedUnits: 6,
+      },
+    ];
+    expect(purchasedSeatsOf(skus)).toBe(10);
+    expect(assignedSeatsOf(skus)).toBe(15);
+  });
+});
+
 describe("isShelfwareExempt (dashboard license inventory filter)", () => {
   it("hides Microsoft's free/viral/capacity sentinels", () => {
-    expect(isShelfwareExempt("WINDOWS_STORE", 1_000_000)).toBe(true);
-    expect(isShelfwareExempt("FLOW_FREE", 10_000)).toBe(true);
+    expect(isShelfwareExempt("WINDOWS_STORE")).toBe(true);
+    expect(isShelfwareExempt("FLOW_FREE")).toBe(true);
   });
 
   it("keeps real purchased SKUs (the rows worth showing)", () => {
     // Same live 25-user tenant: EMS, Developerpack E5 and the over-assigned
     // Intune Suite are real licenses and stay in the inventory table.
-    expect(isShelfwareExempt("EMS", 1)).toBe(false);
-    expect(isShelfwareExempt("DEVELOPERPACK_E5", 25)).toBe(false);
-    expect(isShelfwareExempt("Microsoft_Intune_Suite", 0)).toBe(false);
-  });
-
-  it("treats any 5,000+ seat allotment as capacity plumbing", () => {
-    expect(isShelfwareExempt("SOME_FUTURE_CAPACITY_SKU", 5_000)).toBe(true);
-    expect(isShelfwareExempt("SOME_FUTURE_CAPACITY_SKU", 4_999)).toBe(false);
+    expect(isShelfwareExempt("EMS")).toBe(false);
+    expect(isShelfwareExempt("DEVELOPERPACK_E5")).toBe(false);
+    expect(isShelfwareExempt("Microsoft_Intune_Suite")).toBe(false);
   });
 });
 
@@ -551,11 +848,10 @@ describe("trial seats", () => {
     ).toBe(100);
   });
 
-  it("does not count assignments on trial seats as spend", () => {
-    expect(spendSeatsOf(sku(125, 110, 25))).toBe(100);
-    expect(spendSeatsOf(sku(25, 20, 25))).toBe(0);
-    // Without trials an over-assigned SKU keeps Microsoft's consumed count.
-    expect(spendSeatsOf(sku(10, 12))).toBe(12);
+  it("counts paid purchases independently of assignments", () => {
+    expect(paidSeatsOf(sku(125, 110, 25))).toBe(100);
+    expect(paidSeatsOf(sku(25, 20, 25))).toBe(0);
+    expect(paidSeatsOf(sku(10, 12))).toBe(10);
   });
 });
 
@@ -685,7 +981,7 @@ describe("assigned trial licenses", () => {
     expect(finding!.monthlyImpactCents).toBe(0);
   });
 
-  it("leaves SKUs without trial seats exactly as before", () => {
+  it("caps over-assigned SKUs at paid spend even without trials", () => {
     const users = [
       disabledE3,
       user({ graphId: "u-2", licenses: [lic(COPILOT_SKU_ID)] }),
@@ -695,7 +991,7 @@ describe("assigned trial licenses", () => {
       skus: [e3(10, 12), { ...copilot(5, 0), prepaidEnabled: 5 }],
     });
     const without = run({ users });
-    expect(withSkus.map((f) => f.monthlyImpactCents)).toEqual([3670, 2810]);
+    expect(withSkus.map((f) => f.monthlyImpactCents)).toEqual([3058, 2810]);
     expect(without.map((f) => f.monthlyImpactCents)).toEqual([3670, 2810]);
   });
 });
@@ -714,7 +1010,7 @@ describe("over-assigned trial SKUs", () => {
   });
 
   it("never invents paid spend on a trial-only SKU", () => {
-    expect(spendSeatsOf(seats(25, 30, 25))).toBe(0);
+    expect(paidSeatsOf(seats(25, 30, 25))).toBe(0);
     expect(purchasedSeatsOf([seats(25, 30, 25)])).toBe(0);
     expect(
       unpricedSkuCount(
@@ -729,16 +1025,6 @@ describe("over-assigned trial SKUs", () => {
       ),
     ).toBe(0);
     expect(run({ skus: [seats(25, 30, 25)] })).toEqual([]);
-  });
-
-  it("caps a mixed SKU's spend at its paid seats", () => {
-    expect(spendSeatsOf(seats(125, 140, 25))).toBe(100);
-    expect(spendSeatsOf(seats(125, 60, 25))).toBe(60);
-  });
-
-  it("keeps Microsoft's consumed count when there are no trial seats", () => {
-    expect(spendSeatsOf(seats(10, 12))).toBe(12);
-    expect(spendSeatsOf(seats(10, 8))).toBe(8);
   });
 });
 
@@ -770,7 +1056,7 @@ describe("userLicensePricing (user detail page)", () => {
     expect(pricing.totalCents).toBe(finding!.monthlyImpactCents);
   });
 
-  it("shows the price book value for SKUs without trial seats", () => {
+  it("caps over-assigned SKUs and values licenses missing inventory at zero", () => {
     expect(
       userLicensePricing(
         [lic(E3), lic(COPILOT_SKU_ID)],
@@ -779,10 +1065,28 @@ describe("userLicensePricing (user detail page)", () => {
       ),
     ).toEqual({
       rows: [
-        { skuId: E3, monthlyPriceCents: 3670, onTrialSku: false },
-        { skuId: COPILOT_SKU_ID, monthlyPriceCents: 2810, onTrialSku: false },
+        { skuId: E3, monthlyPriceCents: 3058, onTrialSku: false },
+        { skuId: COPILOT_SKU_ID, monthlyPriceCents: 0, onTrialSku: false },
       ],
-      totalCents: 3670 + 2810,
+      totalCents: 3058,
     });
   });
+});
+
+it.each([
+  [null, "group-a"],
+  ["group-a", "group-b"],
+])("prices legacy repeated SKU paths %s and %s once", (first, second) => {
+  const [finding] = run({
+    users: [
+      user({
+        accountEnabled: false,
+        licenses: [lic(E3, first), lic(E3, second)],
+      }),
+    ],
+  });
+  expect(finding?.monthlyImpactCents).toBe(3670);
+  expect(finding?.detail.licenses).toEqual([
+    expect.objectContaining({ skuId: E3, assignedVia: [first, second] }),
+  ]);
 });

@@ -135,7 +135,7 @@ test("desktop bell shows unread count, opens a right-side sheet, and marks updat
   expect(requests()).toBe(2);
 });
 
-test("mobile panel fills the screen, scrolls, and closes from the header", async ({
+test("mobile panel fills the screen, scrolls, and returns focus to the menu", async ({
   page,
 }) => {
   await mockFeed(page, {
@@ -152,6 +152,9 @@ test("mobile panel fills the screen, scrolls, and closes from the header", async
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
 
+  await expect(bell(page)).toHaveCount(0);
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
   const trigger = bell(page);
   await expect(trigger).toBeVisible();
   await expect(trigger).toHaveAccessibleName("Product updates, 30 unread");
@@ -177,12 +180,14 @@ test("mobile panel fills the screen, scrolls, and closes from the header", async
   ).toBeInViewport();
 
   await dialog.getByRole("button", { name: "Close updates" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAccessibleName("Product updates");
 
-  // The header card itself must hold brand, burger, bell, and CTA at every
-  // narrow width, not just avoid document-level overflow.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+
+  // Check that the header itself fits at each narrow width.
   for (const width of [320, 341, 360, 399]) {
     await page.setViewportSize({ width, height: 568 });
     const layout = await page.evaluate(() => {

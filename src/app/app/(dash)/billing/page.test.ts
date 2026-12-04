@@ -2,8 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessContext } from "~/server/access";
+import type * as Polar from "~/server/billing/polar";
 import type { MspCoverage } from "~/server/billing/mspAccount";
 import { entitlementOf, type EntitlementRecord } from "~/server/entitlement";
+import type { EntitlementRow } from "~/server/db/schema";
+import type { TrialRecord } from "~/server/trial";
 import type { MembershipRole } from "~/server/types";
 
 /**
@@ -27,6 +30,22 @@ let coverage: MspCoverage;
 
 const listCoverage = vi.fn(async () => coverage);
 
+const EMPTY_SETUP = {
+  currency: "EUR",
+  reclaimConnected: false,
+  reclaimPending: 0,
+  reclaimApproved: 0,
+  reclaimUndoable: 0,
+  realizedMonthlyCents: 0,
+  shareLinks: 0,
+  snapshotLinks: 0,
+  financeRecipients: 0,
+  mcpTokens: 0,
+  meteringConnected: false,
+};
+let setup = EMPTY_SETUP;
+const loadDowngradeSetup = vi.fn(async () => setup);
+
 vi.mock("~/env", () => ({
   env: {
     get MARKETPLACE_OFFER_URL() {
@@ -35,6 +54,7 @@ vi.mock("~/env", () => ({
   },
   billingEnabled: () => billing,
   polarEnabled: () => billing && polar,
+  reverseTrialEnabled: () => billing && trialSwitch,
 }));
 vi.mock("~/server/access", () => ({
   requireAccess: async () => ctx,
@@ -44,9 +64,27 @@ vi.mock("~/server/access", () => ({
   },
 }));
 vi.mock("~/server/billing/mspAccount", () => ({ listCoverage }));
+vi.mock("~/server/downgradeStore", () => ({ loadDowngradeSetup }));
 vi.mock("~/app/app/(dash)/billing/actions", () => ({
   attachWorkspaceAction: vi.fn(),
   detachWorkspaceAction: vi.fn(),
+  extendTrialAction: vi.fn(),
+  endTrialAction: vi.fn(),
+}));
+let trial: TrialRecord | null = null;
+let trialSwitch = true;
+let own: EntitlementRecord | null;
+let msp: EntitlementRecord | null;
+vi.mock("~/server/billing/polar", async (importOriginal) => ({
+  ...(await importOriginal<typeof Polar>()),
+  entitlementRowOf: async (
+    owner: { tenantId: string } | { mspAccountId: string },
+  ) => ("tenantId" in owner ? own : msp) as EntitlementRow | null,
+  polarProductId: () => "product",
+}));
+vi.mock("~/server/trialStore", () => ({
+  loadTrial: async () => trial,
+  hadReverseTrial: async () => trial !== null,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -75,7 +113,7 @@ const record = (
 const ctxWith = (
   role: MembershipRole,
   rec: EntitlementRecord | null,
-  opts: { covered?: boolean; isDemo?: boolean } = {},
+  opts: { covered?: boolean; isDemo?: boolean; trial?: TrialRecord } = {},
 ): AccessContext =>
   ({
     user: { oid: "user_alice", isDemo: opts.isDemo ?? false },
@@ -88,6 +126,7 @@ const ctxWith = (
       covered: opts.covered ?? true,
       billingEnabled: billing,
       now: NOW,
+      trial: opts.trial ?? null,
     }),
   }) as unknown as AccessContext;
 
@@ -122,8 +161,153 @@ beforeEach(() => {
   polar = true;
   offerUrl = OFFER_URL;
   coverage = NO_ACCOUNT;
+  own = null;
+  msp = null;
   ctx = ctxWith("owner", null);
+  setup = EMPTY_SETUP;
+  trial = null;
+  trialSwitch = true;
   listCoverage.mockClear();
+  loadDowngradeSetup.mockClear();
+});
+
+describe.skipIf(BillingPage === null)("what changes when the plan ends", () => {
+  it("lists what changes while Pro runs, also when it is ending", async () => {
+    ctx = ctxWith("owner", record({ cancelAtPeriodEnd: true }));
+    const html = await render();
+    expect(html).toContain("What changes when Pro ends");
+    expect(html).toContain("The full ledger locks.");
+    expect(html).toContain("No snapshot is deleted.");
+  });
+
+  it("shows nothing on Free when nothing from a paid plan is left", async () => {
+    const html = await render();
+    expect(html).not.toContain("Paused on Free");
+    expect(html).not.toContain("What changes when");
+  });
+
+  it("lists what is paused on Free after the plan ended", async () => {
+    setup = { ...EMPTY_SETUP, mcpTokens: 2, shareLinks: 1 };
+    const html = await render();
+    expect(html).toContain("Paused on Free");
+    expect(html).toContain("2 tokens are refused until Pro is back.");
+    expect(html).toContain("1 CFO share link shows");
+  });
+
+  it("hides share link and finance counts from viewers", async () => {
+    ctx = ctxWith("viewer", null);
+    setup = { ...EMPTY_SETUP, shareLinks: 1, financeRecipients: 2 };
+    const html = await render();
+    expect(html).not.toContain("Paused on Free");
+  });
+
+  it("shows no list in the demo or for a comped plan", async () => {
+    setup = { ...EMPTY_SETUP, mcpTokens: 2 };
+    ctx = ctxWith("owner", null, { isDemo: true });
+    expect(await render()).not.toContain("Paused on Free");
+    ctx = ctxWith("owner", record({ source: "comped" }));
+    expect(await render()).not.toContain("What changes when");
+    expect(loadDowngradeSetup).not.toHaveBeenCalled();
+  });
+});
+
+describe.skipIf(BillingPage === null)("reverse trial", () => {
+  const DAY = 86_400_000;
+  const running = (daysLeft: number): TrialRecord => ({
+    startedAt: new Date(Date.now() - (14 - daysLeft) * DAY),
+    endsAt: new Date(Date.now() + daysLeft * DAY),
+    extendedAt: null,
+    endedEarlyAt: null,
+  });
+
+  it("shows the free trial with its end date and lets the owner end it", async () => {
+    trial = running(10);
+    ctx = ctxWith("owner", null, { trial });
+    // The page reads "now" from the clock, so the entitlement is resolved
+    // against the trial's own dates.
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    expect(html).toContain("Free trial");
+    expect(html).toContain("No card, and nothing is charged.");
+    expect(html).toContain("Use Free instead");
+    // The extension opens in the last 5 days only.
+    expect(html).not.toContain("Extend trial by 14 days");
+    // A tenant that had the reverse trial is not promised a card trial.
+    expect(html).not.toContain("start with a 30-day trial");
+    expect(html).toContain("What changes when Pro ends");
+  });
+
+  it("offers the extension in the last days of the trial", async () => {
+    trial = running(3);
+    ctx = ctxWith("owner", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    expect(await render()).toContain("Extend trial by 14 days");
+  });
+
+  it("offers the extension once more after the trial ended", async () => {
+    trial = running(-3);
+    ctx = ctxWith("owner", null);
+    const html = await render();
+    expect(html).toContain("Your free Pro trial ended on");
+    expect(html).toContain("Extend trial by 14 days");
+    expect(html).not.toContain("Use Free instead");
+  });
+
+  it("keeps both plans on offer during the trial", async () => {
+    trial = running(10);
+    ctx = ctxWith("owner", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    // Only the card title says "Current plan": no plan card is marked current.
+    expect(html.match(/Current plan/g)).toHaveLength(1);
+    expect(html).toContain("Pay by card");
+  });
+
+  it("hides the extension when the kill switch is off", async () => {
+    trialSwitch = false;
+    trial = running(-3);
+    ctx = ctxWith("owner", null);
+    const html = await render();
+    expect(html).not.toContain("Extend trial by 14 days");
+  });
+
+  it("shows admins the trial but not the buttons", async () => {
+    trial = running(3);
+    ctx = ctxWith("admin", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    expect(html).toContain("Free trial");
+    expect(html).not.toContain("Extend trial by 14 days");
+    expect(html).not.toContain("Use Free instead");
+  });
 });
 
 describe.skipIf(BillingPage === null)("billing page", () => {
@@ -167,6 +351,23 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     expect(withoutListing).toContain("Need an invoice?");
   });
 
+  it("offers a trial only for plans whose billing owner has no entitlement history", async () => {
+    own = record({ status: "canceled", currentPeriodEnd: null });
+    ctx = ctxWith("owner", own);
+    let html = await render();
+    expect(html).toContain("MSP starts with a 30-day trial.");
+    expect(html).not.toMatch(/Both plans start|Pro starts with/);
+
+    coverage = { ...NO_ACCOUNT, account: { id: "a1", name: null } };
+    msp = record({ plan: "msp", status: "canceled", currentPeriodEnd: null });
+    html = await render();
+    expect(html).not.toContain("30-day trial");
+
+    own = null;
+    ctx = ctxWith("owner", null);
+    expect(await render()).toContain("Pro starts with a 30-day trial.");
+  });
+
   it("switches every price with the yearly choice", async () => {
     const html = await render({ interval: "year" });
 
@@ -207,31 +408,41 @@ describe.skipIf(BillingPage === null)("billing page", () => {
   });
 
   it("gives a card customer the portal and no second channel", async () => {
-    ctx = ctxWith("owner", record());
+    own = record({ currentPeriodEnd: new Date(Date.now() + 86_400_000) });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Manage subscription");
     expect(html).toContain("Current plan");
-    // The MSP card stays buyable, by card only.
-    expect(html.match(/Pay by card/g)).toHaveLength(1);
+    expect(html).not.toContain("Pay by card");
     expect(html).not.toContain("Buy on Microsoft Marketplace");
-    expect(html).toContain("Cancel Pro once MSP is active");
+    expect(html).toContain("Card checkout unavailable");
+    expect(html).toContain("Cancel Pro in the billing portal");
   });
 
   it("sends a Marketplace customer to the Microsoft admin portal", async () => {
-    ctx = ctxWith("owner", record({ source: "marketplace" }));
+    own = record({
+      source: "marketplace",
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Microsoft admin portal");
+    expect(html).toContain("MSP requires a separate Marketplace purchase.");
     expect(html).not.toContain("Manage subscription");
     expect(html).not.toContain("Pay by card");
   });
 
   it("names a comped plan without anything to manage", async () => {
-    ctx = ctxWith("owner", record({ source: "comped", status: "suspended" }));
+    own = record({ source: "comped", status: "suspended" });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Provided by LicenseMeter");
+    expect(html).toContain(
+      "Contact us to move from complimentary Pro to MSP by card.",
+    );
     expect(html).not.toContain("Manage subscription");
   });
 

@@ -46,12 +46,19 @@ Both requests need `Application.ReadWrite.All` or ownership of the app, use the 
 
 A fresh invitation can be accepted across Microsoft tenants only when the token proves the invited email address. Within the workspace's connected Microsoft tenant, the invited UPN or email can also match. Existing memberships are identified by Microsoft object ID. Email recovery for older identities is no longer available.
 
+### Shared Microsoft admin approval links
+
+Set `"groupMembershipClaims": "DirectoryRole"` in the **LicenseMeter Sign-in** manifest under **Microsoft Entra ID > App registrations > LicenseMeter Sign-in > Manifest**, then save. The setup script sets this when it creates the sign-in registration. Update an existing registration in place before enabling shared approval links.
+
+LicenseMeter checks the `wids` claim in the approver's ID token for an eligible directory role. The approver must use a Global Administrator or Privileged Role Administrator account in the requester's Microsoft tenant. If LicenseMeter cannot verify an eligible role, it asks the approver to sign in with an eligible account or contact support if they already did.
+
 ## Microsoft registrations
 
 [scripts/setup-entra.ps1](scripts/setup-entra.ps1) creates two multi-tenant app registrations in the tenant you select, each with a service principal and a client secret that expires after 12 months. "LicenseMeter Sign-in" gets the sign-in redirect URI and declares no Microsoft Graph permissions. "LicenseMeter Connector" gets the connector redirect URI and the five read-only application permissions listed below. The script prints the four environment values once. Review the script and its requested permissions before running it.
 
 ```powershell
 Install-Module Microsoft.Graph.Applications -Scope CurrentUser
+Install-Module Microsoft.Graph.Beta.Applications -Scope CurrentUser
 ./scripts/setup-entra.ps1 -BaseUrl "https://licenses.example.com"
 ```
 
@@ -66,12 +73,15 @@ The managed connector requests `User.Read.All`, `AuditLog.Read.All`, `Reports.Re
 
 ## Shared environment
 
+For hosted production on Supabase, use the session pooler on port 5432 with `sslmode=require` or stricter, and size the pooler's Pool Size for the expected number of concurrent function instances (each opens up to 3 connections). Do not use the transaction pooler on port 6543: postgres.js pipelines queries, which Supavisor transaction mode does not support.
+
 | Variable                                                     | Purpose                                                                         |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `DATABASE_URL`                                               | PostgreSQL connection using the limited runtime role                            |
 | `AUTH_SECRET`                                                | Session signing secret, at least 32 characters in production                    |
 | `DATA_ENCRYPTION_KEY`                                        | Separate encryption key for connector credentials                               |
-| `APP_BASE_URL`                                               | Canonical deployment origin, HTTPS for public access                            |
+| `APP_BASE_URL`                                               | App origin for callbacks, consent redirects, and app links                      |
+| `PUBLIC_SITE_URL`                                            | Optional HTTP(S) origin for public metadata and status redirects                |
 | `CRON_SECRET`                                                | Bearer secret for scheduled-job routes                                          |
 | `DEMO_MODE`                                                  | `true` enables credentials-free sample-workspace access                         |
 | `SELF_HOSTED`                                                | `true` enables runtime page configuration                                       |
@@ -83,6 +93,9 @@ The managed connector requests `User.Read.All`, `AuditLog.Read.All`, `Reports.Re
 | `ALERT_WEBHOOK_URL`                                          | Optional Teams/Slack incoming webhook for failed syncs and cron errors          |
 | `MS_BYO_ENABLED`                                             | `false` hides the bring-your-own app registration option; on by default         |
 | `BILLING_ENABLED`                                            | Hosted paid plans only; unset gives every workspace every feature               |
+| `REVERSE_TRIAL_ENABLED`                                      | Hosted only: `true` starts 14-day Pro trials without a card; off by default     |
+
+The hosted service defaults its public origin to `https://www.licensemeter.com`. A custom `APP_BASE_URL` supplies its own public origin even when `SELF_HOSTED` is unset. When `SELF_HOSTED=true`, the public origin defaults to `APP_BASE_URL`, or `http://localhost:3000` if the app URL is unset. Set `PUBLIC_SITE_URL` to override these defaults. Supply an HTTP(S) origin without a path, query, fragment, or credentials.
 
 `DATA_ENCRYPTION_KEY` is required in production and must differ from `AUTH_SECRET`; the app does not start without it. Keep it fixed once connectors are stored: their secrets are encrypted with the key that was active when they were saved, and a new key cannot decrypt them. If the key must change, disconnect and reconnect every connector afterward. Installations that stored secrets before the key was required (encrypted with a key derived from `AUTH_SECRET`) set `ENCRYPTION_LEGACY_FALLBACK=true` until the daily retention job has re-encrypted them, or run `scripts/reencrypt-connector-secrets.ts`; see `docs/encryption-key-rollout.md`.
 
@@ -96,7 +109,7 @@ For an independently managed PostgreSQL database, provision the schema as the da
 
 The `scripts/db-*.sql` files describe the hosted Supabase deployment: RLS, application-role DML permissions, and denial of Supabase Data API access. Tenant isolation remains in application code. Review these files before applying them, and run `scripts/db-audit-posture.sql` after schema changes. Before setting `BILLING_ENABLED=true`, run `scripts/db-create-entitlements.sql`: with the flag on, every request reads the `entitlements` table. The bundled PostgreSQL service has no Data API and does not need these Supabase-specific scripts.
 
-For Vercel, configure the database, authentication, encryption, `APP_BASE_URL`, and `CRON_SECRET`. On hosted production the database connection is TLS only: without `sslmode` the app requires TLS, and `sslmode=disable`, `allow` or `prefer` stop it at startup. `vercel.json` schedules the sync, digest, monthly report and the daily retention job (`/api/cron/retention`), which deletes stale sign-in and rate-limit rows and pseudonymises old resolved findings. `SELF_HOSTED=true` is for instances you operate yourself.
+For Vercel, configure the database, authentication, encryption, `APP_BASE_URL`, and `CRON_SECRET`. On hosted production the database connection is TLS only: without `sslmode` the app requires TLS, and `sslmode=disable`, `allow` or `prefer` stop it at startup. `vercel.json` schedules the sync, digest, monthly report, the daily renewal reminders (`/api/cron/renewal-alerts`), the monthly executive report to finance (`/api/cron/exec-report`) and the daily retention job (`/api/cron/retention`), which deletes stale sign-in and rate-limit rows and pseudonymises old resolved findings. An existing hosted database (not the Docker image, which migrates itself) needs `scripts/db-add-renewal-alerts.sql` and then `scripts/db-add-exec-report-sharing.sql`, run in that order before deploying the release with the renewal reminders and the executive report to finance. Then run `scripts/db-add-trial-emails.sql` before deploying the release with the trial emails (it adds `memberships.trial_opt_out`, `tenants.trial_announced_at` and the `trial` delivery job; the digest reads the new column on every run). Run `scripts/db-add-workspace-trials.sql` before deploying the release with the reverse trial, even when `REVERSE_TRIAL_ENABLED` stays unset: checkout reads the `workspace_trials` table either way, and without it no Pro card trial is offered. `SELF_HOSTED=true` is for instances you operate yourself.
 
 ## First connection
 

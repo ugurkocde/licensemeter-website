@@ -1,14 +1,19 @@
 import { and, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm";
 
 import { ALL_RULES, MICROSOFT_RULES } from "~/lib/rules";
+import { pendingApprovalLinks } from "~/server/consentState";
+import { cancelOpenRequestsIn } from "~/server/reclaim/requests";
+import { reverseDisconnectedSavings } from "~/server/savings/ledger";
 import { db } from "~/server/db";
 import {
   adobeConnections,
   adobeUsers,
   aiSpendDaily,
+  consentStates,
   findings,
   meteringConnections,
   msConnections,
+  reclaimConnections,
   saasConnections,
   saasSeats,
   snapshots,
@@ -138,10 +143,12 @@ const DIRECTORY_MATCH_RULES: WasteRuleId[] = [
 
 export const purgeMicrosoftSource = (tenantId: string): Promise<void> =>
   withSourceLock(tenantId, async (tx) => {
-    // msConnections before tenants, the same row order as the connect flows,
-    // so the two cannot deadlock. All of it is one transaction, so the tid
-    // binding is never released without the rest (a partial delete that left
-    // tenants.tid set would let the managed fallback re-enable sync).
+    await reverseDisconnectedSavings(tx, tenantId, "microsoft");
+    await tx.delete(consentStates).where(pendingApprovalLinks(tenantId));
+    await tx
+      .delete(reclaimConnections)
+      .where(eq(reclaimConnections.tenantId, tenantId));
+    await cancelOpenRequestsIn(tx, tenantId);
     await tx.delete(msConnections).where(eq(msConnections.tenantId, tenantId));
     await tx
       .delete(meteringConnections)
@@ -170,6 +177,9 @@ export const purgeMicrosoftSource = (tenantId: string): Promise<void> =>
       .set({
         tid: null,
         consentedAt: null,
+        concealedNames: null,
+        hasP1: null,
+        usageReportUnavailable: false,
         activitySignal: null,
         copilotSignal: null,
         usageAggregate: null,
@@ -180,6 +190,7 @@ export const purgeMicrosoftSource = (tenantId: string): Promise<void> =>
 
 export const purgeAdobeSource = (tenantId: string): Promise<void> =>
   withSourceLock(tenantId, async (tx) => {
+    await reverseDisconnectedSavings(tx, tenantId, "adobe");
     await tx
       .delete(adobeConnections)
       .where(eq(adobeConnections.tenantId, tenantId));
@@ -199,6 +210,7 @@ export const purgeSaasSource = (
   provider: SaasProvider,
 ): Promise<void> =>
   withSourceLock(tenantId, async (tx) => {
+    await reverseDisconnectedSavings(tx, tenantId, provider);
     await tx
       .delete(saasConnections)
       .where(

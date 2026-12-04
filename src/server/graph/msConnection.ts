@@ -3,7 +3,11 @@ import { eq } from "drizzle-orm";
 import { decryptSecret, secretAad } from "~/server/crypto";
 import { db } from "~/server/db";
 import { msConnections, type TenantRow } from "~/server/db/schema";
-import { MsGraphClient, type MsCredential } from "./msGraph";
+import {
+  MsGraphClient,
+  type AcquireTokenOptions,
+  type MsCredential,
+} from "./msGraph";
 
 /**
  * Resolve the app-only Graph credential for a workspace from its msConnections
@@ -69,5 +73,6 @@ export const resolveMsCredential = async (
 export const msGraphClientForTenant = async (
   tenant: TenantRow,
   deadline?: number,
+  tokenOptions?: Pick<AcquireTokenOptions, "waits">,
 ): Promise<MsGraphClient> =>
-  new MsGraphClient(await resolveMsCredential(tenant), deadline);
+  new MsGraphClient(await resolveMsCredential(tenant), deadline, tokenOptions);

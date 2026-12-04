@@ -54,6 +54,20 @@ export function planBadge(
         detail: end ? `Trial until ${endDate(end, locale)}` : "Trial",
         tone: "brand",
       };
+    case "reverseTrial": {
+      // "Pro · Trial · 10 days left": the reverse trial counts down in days.
+      const days = end
+        ? Math.max(1, Math.ceil((end.getTime() - Date.now()) / 86_400_000))
+        : null;
+      return {
+        label,
+        detail:
+          days === null
+            ? "Trial"
+            : `Trial · ${days} ${days === 1 ? "day" : "days"} left`,
+        tone: "brand",
+      };
+    }
     case "canceling":
       return {
         label,
