@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
+import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
 import { audit } from "~/server/audit";
 import { db } from "~/server/db";
@@ -22,6 +23,7 @@ import {
   lockTenantForWorkspaceUpdate,
 } from "~/server/sync/lockTenant";
 import type { RemovedLicense } from "~/server/types";
+import { suiteCoversSku } from "~/server/waste/overlap";
 import { vendorLabel } from "~/server/waste/spend";
 import {
   reclaimCredentialOf,
@@ -34,7 +36,7 @@ import {
   ReclaimError,
   ReclaimWriteError,
 } from "./graph";
-import { RECLAIM_RULES } from "./plan";
+import { BLOCK_REASONS, isOpenReclaimFinding, RECLAIM_RULES } from "./plan";
 import { REQUEST_TTL_DAYS, type ActionRow, type BatchRow } from "./requests";
 
 export const UNDO_DAYS = 14;
@@ -264,6 +266,75 @@ class StaleConnection extends Error {}
 /** An admin stopped the request since the run started. */
 class StoppedRequest extends Error {}
 
+/** A finding or the user's eligibility changed after the request was filed. */
+class StaleFinding extends Error {}
+
+async function revalidateFindings(
+  tx: Tx,
+  tenantId: string,
+  action: ActionRow,
+  live: LiveUser,
+  plannedRules: ReadonlyMap<string, ActionRow["licenses"][number]["rule"]>,
+) {
+  const primaryId = action.findingId;
+  if (!primaryId) throw new StaleFinding(BLOCK_REASONS.closed);
+  const ids = [
+    ...new Set([primaryId, ...action.licenses.map((l) => l.findingId)]),
+  ].filter((id): id is string => Boolean(id));
+  const rows = await tx
+    .select({
+      id: findings.id,
+      rule: findings.rule,
+      status: findings.status,
+      detail: findings.detail,
+    })
+    .from(findings)
+    .where(
+      and(
+        eq(findings.tenantId, tenantId),
+        eq(findings.graphUserId, action.graphUserId),
+        inArray(findings.id, ids),
+      ),
+    )
+    .for("share");
+  const byId = new Map(rows.map((f) => [f.id, f]));
+  if (
+    rows.length !== ids.length ||
+    rows.some((f) => !isOpenReclaimFinding(f.status)) ||
+    action.licenses.some(
+      (l) =>
+        byId.get(l.findingId ?? primaryId)?.rule !==
+        plannedRules.get(l.skuId.toLowerCase()),
+    )
+  )
+    throw new StaleFinding(BLOCK_REASONS.closed);
+
+  const [tenant] = await tx
+    .select({ patterns: tenants.findingExclusions })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  const excluded = exclusionMatcher(tenant?.patterns ?? []);
+  if (excluded({ upn: live.userPrincipalName, displayName: live.displayName }))
+    throw new StaleFinding(BLOCK_REASONS.excluded);
+
+  if (
+    rows.some(({ detail, rule }) => {
+      // Older findings omitted accountEnabled. Only the disabled-account rule
+      // runs before the engine's enabled-account gate.
+      const expected =
+        rule === "disabled_account_with_license"
+          ? false
+          : typeof detail.accountEnabled === "boolean"
+            ? detail.accountEnabled
+            : true;
+      return live.accountEnabled !== expected;
+    })
+  )
+    throw new StaleFinding(
+      "The user's Microsoft Entra account status changed since the finding.",
+    );
+}
+
 /**
  * Sends one removal while holding the workspace lock that disconnect also
  * takes, after checking that this run's connection is still the current
@@ -275,7 +346,7 @@ async function fencedWrite(
   ctx: AccessContext,
   connection: ReclaimConnectionRow,
   batchId: string,
-  write: () => Promise<void>,
+  write: (tx: Tx) => Promise<void>,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await lockTenant(tx, ctx.tenant.id);
@@ -302,7 +373,7 @@ async function fencedWrite(
       current.tid?.toLowerCase() !== connection.tid.toLowerCase()
     )
       throw new StaleConnection();
-    await write();
+    await write(tx);
   });
 }
 
@@ -345,35 +416,69 @@ async function removeForUser(
   }
   if (!live)
     return settle("skipped", "The user no longer exists in Microsoft Entra.");
-  const { remove, skipped } = removableNow(
+  const { remove: direct, skipped } = removableNow(
     action.licenses.map((l) => l.skuId),
     live,
   );
-  if (remove.length === 0)
+  if (direct.length === 0)
     return settle(
       "skipped",
       "The licenses are no longer assigned directly to this user. Nothing was changed.",
     );
-  // Record what is about to go before writing, so a run cut off mid-write
-  // can still finish the record from Microsoft's answer.
-  await setAction(action.id, { removed: remove });
+  const plannedRules = await getPlannedRules(ctx.tenant.id, action);
+  // A suite targeted by this action cannot justify a second removal.
+  const retained = live.assignedLicenses.filter(
+    (suite) => !direct.some((l) => same(l.skuId, suite.skuId)),
+  );
+  const remove = direct.filter(
+    (l) =>
+      plannedRules.get(l.skuId.toLowerCase()) !== "overlapping_licenses" ||
+      retained.some((suite) =>
+        suiteCoversSku(
+          suite.skuId,
+          suite.disabledPlans,
+          l.skuId,
+          l.disabledPlans,
+        ),
+      ),
+  );
+  const uncovered = direct
+    .filter((l) => !remove.includes(l))
+    .map((l) => l.skuId);
 
+  // Persist the exact write set for recovery if the process stops mid-write.
+  if (remove.length > 0) await setAction(action.id, { removed: remove });
+
+  let writeStarted = false;
   try {
-    await fencedWrite(ctx, connection, batch.id, () =>
-      assignLicense(
+    await fencedWrite(ctx, connection, batch.id, async (tx) => {
+      await revalidateFindings(tx, ctx.tenant.id, action, live, plannedRules);
+      if (remove.length === 0)
+        throw new StaleFinding(
+          "The licenses are no longer covered by another license with the required services enabled.",
+        );
+      writeStarted = true;
+      await assignLicense(
         token,
         action.graphUserId,
         { addLicenses: [], removeLicenses: remove.map((l) => l.skuId) },
         deadline,
-      ),
-    );
+      );
+    });
   } catch (err) {
+    if (err instanceof StaleFinding)
+      return settle("skipped", `${err.message} Nothing was changed.`);
     if (err instanceof StaleConnection)
       return settle(
         "skipped",
         "Reclaim was disconnected before this user. Nothing was changed.",
       );
     if (err instanceof StoppedRequest) return requeue(action, BUSY);
+    if (!writeStarted)
+      return requeue(
+        action,
+        "The request could not be rechecked. Continue the request to try again.",
+      );
     // Microsoft certainly changed nothing: try again later.
     if (err instanceof ReclaimWriteError && err.unchanged)
       return requeue(action, BUSY);
@@ -393,6 +498,7 @@ async function removeForUser(
         verdict.gone,
         skipped,
         notGone(remove, verdict.gone),
+        uncovered,
       );
     if (verdict.state === "not_applied")
       return refusal
@@ -401,7 +507,35 @@ async function removeForUser(
     // Still unclear: it stays removing, and the next run checks again.
     return "remaining";
   }
-  return finalize(ctx, batch, action, remove, skipped);
+  return finalize(ctx, batch, action, remove, skipped, [], uncovered);
+}
+
+async function getPlannedRules(tenantId: string, action: ActionRow) {
+  // Older requests only stored the finding ID. The fence verifies the
+  // rule for every SKU against the locked finding before using this plan.
+  const legacyIds = [
+    ...new Set(
+      action.licenses
+        .filter((l) => !l.rule)
+        .map((l) => l.findingId ?? action.findingId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const legacyFindings = legacyIds.length
+    ? await db
+        .select({ id: findings.id, rule: findings.rule })
+        .from(findings)
+        .where(
+          and(eq(findings.tenantId, tenantId), inArray(findings.id, legacyIds)),
+        )
+    : [];
+  const legacyRules = new Map(legacyFindings.map((f) => [f.id, f.rule]));
+  return new Map(
+    action.licenses.map((l) => [
+      l.skuId.toLowerCase(),
+      l.rule ?? legacyRules.get(l.findingId ?? action.findingId ?? ""),
+    ]),
+  );
 }
 
 /** Licenses that were sent for removal but are still assigned. */
@@ -411,7 +545,11 @@ const notGone = (sent: RemovedLicense[], gone: RemovedLicense[]) =>
     .map((s) => s.skuId);
 
 type Verdict =
-  | { state: "applied" | "partial"; gone: RemovedLicense[] }
+  | {
+      state: "applied" | "partial";
+      gone: RemovedLicense[];
+      live: LiveUser | null;
+    }
   | { state: "not_applied" | "unknown" };
 
 /** Which of the licenses are gone now, per a fresh read. */
@@ -422,13 +560,13 @@ async function verifyRemoval(
 ): Promise<Verdict> {
   try {
     const live = await reader.getUserLicenses(graphUserId);
-    if (!live) return { state: "applied", gone: remove };
+    if (!live) return { state: "applied", gone: remove, live };
     const gone = remove.filter(
       (r) => !live.assignedLicenses.some((l) => same(l.skuId, r.skuId)),
     );
-    if (gone.length === remove.length) return { state: "applied", gone };
+    if (gone.length === remove.length) return { state: "applied", gone, live };
     if (gone.length === 0) return { state: "not_applied" };
-    return { state: "partial", gone };
+    return { state: "partial", gone, live };
   } catch {
     return { state: "unknown" };
   }
@@ -444,20 +582,33 @@ async function recoverOrphan(
   const planned = action.removed ?? [];
   // Cut off before the write: nothing was sent.
   if (planned.length === 0) return requeue(action, STOPPED);
-  // What was requested but not planned stayed in place on purpose.
-  const leftOut = action.licenses
-    .map((l) => l.skuId)
-    .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
   const verdict = await verifyRemoval(reader, action.graphUserId, planned);
-  if (verdict.state === "applied" || verdict.state === "partial")
+  if (verdict.state === "applied" || verdict.state === "partial") {
+    const omitted = action.licenses
+      .map((l) => l.skuId)
+      .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
+    const direct = verdict.live
+      ? removableNow(omitted, verdict.live).remove
+      : [];
+    const plannedRules = direct.length
+      ? await getPlannedRules(ctx.tenant.id, action)
+      : new Map();
+    const uncovered = direct
+      .filter(
+        (l) =>
+          plannedRules.get(l.skuId.toLowerCase()) === "overlapping_licenses",
+      )
+      .map((l) => l.skuId);
     return finalize(
       ctx,
       batch,
       action,
       verdict.gone,
-      leftOut,
+      omitted.filter((skuId) => !uncovered.some((id) => same(id, skuId))),
       notGone(planned, verdict.gone),
+      uncovered,
     );
+  }
   if (verdict.state === "not_applied") return requeue(action, STOPPED);
   // Microsoft could not be asked: keep it as it is, with what was planned,
   // and ask again on the next run.
@@ -479,6 +630,7 @@ async function finalize(
   leftOut: string[],
   /** Sent for removal, but Microsoft still shows them assigned. */
   stillAssigned: string[] = [],
+  uncovered: string[] = [],
 ): Promise<Outcome> {
   const now = new Date();
   const removedIds = new Set(removed.map((l) => l.skuId.toLowerCase()));
@@ -491,7 +643,11 @@ async function finalize(
       .map((l) => l.name);
   const leftNames = namesOf(leftOut);
   const stillNames = namesOf(stillAssigned);
+  const uncoveredNames = namesOf(uncovered);
   const notes = [
+    uncoveredNames.length > 0
+      ? `Left in place: ${uncoveredNames.join(", ")}. No remaining license covers the required services.`
+      : null,
     leftNames.length > 0
       ? `Left in place: ${leftNames.join(", ")}. It now comes through a group or is no longer assigned directly.`
       : null,
