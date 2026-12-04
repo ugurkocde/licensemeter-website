@@ -76,6 +76,19 @@ test("self-host migration and hosted script produce the same reclaim request sch
   await docker.exec("DROP TABLE reclaim_actions; DROP TABLE reclaim_batches;");
   await docker.exec(hosted);
   await docker.exec(hosted);
+  // Hosted applies FK covering indexes via a separate CONCURRENTLY script, one statement per exec.
+  const fkIndexStatements = (
+    await readFile("scripts/db-add-foreign-key-indexes.sql", "utf8")
+  )
+    .replace(/^--.*$/gm, "")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const statement of fkIndexStatements) {
+      await docker.exec(statement);
+    }
+  }
   assert.deepEqual(await columnsOf(docker), dockerColumns);
   assert.deepEqual(await constraintsOf(docker), dockerConstraints);
   assert.deepEqual(await indexesOf(docker), dockerIndexes);
