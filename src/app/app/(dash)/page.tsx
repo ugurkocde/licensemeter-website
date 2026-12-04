@@ -1,5 +1,5 @@
 import { wasteShareLabel } from "./wasteShare";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AccessRequestCards } from "~/components/workspace/AccessRequestCards";
 import { AccessGrantedNotice } from "~/components/workspace/AccessGrantedNotice";
@@ -173,6 +173,7 @@ export default async function OverviewPage({
   // import time on the user snapshots.
   const isImported = !ctx.tenant.consentedAt && !ctx.tenant.isDemo;
 
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
   const openFindingsWhere = and(
     eq(findings.tenantId, tenantId),
     inArray(findings.status, ["open", "acknowledged"]),
@@ -192,8 +193,11 @@ export default async function OverviewPage({
     // Only the rows the dashboard actually renders ("Largest open findings").
     // Headline figures come from the grouped aggregate below, so a large
     // tenant never streams every finding row into the page.
+    // Free workspaces never see per-user right-sizing rows here.
     db.query.findings.findMany({
-      where: openFindingsWhere,
+      where: canRightSize
+        ? openFindingsWhere
+        : and(openFindingsWhere, ne(findings.rule, "right_size")),
       orderBy: desc(findings.monthlyImpactCents),
       limit: 6,
     }),
@@ -748,6 +752,7 @@ export default async function OverviewPage({
             s.totalMonthlyWasteCents,
             s.totalMonthlySpendCents,
           ),
+          rightSizeMonthlyCents: s.rightSizeMonthlyCents,
         }))}
       />
 

@@ -2,11 +2,14 @@ import Link from "next/link";
 import { PlanBadge } from "./FeatureLock";
 
 import { fmtMoney } from "~/lib/format";
+import { compareWasteLikeForLike } from "~/lib/rightSizeTrend";
 
 export type TrendPoint = {
   day: string;
   spendCents: number;
   wasteCents: number;
+  /** Right-sizing portion of waste on this day; null before right-sizing launched. */
+  rightSizeMonthlyCents?: number | null;
 };
 
 const W = 680;
@@ -88,6 +91,7 @@ export const TrendChart = ({
   const wastePath = buildPath(points, (p) => p.wasteCents, max);
   const first = points[0]!;
   const last = points[points.length - 1]!;
+  const compared = compareWasteLikeForLike(first, last);
   const lastX = W - PAD.right;
   const yOf = (value: number) =>
     H - PAD.bottom - (value / max) * (H - PAD.top - PAD.bottom);
@@ -108,9 +112,12 @@ export const TrendChart = ({
         <span className="text-ink-soft text-xs">
           Waste {fmtMoney(first.wasteCents, currency)} →{" "}
           <span className="text-waste-text font-medium">
-            {fmtMoney(last.wasteCents, currency)}
+            {fmtMoney(compared.comparableLatestWasteCents, currency)}
           </span>
           /mo
+          {compared.newlyIncludedRightSizeCents !== null && (
+            <span className="text-ink-faint"> (prior rules)</span>
+          )}
         </span>
       </div>
       <div className="border-line bg-card mt-3 border p-4">
@@ -273,6 +280,14 @@ export const TrendChart = ({
           </a>
         </div>
       </div>
+      {compared.newlyIncludedRightSizeCents !== null && (
+        <p className="text-ink-soft mt-2 text-xs">
+          Now includes right-sizing:{" "}
+          {fmtMoney(compared.newlyIncludedRightSizeCents, currency)}/mo. Trend
+          comparison above excludes newly added right-sizing so it stays
+          like-for-like.
+        </p>
+      )}
       <p className="text-ink-soft mt-2 text-xs">
         New snapshots count purchased seats in spend.
       </p>

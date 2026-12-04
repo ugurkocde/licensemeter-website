@@ -69,6 +69,12 @@ const FINDING_ROWS = [
     cents: DEMO_FIGURES.byCategory.orphaned,
   },
   {
+    category: "Smaller license fits",
+    flags:
+      "Users whose disabled service plans or 90-day desktop and mailbox usage fit a smaller Microsoft 365 suite.",
+    cents: DEMO_FIGURES.byCategory.rightSizing,
+  },
+  {
     category: "Licensed guest accounts",
     flags: "Guest users holding paid licenses.",
     cents: DEMO_FIGURES.byCategory.guests,

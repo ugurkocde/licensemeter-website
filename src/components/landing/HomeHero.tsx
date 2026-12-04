@@ -103,6 +103,10 @@ const sampleRows = [
     cents: category.orphaned,
   },
   {
+    title: "Smaller license fits",
+    cents: category.rightSizing,
+  },
+  {
     title: "Guest licenses",
     cents: category.guests,
   },

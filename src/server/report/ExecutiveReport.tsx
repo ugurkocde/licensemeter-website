@@ -355,6 +355,16 @@ export const ExecutiveReport = ({
                   <T>Savings realized that month</T>
                 </View>
               </View>
+              {summary.trendComparison && (
+                <T style={[styles.muted, { marginTop: 3, fontSize: 6.5 }]}>
+                  Now includes right-sizing:{" "}
+                  {perMonth(
+                    summary.trendComparison.newlyIncludedRightSizeCents,
+                    currency,
+                  )}
+                  .
+                </T>
+              )}
             </View>
 
             <View style={styles.col}>
