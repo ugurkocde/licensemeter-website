@@ -425,34 +425,7 @@ async function removeForUser(
       "skipped",
       "The licenses are no longer assigned directly to this user. Nothing was changed.",
     );
-  // Older requests only stored the finding ID. The fence verifies the
-  // rule for every SKU against the locked finding before using this plan.
-  const legacyIds = [
-    ...new Set(
-      action.licenses
-        .filter((l) => !l.rule)
-        .map((l) => l.findingId ?? action.findingId)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const legacyFindings = legacyIds.length
-    ? await db
-        .select({ id: findings.id, rule: findings.rule })
-        .from(findings)
-        .where(
-          and(
-            eq(findings.tenantId, ctx.tenant.id),
-            inArray(findings.id, legacyIds),
-          ),
-        )
-    : [];
-  const legacyRules = new Map(legacyFindings.map((f) => [f.id, f.rule]));
-  const plannedRules = new Map(
-    action.licenses.map((l) => [
-      l.skuId.toLowerCase(),
-      l.rule ?? legacyRules.get(l.findingId ?? action.findingId ?? ""),
-    ]),
-  );
+  const plannedRules = await getPlannedRules(ctx.tenant.id, action);
   // A suite targeted by this action cannot justify a second removal.
   const retained = live.assignedLicenses.filter(
     (suite) => !direct.some((l) => same(l.skuId, suite.skuId)),
@@ -461,7 +434,12 @@ async function removeForUser(
     (l) =>
       plannedRules.get(l.skuId.toLowerCase()) !== "overlapping_licenses" ||
       retained.some((suite) =>
-        suiteCoversSku(suite.skuId, suite.disabledPlans, l.skuId),
+        suiteCoversSku(
+          suite.skuId,
+          suite.disabledPlans,
+          l.skuId,
+          l.disabledPlans,
+        ),
       ),
   );
   const uncovered = direct
@@ -532,6 +510,34 @@ async function removeForUser(
   return finalize(ctx, batch, action, remove, skipped, [], uncovered);
 }
 
+async function getPlannedRules(tenantId: string, action: ActionRow) {
+  // Older requests only stored the finding ID. The fence verifies the
+  // rule for every SKU against the locked finding before using this plan.
+  const legacyIds = [
+    ...new Set(
+      action.licenses
+        .filter((l) => !l.rule)
+        .map((l) => l.findingId ?? action.findingId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const legacyFindings = legacyIds.length
+    ? await db
+        .select({ id: findings.id, rule: findings.rule })
+        .from(findings)
+        .where(
+          and(eq(findings.tenantId, tenantId), inArray(findings.id, legacyIds)),
+        )
+    : [];
+  const legacyRules = new Map(legacyFindings.map((f) => [f.id, f.rule]));
+  return new Map(
+    action.licenses.map((l) => [
+      l.skuId.toLowerCase(),
+      l.rule ?? legacyRules.get(l.findingId ?? action.findingId ?? ""),
+    ]),
+  );
+}
+
 /** Licenses that were sent for removal but are still assigned. */
 const notGone = (sent: RemovedLicense[], gone: RemovedLicense[]) =>
   sent
@@ -539,7 +545,11 @@ const notGone = (sent: RemovedLicense[], gone: RemovedLicense[]) =>
     .map((s) => s.skuId);
 
 type Verdict =
-  | { state: "applied" | "partial"; gone: RemovedLicense[] }
+  | {
+      state: "applied" | "partial";
+      gone: RemovedLicense[];
+      live: LiveUser | null;
+    }
   | { state: "not_applied" | "unknown" };
 
 /** Which of the licenses are gone now, per a fresh read. */
@@ -550,13 +560,13 @@ async function verifyRemoval(
 ): Promise<Verdict> {
   try {
     const live = await reader.getUserLicenses(graphUserId);
-    if (!live) return { state: "applied", gone: remove };
+    if (!live) return { state: "applied", gone: remove, live };
     const gone = remove.filter(
       (r) => !live.assignedLicenses.some((l) => same(l.skuId, r.skuId)),
     );
-    if (gone.length === remove.length) return { state: "applied", gone };
+    if (gone.length === remove.length) return { state: "applied", gone, live };
     if (gone.length === 0) return { state: "not_applied" };
-    return { state: "partial", gone };
+    return { state: "partial", gone, live };
   } catch {
     return { state: "unknown" };
   }
@@ -572,20 +582,33 @@ async function recoverOrphan(
   const planned = action.removed ?? [];
   // Cut off before the write: nothing was sent.
   if (planned.length === 0) return requeue(action, STOPPED);
-  // What was requested but not planned stayed in place on purpose.
-  const leftOut = action.licenses
-    .map((l) => l.skuId)
-    .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
   const verdict = await verifyRemoval(reader, action.graphUserId, planned);
-  if (verdict.state === "applied" || verdict.state === "partial")
+  if (verdict.state === "applied" || verdict.state === "partial") {
+    const omitted = action.licenses
+      .map((l) => l.skuId)
+      .filter((skuId) => !planned.some((p) => same(p.skuId, skuId)));
+    const direct = verdict.live
+      ? removableNow(omitted, verdict.live).remove
+      : [];
+    const plannedRules = direct.length
+      ? await getPlannedRules(ctx.tenant.id, action)
+      : new Map();
+    const uncovered = direct
+      .filter(
+        (l) =>
+          plannedRules.get(l.skuId.toLowerCase()) === "overlapping_licenses",
+      )
+      .map((l) => l.skuId);
     return finalize(
       ctx,
       batch,
       action,
       verdict.gone,
-      leftOut,
+      omitted.filter((skuId) => !uncovered.some((id) => same(id, skuId))),
       notGone(planned, verdict.gone),
+      uncovered,
     );
+  }
   if (verdict.state === "not_applied") return requeue(action, STOPPED);
   // Microsoft could not be asked: keep it as it is, with what was planned,
   // and ask again on the next run.

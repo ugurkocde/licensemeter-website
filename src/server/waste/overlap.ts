@@ -138,6 +138,9 @@ const REQUIRED_PLANS: Record<string, readonly string[]> = {
     PLAN.THREAT_INTELLIGENCE,
     PLAN.MTP,
   ],
+};
+
+const BUNDLE_REQUIRED_PLANS: Record<string, readonly string[]> = {
   // Office 365 E1
   "18181a46-0d4e-45cd-891e-60aabd171b4e": [...webOffice],
   // Office 365 E3
@@ -189,13 +192,15 @@ export function suiteCoversSku(
   suiteSkuId: string,
   suiteDisabledPlans: readonly string[] | null | undefined,
   redundantSkuId: string,
+  redundantDisabledPlans: readonly string[] | null | undefined,
 ): boolean {
   const suite = suiteSkuId.toLowerCase();
   const redundant = redundantSkuId.toLowerCase();
   if (!OVERLAP_MAP[suite]?.includes(redundant) || !suiteDisabledPlans)
     return false;
   if (suiteDisabledPlans.length === 0) return true;
-  const required = REQUIRED_PLANS[redundant];
+  const bundleRequired = BUNDLE_REQUIRED_PLANS[redundant];
+  const required = bundleRequired ?? REQUIRED_PLANS[redundant];
   if (!required) return false;
   const upgrades =
     suite === "06ebc4ee-1bb5-47dd-8120-11324bc54e06" // Microsoft 365 E5
@@ -206,5 +211,16 @@ export function suiteCoversSku(
   const disabled = new Set(
     suiteDisabledPlans.map((plan) => plan.toLowerCase()),
   );
-  return required.every((plan) => !disabled.has(upgrades[plan] ?? plan));
+  if (!required.every((plan) => !disabled.has(upgrades[plan] ?? plan)))
+    return false;
+  if (!bundleRequired) return true;
+
+  // The curated bundle list omits some services. Require every plan disabled
+  // in the suite to also be disabled in the standalone bundle.
+  const redundantDisabled = new Set(
+    redundantDisabledPlans?.map((plan) => plan.toLowerCase()),
+  );
+  return suiteDisabledPlans.every((plan) =>
+    redundantDisabled.has(plan.toLowerCase()),
+  );
 }

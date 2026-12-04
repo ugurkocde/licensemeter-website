@@ -442,16 +442,24 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
 
     // Rule 7: suite + standalone double-pay (active users only; inactivity
     // rules above already price the full license set for flagged users).
-    const heldSkus = new Set(u.licenses.map((l) => l.skuId.toLowerCase()));
+    const heldLicenses = new Map(
+      u.licenses.map((l) => [l.skuId.toLowerCase(), l]),
+    );
     const redundantIds = new Set<string>();
     const pairs: { suite: string; redundant: string }[] = [];
     for (const suite of u.licenses) {
       const suiteId = suite.skuId.toLowerCase();
       for (const dup of OVERLAP_MAP[suiteId] ?? []) {
+        const standalone = heldLicenses.get(dup);
         if (
-          heldSkus.has(dup) &&
+          standalone &&
           !redundantIds.has(dup) &&
-          suiteCoversSku(suiteId, suite.disabledPlans, dup)
+          suiteCoversSku(
+            suiteId,
+            suite.disabledPlans,
+            dup,
+            standalone.disabledPlans,
+          )
         ) {
           redundantIds.add(dup);
           pairs.push({

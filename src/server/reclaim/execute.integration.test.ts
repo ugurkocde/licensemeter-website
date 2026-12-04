@@ -17,6 +17,8 @@ import type * as GraphModule from "./graph";
 const TID = "11111111-2222-3333-4444-555555555555";
 const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
 const E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
+const OFFICE_E1 = "18181a46-0d4e-45cd-891e-60aabd171b4e";
+const PLANNER = "b737dad2-2f6c-4c65-90e3-ca563267e8b9";
 const EXO_P1 = "4b9405b0-7788-4568-add1-99614e613b69";
 const EXCHANGE_P2_PLAN = "efb87545-963c-4e0d-99df-69c6916d9eb0";
 const GROUP = "a1b2c3d4-0000-4000-8000-00000000abcd";
@@ -363,21 +365,20 @@ describe("approving a request removes the licenses", () => {
   });
 
   it("removes only the SKUs that are still covered in a multi-license overlap", async () => {
-    const entra = "078d2b04-f1bd-4111-bbd4-b4b1b354cef4";
     const f = await seedUser(
       "u1",
-      [EXO_P1, entra],
+      [OFFICE_E1, EXO_P1],
       {
         assignedLicenses: [
+          { skuId: OFFICE_E1, disabledPlans: [] },
           { skuId: EXO_P1, disabledPlans: [] },
-          { skuId: entra, disabledPlans: [] },
-          { skuId: E3, disabledPlans: [EXCHANGE_P2_PLAN] },
+          { skuId: E3, disabledPlans: [PLANNER] },
         ],
       },
       "overlapping_licenses",
     );
     await fileAndApprove([f]);
-    expect(writes).toMatchObject([{ body: { removeLicenses: [entra] } }]);
+    expect(writes).toMatchObject([{ body: { removeLicenses: [EXO_P1] } }]);
     const [action] = await actions();
     expect(action?.status).toBe("removed");
     expect(action?.error).toContain(
@@ -629,6 +630,49 @@ describe("runs that stop early", () => {
       "removed",
       "removed",
     ]);
+  });
+
+  it("keeps the coverage note when recovering a partially covered overlap", async () => {
+    const f = await seedUser(
+      "u1",
+      [OFFICE_E1, EXO_P1],
+      {
+        assignedLicenses: [
+          { skuId: OFFICE_E1, disabledPlans: [] },
+          { skuId: E3, disabledPlans: [PLANNER] },
+        ],
+      },
+      "overlapping_licenses",
+    );
+    member = { oid: "alice", role: "admin" };
+    const res = await requestReclaim(form([f]));
+    if (!res.ok) throw new Error(res.error);
+    const removed = [{ skuId: EXO_P1, disabledPlans: [] }];
+    await currentDb
+      .update(schema.reclaimActions)
+      .set({ status: "removing", removed })
+      .where(eq(schema.reclaimActions.batchId, res.batchId));
+    await currentDb
+      .update(schema.reclaimBatches)
+      .set({
+        status: "running",
+        decidedByOid: "bob",
+        decidedAt: new Date(),
+        startedAt: new Date(0),
+      })
+      .where(eq(schema.reclaimBatches.id, res.batchId));
+
+    member = { oid: "bob", role: "owner" };
+    expect(await continueReclaim(res.batchId)).toEqual({ ok: true });
+    expect(writes).toEqual([]);
+    const [action] = await actions();
+    const name = action?.licenses.find((l) => l.skuId === OFFICE_E1)?.name;
+    expect(action).toMatchObject({
+      status: "removed",
+      removed,
+      error: `Left in place: ${name}. No remaining license covers the required services.`,
+    });
+    expect(await ledger()).toHaveLength(1);
   });
 
   it("does not start a second run while one holds the request", async () => {

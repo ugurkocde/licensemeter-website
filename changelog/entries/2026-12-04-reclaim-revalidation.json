@@ -1,6 +1,6 @@
 {
   "title": "License reclaim rechecks eligibility before removal",
-  "summary": "LicenseMeter now checks that a suite still provides the services needed to replace an overlapping license. Approved reclaims also check whether the finding is still open, whether the user matches an exclusion, and whether their Microsoft Entra account status has changed.",
+  "summary": "LicenseMeter checks disabled services on both licenses before recommending or reclaiming an overlapping bundle. If an interrupted reclaim resumes, it explains which licenses were kept because another license did not cover their services. Approved reclaims also recheck the finding, workspace exclusions, and Microsoft Entra account status.",
   "type": "fixed",
   "publishedOn": "2026-12-04",
   "idempotencyKey": "licensemeter:reclaim-revalidation"
