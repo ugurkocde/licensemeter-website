@@ -26,6 +26,7 @@ import type {
   EntitlementStatus,
   FindingStatus,
   ResolutionReason,
+  RightSizeCapabilityGroup,
   SavingsReason,
   JoinRequestStatus,
   MembershipRole,
@@ -43,6 +44,7 @@ import type {
   SubscriptionStatus,
   SyncRunStatus,
   SyncStep,
+  UsageProfile,
   UserLicense,
   WasteRuleId,
   WorkloadActivity,
@@ -157,6 +159,15 @@ export const tenants = pgTable(
      */
     findingExclusions: text("finding_exclusions")
       .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /**
+     * E5 capability groups an admin stated the organization does not use
+     * (teams_phone, power_bi_pro, advanced_security, advanced_compliance).
+     */
+    rightSizeUnusedFeatures: text("right_size_unused_features")
+      .array()
+      .$type<RightSizeCapabilityGroup[]>()
       .notNull()
       .default(sql`'{}'::text[]`),
     /**
@@ -769,6 +780,7 @@ export const tenantUsers = pgTable(
     /** Max across sign-ins and workload activity; the signal waste rules use. */
     lastActivity: timestamp("last_activity", { withTimezone: true }),
     workloadActivity: jsonb("workload_activity").$type<WorkloadActivity>(),
+    usageProfile: jsonb("usage_profile").$type<UsageProfile>(),
     licenses: jsonb("licenses").$type<UserLicense[]>().notNull().default([]),
     syncedAt: timestamp("synced_at", { withTimezone: true })
       .notNull()
@@ -859,7 +871,7 @@ export const findings = pgTable(
     index("findings_tenant_resolved_at_idx").on(t.tenantId, t.resolvedAt),
     check(
       "findings_resolution_reason_check",
-      sql`${t.resolutionReason} in ('license_removed', 'seats_reduced', 'excluded', 'threshold_changed', 'activity_resumed', 'seats_assigned', 'source_removed', 'price_changed', 'other')`,
+      sql`${t.resolutionReason} in ('license_removed', 'seats_reduced', 'license_right_sized', 'excluded', 'threshold_changed', 'activity_resumed', 'seats_assigned', 'source_removed', 'price_changed', 'other')`,
     ),
     check("findings_monthly_impact_nonneg", sql`${t.monthlyImpactCents} >= 0`),
     check(
@@ -909,7 +921,7 @@ export const savingsLedger = pgTable(
     check("savings_ledger_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
     check(
       "savings_ledger_reason_check",
-      sql`${t.reason} in ('license_removed', 'seats_reduced')`,
+      sql`${t.reason} in ('license_removed', 'seats_reduced', 'license_right_sized')`,
     ),
     check(
       "savings_ledger_reversal_check",
@@ -1224,6 +1236,8 @@ export const snapshots = pgTable(
     totalMonthlyWasteCents: integer("total_monthly_waste_cents")
       .notNull()
       .default(0),
+    /** Open/acknowledged right_size impact included in totalMonthlyWasteCents; null before right-sizing existed. */
+    rightSizeMonthlyCents: integer("right_size_monthly_cents"),
     purchasedSeats: integer("purchased_seats").notNull().default(0),
     assignedSeats: integer("assigned_seats").notNull().default(0),
     bySku: jsonb("by_sku")
@@ -1240,6 +1254,10 @@ export const snapshots = pgTable(
     check(
       "snapshots_total_monthly_waste_nonneg",
       sql`${t.totalMonthlyWasteCents} >= 0`,
+    ),
+    check(
+      "snapshots_right_size_monthly_nonneg",
+      sql`${t.rightSizeMonthlyCents} is null or ${t.rightSizeMonthlyCents} >= 0`,
     ),
   ],
 );

@@ -239,6 +239,13 @@
       "when": 1796407994475,
       "tag": "0033_foreign_key_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796411697549,
+      "tag": "0034_right_sizing",
+      "breakpoints": true
     }
   ]
 }
