@@ -63,9 +63,9 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "what-does-inactive-user-mean-microsoft-365",
     title: "What does inactive user mean in Microsoft 365?",
     description:
-      "An inactive Microsoft 365 user has no recent sign-in. See which Microsoft Entra signInActivity timestamp to use and what to check before removing a license.",
+      "An inactive Microsoft 365 user has no recorded activity within a chosen window. See which sign-in timestamp to use and what to check before removing a license.",
     excerpt:
-      "In Microsoft 365, an inactive user is an account that has not signed in for longer than a cutoff you choose, judged by a sign-in timestamp that Microsoft Entra ID stores on the user. Microsoft has no built-in report for inactive accounts, so the word means whatever the report that shows it measured: confirm which timestamp and which cutoff it used before you remove a license.",
+      "In a Microsoft 365 license review, an inactive user is an account whose last recorded activity falls outside the review window. Before removing a license, check which signal the report used, how far back it looked, and whether the account still needs access.",
     publishedOn: "2026-12-04",
     author: {
       name: "Ugur Koc",
@@ -75,7 +75,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "Review inactive licensed users with the definition spelled out",
-      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats against a threshold you set, and shows which signals your tenant can supply, so you can defend each candidate before changing a license.",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats against a threshold you set, and shows which signals your tenant can supply, so you can check each candidate before changing a license.",
       primary: {
         label: "Review the inactive seat finding",
         href: "/waste/inactive-licensed-users",
@@ -94,7 +94,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          'Microsoft describes inactive accounts as user accounts that are no longer required by members of your organization to access your resources. One key identifier is that they have not been used to sign in for a while. Because inactive accounts are tied to sign-in activity, you can use the time of the last sign-in attempt to detect them. Microsoft also states that there is no built-in report for inactive user accounts, and that the challenge is defining what "for a while" means in your environment. See ',
+          "Microsoft Entra guidance treats a long gap in sign-ins as a reason to check whether the account still needs access. For a license review, also check whether the user has recorded activity in the services the license covers. See ",
           {
             text: "Microsoft's guidance on inactive user accounts",
             href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
@@ -105,7 +105,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "That leaves two decisions that you own: which sign-in timestamp counts, and how long without one counts as inactive. The rest of this guide covers both. For the step-by-step list of candidates, see ",
+          "Record which activity signal and cutoff you use. For the steps to pull a list of candidates, see ",
           {
             text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
@@ -150,7 +150,7 @@ export const BLOG_POSTS: BlogPost[] = [
               "The last time a client attempted, successfully or unsuccessfully, to sign in on behalf of a user.",
             ],
             [
-              "Shows clients still acting for the user after the last interactive sign-in. It is also an attempt date, not proof of success.",
+              "Can show a client attempted to sign in after the last interactive attempt. Check the successful timestamp for evidence of access.",
             ],
           ],
           [
@@ -174,17 +174,9 @@ export const BLOG_POSTS: BlogPost[] = [
           ", it notes that unsuccessful attempts are logged too, so the value might not accurately reflect actual system usage. For the exact wording, see the ",
           {
             text: "signInActivity resource type reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
           },
           ".",
-        ],
-      },
-      {
-        type: "note",
-        title:
-          "Microsoft's two pages describe the successful timestamp differently",
-        text: [
-          "The resource type reference describes lastSuccessfulSignInDateTime as the most recent successful interactive or non-interactive sign-in. A bullet on the inactive accounts how-to page describes it as the last successful interactive sign-in. Test the property against an account whose recent sign-ins you know before you build a policy on it.",
         ],
       },
       {
@@ -195,7 +187,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft explains the reason for the non-interactive date: some users use clients to access tenant resources rather than signing in to your tenant directly. It says you can use the non-interactive date along with lastSignInDateTime to identify inactive users. An old interactive date next to a recent non-interactive date can mean a client is still acting for that user, so look at which client before you call the account inactive.",
+          "Microsoft explains the reason for the non-interactive date: some users use clients to access tenant resources rather than signing in to your tenant directly. It says you can use the non-interactive date along with lastSignInDateTime to identify inactive users. An old interactive date next to a recent non-interactive date is a reason to check which client attempted access and whether it succeeded.",
         ],
       },
       {
@@ -228,32 +220,32 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Permissions." },
-            " The app needs the Microsoft Graph permissions AuditLog.Read.All and User.Read.All. Microsoft lists Reports Reader as the least privileged role required to access the activity logs.",
+            " Grant the app AuditLog.Read.All and User.Read.All. When accessing activity logs as a signed-in administrator, Reports Reader is the least privileged role Microsoft lists.",
           ],
           [
             { strong: "Request shape." },
-            " signInActivity is not returned by default. You must specify it in $select or $filter when you list users, and the maximum page size is then 500.",
+            " Include signInActivity in $select to return it in the users list. When you select or filter by signInActivity, each page contains at most 500 users. Follow @odata.nextLink, when present, for the remaining pages.",
           ],
         ],
       },
       {
         type: "code",
         label: "Microsoft Graph: list users with their sign-in activity",
-        code: "GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,signInActivity",
+        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity",
       },
       {
         type: "code",
         label:
           "Microsoft Graph: users whose last successful sign-in is on or before your cutoff",
-        code: "GET https://graph.microsoft.com/v1.0/users?$filter=signInActivity/lastSuccessfulSignInDateTime le 2026-06-01T00:00:00Z",
+        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
       },
       {
         type: "p",
         text: [
-          "Replace the date with your own cutoff. The signInActivity property supports $filter with eq, ne, not, ge and le, but not together with other filterable properties. See ",
+          "These examples use the beta endpoint, which Microsoft says can change. Replace the date with your own cutoff. Use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. To narrow candidates by other properties, apply those filters after export. See ",
           {
             text: "Microsoft's list users reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
           },
           ".",
         ],
@@ -266,7 +258,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft notes that, in many organizations, a reasonable window for inactive user accounts is between 90 and 180 days. It also reminds you to consider every legitimate reason for not signing in, such as vacation. Pick one window, write it down with the timestamp you use, and apply it to every account so you can explain a result later.",
+          "Microsoft notes that, in many organizations, a reasonable window for inactive user accounts is between 90 and 180 days. It also reminds you to consider every legitimate reason for not signing in, such as vacation. Write down the window and timestamp you use for each group of accounts so you can explain a result later.",
         ],
       },
       {
@@ -279,6 +271,15 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             { strong: "Blank values." },
             " lastSignInDateTime can be blank if the last attempted sign-in was before April 2020 or the account was never used for a sign-in attempt. Because Microsoft says lastSuccessfulSignInDateTime is not backfilled, read a blank there as no recorded value, not as proof that the person never signed in.",
+          ],
+          [
+            { strong: "Log retention." },
+            " Individual Entra sign-in events are retained by default for seven days on Free and 30 days on P1 and P2. The last-sign-in summary on the user object can still be available after the underlying event expires. See ",
+            {
+              text: "Microsoft Entra data retention",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
+            },
+            ".",
           ],
           [
             { strong: "Scope." },
@@ -340,9 +341,9 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           },
           {
-            title: "Ask Microsoft's three questions.",
+            title: "Confirm whether access is still needed.",
             body: [
-              "Is the user still employed by the organization? Does the user still need access to the resources they have access to? Is the user account still needed for any other reason?",
+              "Check whether the person still works with your organization, which resources they need, and whether the account supports another process.",
             ],
           },
           {
@@ -372,7 +373,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter's read-only Microsoft 365 connector does not disable users or change your tenant, and findings are review candidates. For each licensed user it takes the newest of the last active dates for Exchange, OneDrive, SharePoint, Teams and Copilot from the usage reports and the interactive and non-interactive sign-in timestamps. It does not use lastSuccessfulSignInDateTime. Both sign-in fields record attempts, so a recent failed attempt can keep a user off the list; that errs toward flagging fewer accounts, not more.",
+          "LicenseMeter's read-only Microsoft 365 connector produces findings for review. It uses the newest available date across Exchange, OneDrive, SharePoint, Teams and Copilot usage, interactive and non-interactive sign-in attempts, and previously recorded activity. A recent failed sign-in attempt can therefore keep a licensed user out of the inactive findings.",
         ],
       },
       {
@@ -384,7 +385,7 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "Settings" },
           ". A user with no recorded activity at all is handled by a separate rule, ",
           { strong: "Licensed but never active" },
-          ", which applies once the account is at least 30 days old. Disabled accounts and guests have their own findings. Service, room and shared accounts can be kept out of per-user findings with ",
+          ", which can apply when activity data is available and the account is at least 30 days old. Disabled accounts and guests holding paid or unpriced licenses are evaluated under separate rules. Service, room and shared accounts can be kept out of per-user findings with ",
           { strong: "Excluded accounts" },
           " in Settings.",
         ],
@@ -396,7 +397,7 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "Settings > Detection capabilities" },
           " to see whether ",
           { strong: "Entra ID P1 sign-in activity" },
-          " and identifiable usage reports are available. A missing capability explains a limit in the evidence; it is not evidence that the tenant has no unused licenses. A threshold is a screening rule, not proof that a person no longer needs access. See ",
+          " and identifiable usage reports are available. When either signal is unavailable, check what the latest sync could read before drawing conclusions from the findings. See ",
           {
             text: "inactive users still holding Microsoft 365 licenses",
             href: "/waste/inactive-licensed-users",
@@ -419,10 +420,9 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             {
-              strong:
-                "Is there an official Microsoft 365 report called inactive users?",
+              strong: "Where can I check inactivity in Microsoft 365?",
             },
-            " No. Microsoft states that there is no built-in report for inactive user accounts in Microsoft Entra ID. You use the last sign-in date and time to decide whether an account is inactive.",
+            " Review account sign-in dates in the Microsoft Entra admin center. For service activity, use the Microsoft 365 admin center usage reports.",
           ],
           [
             {
@@ -441,7 +441,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Do I need Microsoft Entra ID P1 to read these timestamps?",
             },
-            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All permission. Without it, you can still review workload activity in the Microsoft 365 usage reports, which measure something different.",
+            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All permission. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
           ],
           [
             {
