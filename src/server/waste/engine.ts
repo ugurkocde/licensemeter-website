@@ -85,16 +85,7 @@ export type WasteInput = {
    */
   activitySignal: ActivitySignal;
   previousInactivity?: ReadonlyMap<string, WasteFinding>;
-  /**
-   * True when the right-sizing usage reports failed to load on this run;
-   * previous usage-tier right_size findings carry forward with refreshed prices.
-   */
-  rightSizeReportsUnavailable?: boolean;
-  /**
-   * Per-report availability for right-sizing usage reports on this run.
-   * When omitted and rightSizeReportsUnavailable is true, all three reports
-   * are treated as unavailable.
-   */
+  /** Per-report availability for right-sizing on this run. */
   rightSizeReportAvailability?: {
     activations: boolean;
     appUsage: boolean;
@@ -386,7 +377,11 @@ const priceRightSize = (
     ? (priceSources?.[toSkuId] ?? "default")
     : "catalog";
   const estimate = fromPriceSource !== "custom" || toPriceSource !== "custom";
-  if (fromPriceCents <= 0 && !isKnownFreeSku(fromSkuId, partNumber)) {
+  if (
+    fromPriceCents === 0 &&
+    fromPriceSource !== "custom" &&
+    !isKnownFreeSku(fromSkuId, partNumber)
+  ) {
     return {
       fromPriceCents: 0,
       toPriceCents,
@@ -513,6 +508,8 @@ const evaluateDowngradePath = (
   opts: {
     now: Date;
     usageAllowed: boolean;
+    desktopReportsAvailable: boolean;
+    mailboxAvailable: boolean;
     usageProfile: UsageProfile | null | undefined;
     statement: ReadonlySet<RightSizeCapabilityGroup>;
   },
@@ -532,7 +529,7 @@ const evaluateDowngradePath = (
     const count = path.differentiatingPlans.length;
     if (path.requiresMailboxCompatibility) {
       const mailbox = hasCompatibleFreshMailbox(opts.usageProfile, opts.now);
-      if (mailbox.ok) {
+      if (opts.mailboxAvailable && mailbox.ok) {
         const evidence: RightSizeEvidence[] = [
           {
             kind: "disabled_plans",
@@ -575,7 +572,7 @@ const evaluateDowngradePath = (
 
   if (path.usageKind === "desktop_apps") {
     const profile = opts.usageProfile;
-    if (!profile) return null;
+    if (!opts.desktopReportsAvailable || !profile) return null;
     const actDate = activationsDateOf(profile);
     const appDate = appUsageDateOf(profile);
     const mbxDate = mailboxDateOf(profile);
@@ -616,7 +613,7 @@ const evaluateDowngradePath = (
       tier: "usage",
       evidence,
       evidenceObservedAt:
-        earliestIsoDay(actDate, appDate, mbxDate) ?? profile.observedAt,
+        earliestIsoDay(actDate, appDate, mbxDate) ?? undefined,
     };
   }
 
@@ -683,13 +680,13 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     input.rightSizeUnusedFeatures ?? [],
   );
   const reportAvail = input.rightSizeReportAvailability ?? {
-    activations: !input.rightSizeReportsUnavailable,
-    appUsage: !input.rightSizeReportsUnavailable,
-    mailbox: !input.rightSizeReportsUnavailable,
+    activations: true,
+    appUsage: true,
+    mailbox: true,
   };
-  const anyRightSizeReportUnavailable =
-    !reportAvail.activations || !reportAvail.appUsage || !reportAvail.mailbox;
-  const rightSizeBySourceSku = new Set<string>();
+  const desktopReportsAvailable =
+    reportAvail.activations && reportAvail.appUsage && reportAvail.mailbox;
+  const rightSizeBySourceSku = new Map<string, WasteFinding[]>();
   const isExcluded = exclusionMatcher(input.exclusions ?? []);
   let hasInactivityEligibleUser = false;
 
@@ -874,13 +871,15 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // - Idle target seats are already counted by shelfware at the target price;
     //   right_size adds only the delta (from - to).
     if (redundantIds.size === 0) {
-      const usageAllowed =
-        fullActivity &&
-        u.createdDateTime !== null &&
-        ageDays >= USAGE_MIN_ACCOUNT_AGE_DAYS &&
-        u.lastActivity !== null &&
-        inactiveDays !== null &&
-        inactiveDays <= inactiveThreshold;
+      const usageAgeEligible =
+        u.createdDateTime !== null && ageDays >= USAGE_MIN_ACCOUNT_AGE_DAYS;
+      const recentlyActive =
+        inactiveDays !== null && inactiveDays <= inactiveThreshold;
+      const usageAllowed = fullActivity && usageAgeEligible && recentlyActive;
+      // During an activity outage the previous observation can age without
+      // any new evidence that the user stopped using the license.
+      const carryUsageAllowed =
+        usageAllowed || (carryInactivity && usageAgeEligible);
 
       for (const license of u.licenses) {
         const paths = downgradePathsFrom(license.skuId);
@@ -915,6 +914,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
             const match = evaluateDowngradePath(path, disabledSet, {
               now,
               usageAllowed,
+              desktopReportsAvailable,
+              mailboxAvailable: reportAvail.mailbox,
               usageProfile: u.usageProfile,
               statement: unusedFeatureStatement,
             });
@@ -933,6 +934,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         }
 
         const dedupeKey = key("right_size", u.graphId, license.skuId);
+        const sourceSkuId = license.skuId.toLowerCase();
+        const sourceFindings = rightSizeBySourceSku.get(sourceSkuId) ?? [];
         if (candidates.length > 0) {
           // Pick the cheapest qualifying target (lowest target price), breaking
           // ties in favor of proven over usage and stable SKU id order.
@@ -949,8 +952,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           );
           const toName = skuDisplayName(best.path.toSkuId);
           const targetSku = skuById.get(best.path.toSkuId.toLowerCase());
-          rightSizeBySourceSku.add(best.path.fromSkuId.toLowerCase());
-          findings.push({
+          sourceFindings.push({
             dedupeKey,
             rule: "right_size",
             graphUserId: u.graphId,
@@ -988,8 +990,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           });
         } else if (
           !sourceUnbilled &&
-          anyRightSizeReportUnavailable &&
-          usageAllowed
+          !desktopReportsAvailable &&
+          carryUsageAllowed
         ) {
           // Report-failure carry forward: only when an unavailable report is
           // the sole blocker. Any successful report this run that rules the
@@ -1042,16 +1044,9 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               const toName = skuDisplayName(carriedPath.toSkuId);
               const targetSku = skuById.get(carriedPath.toSkuId.toLowerCase());
               const observedDate =
-                (typeof prev.detail.evidenceObservedAt === "string"
+                typeof prev.detail.evidenceObservedAt === "string"
                   ? prev.detail.evidenceObservedAt
-                  : null) ??
-                (profile
-                  ? (earliestIsoDay(
-                      activationsDateOf(profile),
-                      appUsageDateOf(profile),
-                      mailboxDateOf(profile),
-                    ) ?? profile.observedAt)
-                  : null);
+                  : null;
               const priorEvidence: unknown[] = Array.isArray(
                 prev.detail.evidence,
               )
@@ -1073,8 +1068,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                     },
                   ]
                 : priorEvidence;
-              rightSizeBySourceSku.add(carriedPath.fromSkuId.toLowerCase());
-              findings.push({
+              sourceFindings.push({
                 dedupeKey,
                 rule: "right_size",
                 graphUserId: u.graphId,
@@ -1108,13 +1102,15 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                   ...(carriedPath.caution
                     ? { caution: carriedPath.caution }
                     : {}),
-                  ...(renewalDate ? { renewalDate } : {}),
+                  renewalDate,
                 },
                 monthlyImpactCents: priced.monthlyImpactCents,
               });
             }
           }
         }
+        if (sourceFindings.length > 0)
+          rightSizeBySourceSku.set(sourceSkuId, sourceFindings);
       }
     }
 
@@ -1159,6 +1155,28 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         }
       }
     }
+  }
+
+  // Without per-assignment billing data, allocate the paid-seat budget across
+  // both live and carried recommendations for the same source SKU.
+  for (const [skuId, sourceFindings] of rightSizeBySourceSku) {
+    const sourceSku = skuById.get(skuId);
+    const paidSeats = sourceSku
+      ? paidSeatsOf(sourceSku)
+      : sourceFindings.length;
+    const selected =
+      sourceFindings.length <= paidSeats
+        ? sourceFindings
+        : sourceFindings
+            .sort(
+              (a, b) =>
+                Number(b.detail.tier === "proven") -
+                  Number(a.detail.tier === "proven") ||
+                b.monthlyImpactCents - a.monthlyImpactCents ||
+                (a.graphUserId ?? "").localeCompare(b.graphUserId ?? ""),
+            )
+            .slice(0, paidSeats);
+    for (const finding of selected) findings.push(finding);
   }
 
   // Rule 4: shelfware, paid seats nobody is assigned to. Trial seats are

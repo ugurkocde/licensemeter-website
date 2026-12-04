@@ -698,6 +698,7 @@ describe("analyzeWaste right_size rule", () => {
     const unpriced = analyzeWaste(
       baseInput({
         prices: { [M365_E5]: 0, [M365_E3]: 3600 },
+        priceSources: { [M365_E5]: "default", [M365_E3]: "custom" },
         users: [
           makeUser({
             licenses: [
@@ -739,6 +740,150 @@ describe("analyzeWaste right_size rule", () => {
     );
   });
 
+  it("skips a custom zero-priced source even when the target is priced", () => {
+    const out = analyzeWaste(
+      baseInput({
+        prices: { [M365_E5]: 0, [M365_E3]: 3600 },
+        users: [
+          makeUser({
+            licenses: [
+              {
+                skuId: M365_E5,
+                assignedByGroup: null,
+                disabledPlans: E5_ALL_DISABLED,
+                state: "Active",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(out.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("caps five qualifying E5 assignments at one paid seat, prioritizing proven and then stable user order", () => {
+    const input = baseInput({
+      rightSizeUnusedFeatures: [...RIGHT_SIZE_CAPABILITY_KEYS],
+      skus: [
+        {
+          skuId: M365_E5,
+          skuPartNumber: "SPE_E5",
+          prepaidEnabled: 5,
+          trialUnits: 4,
+          consumedUnits: 5,
+        },
+      ],
+      users: ["a", "e", "d", "c", "b"].map((graphId) =>
+        makeUser({
+          graphId,
+          licenses: [
+            {
+              skuId: M365_E5,
+              assignedByGroup: null,
+              disabledPlans: graphId === "a" ? [] : E5_ALL_DISABLED,
+              state: "Active",
+            },
+          ],
+        }),
+      ),
+    });
+    const fullyPaid = analyzeWaste({
+      ...input,
+      skus: [{ ...input.skus[0]!, trialUnits: 0 }],
+    });
+    expect(fullyPaid.filter((f) => f.rule === "right_size")).toHaveLength(5);
+    const rows = analyzeWaste(input).filter((f) => f.rule === "right_size");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      graphUserId: "b",
+      monthlyImpactCents: 2100,
+      detail: { tier: "proven" },
+    });
+  });
+
+  it("shares the paid-seat cap between live and carried recommendations", () => {
+    const dedupeKey = `right_size|a|${BUS_STANDARD}`;
+    const out = analyzeWaste(
+      baseInput({
+        skus: [
+          {
+            skuId: BUS_STANDARD,
+            skuPartNumber: "O365_BUSINESS_PREMIUM",
+            prepaidEnabled: 2,
+            trialUnits: 1,
+            consumedUnits: 2,
+          },
+        ],
+        rightSizeReportAvailability: {
+          activations: true,
+          appUsage: false,
+          mailbox: true,
+        },
+        previousRightSize: new Map([
+          [
+            dedupeKey,
+            {
+              dedupeKey,
+              rule: "right_size",
+              skuId: BUS_STANDARD,
+              graphUserId: "a",
+              title: "Right-size a paid seat",
+              monthlyImpactCents: 650,
+              detail: { tier: "usage", toSkuId: BUS_BASIC },
+            },
+          ],
+        ]),
+        users: ["a", "b"].map((graphId) =>
+          makeUser({
+            graphId,
+            usageProfile: WEB_ONLY_PROFILE,
+            licenses: [
+              {
+                skuId: BUS_STANDARD,
+                assignedByGroup: null,
+                disabledPlans: graphId === "a" ? [] : plansFor(BUS_STANDARD),
+                state: "Active",
+              },
+            ],
+          }),
+        ),
+      }),
+    );
+    expect(out.filter((f) => f.rule === "right_size")).toMatchObject([
+      { graphUserId: "b", monthlyImpactCents: 650, detail: { tier: "proven" } },
+    ]);
+  });
+
+  it("never uses a retained mailbox for a proven E3 downgrade", () => {
+    const input = baseInput({
+      rightSizeReportAvailability: {
+        activations: false,
+        appUsage: false,
+        mailbox: true,
+      },
+      users: [
+        makeUser({
+          licenses: [
+            {
+              skuId: O365_E3,
+              assignedByGroup: null,
+              disabledPlans: plansFor(O365_E3),
+              state: "Active",
+            },
+          ],
+          usageProfile: WEB_ONLY_PROFILE,
+        }),
+      ],
+    });
+    expect(
+      analyzeWaste(input).find((f) => f.rule === "right_size")?.detail.tier,
+    ).toBe("proven");
+    input.rightSizeReportAvailability!.mailbox = false;
+    expect(analyzeWaste(input).some((f) => f.rule === "right_size")).toBe(
+      false,
+    );
+  });
+
   it("carries forward previous usage-tier desktop_apps findings on report outage with refreshed prices", () => {
     const dedupeKey = `right_size|u1|${O365_E3}`;
     const prev = new Map([
@@ -764,7 +909,11 @@ describe("analyzeWaste right_size rule", () => {
     const out = analyzeWaste(
       baseInput({
         prices: { [O365_E3]: 2500, [O365_E1]: 900 },
-        rightSizeReportsUnavailable: true,
+        rightSizeReportAvailability: {
+          activations: false,
+          appUsage: false,
+          mailbox: false,
+        },
         previousRightSize: prev,
         users: [
           makeUser({
@@ -1060,7 +1209,11 @@ describe("analyzeWaste right_size rule", () => {
     const carriedOut = analyzeWaste(
       baseInput({
         skus: [trialE3Sku],
-        rightSizeReportsUnavailable: true,
+        rightSizeReportAvailability: {
+          activations: false,
+          appUsage: false,
+          mailbox: false,
+        },
         previousRightSize: prev,
         users: [
           makeUser({
