@@ -2,8 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessContext } from "~/server/access";
+import type * as Polar from "~/server/billing/polar";
 import type { MspCoverage } from "~/server/billing/mspAccount";
 import { entitlementOf, type EntitlementRecord } from "~/server/entitlement";
+import type { EntitlementRow } from "~/server/db/schema";
 import type { TrialRecord } from "~/server/trial";
 import type { MembershipRole } from "~/server/types";
 
@@ -71,7 +73,19 @@ vi.mock("~/app/app/(dash)/billing/actions", () => ({
 }));
 let trial: TrialRecord | null = null;
 let trialSwitch = true;
-vi.mock("~/server/trialStore", () => ({ loadTrial: async () => trial }));
+let own: EntitlementRecord | null;
+let msp: EntitlementRecord | null;
+vi.mock("~/server/billing/polar", async (importOriginal) => ({
+  ...(await importOriginal<typeof Polar>()),
+  entitlementRowOf: async (
+    owner: { tenantId: string } | { mspAccountId: string },
+  ) => ("tenantId" in owner ? own : msp) as EntitlementRow | null,
+  polarProductId: () => "product",
+}));
+vi.mock("~/server/trialStore", () => ({
+  loadTrial: async () => trial,
+  hadReverseTrial: async () => trial !== null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -147,6 +161,8 @@ beforeEach(() => {
   polar = true;
   offerUrl = OFFER_URL;
   coverage = NO_ACCOUNT;
+  own = null;
+  msp = null;
   ctx = ctxWith("owner", null);
   setup = EMPTY_SETUP;
   trial = null;
@@ -335,6 +351,23 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     expect(withoutListing).toContain("Need an invoice?");
   });
 
+  it("offers a trial only for plans whose billing owner has no entitlement history", async () => {
+    own = record({ status: "canceled", currentPeriodEnd: null });
+    ctx = ctxWith("owner", own);
+    let html = await render();
+    expect(html).toContain("MSP starts with a 30-day trial.");
+    expect(html).not.toMatch(/Both plans start|Pro starts with/);
+
+    coverage = { ...NO_ACCOUNT, account: { id: "a1", name: null } };
+    msp = record({ plan: "msp", status: "canceled", currentPeriodEnd: null });
+    html = await render();
+    expect(html).not.toContain("30-day trial");
+
+    own = null;
+    ctx = ctxWith("owner", null);
+    expect(await render()).toContain("Pro starts with a 30-day trial.");
+  });
+
   it("switches every price with the yearly choice", async () => {
     const html = await render({ interval: "year" });
 
@@ -375,31 +408,41 @@ describe.skipIf(BillingPage === null)("billing page", () => {
   });
 
   it("gives a card customer the portal and no second channel", async () => {
-    ctx = ctxWith("owner", record());
+    own = record({ currentPeriodEnd: new Date(Date.now() + 86_400_000) });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Manage subscription");
     expect(html).toContain("Current plan");
-    // The MSP card stays buyable, by card only.
-    expect(html.match(/Pay by card/g)).toHaveLength(1);
+    expect(html).not.toContain("Pay by card");
     expect(html).not.toContain("Buy on Microsoft Marketplace");
-    expect(html).toContain("Cancel Pro once MSP is active");
+    expect(html).toContain("Card checkout unavailable");
+    expect(html).toContain("Cancel Pro in the billing portal");
   });
 
   it("sends a Marketplace customer to the Microsoft admin portal", async () => {
-    ctx = ctxWith("owner", record({ source: "marketplace" }));
+    own = record({
+      source: "marketplace",
+      currentPeriodEnd: new Date(Date.now() + 86_400_000),
+    });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Microsoft admin portal");
+    expect(html).toContain("MSP requires a separate Marketplace purchase.");
     expect(html).not.toContain("Manage subscription");
     expect(html).not.toContain("Pay by card");
   });
 
   it("names a comped plan without anything to manage", async () => {
-    ctx = ctxWith("owner", record({ source: "comped", status: "suspended" }));
+    own = record({ source: "comped", status: "suspended" });
+    ctx = ctxWith("owner", own);
     const html = await render();
 
     expect(html).toContain("Provided by LicenseMeter");
+    expect(html).toContain(
+      "Contact us to move from complimentary Pro to MSP by card.",
+    );
     expect(html).not.toContain("Manage subscription");
   });
 

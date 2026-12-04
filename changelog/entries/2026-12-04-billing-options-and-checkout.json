@@ -1,0 +1,7 @@
+{
+  "title": "Clearer billing options and fewer duplicate checkouts",
+  "summary": "The billing page now shows when you can move from Pro to MSP and which plans include a trial for you. Reopening card checkout for the same plan and billing interval usually takes you back to your existing checkout.",
+  "type": "fixed",
+  "publishedOn": "2026-12-04",
+  "idempotencyKey": "licensemeter:billing-options-and-checkout-2026-12-04"
+}

@@ -182,8 +182,20 @@ describe("subscriptionToEvent", () => {
     ).toBe(true);
   });
 
-  it("keeps Pro at one workspace whatever quantity Microsoft reports", () => {
+  it("keeps Pro at one workspace for renewal events", () => {
     expect(subscriptionToEvent(sub({ quantity: 25 }), META)?.quantity).toBe(1);
+  });
+
+  it.each([
+    [3, 3],
+    ["1", 1],
+    [null, 1],
+  ])("maps Pro ChangeQuantity quantity %j to %i", (quantity, expected) => {
+    const event = subscriptionToEvent(sub({ quantity }), {
+      ...META,
+      type: "ChangeQuantity",
+    });
+    expect(event?.quantity).toBe(expected);
   });
 
   it("reads the MSP quantity, never below the ten included tenants", () => {

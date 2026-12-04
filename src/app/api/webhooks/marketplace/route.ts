@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { marketplaceEnabled } from "~/env";
 import {
   applyEntitlementEvent,
+  planFitsOwner,
   type EntitlementOwner,
 } from "~/server/billing/entitlementWrites";
 import {
@@ -200,14 +201,24 @@ export const POST = async (req: NextRequest) => {
     return answer({ received: true, applied: false });
   }
 
-  if (event.plan === "msp" && "tenantId" in owner) {
+  const result = planFitsOwner(event.plan, event.owner, event.quantity)
+    ? await applyEntitlementEvent(event)
+    : "rejected";
+  if (result === "rejected") {
+    const acknowledged =
+      !isPendingAction(action) ||
+      (await acknowledge(subscriptionId, operationId, "Failure"));
     void notifyOps(
-      "A Marketplace subscription linked to a single workspace is now on the MSP plan. The workspace gets the MSP features, but client tenants are only covered once the plan is moved to an MSP account.",
-      { key: `marketplace-msp-on-workspace-${alertId(subscriptionId)}` },
+      `Marketplace rejected a ${event.plan === "pro" ? "Pro" : "MSP"} update because the plan or quantity does not fit the linked billing owner. The entitlement was left unchanged.`,
+      {
+        key: `marketplace-owner-mismatch-${alertId(subscriptionId)}`,
+        cooldownMs: 3_600_000,
+      },
     );
+    return acknowledged
+      ? answer({ received: true, applied: false })
+      : answer({ error: "rejection not acknowledged" }, 502);
   }
-
-  const result = await applyEntitlementEvent(event);
 
   // ChangePlan, ChangeQuantity and Reinstate are the operations that take an
   // acknowledgement; the others are notify only.

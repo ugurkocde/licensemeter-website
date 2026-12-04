@@ -8,6 +8,7 @@ import {
   applyEntitlementEvent,
   ownerRef,
   parseOwnerRef,
+  planFitsOwner,
   type ApplyResult,
   type EntitlementEvent,
   type EntitlementOwner,
@@ -181,7 +182,7 @@ export function entitlementEventOf(
   }
   const owner = ownerOf(sub);
   if (!owner) return { ok: false, reason: "unknownOwner", detail: sub.id };
-  if ("mspAccountId" in owner !== (product.plan === "msp")) {
+  if (!planFitsOwner(product.plan, owner, 1)) {
     return { ok: false, reason: "ownerPlanMismatch", detail: sub.id };
   }
 
@@ -370,7 +371,10 @@ export async function applyPolarSubscription(
       return { result: "ignored", reason: "superseded" };
     }
   }
-  return { result: await applyEntitlementEvent(event) };
+  const result = await applyEntitlementEvent(event);
+  if (result === "rejected")
+    await reportUnplaced(sub, meta, "ownerPlanMismatch");
+  return { result };
 }
 
 // --- webhook signature -------------------------------------------------------
@@ -488,7 +492,7 @@ export type PolarCheckoutInput = {
 /** POST /v1/checkouts/. Returns the hosted checkout URL. */
 export async function createPolarCheckout(
   input: PolarCheckoutInput,
-): Promise<{ id: string; url: string }> {
+): Promise<{ id: string; url: string; expiresAt: Date }> {
   const productId = polarProductId(input.product);
   if (!productId) throw new Error("Polar product is not configured");
   const ref = ownerRef(input.owner);
@@ -509,7 +513,18 @@ export async function createPolarCheckout(
       : {}),
   };
   const json = await polarFetch("/v1/checkouts/", { method: "POST", body });
-  return z.object({ id: z.string(), url: z.string().url() }).parse(json);
+  const checkout = z
+    .object({
+      id: z.string(),
+      url: z.string().url(),
+      expires_at: z.iso.datetime({ offset: true }),
+    })
+    .parse(json);
+  return {
+    id: checkout.id,
+    url: checkout.url,
+    expiresAt: new Date(checkout.expires_at),
+  };
 }
 
 /**

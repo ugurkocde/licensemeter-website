@@ -24,6 +24,11 @@ import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
 import { BILLING_EMAIL, INVOICE_MAILTO } from "~/lib/support";
 import { hasRole, requireAccess } from "~/server/access";
+import {
+  checkoutAllowsTrial,
+  mspCheckoutBlocker,
+} from "~/server/billing/checkoutEligibility";
+import { entitlementRowOf, polarProductId } from "~/server/billing/polar";
 import { listCoverage } from "~/server/billing/mspAccount";
 import { downgradeChanges } from "~/server/downgrade";
 import { loadDowngradeSetup } from "~/server/downgradeStore";
@@ -105,7 +110,54 @@ export default async function BillingPage({
     if (plan === "pro" && paid === "msp") return "included";
     return "available";
   };
-  const neverPaid = entitlement.state === "free" && !accountPlanRunning;
+  const mspBlocker =
+    canAct && statusOf("msp") === "available"
+      ? await mspCheckoutBlocker(ctx.tenant.id)
+      : null;
+  let mspBlockedReason: string | undefined;
+  if (mspBlocker?.source === "polar") {
+    mspBlockedReason = mspBlocker.cancelAtPeriodEnd
+      ? "You can buy MSP by card once your Pro plan ends."
+      : "Cancel Pro in the billing portal. You can buy MSP once Pro ends.";
+  } else if (mspBlocker?.source === "comped") {
+    mspBlockedReason =
+      "Contact us to move from complimentary Pro to MSP by card.";
+  } else if (mspBlocker?.source === "marketplace") {
+    mspBlockedReason = marketplaceUrl
+      ? "MSP requires a separate Marketplace purchase. Cancel Pro in the Microsoft admin portal to avoid overlapping charges."
+      : "Cancel Pro in the Microsoft admin portal. You can buy MSP by card once Pro ends.";
+  }
+  const trialFor = async (plan: PricedPlan) => {
+    if (
+      !canAct ||
+      !cardCheckout ||
+      statusOf(plan) !== "available" ||
+      !polarProductId({ plan, interval }) ||
+      (plan === "msp" && mspBlocker)
+    ) {
+      return false;
+    }
+    const owner =
+      plan === "pro"
+        ? { tenantId: ctx.tenant.id }
+        : coverage?.account
+          ? { mspAccountId: coverage.account.id }
+          : null;
+    const existing = owner ? await entitlementRowOf(owner) : null;
+    return checkoutAllowsTrial(plan, existing, ctx.tenant);
+  };
+  const [proTrial, mspTrial] = await Promise.all([
+    trialFor("pro"),
+    trialFor("msp"),
+  ]);
+  const trialLine =
+    proTrial && mspTrial
+      ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
+      : proTrial
+        ? `Pro starts with a ${TRIAL_DAYS}-day trial.`
+        : mspTrial
+          ? `MSP starts with a ${TRIAL_DAYS}-day trial.`
+          : null;
 
   // The reverse trial of this workspace's Microsoft tenant, if it had one.
   const trial = isDemo ? null : await loadTrial(ctx.tenant);
@@ -283,11 +335,7 @@ export default async function BillingPage({
                 Plans
               </h2>
               <p className="text-ink-soft mt-1 text-sm">
-                {neverPaid && !trial
-                  ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
-                  : neverPaid && trial
-                    ? `Prices are in euros. MSP starts with a ${TRIAL_DAYS}-day trial.`
-                    : "Prices are in euros."}
+                Prices are in euros.{trialLine && ` ${trialLine}`}
                 {!canAct &&
                   !isDemo &&
                   " Only a workspace owner can change the plan."}
@@ -306,13 +354,8 @@ export default async function BillingPage({
                 canBuy={canAct}
                 marketplaceUrl={marketplaceUrl}
                 cardCheckout={cardCheckout}
-                note={
-                  plan === "msp" &&
-                  entitlement.plan === "pro" &&
-                  running &&
-                  canAct
-                    ? "MSP is a separate subscription. Cancel Pro once MSP is active, so you are not charged for both."
-                    : undefined
+                checkoutBlockedReason={
+                  plan === "msp" ? mspBlockedReason : undefined
                 }
               />
             ))}
