@@ -124,6 +124,32 @@ describe("parseActiveUserDetail", () => {
 describe("right-sizing Graph report parsers", () => {
   const buf = (csv: string) => new TextEncoder().encode(csv).buffer;
 
+  it.each([
+    parseActivationsUserDetail,
+    parseM365AppUserDetail,
+    parseMailboxUsageDetail,
+  ])(
+    "keeps refresh dates per row and rejects missing or invalid days in %s",
+    (parse) => {
+      const report = parse(
+        buf(
+          [
+            "Report Refresh Date,User Principal Name",
+            "2026-11-21,first@example.test",
+            ",second@example.test",
+            "2026-02-31,third@example.test",
+          ].join("\n"),
+        ),
+      );
+      expect(report.rows.map((row) => row.reportRefreshDate)).toEqual([
+        "2026-11-21",
+        null,
+        null,
+      ]);
+      expect(report.reportRefreshDate).toBeNull();
+    },
+  );
+
   it("parses Office 365 activations including Windows, Mac, and shared computer flags", () => {
     const csv = [
       "Report Refresh Date,User Principal Name,Display Name,Product Type,Last Activated Date,Windows,Mac,Windows 10 Mobile,iOS,Android,Activated On Shared Computer",
@@ -136,6 +162,7 @@ describe("right-sizing Graph report parsers", () => {
     expect(parsed.rows).toEqual([
       {
         userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
         productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
         windows: 2,
         mac: 1,
@@ -143,6 +170,7 @@ describe("right-sizing Graph report parsers", () => {
       },
       {
         userPrincipalName: "bob@example.test",
+        reportRefreshDate: "2026-11-21",
         productType: "MICROSOFT 365 APPS FOR BUSINESS",
         windows: 0,
         mac: 0,
@@ -162,6 +190,7 @@ describe("right-sizing Graph report parsers", () => {
     expect(parsed.rows).toEqual([
       {
         userPrincipalName: "blank@example.test",
+        reportRefreshDate: "2026-11-21",
         productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
         windows: null,
         mac: 0,
@@ -169,6 +198,7 @@ describe("right-sizing Graph report parsers", () => {
       },
       {
         userPrincipalName: "bad@example.test",
+        reportRefreshDate: "2026-11-21",
         productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
         windows: 0,
         mac: null,
@@ -176,6 +206,7 @@ describe("right-sizing Graph report parsers", () => {
       },
       {
         userPrincipalName: "zero@example.test",
+        reportRefreshDate: "2026-11-21",
         productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
         windows: 0,
         mac: 0,
@@ -195,16 +226,19 @@ describe("right-sizing Graph report parsers", () => {
     expect(parsed.rows).toEqual([
       {
         userPrincipalName: "webonly@example.test",
+        reportRefreshDate: "2026-11-21",
         desktopAppUse: false,
         lastActivityDate: "2026-11-20",
       },
       {
         userPrincipalName: "macuser@example.test",
+        reportRefreshDate: "2026-11-21",
         desktopAppUse: true,
         lastActivityDate: "2026-11-19",
       },
       {
         userPrincipalName: "unknown@example.test",
+        reportRefreshDate: "2026-11-21",
         desktopAppUse: null,
         lastActivityDate: "2026-11-18",
       },
@@ -222,18 +256,21 @@ describe("right-sizing Graph report parsers", () => {
     expect(parsed.rows).toEqual([
       {
         userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
         storageUsedBytes: 5_368_709_120,
         hasArchive: false,
         recipientType: "User",
       },
       {
         userPrincipalName: "shared@example.test",
+        reportRefreshDate: "2026-11-21",
         storageUsedBytes: 1_073_741_824,
         hasArchive: true,
         recipientType: "Shared",
       },
       {
         userPrincipalName: "no-type@example.test",
+        reportRefreshDate: "2026-11-21",
         storageUsedBytes: 1_048_576,
         hasArchive: false,
         recipientType: null,
@@ -250,6 +287,7 @@ describe("right-sizing Graph report parsers", () => {
     expect(parsed.rows).toEqual([
       {
         userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
         storageUsedBytes: 5_368_709_120,
         hasArchive: false,
         recipientType: "unreported",

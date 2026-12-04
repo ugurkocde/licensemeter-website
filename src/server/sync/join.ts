@@ -112,13 +112,15 @@ export const joinSignals = (args: {
   mailboxRows?: MailboxUsageRow[];
   /** Per-report retrieval status; failed/skipped reports retain only their own stored fields. */
   rightSizeReports?: Partial<RightSizeReportAvailability>;
+  reportRefreshDates?: Partial<
+    Record<keyof RightSizeReportAvailability, string | null>
+  >;
   /** True when /admin/reportSettings explicitly reports displayConcealedNames = true. */
   reportsConcealed?: boolean;
   hasP1: boolean;
   previousActivity?: ReadonlyMap<string, StoredActivity>;
   /** Stored profiles preserved per-report when right-sizing reports failed to load. */
   previousUsageProfiles?: ReadonlyMap<string, UsageProfile | null>;
-  now?: Date;
   /**
    * The usage report failed or came back without usable rows for a tenant
    * that had report coverage before. Passed explicitly: the stored directory
@@ -162,12 +164,27 @@ export const joinSignals = (args: {
   const copilotByUpn = new Map(
     copilotRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
   );
+  const activationReportDate = args.reportRefreshDates?.activations ?? null;
   const activationsByUpn = new Map<string, number | null>();
+  const activationDatesByUpn = new Map<string, string | null>();
   if (!activationsConcealed) {
     for (const row of activationRows) {
       if (!isM365AppsProduct(row.productType)) continue;
       const key = row.userPrincipalName.toLowerCase();
       const prev = activationsByUpn.get(key);
+      const date =
+        row.reportRefreshDate === undefined
+          ? activationReportDate
+          : row.reportRefreshDate;
+      const previousDate = activationDatesByUpn.get(key);
+      activationDatesByUpn.set(
+        key,
+        previousDate === null || date === null
+          ? null
+          : previousDate && previousDate < date
+            ? previousDate
+            : date,
+      );
       if (row.windows === null || row.mac === null) {
         const knownPositive =
           (row.windows ?? 0) > 0 ||
@@ -210,7 +227,6 @@ export const joinSignals = (args: {
   const mailboxByUpn = !mailboxConcealed
     ? new Map(mailboxRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
     : new Map<string, MailboxUsageRow>();
-  const observedAt = (args.now ?? new Date()).toISOString().slice(0, 10);
 
   const users: JoinedUser[] = graphUsers.map((g) => {
     const upnKey = g.userPrincipalName.toLowerCase();
@@ -228,7 +244,13 @@ export const joinSignals = (args: {
         desktopActivations = activationsByUpn.has(upnKey)
           ? activationsByUpn.get(upnKey)!
           : 0;
-        activationsObservedAt = desktopActivations !== null ? observedAt : null;
+        const date = activationDatesByUpn.get(upnKey);
+        activationsObservedAt =
+          desktopActivations === null
+            ? null
+            : date === undefined
+              ? activationReportDate
+              : date;
       } else {
         desktopActivations = null;
         activationsObservedAt = null;
@@ -253,7 +275,11 @@ export const joinSignals = (args: {
         : undefined;
       desktopAppUse = appUsage?.desktopAppUse ?? null;
       appLastActivity = appUsage?.lastActivityDate ?? null;
-      appUsageObservedAt = appUsage ? observedAt : null;
+      appUsageObservedAt = appUsage
+        ? appUsage.reportRefreshDate === undefined
+          ? (args.reportRefreshDates?.appUsage ?? null)
+          : appUsage.reportRefreshDate
+        : null;
     } else {
       desktopAppUse = prevProfile?.desktopAppUse ?? null;
       appLastActivity = prevProfile?.appLastActivity ?? null;
@@ -276,7 +302,11 @@ export const joinSignals = (args: {
       mailboxBytes = mailbox?.storageUsedBytes ?? null;
       hasArchive = mailbox?.hasArchive ?? null;
       recipientType = mailbox?.recipientType ?? null;
-      mailboxObservedAt = mailbox ? observedAt : null;
+      mailboxObservedAt = mailbox
+        ? mailbox.reportRefreshDate === undefined
+          ? (args.reportRefreshDates?.mailbox ?? null)
+          : mailbox.reportRefreshDate
+        : null;
     } else {
       mailboxBytes = prevProfile?.mailboxBytes ?? null;
       hasArchive = prevProfile?.hasArchive ?? null;
@@ -307,14 +337,11 @@ export const joinSignals = (args: {
           mailboxBytes,
           hasArchive,
           recipientType,
-          observedAt:
-            maxIsoDay(
-              activationsObservedAt,
-              appUsageObservedAt,
-              mailboxObservedAt,
-            ) ??
-            prevProfile?.observedAt ??
-            observedAt,
+          observedAt: maxIsoDay(
+            activationsObservedAt,
+            appUsageObservedAt,
+            mailboxObservedAt,
+          ),
           activationsObservedAt,
           appUsageObservedAt,
           mailboxObservedAt,

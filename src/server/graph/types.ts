@@ -74,6 +74,7 @@ export type CopilotUsageRow = {
 
 /** One row of the Office 365 activations user detail report. */
 export type ActivationReportRow = {
+  reportRefreshDate?: string | null;
   userPrincipalName: string;
   productType: string;
   windows: number | null;
@@ -90,6 +91,7 @@ export type ActivationsReport = {
 
 /** One row of the Microsoft 365 apps usage user detail report (period D90). */
 export type M365AppUsageRow = {
+  reportRefreshDate?: string | null;
   userPrincipalName: string;
   desktopAppUse: boolean | null;
   lastActivityDate: string | null;
@@ -104,6 +106,7 @@ export type M365AppUsageReport = {
 
 /** One row of the Exchange mailbox usage detail report (period D7). */
 export type MailboxUsageRow = {
+  reportRefreshDate?: string | null;
   userPrincipalName: string;
   storageUsedBytes: number | null;
   hasArchive: boolean | null;

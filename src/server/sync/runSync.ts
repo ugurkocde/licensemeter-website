@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   and,
   asc,
+  desc,
   eq,
   gte,
   inArray,
@@ -70,14 +71,14 @@ import {
   GraphHttpError,
   isConcealedUpn,
   PremiumLicenseRequiredError,
-  type ActivationReportRow,
+  type ActivationsReport,
   type ActiveUserDetailReport,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
   type GraphUser,
-  type M365AppUsageRow,
-  type MailboxUsageRow,
+  type M365AppUsageReport,
+  type MailboxUsageReport,
   type UsageReportRow,
 } from "~/server/graph/types";
 import { emailEnabled } from "~/server/email";
@@ -190,11 +191,9 @@ const analyzeWasteWithCoverage = async (
 ) => {
   const needInactivity = input.activitySignal === "unknown";
   const needRightSize =
-    (input.rightSizeReportsUnavailable === true ||
-      input.rightSizeReportAvailability?.activations === false ||
-      input.rightSizeReportAvailability?.appUsage === false ||
-      input.rightSizeReportAvailability?.mailbox === false) &&
-    input.activitySignal === "full";
+    (input.activitySignal === "full" || needInactivity) &&
+    input.rightSizeReportAvailability !== undefined &&
+    Object.values(input.rightSizeReportAvailability).includes(false);
   if (!needInactivity && !needRightSize) return analyzeWaste(input);
   const rulesToLoad: WasteRuleId[] = [
     ...(needInactivity ? INACTIVITY_RULES : []),
@@ -509,16 +508,9 @@ export const runSync = async (
         >
       | undefined;
     let copilotRows: CopilotUsageRow[] = [];
-    let activationRows: ActivationReportRow[] = [];
-    let appUsageRows: M365AppUsageRow[] = [];
-    let mailboxRows: MailboxUsageRow[] = [];
-    let activationsAvailable = false;
-    let appUsageAvailable = false;
-    let mailboxAvailable = false;
-    let activationsUnavailable = false;
-    let appUsageUnavailable = false;
-    let mailboxUnavailable = false;
-    let rightSizeReportsUnavailable = false;
+    let activations: ActivationsReport | undefined;
+    let appUsage: M365AppUsageReport | undefined;
+    let mailbox: MailboxUsageReport | undefined;
     let previousUsageProfiles: Map<string, UsageProfile | null> | undefined;
 
     if (!client) {
@@ -783,7 +775,6 @@ export const runSync = async (
           durationMs: 0,
         });
       } else if (activationsDeadline === null) {
-        activationsUnavailable = true;
         record({
           step: "activationsReport",
           status: "skipped",
@@ -793,22 +784,18 @@ export const runSync = async (
         });
       } else {
         try {
-          const activations =
+          activations =
             await client.getOffice365ActivationsUserDetail(activationsDeadline);
-          activationRows = activations.rows;
-          activationsAvailable = activations.hasHeader;
-          if (!activations.hasHeader) activationsUnavailable = true;
           record({
             step: "activationsReport",
             status: activations.hasHeader ? "ok" : "warning",
             message: activations.hasHeader
               ? undefined
               : "Activations report returned no usable header",
-            count: activationRows.length,
+            count: activations.rows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          activationsUnavailable = true;
           record({
             step: "activationsReport",
             status: "warning",
@@ -827,7 +814,6 @@ export const runSync = async (
           durationMs: 0,
         });
       } else if (appUsageDeadline === null) {
-        appUsageUnavailable = true;
         record({
           step: "m365AppUsage",
           status: "skipped",
@@ -837,24 +823,17 @@ export const runSync = async (
         });
       } else {
         try {
-          const appUsage = await client.getM365AppUserDetail(
-            "D90",
-            appUsageDeadline,
-          );
-          appUsageRows = appUsage.rows;
-          appUsageAvailable = appUsage.hasHeader;
-          if (!appUsage.hasHeader) appUsageUnavailable = true;
+          appUsage = await client.getM365AppUserDetail("D90", appUsageDeadline);
           record({
             step: "m365AppUsage",
             status: appUsage.hasHeader ? "ok" : "warning",
             message: appUsage.hasHeader
               ? undefined
               : "Microsoft 365 app usage report returned no usable header",
-            count: appUsageRows.length,
+            count: appUsage.rows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          appUsageUnavailable = true;
           record({
             step: "m365AppUsage",
             status: "warning",
@@ -873,7 +852,6 @@ export const runSync = async (
           durationMs: 0,
         });
       } else if (mailboxDeadline === null) {
-        mailboxUnavailable = true;
         record({
           step: "mailboxUsage",
           status: "skipped",
@@ -883,24 +861,17 @@ export const runSync = async (
         });
       } else {
         try {
-          const mailbox = await client.getMailboxUsageDetail(
-            "D7",
-            mailboxDeadline,
-          );
-          mailboxRows = mailbox.rows;
-          mailboxAvailable = mailbox.hasHeader;
-          if (!mailbox.hasHeader) mailboxUnavailable = true;
+          mailbox = await client.getMailboxUsageDetail("D7", mailboxDeadline);
           record({
             step: "mailboxUsage",
             status: mailbox.hasHeader ? "ok" : "warning",
             message: mailbox.hasHeader
               ? undefined
               : "Mailbox usage report returned no usable header",
-            count: mailboxRows.length,
+            count: mailbox.rows.length,
             durationMs: since(started),
           });
         } catch (err) {
-          mailboxUnavailable = true;
           record({
             step: "mailboxUsage",
             status: "warning",
@@ -910,10 +881,11 @@ export const runSync = async (
         }
       }
 
-      rightSizeReportsUnavailable =
-        activationsUnavailable || appUsageUnavailable || mailboxUnavailable;
-
-      if (!activationsAvailable || !appUsageAvailable || !mailboxAvailable) {
+      if (
+        !activations?.hasHeader ||
+        !appUsage?.hasHeader ||
+        !mailbox?.hasHeader
+      ) {
         const storedProfiles = await db.query.tenantUsers.findMany({
           where: eq(tenantUsers.tenantId, tenantId),
           columns: { graphId: true, usageProfile: true },
@@ -1154,23 +1126,28 @@ export const runSync = async (
 
     // --- Join + analyze ---------------------------------------------------
     const analysisStarted = Date.now();
+    const rightSizeReportAvailability = {
+      activations: activations?.hasHeader ?? false,
+      appUsage: appUsage?.hasHeader ?? false,
+      mailbox: mailbox?.hasHeader ?? false,
+    };
     const joined = joinSignals({
       graphUsers,
       usageRows,
       copilotRows,
-      activationRows,
-      appUsageRows,
-      mailboxRows,
-      rightSizeReports: {
-        activations: activationsAvailable,
-        appUsage: appUsageAvailable,
-        mailbox: mailboxAvailable,
+      activationRows: activations?.rows,
+      appUsageRows: appUsage?.rows,
+      mailboxRows: mailbox?.rows,
+      rightSizeReports: rightSizeReportAvailability,
+      reportRefreshDates: {
+        activations: activations?.reportRefreshDate,
+        appUsage: appUsage?.reportRefreshDate,
+        mailbox: mailbox?.reportRefreshDate,
       },
       reportsConcealed: concealmentSetting === true,
       hasP1,
       previousActivity,
       previousUsageProfiles,
-      now,
       reportUnavailable: usageReportUnavailable,
     });
 
@@ -1596,12 +1573,7 @@ export const runSync = async (
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
       rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
-      rightSizeReportsUnavailable,
-      rightSizeReportAvailability: {
-        activations: !activationsUnavailable,
-        appUsage: !appUsageUnavailable,
-        mailbox: !mailboxUnavailable,
-      },
+      rightSizeReportAvailability,
     });
     // Every sign-in name plus mail alias of each directory user, so connector
     // seats registered under an alias still match. The aliases are stored on
@@ -2049,7 +2021,7 @@ async function analyzeStoredInventory(
   changes: AnalysisChanges,
 ) {
   const tenantId = tenant.id;
-  const [skuRows, userRows, priceRows, adobeRows, saasSeatRows] =
+  const [skuRows, userRows, priceRows, adobeRows, saasSeatRows, latestSync] =
     await Promise.all([
       tx.query.tenantSkus.findMany({
         where: eq(tenantSkus.tenantId, tenantId),
@@ -2065,6 +2037,16 @@ async function analyzeStoredInventory(
       }),
       tx.query.saasSeats.findMany({
         where: eq(saasSeatsTable.tenantId, tenantId),
+      }),
+      tx.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenantId),
+          inArray(syncRuns.status, ["success", "partial"]),
+          sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "users" && @.status == "ok" && @.count > 0)')`,
+          sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "wasteAnalysis" && @.status == "ok")')`,
+        ),
+        orderBy: [desc(syncRuns.startedAt)],
+        columns: { steps: true },
       }),
     ]);
   // Nothing synced yet from any source: keep the stored findings untouched.
@@ -2106,6 +2088,11 @@ async function analyzeStoredInventory(
     usageProfile: r.usageProfile,
     licenses: r.licenses,
   }));
+  // Coverage follows the sync that read the directory, even when individual
+  // report fields in the saved profile came from an earlier run.
+  const reportRetrieved = (step: SyncStep["step"]) =>
+    latestSync?.steps?.some((s) => s.step === step && s.status === "ok") ??
+    false;
   const newFindings = await analyzeWasteWithCoverage(
     tenantId,
     {
@@ -2124,6 +2111,11 @@ async function analyzeStoredInventory(
       copilotAggregate: tenant.copilotAggregate ?? undefined,
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
+      rightSizeReportAvailability: {
+        activations: reportRetrieved("activationsReport"),
+        appUsage: reportRetrieved("m365AppUsage"),
+        mailbox: reportRetrieved("mailboxUsage"),
+      },
       rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     },
     tx,

@@ -125,7 +125,7 @@ export type UsageProfile = {
   hasArchive: boolean | null;
   recipientType: string | null;
   /** Latest observation date across available reports (legacy fallback when per-report dates are absent). */
-  observedAt: string;
+  observedAt: string | null;
   /** Per-report ISO observation dates (yyyy-mm-dd); retained unchanged when a report fails. */
   activationsObservedAt?: string | null;
   appUsageObservedAt?: string | null;

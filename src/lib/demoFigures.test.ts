@@ -70,6 +70,11 @@ const recompute = async () => {
     activationRows: activations.rows,
     appUsageRows: appUsage.rows,
     mailboxRows: mailbox.rows,
+    reportRefreshDates: {
+      activations: activations.reportRefreshDate,
+      appUsage: appUsage.reportRefreshDate,
+      mailbox: mailbox.reportRefreshDate,
+    },
     hasP1: true,
   });
   const prices: Record<string, number> = {

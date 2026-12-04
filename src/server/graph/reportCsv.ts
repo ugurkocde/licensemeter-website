@@ -117,10 +117,25 @@ export const parseActiveUserDetail = (
   };
 };
 
-const refreshDateOf = (records: Record<string, string>[]): string | null =>
-  records
-    .map((r) => r["Report Refresh Date"]?.trim())
-    .find((date) => date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ?? null;
+const parseRefreshDate = (record: Record<string, string>): string | null => {
+  const value = record["Report Refresh Date"]?.trim();
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+    ? value
+    : null;
+};
+
+const refreshDateOf = (records: Record<string, string>[]): string | null => {
+  let earliest: string | null = null;
+  for (const record of records) {
+    const date = parseRefreshDate(record);
+    if (!date) return null;
+    if (!earliest || date < earliest) earliest = date;
+  }
+  return earliest;
+};
 
 const reportBool = (value: string | undefined): boolean | null => {
   const v = value?.trim().toLowerCase();
@@ -148,6 +163,7 @@ export const parseActivationsUserDetail = (
     .filter((r) => r["User Principal Name"]?.trim())
     .map((r) => ({
       userPrincipalName: r["User Principal Name"]!.trim(),
+      reportRefreshDate: parseRefreshDate(r),
       productType: r["Product Type"]?.trim() ?? "",
       windows: reportNonNegInt(r.Windows),
       mac: reportNonNegInt(r.Mac),
@@ -188,6 +204,7 @@ export const parseM365AppUserDetail = (
       const confirmedNone = windows === false && mac === false && !anyDesktop;
       return {
         userPrincipalName: r["User Principal Name"]!.trim(),
+        reportRefreshDate: parseRefreshDate(r),
         desktopAppUse: anyDesktop ? true : confirmedNone ? false : null,
         lastActivityDate: reportDate(r["Last Activity Date"]),
       };
@@ -215,6 +232,7 @@ export const parseMailboxUsageDetail = (
       const recipient = r["Recipient Type"]?.trim();
       return {
         userPrincipalName: r["User Principal Name"]!.trim(),
+        reportRefreshDate: parseRefreshDate(r),
         storageUsedBytes: reportNonNegInt(r["Storage Used (Byte)"]),
         hasArchive: reportBool(r["Has Archive"]),
         recipientType: hasRecipientTypeColumn

@@ -379,7 +379,7 @@ describe("joinSignals", () => {
   it("keeps unknown activation counts as null through aggregation while explicit zeros stay 0", () => {
     const result = joinSignals({
       hasP1: true,
-      now: new Date("2026-12-04T12:00:00Z"),
+      reportRefreshDates: { activations: "2026-12-01" },
       graphUsers: [
         graphUser({
           id: "u-blank",
@@ -418,14 +418,14 @@ describe("joinSignals", () => {
     const byId = new Map(result.users.map((u) => [u.graphId, u.usageProfile]));
     expect(byId.get("u-blank")).toBeNull();
     expect(byId.get("u-zero")?.desktopActivations).toBe(0);
-    expect(byId.get("u-zero")?.activationsObservedAt).toBe("2026-12-04");
+    expect(byId.get("u-zero")?.activationsObservedAt).toBe("2026-12-01");
     expect(byId.get("u-pos")?.desktopActivations).toBe(2);
   });
 
   it("maps missing activation rows to 0 only when the activations report was retrieved and unconcealed", () => {
     const retrieved = joinSignals({
       hasP1: true,
-      now: new Date("2026-12-04T12:00:00Z"),
+      reportRefreshDates: { activations: "2026-12-02" },
       graphUsers: [
         graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
       ],
@@ -436,12 +436,11 @@ describe("joinSignals", () => {
     });
     expect(retrieved.users[0]!.usageProfile?.desktopActivations).toBe(0);
     expect(retrieved.users[0]!.usageProfile?.activationsObservedAt).toBe(
-      "2026-12-04",
+      "2026-12-02",
     );
 
     const unavailable = joinSignals({
       hasP1: true,
-      now: new Date("2026-12-04T12:00:00Z"),
       graphUsers: [
         graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
       ],
@@ -454,7 +453,6 @@ describe("joinSignals", () => {
 
     const concealed = joinSignals({
       hasP1: true,
-      now: new Date("2026-12-04T12:00:00Z"),
       graphUsers: [
         graphUser({ id: "u1", userPrincipalName: "no-row@contoso.example" }),
       ],
@@ -489,7 +487,7 @@ describe("joinSignals", () => {
     // Activations failed; appUsage succeeded (no row -> clears); mailbox succeeded (updated size).
     const result = joinSignals({
       hasP1: true,
-      now: new Date("2026-12-04T12:00:00Z"),
+      reportRefreshDates: { mailbox: "2026-12-03" },
       graphUsers: [
         graphUser({ id: "u1", userPrincipalName: "jane.doe@contoso.example" }),
       ],
@@ -516,10 +514,10 @@ describe("joinSignals", () => {
       mailboxBytes: 80_000_000_000,
       hasArchive: true,
       recipientType: "User",
-      observedAt: "2026-12-04",
+      observedAt: "2026-12-03",
       activationsObservedAt: "2026-11-25",
       appUsageObservedAt: null,
-      mailboxObservedAt: "2026-12-04",
+      mailboxObservedAt: "2026-12-03",
     });
   });
 
