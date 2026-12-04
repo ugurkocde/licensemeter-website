@@ -327,17 +327,34 @@ export function reconcileSavings(
         }
       }
 
-      const dropAfterRightSize = Math.max(0, drop - rightSizedCutSeats);
-      const base = Math.min(purchase?.seats ?? 0, dropAfterRightSize);
-      const used = Math.min(
-        dropAfterRightSize - base,
-        removals.length,
-        release,
-      );
+      let cutBudget = Math.max(0, drop - rightSizedCutSeats);
+      let releaseBudget = release;
+      const allocatedToCut = new Set<Entry>();
+
+      // Reserve purchase-cut seats for fresh right-sizing removals before the
+      // full-price purchase base uses them so right-sizing seats are always
+      // credited at their source-to-target delta, never stepped up to full price.
+      for (const removal of removals) {
+        if (removal.reason !== "license_right_sized") continue;
+        if (cutBudget >= removal.seats && releaseBudget >= removal.seats) {
+          removal.reason = "seats_reduced";
+          removal.subjectKey = null;
+          allocatedToCut.add(removal);
+          cutBudget -= removal.seats;
+          releaseBudget -= removal.seats;
+        }
+      }
+
+      const base = Math.min(purchase?.seats ?? 0, cutBudget);
+      cutBudget -= base;
+
       let usedMergedIntoPurchase = 0;
-      let freed = Math.min(idle, release - used);
-      for (const [index, removal] of removals.entries()) {
-        if (index < used) {
+      for (const removal of removals) {
+        if (allocatedToCut.has(removal)) continue;
+        if (cutBudget >= removal.seats && releaseBudget >= removal.seats) {
+          allocatedToCut.add(removal);
+          cutBudget -= removal.seats;
+          releaseBudget -= removal.seats;
           if (purchase && removal.reason !== "license_right_sized") {
             discarded.add(removal);
             usedMergedIntoPurchase += removal.seats;
@@ -345,7 +362,13 @@ export function reconcileSavings(
             removal.reason = "seats_reduced";
             removal.subjectKey = null;
           }
-        } else if (freed < removal.seats) discarded.add(removal);
+        }
+      }
+
+      let freed = Math.min(idle, releaseBudget);
+      for (const removal of removals) {
+        if (allocatedToCut.has(removal)) continue;
+        if (freed < removal.seats) discarded.add(removal);
         else freed -= removal.seats;
       }
       if (purchase) {

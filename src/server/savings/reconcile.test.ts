@@ -6,6 +6,7 @@ vi.mock("~/env", () => ({
     AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
   },
 }));
+vi.mock("~/server/db", () => ({ db: {} }));
 
 const { savingsSubjectKey } = await import("~/server/retention");
 const { reconcileSavings, savingsSubjects } = await import("./reconcile");
@@ -197,5 +198,138 @@ describe("reconcileSavings for right-sizing", () => {
       seats: 1,
       monthlyCents: 2100,
     });
+  });
+
+  it("reserves purchase cuts for fresh right-sizing removals before full-price purchase credit", () => {
+    const u1Key = savingsSubjectKey(TENANT_ID, "directory", "u1");
+    const u2Key = savingsSubjectKey(TENANT_ID, "directory", "u2");
+    const active = [
+      {
+        id: "entry-rs-prior",
+        tenantId: TENANT_ID,
+        findingId: "f-rs-1",
+        rule: "right_size" as const,
+        reason: "license_right_sized" as const,
+        vendor: "Microsoft",
+        skuId: E5,
+        product: null,
+        seats: 1,
+        monthlyCents: 2100,
+        currency: "EUR",
+        subjectKey: u1Key,
+        realizedAt: new Date("2026-11-20T00:00:00Z"),
+        createdAt: new Date("2026-11-20T00:00:00Z"),
+        replacesEntryId: null,
+        reversedAt: null,
+      },
+    ];
+    // Purchased 10 -> 8, assigned 9 -> 8. Prior right-size credit 2100 + fresh
+    // right-size swap 2100 + shelfware purchase candidate 5700. Both cut seats
+    // came from right-sizing, so expected total is 4200 (never 7800).
+    const candidates = [
+      {
+        tenantId: TENANT_ID,
+        findingId: "f-shelf-1",
+        rule: "shelfware" as const,
+        reason: "seats_reduced" as const,
+        vendor: "Microsoft",
+        skuId: E5,
+        product: null,
+        seats: 1,
+        monthlyCents: 5700,
+        currency: "EUR",
+        subjectKey: null,
+        realizedAt: NOW,
+      },
+      {
+        tenantId: TENANT_ID,
+        findingId: "f-rs-2",
+        rule: "right_size" as const,
+        reason: "license_right_sized" as const,
+        vendor: "Microsoft",
+        skuId: E5,
+        product: null,
+        seats: 1,
+        monthlyCents: 2100,
+        currency: "EUR",
+        subjectKey: u2Key,
+        realizedAt: NOW,
+      },
+    ];
+    const state = {
+      users: [
+        {
+          graphId: "u1",
+          upn: "alex@northwind.example",
+          displayName: "Alex",
+          accountEnabled: true,
+          lastActivity: NOW,
+          copilotLastActivity: null,
+          licenses: [
+            {
+              skuId: E3,
+              assignedByGroup: null,
+              state: "Active",
+              disabledPlans: [],
+            },
+          ],
+        },
+        {
+          graphId: "u2",
+          upn: "beth@northwind.example",
+          displayName: "Beth",
+          accountEnabled: true,
+          lastActivity: NOW,
+          copilotLastActivity: null,
+          licenses: [
+            {
+              skuId: E3,
+              assignedByGroup: null,
+              state: "Active",
+              disabledPlans: [],
+            },
+          ],
+        },
+      ],
+      skus: [
+        {
+          skuId: E5,
+          skuPartNumber: "SPE_E5",
+          prepaidEnabled: 8,
+          consumedUnits: 8,
+        },
+      ],
+      previousSkus: [
+        {
+          skuId: E5,
+          skuPartNumber: "SPE_E5",
+          prepaidEnabled: 10,
+          consumedUnits: 9,
+        },
+      ],
+      now: NOW,
+      adobe: [],
+      saas: new Map(),
+      prices: { [E5]: 5700, [E3]: 3600 },
+      exclusions: [],
+      inactiveDays: 90,
+      verifiedSources: new Set<"microsoft">(["microsoft"]),
+    };
+    const res = reconcileSavings(
+      active,
+      candidates,
+      [],
+      new Set(),
+      state,
+      savingsSubjects(TENANT_ID, state),
+      TENANT_ID,
+      NOW,
+    );
+    expect([...res.reversed]).toEqual(["entry-rs-prior"]);
+    expect(res.additions).toHaveLength(2);
+    expect(res.additions.every((e) => e.reason === "seats_reduced")).toBe(true);
+    expect(res.additions.reduce((sum, e) => sum + e.monthlyCents, 0)).toBe(
+      4200,
+    );
   });
 });
