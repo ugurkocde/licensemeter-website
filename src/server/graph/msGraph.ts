@@ -798,10 +798,12 @@ export class MsGraphClient implements GraphClient {
   async getUserLicenses(graphUserId: string): Promise<{
     id: string;
     accountEnabled: boolean;
+    userPrincipalName: string;
+    displayName: string | null;
     assignedLicenses: { skuId: string; disabledPlans: string[] }[];
     licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
   } | null> {
-    const url = `${GRAPH}/users/${encodeURIComponent(graphUserId)}?$select=id,accountEnabled,assignedLicenses,licenseAssignmentStates`;
+    const url = `${GRAPH}/users/${encodeURIComponent(graphUserId)}?$select=id,accountEnabled,userPrincipalName,displayName,assignedLicenses,licenseAssignmentStates`;
     return settleBy(
       this.withAppIdentityRetry(async (token) => {
         try {
@@ -809,6 +811,8 @@ export class MsGraphClient implements GraphClient {
           return (await res.json()) as {
             id: string;
             accountEnabled: boolean;
+            userPrincipalName: string;
+            displayName: string | null;
             assignedLicenses: { skuId: string; disabledPlans: string[] }[];
             licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
           };

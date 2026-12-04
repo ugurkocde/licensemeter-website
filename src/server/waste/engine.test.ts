@@ -397,6 +397,57 @@ describe("overlapping_licenses", () => {
     expect(findings[0]!.monthlyImpactCents).toBe(370);
   });
 
+  it.each([
+    ["efb87545-963c-4e0d-99df-69c6916d9eb0", false], // EXCHANGE_S_ENTERPRISE
+    ["57ff2da0-773e-42df-b2af-ffb7a2317929", true], // TEAMS1
+  ])(
+    "uses the suite's disabled plan %s to decide Exchange overlap",
+    (plan, expected) => {
+      const findings = run({
+        users: [
+          user({
+            licenses: [{ ...lic(E3), disabledPlans: [plan] }, lic(EXO_P1)],
+          }),
+        ],
+      });
+      expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(
+        expected,
+      );
+    },
+  );
+
+  it("does not infer coverage for an unmapped SKU in a suite with disabled plans", () => {
+    const findings = run({
+      users: [
+        user({
+          licenses: [
+            { ...lic(E3), disabledPlans: ["unknown-plan"] },
+            lic("unknown-sku"),
+          ],
+        }),
+      ],
+    });
+    expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(false);
+  });
+
+  it("requires Teams to cover an Office 365 E1 bundle", () => {
+    const E1 = "18181a46-0d4e-45cd-891e-60aabd171b4e";
+    const findings = run({
+      users: [
+        user({
+          licenses: [
+            {
+              ...lic(E3),
+              disabledPlans: ["57ff2da0-773e-42df-b2af-ffb7a2317929"],
+            },
+            lic(E1),
+          ],
+        }),
+      ],
+    });
+    expect(findings.some((f) => f.rule === "overlapping_licenses")).toBe(false);
+  });
+
   it("collects multiple redundant SKUs under one finding", () => {
     const findings = run({
       prices: { [E5]: 5750, [EXO_P1]: 370, [PBI]: 1310 },

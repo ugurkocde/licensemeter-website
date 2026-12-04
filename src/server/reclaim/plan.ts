@@ -18,6 +18,9 @@ export const MAX_RECLAIM_USERS = 50;
 /** Findings read from one selection; more are ignored. */
 export const MAX_SELECTED = 200;
 
+export const isOpenReclaimFinding = (status: string) =>
+  status === "open" || status === "acknowledged";
+
 export type ReclaimFinding = {
   id: string;
   rule: WasteRuleId;
@@ -132,7 +135,7 @@ export function planReclaim(input: {
       rejected.push({ findingId: f.id, reason: "rule" });
       continue;
     }
-    if (f.status !== "open" && f.status !== "acknowledged") {
+    if (!isOpenReclaimFinding(f.status)) {
       rejected.push({ findingId: f.id, reason: "closed" });
       continue;
     }

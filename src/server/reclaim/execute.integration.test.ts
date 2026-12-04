@@ -17,6 +17,8 @@ import type * as GraphModule from "./graph";
 const TID = "11111111-2222-3333-4444-555555555555";
 const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
 const E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
+const EXO_P1 = "4b9405b0-7788-4568-add1-99614e613b69";
+const EXCHANGE_P2_PLAN = "efb87545-963c-4e0d-99df-69c6916d9eb0";
 const GROUP = "a1b2c3d4-0000-4000-8000-00000000abcd";
 const TEAMS_PLAN = "57ff2da0-773e-42df-b2af-ffb7a2317929";
 
@@ -57,6 +59,8 @@ vi.mock("~/server/workspaceEmail", () => ({
 type Live = {
   id: string;
   accountEnabled: boolean;
+  userPrincipalName: string;
+  displayName: string | null;
   assignedLicenses: { skuId: string; disabledPlans: string[] }[];
   licenseAssignmentStates:
     | null
@@ -180,6 +184,7 @@ const seedUser = async (
   graphId: string,
   skus: string[],
   live: Partial<Live> | Error | null = {},
+  rule: typeof schema.findings.$inferInsert.rule = "inactive_90d",
 ) => {
   await currentDb.insert(schema.tenantUsers).values({
     tenantId: tenant.id,
@@ -191,8 +196,8 @@ const seedUser = async (
     .insert(schema.findings)
     .values({
       tenantId: tenant.id,
-      dedupeKey: `inactive_90d|${graphId}`,
-      rule: "inactive_90d",
+      dedupeKey: `${rule}|${graphId}`,
+      rule,
       graphUserId: graphId,
       title: graphId,
       detail: {
@@ -209,6 +214,8 @@ const seedUser = async (
   else if (live !== null)
     liveUsers.set(graphId, {
       id: graphId,
+      userPrincipalName: `${graphId}@contoso.test`,
+      displayName: null,
       accountEnabled: true,
       assignedLicenses: skus.map((skuId) => ({
         skuId,
@@ -312,6 +319,133 @@ describe("approving a request removes the licenses", () => {
     );
     expect(audit).toContain("reclaim_executed");
   });
+
+  it.each([
+    ["the suite was removed", [{ skuId: EXO_P1, disabledPlans: [] }]],
+    [
+      "Exchange was disabled",
+      [
+        { skuId: EXO_P1, disabledPlans: [] },
+        { skuId: E3, disabledPlans: [EXCHANGE_P2_PLAN] },
+      ],
+    ],
+  ])("skips an overlap when %s", async (_scenario, assignedLicenses) => {
+    const f = await seedUser(
+      "u1",
+      [EXO_P1],
+      { assignedLicenses },
+      "overlapping_licenses",
+    );
+    await fileAndApprove([f]);
+    expect(writes).toEqual([]);
+    expect((await actions())[0]).toMatchObject({
+      status: "skipped",
+      error:
+        "The licenses are no longer covered by another license with the required services enabled. Nothing was changed.",
+    });
+  });
+
+  it("removes the overlapping standalone when the suite still covers it", async () => {
+    const f = await seedUser(
+      "u1",
+      [EXO_P1],
+      {
+        assignedLicenses: [
+          { skuId: EXO_P1, disabledPlans: [] },
+          { skuId: E3, disabledPlans: [TEAMS_PLAN] },
+        ],
+      },
+      "overlapping_licenses",
+    );
+    await fileAndApprove([f]);
+    expect(writes).toMatchObject([{ body: { removeLicenses: [EXO_P1] } }]);
+    expect((await actions())[0]?.status).toBe("removed");
+  });
+
+  it("removes only the SKUs that are still covered in a multi-license overlap", async () => {
+    const entra = "078d2b04-f1bd-4111-bbd4-b4b1b354cef4";
+    const f = await seedUser(
+      "u1",
+      [EXO_P1, entra],
+      {
+        assignedLicenses: [
+          { skuId: EXO_P1, disabledPlans: [] },
+          { skuId: entra, disabledPlans: [] },
+          { skuId: E3, disabledPlans: [EXCHANGE_P2_PLAN] },
+        ],
+      },
+      "overlapping_licenses",
+    );
+    await fileAndApprove([f]);
+    expect(writes).toMatchObject([{ body: { removeLicenses: [entra] } }]);
+    const [action] = await actions();
+    expect(action?.status).toBe("removed");
+    expect(action?.error).toContain(
+      "No remaining license covers the required services.",
+    );
+  });
+
+  it("skips the whole action when one of its findings closes", async () => {
+    const f = await seedUser("u1", [E3, EXO_P1]);
+    const [overlap] = await currentDb
+      .insert(schema.findings)
+      .values({
+        tenantId: tenant.id,
+        graphUserId: "u1",
+        dedupeKey: "overlapping_licenses|u1",
+        rule: "overlapping_licenses",
+        title: "Overlap",
+        detail: { licenses: [{ skuId: EXO_P1, monthlyPriceCents: 4000 }] },
+        monthlyImpactCents: 4000,
+      })
+      .returning();
+    duringRead = async () => {
+      await currentDb
+        .update(schema.findings)
+        .set({ status: "resolved" })
+        .where(eq(schema.findings.id, f));
+    };
+    await fileAndApprove([f, overlap!.id]);
+    expect(writes).toEqual([]);
+    expect((await actions())[0]).toMatchObject({
+      status: "skipped",
+      error: "This finding is no longer open. Nothing was changed.",
+    });
+  });
+
+  it("skips a user who matches a new Settings exclusion", async () => {
+    const f = await seedUser("u1", [E3], { displayName: "Shared Desk" });
+    duringRead = async () => {
+      await currentDb
+        .update(schema.tenants)
+        .set({ findingExclusions: ["shared *"] })
+        .where(eq(schema.tenants.id, tenant.id));
+    };
+    await fileAndApprove([f]);
+    expect(writes).toEqual([]);
+    expect((await actions())[0]).toMatchObject({
+      status: "skipped",
+      error:
+        "The user matches a finding exclusion in Settings. Nothing was changed.",
+    });
+  });
+
+  it.each([
+    ["disabled_account_with_license", true],
+    ["inactive_90d", false],
+  ] as const)(
+    "skips %s when the live account state changes",
+    async (rule, accountEnabled) => {
+      const f = await seedUser("u1", [E3], { accountEnabled }, rule);
+      await fileAndApprove([f]);
+      expect(writes).toEqual([]);
+      expect((await actions())[0]).toMatchObject({
+        status: "skipped",
+        error:
+          "The user's Microsoft Entra account status changed since the finding. Nothing was changed.",
+      });
+    },
+  );
 
   it("does not touch a license that moved to a group since the request", async () => {
     const f = await seedUser("u1", [E3], {
@@ -545,6 +679,8 @@ describe("runs that stop early", () => {
 describe("removableNow", () => {
   const live = (states: Live["licenseAssignmentStates"]): Live => ({
     id: "u",
+    userPrincipalName: "u1@contoso.test",
+    displayName: null,
     accountEnabled: true,
     assignedLicenses: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
     licenseAssignmentStates: states,
@@ -609,6 +745,8 @@ describe("review follow-ups", () => {
       // Microsoft applies the change, then the answer is lost.
       liveUsers.set("u1", {
         id: "u1",
+        userPrincipalName: "u1@contoso.test",
+        displayName: null,
         accountEnabled: true,
         assignedLicenses: [],
         licenseAssignmentStates: [],
@@ -665,6 +803,8 @@ describe("review follow-ups", () => {
       .where(eq(schema.reclaimActions.graphUserId, "u2"));
     liveUsers.set("u1", {
       id: "u1",
+      userPrincipalName: "u1@contoso.test",
+      displayName: null,
       accountEnabled: true,
       assignedLicenses: [],
       licenseAssignmentStates: [],
@@ -781,6 +921,8 @@ describe("undo within 14 days", () => {
     // Microsoft now shows the license gone, with a seat free again.
     liveUsers.set("u1", {
       id: "u1",
+      userPrincipalName: "u1@contoso.test",
+      displayName: null,
       accountEnabled: true,
       assignedLicenses: [],
       licenseAssignmentStates: [],
@@ -851,6 +993,8 @@ describe("undo within 14 days", () => {
     const { action } = await removeOne();
     liveUsers.set("u1", {
       id: "u1",
+      userPrincipalName: "u1@contoso.test",
+      displayName: null,
       accountEnabled: true,
       assignedLicenses: [{ skuId: E3, disabledPlans: [] }],
       licenseAssignmentStates: [],
@@ -883,6 +1027,8 @@ describe("undo review follow-ups", () => {
     const [action] = await actions();
     liveUsers.set("u1", {
       id: "u1",
+      userPrincipalName: "u1@contoso.test",
+      displayName: null,
       accountEnabled: true,
       assignedLicenses: [],
       licenseAssignmentStates: [],
@@ -968,6 +1114,8 @@ describe("undo review follow-ups", () => {
         // The first attempt restored the license, but answered 503.
         liveUsers.set("u1", {
           id: "u1",
+          userPrincipalName: "u1@contoso.test",
+          displayName: null,
           accountEnabled: true,
           assignedLicenses: [{ skuId: E3, disabledPlans: [TEAMS_PLAN] }],
           licenseAssignmentStates: [],
@@ -1161,6 +1309,8 @@ describe("second review follow-ups", () => {
       // Only E3 went before the answer was lost.
       liveUsers.set("u1", {
         id: "u1",
+        userPrincipalName: "u1@contoso.test",
+        displayName: null,
         accountEnabled: true,
         assignedLicenses: [{ skuId: E5, disabledPlans: [] }],
         licenseAssignmentStates: [
@@ -1225,6 +1375,8 @@ describe("second review follow-ups", () => {
         // The first attempt was applied, but answered 503.
         liveUsers.set("u1", {
           id: "u1",
+          userPrincipalName: "u1@contoso.test",
+          displayName: null,
           accountEnabled: true,
           assignedLicenses: [],
           licenseAssignmentStates: [],
@@ -1249,14 +1401,16 @@ describe("second review follow-ups", () => {
     expect(await ledger()).toHaveLength(1);
   });
 
-  it("credits the ledger without a finding that was deleted meanwhile", async () => {
+  it("skips a request when its finding was deleted meanwhile", async () => {
     const f = await seedUser("u1", [E3]);
     const batchId = await fileOnly([f]);
     await currentDb.delete(schema.findings).where(eq(schema.findings.id, f));
     expect(await continueReclaim(batchId)).toEqual({ ok: true });
-    expect((await actions())[0]?.status).toBe("removed");
-    const entries = await ledger();
-    expect(entries).toHaveLength(1);
-    expect(entries[0]?.findingId).toBeNull();
+    expect(writes).toEqual([]);
+    expect((await actions())[0]).toMatchObject({
+      status: "skipped",
+      error: "This finding is no longer open. Nothing was changed.",
+    });
+    expect(await ledger()).toEqual([]);
   });
 });
