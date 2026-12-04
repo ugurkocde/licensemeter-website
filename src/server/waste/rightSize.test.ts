@@ -11,6 +11,7 @@ import {
   BUSINESS_PREMIUM_CAUTION,
   DOWNGRADE_PATHS,
   MAILBOX_HEADROOM_BYTES,
+  RIGHT_SIZE_CAPABILITY_GROUP_PLANS,
   RIGHT_SIZE_CAPABILITY_KEYS,
   RIGHT_SIZE_PLANS,
 } from "./rightSize";
@@ -1455,5 +1456,186 @@ describe("analyzeWaste right_size rule", () => {
     const r8 = out.find((f) => f.rule === "service_plans_disabled");
     expect(r8).toBeDefined();
     expect(String(r8!.detail.hint)).toContain("Right-size findings");
+  });
+
+  it("carries a prior usage-tier desktop_apps finding through an activity-only outage without creating new ones", () => {
+    const dedupeKey = `right_size|u1|${O365_E3}`;
+    const prev = new Map([
+      [
+        dedupeKey,
+        {
+          dedupeKey,
+          rule: "right_size" as const,
+          skuId: O365_E3,
+          graphUserId: "u1",
+          title: "Right-size Alex Rivera: Office 365 E3 to Office 365 E1",
+          monthlyImpactCents: 1300,
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            fromSkuId: O365_E3,
+            toSkuId: O365_E1,
+            evidenceObservedAt: "2026-12-02",
+            evidence: [{ kind: "activations", text: "0 desktop activations." }],
+          },
+        },
+      ],
+    ]);
+
+    const e3License = {
+      skuId: O365_E3,
+      assignedByGroup: null,
+      disabledPlans: [],
+      state: "Active" as const,
+    };
+    const out = analyzeWaste(
+      baseInput({
+        activitySignal: "unknown",
+        rightSizeReportAvailability: {
+          activations: true,
+          appUsage: true,
+          mailbox: true,
+        },
+        previousRightSize: prev,
+        users: [
+          makeUser({
+            graphId: "u1",
+            lastActivity: null,
+            licenses: [e3License],
+            usageProfile: WEB_ONLY_PROFILE,
+          }),
+          // No prior finding for u2: activity-only outage must not create one.
+          makeUser({
+            graphId: "u2",
+            upn: "new.user@northwind.example",
+            lastActivity: null,
+            licenses: [e3License],
+            usageProfile: WEB_ONLY_PROFILE,
+          }),
+        ],
+      }),
+    );
+    const rs = out.filter((f) => f.rule === "right_size");
+    expect(rs).toHaveLength(1);
+    expect(rs[0]!.graphUserId).toBe("u1");
+    expect(rs[0]!.detail.carriedForward).toBe(true);
+
+    // Fresh contrary evidence on a desktop report still blocks carry during an activity-only outage.
+    const blocked = analyzeWaste(
+      baseInput({
+        activitySignal: "unknown",
+        rightSizeReportAvailability: {
+          activations: true,
+          appUsage: true,
+          mailbox: true,
+        },
+        previousRightSize: prev,
+        users: [
+          makeUser({
+            graphId: "u1",
+            lastActivity: null,
+            licenses: [e3License],
+            usageProfile: { ...WEB_ONLY_PROFILE, desktopAppUse: true },
+          }),
+        ],
+      }),
+    );
+    expect(blocked.filter((f) => f.rule === "right_size")).toHaveLength(0);
+  });
+
+  it("allocates right-size slots from paid seats remaining after removal findings, without affecting fully paid SKUs", () => {
+    const makeUsers = () => [
+      ...["d1", "d2", "d3", "d4"].map((graphId) =>
+        makeUser({
+          graphId,
+          upn: `${graphId}@northwind.example`,
+          accountEnabled: false,
+          licenses: [
+            {
+              skuId: M365_E5,
+              assignedByGroup: null,
+              disabledPlans: [],
+              state: "Active",
+            },
+          ],
+        }),
+      ),
+      makeUser({
+        graphId: "active-e5",
+        upn: "active-e5@northwind.example",
+        licenses: [
+          {
+            skuId: M365_E5,
+            assignedByGroup: null,
+            disabledPlans: E5_ALL_DISABLED,
+            state: "Active",
+          },
+        ],
+      }),
+    ];
+
+    // 1 paid + 4 trial E5: 4 disabled users claim 4 seats (4,560 cents), leaving 0 paid seats for right_size.
+    const mixed = analyzeWaste(
+      baseInput({
+        skus: [
+          {
+            skuId: M365_E5,
+            skuPartNumber: "SPE_E5",
+            prepaidEnabled: 5,
+            trialUnits: 4,
+            consumedUnits: 5,
+          },
+        ],
+        users: makeUsers(),
+      }),
+    );
+    expect(mixed.filter((f) => f.rule === "right_size")).toHaveLength(0);
+    const mixedCredited = mixed
+      .filter((f) => f.rule === "disabled_account_with_license")
+      .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
+    expect(mixedCredited).toBe(4560);
+    expect(mixedCredited).toBeLessThanOrEqual(5700);
+
+    // Fully paid 5 E5 seats: 4 disabled users leave 1 paid seat, so the 5th user keeps the full 2,100-cent delta.
+    const fullyPaid = analyzeWaste(
+      baseInput({
+        skus: [
+          {
+            skuId: M365_E5,
+            skuPartNumber: "SPE_E5",
+            prepaidEnabled: 5,
+            trialUnits: 0,
+            consumedUnits: 5,
+          },
+        ],
+        users: makeUsers(),
+      }),
+    );
+    const paidRightSize = fullyPaid.filter((f) => f.rule === "right_size");
+    expect(paidRightSize).toHaveLength(1);
+    expect(paidRightSize[0]!.graphUserId).toBe("active-e5");
+    expect(paidRightSize[0]!.monthlyImpactCents).toBe(2100);
+  });
+
+  it("exposes every mapped service plan name for each capability group in RightSizeStatementForm data", () => {
+    for (const group of RIGHT_SIZE_CAPABILITY_KEYS) {
+      const expectedPlanIds = new Set<string>();
+      for (const path of DOWNGRADE_PATHS) {
+        for (const [planId, mappedGroup] of Object.entries(
+          path.capabilityGroups,
+        )) {
+          if (mappedGroup === group) expectedPlanIds.add(planId);
+        }
+      }
+      const exposed = RIGHT_SIZE_CAPABILITY_GROUP_PLANS[group];
+      expect(new Set(exposed.map((p) => p.id))).toEqual(expectedPlanIds);
+      for (const plan of exposed) {
+        expect(plan.name).toBe(SERVICE_PLAN_NAMES[plan.id]);
+      }
+    }
+    expect(RIGHT_SIZE_CAPABILITY_GROUP_PLANS.e5_productivity).toHaveLength(16);
+    expect(
+      RIGHT_SIZE_CAPABILITY_GROUP_PLANS.e5_productivity.map((p) => p.name),
+    ).toContain(SERVICE_PLAN_NAMES["a6520331-d7d4-4276-95f5-15c0933bc757"]);
   });
 });

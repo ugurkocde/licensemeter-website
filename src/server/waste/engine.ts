@@ -687,6 +687,11 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   const desktopReportsAvailable =
     reportAvail.activations && reportAvail.appUsage && reportAvail.mailbox;
   const rightSizeBySourceSku = new Map<string, WasteFinding[]>();
+  const claimedSeatsBySku = new Map<string, number>();
+  const claimSkuSeat = (skuId: string) => {
+    const k = skuId.toLowerCase();
+    claimedSeatsBySku.set(k, (claimedSeatsBySku.get(k) ?? 0) + 1);
+  };
   const isExcluded = exclusionMatcher(input.exclusions ?? []);
   let hasInactivityEligibleUser = false;
 
@@ -713,6 +718,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // Rule 1: disabled account still holding licenses (offboarding leak).
     if (!u.accountEnabled) {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       findings.push({
         dedupeKey: key("disabled_account_with_license", u.graphId),
         rule: "disabled_account_with_license",
@@ -728,6 +734,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // Rule 6: licensed guest account.
     if (u.userType === "Guest") {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       findings.push({
         dedupeKey: key("licensed_guest", u.graphId),
         rule: "licensed_guest",
@@ -773,6 +780,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // for established findings without re-evaluating their eligibility by age.
     if (neverActive || inactive) {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       const monthlyImpactCents = licenseCost(u.licenses, prices);
       if (neverActive) {
         findings.push({
@@ -840,6 +848,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       }
     }
     if (redundantIds.size > 0) {
+      for (const id of redundantIds) claimSkuSeat(id);
       findings.push({
         dedupeKey: key("overlapping_licenses", u.graphId),
         rule: "overlapping_licenses",
@@ -988,11 +997,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
             },
             monthlyImpactCents: best.priced.monthlyImpactCents,
           });
-        } else if (
-          !sourceUnbilled &&
-          !desktopReportsAvailable &&
-          carryUsageAllowed
-        ) {
+        } else if (!sourceUnbilled && carryUsageAllowed) {
           // Report-failure carry forward: only when an unavailable report is
           // the sole blocker. Any successful report this run that rules the
           // user out prevents carrying the previous finding.
@@ -1138,6 +1143,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       if (idle) {
         for (const license of copilotLicenses) {
           const { skuId } = license;
+          claimSkuSeat(skuId);
           findings.push({
             dedupeKey: key("copilot_unused", u.graphId, skuId),
             rule: "copilot_unused",
@@ -1157,15 +1163,19 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     }
   }
 
-  // Without per-assignment billing data, allocate the paid-seat budget across
-  // both live and carried recommendations for the same source SKU.
+  // Without per-assignment billing data, allocate the remaining paid-seat
+  // budget across both live and carried recommendations for the same source SKU
+  // after other per-user findings have claimed seats on that SKU.
   for (const [skuId, sourceFindings] of rightSizeBySourceSku) {
     const sourceSku = skuById.get(skuId);
-    const paidSeats = sourceSku
-      ? paidSeatsOf(sourceSku)
+    const remainingPaidSeats = sourceSku
+      ? Math.max(
+          0,
+          paidSeatsOf(sourceSku) - (claimedSeatsBySku.get(skuId) ?? 0),
+        )
       : sourceFindings.length;
     const selected =
-      sourceFindings.length <= paidSeats
+      sourceFindings.length <= remainingPaidSeats
         ? sourceFindings
         : sourceFindings
             .sort(
@@ -1175,7 +1185,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                 b.monthlyImpactCents - a.monthlyImpactCents ||
                 (a.graphUserId ?? "").localeCompare(b.graphUserId ?? ""),
             )
-            .slice(0, paidSeats);
+            .slice(0, remainingPaidSeats);
     for (const finding of selected) findings.push(finding);
   }
 

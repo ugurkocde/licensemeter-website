@@ -83,7 +83,7 @@ export const RIGHT_SIZE_CAPABILITY_GROUPS: readonly {
     key: "e5_productivity",
     label: "E5 productivity extras",
     description:
-      "Power Apps and Power Automate premium plans, Forms E5, Teams Events, Stream E5, Project for Office E5, and Whiteboard Plan 3.",
+      "Power Apps and Power Automate premium plans, Forms E5, Teams Events, Stream E5, Project for Office E5, Whiteboard Plan 3, and more.",
   },
 ];
 
@@ -471,6 +471,29 @@ const E5_PLAN_CAPABILITY_GROUP: Readonly<
   "b21a6b06-1988-436e-a07b-51ec6d9f52ad": "e5_productivity", // PROJECT_O365_P3
   "6c6042f5-6f01-4d67-b8c1-eb99d36eed3e": "e5_productivity", // STREAM_O365_E5
   "4a51bca5-1eff-43f5-878c-177680f191af": "e5_productivity", // WHITEBOARD_PLAN3
+};
+
+const plansForGroup = (
+  group: RightSizeCapabilityGroup,
+): readonly { id: string; name: string }[] =>
+  Object.entries(E5_PLAN_CAPABILITY_GROUP)
+    .filter(([, g]) => g === group)
+    .map(([id]) => ({ id, name: SERVICE_PLAN_NAMES[id] ?? id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/**
+ * Service plans covered by each E5 capability group, derived directly from
+ * E5_PLAN_CAPABILITY_GROUP and SERVICE_PLAN_NAMES so the settings disclosure
+ * stays in sync with the engine mapping.
+ */
+export const RIGHT_SIZE_CAPABILITY_GROUP_PLANS: Readonly<
+  Record<RightSizeCapabilityGroup, readonly { id: string; name: string }[]>
+> = {
+  teams_phone: plansForGroup("teams_phone"),
+  power_bi_pro: plansForGroup("power_bi_pro"),
+  advanced_security: plansForGroup("advanced_security"),
+  advanced_compliance: plansForGroup("advanced_compliance"),
+  e5_productivity: plansForGroup("e5_productivity"),
 };
 
 const groupsFor = (
