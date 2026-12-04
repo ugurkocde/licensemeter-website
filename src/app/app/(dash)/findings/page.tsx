@@ -1,14 +1,10 @@
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
-import { CircleCheck, Lock, Search, SearchX } from "lucide-react";
+import { CircleCheck, Search, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CopyScriptButton } from "~/components/workspace/CopyScriptButton";
 import { EmptyState } from "~/components/workspace/EmptyState";
-import {
-  FeatureLockPanel,
-  PlanBadge,
-} from "~/components/workspace/FeatureLock";
 import { FindingChip } from "~/components/workspace/FindingChip";
 import { FindingStatusControl } from "~/components/workspace/FindingStatusControl";
 import {
@@ -18,13 +14,14 @@ import {
 } from "~/components/workspace/FindingsSelectionBar";
 import { PriceAccuracyCard } from "~/components/workspace/PriceAccuracyCard";
 import { RequestReclaimButton } from "~/components/workspace/ReclaimRequests";
-import { RightSizeTierBadge } from "~/components/workspace/RightSizeTierBadge";
-import { ButtonAnchor, ButtonLink, Pill, buttonClass } from "~/components/ui";
+import { RightSizeTeaser } from "~/components/workspace/RightSizeTeaser";
+import { RightSizeTier } from "~/components/workspace/RightSizeTier";
+import { ButtonAnchor, Pill, buttonClass } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { CONNECTOR_LABELS, CONNECTORS } from "~/lib/connectors";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { ALL_RULES, isWasteRule, RULE_META } from "~/lib/rules";
-import { upgradePath } from "~/lib/upgrade";
+import { featureCopy } from "~/lib/featureCopy";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature, planFor } from "~/server/entitlement";
 import { planName } from "~/lib/planLabel";
@@ -323,18 +320,11 @@ export default async function FindingsPage({
       ? { icon: CircleCheck, heading: "No resolved findings yet." }
       : ruleParam || skuParam || sourceParam
         ? { icon: SearchX, heading: "No findings match this filter." }
-        : onlyLockedRightSize
-          ? {
-              icon: Lock,
-              heading: `${rightSizeAgg.count} right-sizing ${rightSizeAgg.count === 1 ? "finding requires" : "findings require"} ${planName(planFor("rightSizing"))}.`,
-              subtext:
-                "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts.",
-            }
-          : {
-              icon: CircleCheck,
-              heading: "No open findings.",
-              subtext: "Nothing to reclaim right now.",
-            };
+        : {
+            icon: CircleCheck,
+            heading: "No open findings.",
+            subtext: "Nothing to reclaim right now.",
+          };
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -464,67 +454,29 @@ export default async function FindingsPage({
         !rightSizeLockedView &&
         ruleParam === null &&
         rightSizeAgg.count > 0 && (
-          <section
-            aria-label="License right-sizing upgrade"
-            className="rise rise-3 border-line bg-card shadow-card mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4"
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Lock aria-hidden="true" className="text-brand-text size-4" />
-                <h2 className="text-ink text-sm font-medium tracking-[-0.01em]">
-                  Smaller license recommendations
-                </h2>
-                <PlanBadge feature="rightSizing" locked />
-              </div>
-              <p className="text-ink-soft mt-1 text-[13px] leading-relaxed text-pretty">
-                <span className="tnum text-ink font-medium">
-                  {rightSizeAgg.count}
-                </span>{" "}
-                {rightSizeAgg.count === 1 ? "user fits" : "users fit"} a smaller
-                Microsoft 365 license, saving{" "}
-                <span className="tnum text-brand-deep font-medium">
-                  {fmtMoney(rightSizeAgg.impact, currency)}/mo
-                </span>
-                . Upgrade to {planName(planFor("rightSizing"))} to view each
-                user, the evidence, and the recommended swap.
-              </p>
-            </div>
-            <ButtonLink href={upgradePath("rightSizing")} variant="primary">
-              Upgrade to {planName(planFor("rightSizing"))}
-            </ButtonLink>
-          </section>
+          <div className="rise rise-3 mt-5">
+            <RightSizeTeaser summary={{ ...rightSizeAgg, currency }}>
+              {onlyLockedRightSize
+                ? "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
+                : `Upgrade to ${planName(planFor("rightSizing"))} to view each user, the evidence, and the recommended swap.`}
+            </RightSizeTeaser>
+          </div>
         )}
 
       {rightSizeLockedView ? (
         <div className="rise rise-3 mt-6 mb-8">
-          <FeatureLockPanel
-            feature="rightSizing"
-            overQuantity={ctx.entitlement.state === "overQuantity"}
+          <RightSizeTeaser
             summary={
-              rightSizeAgg.count > 0 ? (
-                <dl className="border-line bg-canvas mt-4 grid w-full grid-cols-2 gap-3 rounded-xl border p-4 text-left">
-                  <div>
-                    <dt className="text-ink-faint text-xs">
-                      Right-size candidates
-                    </dt>
-                    <dd className="tnum text-ink mt-0.5 text-lg font-medium">
-                      {rightSizeAgg.count}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink-faint text-xs">
-                      Estimated monthly saving
-                    </dt>
-                    <dd className="tnum text-brand-deep mt-0.5 text-lg font-medium">
-                      {fmtMoney(rightSizeAgg.impact, currency)}/mo
-                    </dd>
-                  </div>
-                </dl>
-              ) : undefined
+              rightSizeAgg.count > 0 ? { ...rightSizeAgg, currency } : undefined
             }
-          />
+            overQuantity={ctx.entitlement.state === "overQuantity"}
+          >
+            {featureCopy("rightSizing").description}
+            {ctx.entitlement.state === "overQuantity" &&
+              " Not covered by your MSP plan"}
+          </RightSizeTeaser>
         </div>
-      ) : (
+      ) : onlyLockedRightSize ? null : (
         <>
           {/* Desktop table (one form: row checkboxes + bulk action) */}
           <FindingsBulkForm
@@ -598,12 +550,20 @@ export default async function FindingsPage({
                           <div className="flex flex-col items-start gap-1.5">
                             <FindingChip rule={f.rule} detail={f.detail} />
                             {f.rule === "right_size" && (
-                              <RightSizeTierBadge detail={f.detail} />
+                              <span className="text-xs">
+                                <RightSizeTier detail={f.detail} />
+                              </span>
                             )}
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium">
+                          <div
+                            className={
+                              f.rule === "right_size"
+                                ? "font-medium text-balance"
+                                : "font-medium"
+                            }
+                          >
                             <Link
                               href={`/app/findings/${f.id}`}
                               className="underline-offset-4 hover:underline"
@@ -703,11 +663,19 @@ export default async function FindingsPage({
                       )}
                       <FindingChip rule={f.rule} detail={f.detail} />
                       {f.rule === "right_size" && (
-                        <RightSizeTierBadge detail={f.detail} />
+                        <span className="text-xs">
+                          <RightSizeTier detail={f.detail} />
+                        </span>
                       )}
                       <StatusPill status={f.status} />
                     </div>
-                    <div className="mt-2 text-sm font-medium">
+                    <div
+                      className={
+                        f.rule === "right_size"
+                          ? "mt-2 text-[13px] font-medium text-balance"
+                          : "mt-2 text-sm font-medium"
+                      }
+                    >
                       <Link
                         href={`/app/findings/${f.id}`}
                         className="underline-offset-4 hover:underline"

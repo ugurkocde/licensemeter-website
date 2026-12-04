@@ -1,8 +1,6 @@
-import { PILL_BASE } from "~/components/ui";
+type RightSizeTierValue = "proven" | "usage";
 
-export type RightSizeTierValue = "proven" | "usage";
-
-export const rightSizeTierOf = (
+const rightSizeTierOf = (
   detail: Record<string, unknown>,
 ): RightSizeTierValue | null =>
   detail.tier === "proven" || detail.tier === "usage" ? detail.tier : null;
@@ -20,8 +18,7 @@ export const rightSizeTierExplanation = (
   return null;
 };
 
-/** Green "Proven" / amber "Usage-based" confidence badge for right_size findings. */
-export const RightSizeTierBadge = ({
+export const RightSizeTier = ({
   detail,
 }: {
   detail: Record<string, unknown>;
@@ -29,13 +26,7 @@ export const RightSizeTierBadge = ({
   const tier = rightSizeTierOf(detail);
   if (!tier) return null;
   return (
-    <span
-      className={`${PILL_BASE} ${
-        tier === "proven"
-          ? "bg-good-soft text-good-text"
-          : "bg-gold-soft text-gold-text"
-      }`}
-    >
+    <span className={tier === "proven" ? "text-good-text" : "text-gold-text"}>
       {tier === "proven" ? "Proven" : "Usage-based"}
     </span>
   );

@@ -6,7 +6,6 @@ import {
   Layers,
   Lightbulb,
   Tag,
-  TrendingDown,
   Users,
 } from "lucide-react";
 import type { Metadata } from "next";
@@ -14,14 +13,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Pill } from "~/components/ui";
-import { FeatureLockPanel } from "~/components/workspace/FeatureLock";
 import { FindingChip } from "~/components/workspace/FindingChip";
 import { FindingStatusControl } from "~/components/workspace/FindingStatusControl";
 import { FindingWorkflowForm } from "~/components/workspace/FindingWorkflowForm";
+import { RightSizeTeaser } from "~/components/workspace/RightSizeTeaser";
 import {
-  RightSizeTierBadge,
+  RightSizeTier,
   rightSizeTierExplanation,
-} from "~/components/workspace/RightSizeTierBadge";
+} from "~/components/workspace/RightSizeTier";
+import { featureCopy } from "~/lib/featureCopy";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
@@ -269,10 +269,13 @@ export default async function FindingDetailPage({
           </Link>{" "}
           / <span aria-current="page">Right-sizing</span>
         </nav>
-        <FeatureLockPanel
-          feature="rightSizing"
+        <RightSizeTeaser
           overQuantity={ctx.entitlement.state === "overQuantity"}
-        />
+        >
+          {featureCopy("rightSizing").description}
+          {ctx.entitlement.state === "overQuantity" &&
+            " Not covered by your MSP plan"}
+        </RightSizeTeaser>
       </div>
     );
   }
@@ -340,11 +343,13 @@ export default async function FindingDetailPage({
               {finding.title}
             </h1>
           </div>
-          <div className="tnum text-waste-text font-display text-3xl tracking-tight">
-            {finding.monthlyImpactCents > 0
-              ? `${fmtMoney(finding.monthlyImpactCents, currency)}/mo`
-              : "-"}
-          </div>
+          {!rightSize && (
+            <div className="tnum text-waste-text font-display text-3xl tracking-tight">
+              {finding.monthlyImpactCents > 0
+                ? `${fmtMoney(finding.monthlyImpactCents, currency)}/mo`
+                : "-"}
+            </div>
+          )}
         </div>
       </header>
 
@@ -353,9 +358,8 @@ export default async function FindingDetailPage({
           aria-label="Right-sizing recommendation"
           className="rise rise-2 border-line bg-card shadow-card overflow-hidden rounded-2xl border"
         >
-          {/* Compact insight card + stat tiles separated by thin 1px dividers */}
           <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-            <div className="flex flex-col justify-between gap-3 p-5">
+            <div className="flex flex-col justify-between gap-4 p-5">
               <div>
                 <div className="text-ink-soft flex items-center gap-1.5 text-[13px] font-medium">
                   <ArrowDownRight
@@ -364,7 +368,7 @@ export default async function FindingDetailPage({
                   />
                   <span>Recommendation</span>
                 </div>
-                <p className="text-ink mt-2 text-base leading-snug font-medium tracking-[-0.015em] text-pretty">
+                <p className="text-ink mt-2 text-[15px] leading-snug text-pretty">
                   Move from{" "}
                   <span className="text-brand-deep">{rightSize.fromName}</span>{" "}
                   to <span className="text-brand-deep">{rightSize.toName}</span>
@@ -386,71 +390,69 @@ export default async function FindingDetailPage({
                   )}
                 </p>
               </div>
-              {tierExplanation && (
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                  <RightSizeTierBadge detail={finding.detail} />
-                  <span className="text-ink-soft">{tierExplanation}</span>
+              <dl className="border-line divide-line grid grid-cols-2 divide-x border-t">
+                <div className="flex flex-col justify-between p-4">
+                  <dt className="text-ink-soft flex items-center gap-1.5 text-xs font-medium">
+                    <Tag
+                      aria-hidden="true"
+                      className="text-ink-faint size-3.5 shrink-0"
+                    />
+                    <span>Current price</span>
+                  </dt>
+                  <dd className="tnum text-ink mt-2 text-lg leading-tight font-medium tracking-[-0.02em]">
+                    {rightSize.priceMissing
+                      ? "Missing"
+                      : fmtMoney(rightSize.fromPriceCents, currency)}
+                  </dd>
+                  <dd className="text-ink-faint mt-1 text-[11px]">
+                    {rightSize.priceMissing
+                      ? "Enter price"
+                      : `/mo · ${priceSourceLabel(rightSize.fromPriceSource)}`}
+                  </dd>
                 </div>
-              )}
+                <div className="flex flex-col justify-between p-4">
+                  <dt className="text-ink-soft flex items-center gap-1.5 text-xs font-medium">
+                    <ArrowDownRight
+                      aria-hidden="true"
+                      className="text-ink-faint size-3.5 shrink-0"
+                    />
+                    <span>New price</span>
+                  </dt>
+                  <dd className="tnum text-ink mt-2 text-lg leading-tight font-medium tracking-[-0.02em]">
+                    {fmtMoney(rightSize.toPriceCents, currency)}
+                  </dd>
+                  <dd className="text-ink-faint mt-1 text-[11px]">
+                    /mo · {priceSourceLabel(rightSize.toPriceSource)}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            <dl className="border-line divide-line grid grid-cols-1 divide-y border-t sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:border-t-0 lg:border-l">
-              <div className="flex flex-col justify-between p-4">
-                <dt className="text-ink-soft flex items-center gap-1.5 text-xs font-medium">
-                  <Tag
-                    aria-hidden="true"
-                    className="text-ink-faint size-3.5 shrink-0"
-                  />
-                  <span>Current price</span>
-                </dt>
-                <dd className="tnum text-ink mt-2 text-lg leading-tight font-medium tracking-[-0.02em]">
-                  {rightSize.priceMissing
-                    ? "Missing"
-                    : fmtMoney(rightSize.fromPriceCents, currency)}
-                </dd>
-                <dd className="text-ink-faint mt-1 text-[11px]">
-                  {rightSize.priceMissing
-                    ? "Enter price"
-                    : `/mo · ${priceSourceLabel(rightSize.fromPriceSource)}`}
-                </dd>
-              </div>
-              <div className="flex flex-col justify-between p-4">
-                <dt className="text-ink-soft flex items-center gap-1.5 text-xs font-medium">
-                  <ArrowDownRight
-                    aria-hidden="true"
-                    className="text-ink-faint size-3.5 shrink-0"
-                  />
-                  <span>New price</span>
-                </dt>
-                <dd className="tnum text-ink mt-2 text-lg leading-tight font-medium tracking-[-0.02em]">
-                  {fmtMoney(rightSize.toPriceCents, currency)}
-                </dd>
-                <dd className="text-ink-faint mt-1 text-[11px]">
-                  /mo · {priceSourceLabel(rightSize.toPriceSource)}
-                </dd>
-              </div>
-              <div className="flex flex-col justify-between p-4">
-                <dt className="text-ink-soft flex items-center gap-1.5 text-xs font-medium">
-                  <TrendingDown
-                    aria-hidden="true"
-                    className="text-brand-text size-3.5 shrink-0"
-                  />
-                  <span>Monthly saving</span>
-                </dt>
-                <dd className="tnum text-brand-deep mt-2 text-lg leading-tight font-medium tracking-[-0.02em]">
-                  {rightSize.priceMissing
-                    ? "-"
-                    : fmtMoney(finding.monthlyImpactCents, currency)}
-                </dd>
-                <dd className="text-ink-faint mt-1 text-[11px]">
+            <div className="bg-brand-soft/40 m-4 mt-0 flex min-h-36 flex-col justify-between gap-5 rounded-xl p-4 lg:mt-4 lg:ml-0">
+              <div className="tnum text-brand-deep text-3xl leading-tight font-medium tracking-[-0.025em]">
+                {rightSize.priceMissing
+                  ? "-"
+                  : fmtMoney(finding.monthlyImpactCents, currency)}
+                <span className="text-ink-soft ml-2 text-[11px] font-normal tracking-normal">
                   {rightSize.priceMissing
                     ? "Price needed"
                     : rightSize.estimate
                       ? "/mo · estimate"
                       : "/mo · contract"}
-                </dd>
+                </span>
               </div>
-            </dl>
+              <div>
+                <h2 className="text-ink text-[13px] font-medium text-balance">
+                  Monthly saving at renewal
+                </h2>
+                {tierExplanation && (
+                  <p className="text-ink-soft mt-1 text-[13px] leading-relaxed text-pretty">
+                    <RightSizeTier detail={finding.detail} /> ·{" "}
+                    {tierExplanation}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
           {rightSize.caution && (
