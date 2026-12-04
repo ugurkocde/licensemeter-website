@@ -121,6 +121,9 @@ export const uniqueLicenses = (
       assignedVia,
       disabledPlans,
       state: existing?.state === "Active" ? existing.state : license.state,
+      ...(existing?.pathUnknown || license.pathUnknown
+        ? { pathUnknown: true as const }
+        : {}),
     });
   }
   return [...bySku.values()];
@@ -283,6 +286,7 @@ const licenseDetail = (
     monthlyPriceCents: prices[l.skuId] ?? 0,
     assignedByGroup: l.assignedByGroup,
     assignedVia: l.assignedVia,
+    pathUnknown: l.pathUnknown === true,
   }));
 
 const userDetail = (u: WasteUser, prices: Record<string, number>) => ({

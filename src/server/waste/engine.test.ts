@@ -10,6 +10,7 @@ import {
   isShelfwareExempt,
   purchasedSeatsOf,
   paidSeatsOf,
+  uniqueLicenses,
   unpricedSkuCount,
   userLicensePricing,
   type WasteInput,
@@ -927,7 +928,11 @@ describe("assigned trial licenses", () => {
     expect(finding!.rule).toBe("disabled_account_with_license");
     expect(finding!.monthlyImpactCents).toBe(0);
     expect(finding!.detail.licenses).toEqual([
-      expect.objectContaining({ skuId: E3, monthlyPriceCents: 0 }),
+      expect.objectContaining({
+        skuId: E3,
+        monthlyPriceCents: 0,
+        pathUnknown: false,
+      }),
     ]);
   });
 
@@ -1087,6 +1092,47 @@ it.each([
   });
   expect(finding?.monthlyImpactCents).toBe(3670);
   expect(finding?.detail.licenses).toEqual([
-    expect.objectContaining({ skuId: E3, assignedVia: [first, second] }),
+    expect.objectContaining({
+      skuId: E3,
+      assignedVia: [first, second],
+      pathUnknown: false,
+    }),
   ]);
+});
+
+describe("pathUnknown persistence and merging", () => {
+  it("persists explicit boolean pathUnknown on finding license details", () => {
+    const [finding] = run({
+      users: [
+        user({
+          accountEnabled: false,
+          licenses: [lic(E3), { ...lic(COPILOT_SKU_ID), pathUnknown: true }],
+        }),
+      ],
+    });
+    expect(finding?.detail.licenses).toEqual([
+      expect.objectContaining({ skuId: E3, pathUnknown: false }),
+      expect.objectContaining({ skuId: COPILOT_SKU_ID, pathUnknown: true }),
+    ]);
+  });
+
+  it("marks merged SKU pathUnknown when any entry is pathUnknown regardless of order", () => {
+    const unknownFirst = uniqueLicenses([
+      { ...lic(E3), pathUnknown: true },
+      lic(E3),
+    ]);
+    expect(unknownFirst).toHaveLength(1);
+    expect(unknownFirst[0]!.pathUnknown).toBe(true);
+
+    const unknownSecond = uniqueLicenses([
+      lic(E3),
+      { ...lic(E3), pathUnknown: true },
+    ]);
+    expect(unknownSecond).toHaveLength(1);
+    expect(unknownSecond[0]!.pathUnknown).toBe(true);
+
+    const bothKnown = uniqueLicenses([lic(E3, null), lic(E3, "group-a")]);
+    expect(bothKnown).toHaveLength(1);
+    expect(bothKnown[0]!.pathUnknown).toBeUndefined();
+  });
 });
