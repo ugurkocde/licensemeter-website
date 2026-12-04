@@ -54,11 +54,7 @@ export default function AboutPage() {
         <a href="https://docs.licensemeter.com/" className={LINK}>
           docs.licensemeter.com
         </a>
-        , live service status is on the{" "}
-        <Link href="/status" className={LINK}>
-          status page
-        </Link>
-        , and the source code is on{" "}
+        . The source code is on{" "}
         <a
           href="https://github.com/ugurkocde/licensemeter-website"
           className={LINK}
