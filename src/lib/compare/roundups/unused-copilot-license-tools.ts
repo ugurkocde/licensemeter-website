@@ -107,5 +107,5 @@ export const copilotTools: Roundup = {
     "publicPricing",
     "selfHost",
   ],
-  updated: "2026-11-06",
+  updated: "2026-12-04",
 };
