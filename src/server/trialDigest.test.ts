@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { TrialRecord } from "./trial";
 
 vi.mock("~/server/db", () => ({ db: {} }));
@@ -35,7 +36,13 @@ describe("the trial line in the weekly digest", () => {
     expect(
       digestTrialLine({ ...base, trial: running, reclaimableSeats: 12 }),
     ).toMatchObject({
-      text: "Pro trial: 10 days left, and up to 12 seats you could reclaim.",
+      text: "Pro trial: 10 days left, and 12 seats you could reclaim.",
+      path: "/app/findings",
+    });
+    expect(
+      digestTrialLine({ ...base, trial: running, reclaimableSeats: 1 }),
+    ).toMatchObject({
+      text: "Pro trial: 10 days left, and 1 seat you could reclaim.",
       path: "/app/findings",
     });
     expect(digestTrialLine({ ...base, trial: running })?.text).toBe(
@@ -93,7 +100,7 @@ describe("the trial line in the weekly digest", () => {
 });
 
 describe("seats the digest says reclaim could remove", () => {
-  it("counts each user and license once, only for reclaim rules and direct licenses", async () => {
+  const loadReclaimableSeats = async () => {
     vi.doMock("~/env", () => ({
       env: {},
       siteUrl: () => "x",
@@ -101,32 +108,162 @@ describe("seats the digest says reclaim could remove", () => {
       reverseTrialEnabled: () => true,
     }));
     const { reclaimableSeats } = await import("./scheduledEmails");
-    const e3 = { skuId: "E3" };
+    return reclaimableSeats;
+  };
+
+  it("counts each user and license once, only for reclaim rules and direct licenses with known path", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    const e3 = { skuId: "E3", pathUnknown: false };
     expect(
       reclaimableSeats([
         {
           rule: "never_active",
           graphUserId: "u1",
-          detail: { licenses: [e3, { skuId: "visio" }] },
+          detail: { licenses: [e3, { skuId: "visio", pathUnknown: false }] },
         },
         {
           rule: "copilot_unused",
           graphUserId: "u1",
-          detail: { licenses: [{ skuId: "e3" }] },
+          detail: { licenses: [{ skuId: "e3", pathUnknown: false }] },
         },
         {
           rule: "inactive_90d",
           graphUserId: "u2",
-          detail: { licenses: [{ skuId: "E3", assignedByGroup: "g1" }] },
+          detail: {
+            licenses: [
+              { skuId: "E3", assignedByGroup: "g1", pathUnknown: false },
+            ],
+          },
         },
         { rule: "shelfware", graphUserId: null, detail: { licenses: [e3] } },
         { rule: "never_active", graphUserId: "u3", detail: null },
         {
           rule: "inactive_90d",
           graphUserId: "u4",
-          detail: { licenses: [{ skuId: "E5", assignedVia: [null, "g2"] }] },
+          detail: {
+            licenses: [
+              { skuId: "E5", assignedVia: [null, "g2"], pathUnknown: false },
+            ],
+          },
         },
       ]),
     ).toBe(2);
+  });
+
+  it("excludes licenses with pathUnknown true or missing (legacy rows)", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    expect(
+      reclaimableSeats([
+        {
+          rule: "never_active",
+          graphUserId: "u1",
+          detail: {
+            licenses: [
+              { skuId: "E3", pathUnknown: true },
+              { skuId: "E5" },
+              { skuId: "visio", pathUnknown: false },
+            ],
+          },
+        },
+      ]),
+    ).toBe(1);
+  });
+
+  it("excludes group-assigned licenses via assignedByGroup or assignedVia", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    expect(
+      reclaimableSeats([
+        {
+          rule: "inactive_90d",
+          graphUserId: "u1",
+          detail: {
+            licenses: [
+              { skuId: "E3", assignedByGroup: "g1", pathUnknown: false },
+              { skuId: "E5", assignedVia: ["g2"], pathUnknown: false },
+              { skuId: "PBI", assignedVia: [null, "g3"], pathUnknown: false },
+              { skuId: "visio", assignedVia: [null], pathUnknown: false },
+            ],
+          },
+        },
+      ]),
+    ).toBe(1);
+  });
+
+  it("excludes users matching workspace finding exclusions", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    const excluded = exclusionMatcher([
+      "svc-*@example.com",
+      "Conference Room*",
+    ]);
+    expect(
+      reclaimableSeats(
+        [
+          {
+            rule: "never_active",
+            graphUserId: "u1",
+            detail: {
+              upn: "svc-backup@example.com",
+              displayName: "Backup Service",
+              licenses: [{ skuId: "E3", pathUnknown: false }],
+            },
+          },
+          {
+            rule: "inactive_90d",
+            graphUserId: "u2",
+            detail: {
+              upn: "room1@example.com",
+              displayName: "Conference Room A",
+              licenses: [{ skuId: "E3", pathUnknown: false }],
+            },
+          },
+          {
+            rule: "inactive_90d",
+            graphUserId: "u3",
+            detail: {
+              upn: "alex@example.com",
+              displayName: "Alex Rivera",
+              licenses: [{ skuId: "E3", pathUnknown: false }],
+            },
+          },
+        ],
+        excluded,
+      ),
+    ).toBe(1);
+  });
+
+  it("excludes non-reclaim rules even when graphUserId and licenses are present", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    expect(
+      reclaimableSeats([
+        {
+          rule: "adobe_disabled_in_entra",
+          graphUserId: "u1",
+          detail: { licenses: [{ skuId: "E3", pathUnknown: false }] },
+        },
+        {
+          rule: "service_plans_disabled",
+          graphUserId: "u2",
+          detail: { licenses: [{ skuId: "E5", pathUnknown: false }] },
+        },
+      ]),
+    ).toBe(0);
+  });
+
+  it("counts the same user and license across two findings once", async () => {
+    const reclaimableSeats = await loadReclaimableSeats();
+    expect(
+      reclaimableSeats([
+        {
+          rule: "inactive_90d",
+          graphUserId: "u1",
+          detail: { licenses: [{ skuId: "SKU-ABC", pathUnknown: false }] },
+        },
+        {
+          rule: "overlapping_licenses",
+          graphUserId: "u1",
+          detail: { licenses: [{ skuId: "sku-abc", pathUnknown: false }] },
+        },
+      ]),
+    ).toBe(1);
   });
 });

@@ -64,7 +64,7 @@ export const digestTrialLine = (args: {
     const n = daysLeft(trial, now);
     const seats =
       args.reclaimableSeats > 0
-        ? `, and up to ${args.reclaimableSeats} ${args.reclaimableSeats === 1 ? "seat" : "seats"} you could reclaim`
+        ? `, and ${args.reclaimableSeats} ${args.reclaimableSeats === 1 ? "seat" : "seats"} you could reclaim`
         : "";
     return {
       text: `Pro trial: ${n} ${n === 1 ? "day" : "days"} left${seats}.`,

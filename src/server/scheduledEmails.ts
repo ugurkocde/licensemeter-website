@@ -4,6 +4,7 @@ import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { env, reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
+import { exclusionMatcher } from "~/lib/findingExclusions";
 import { fmtMoney, workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
 import {
@@ -407,10 +408,13 @@ const digestForTenant = async (
 };
 
 /**
- * Seats reclaim could remove: licenses on open findings of the reclaim
- * rules, counted once per user and license however many findings name them.
- * Group-assigned licenses are left out where the finding says so; reclaim
- * itself still rechecks every user in Microsoft first.
+ * Exact seats reclaim could remove relative to the last sync: licenses on
+ * open findings of the reclaim rules, counted once per user and license
+ * however many findings name them. Excludes non-reclaim rules, findings
+ * without a graphUserId, users matching workspace finding exclusions,
+ * group-assigned licenses (assignedByGroup or assignedVia), and licenses
+ * whose pathUnknown is not explicitly false (including legacy rows written
+ * before pathUnknown was persisted).
  */
 export const reclaimableSeats = (
   open: readonly {
@@ -418,24 +422,41 @@ export const reclaimableSeats = (
     graphUserId: string | null;
     detail: unknown;
   }[],
+  excluded?: (user: { upn: string; displayName: string | null }) => boolean,
 ): number => {
   const seats = new Set<string>();
   for (const f of open) {
     if (!f.graphUserId || !RECLAIM_RULES.includes(f.rule as never)) continue;
-    const licenses = (f.detail as { licenses?: unknown } | null)?.licenses;
+    const detail = f.detail as {
+      upn?: unknown;
+      displayName?: unknown;
+      licenses?: unknown;
+    } | null;
+    if (
+      excluded?.({
+        upn: typeof detail?.upn === "string" ? detail.upn : "",
+        displayName:
+          typeof detail?.displayName === "string" ? detail.displayName : null,
+      })
+    ) {
+      continue;
+    }
+    const licenses = detail?.licenses;
     if (!Array.isArray(licenses)) continue;
     for (const l of licenses as {
       skuId?: unknown;
       assignedByGroup?: unknown;
       assignedVia?: unknown;
+      pathUnknown?: unknown;
     }[]) {
-      // Through a group, alone or next to a direct assignment: reclaim
-      // leaves those, so they are not seats it could free.
+      // Through a group (alone or next to a direct assignment) or without a
+      // known assignment path: reclaim leaves those alone.
       const viaGroup =
         Boolean(l?.assignedByGroup) ||
         (Array.isArray(l?.assignedVia) &&
           l.assignedVia.some((v) => typeof v === "string"));
-      if (typeof l?.skuId !== "string" || viaGroup) continue;
+      if (typeof l?.skuId !== "string" || viaGroup || l?.pathUnknown !== false)
+        continue;
       seats.add(`${f.graphUserId}:${l.skuId.toLowerCase()}`);
     }
   }
@@ -458,7 +479,10 @@ const trialLineFor = async (
     trial,
     neverPaid: !paid,
     announced: tenant.trialAnnouncedAt !== null,
-    reclaimableSeats: reclaimableSeats(open),
+    reclaimableSeats: reclaimableSeats(
+      open,
+      exclusionMatcher(tenant.findingExclusions),
+    ),
     now,
   });
   return line ? { ...line, announcement: trial === null } : null;
