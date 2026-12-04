@@ -239,6 +239,13 @@
       "when": 1796407994475,
       "tag": "0033_foreign_key_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796407994476,
+      "tag": "0034_connection_generation",
+      "breakpoints": true
     }
   ]
 }

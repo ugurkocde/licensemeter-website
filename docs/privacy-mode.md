@@ -129,7 +129,7 @@ When `privacyMode` is on:
 3. UI (settings toggle owner-only, hidden user pages, dashboard aggregates).
 4. Export assertions.
 5. Marketing follow-up (separate task): document the mode on /security and
-   /de/security, add it to the DPA TOMs (Annex 2) at the next version bump, and
+   /de/security, add it to the DPA TOMs (Annex III) at the next version bump, and
    build the German works-council briefing page around it.
 
 ## Out of scope

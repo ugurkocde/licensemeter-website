@@ -1,6 +1,7 @@
 import { publicSiteUrl } from "~/env";
 import { BLOG_POSTS } from "~/lib/blog";
 import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
+import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
 import { SITE_DEFINITION } from "~/lib/site";
 import { SLA_TERMS, formatPct } from "~/lib/sla";
 import { HEAD_TO_HEAD, ROUNDUPS } from "~/lib/compare/registry";
@@ -19,7 +20,7 @@ Official website: ${base}/ (documentation at https://docs.licensemeter.com/). Li
 - Read-only core: the Microsoft 365 connector app holds only read permissions (User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All, ReportSettings.Read.All) and cannot change the tenant. On every plan, remediation can be a generated PowerShell script that admins review and run themselves. The optional Software Metering app is separate and can only create, assign or update LicenseMeter's own Intune collector package, after an Admin confirms.
 - One-click reclaim (Pro and MSP, off until a workspace Owner connects it): LicenseMeter can remove unused Microsoft 365 licenses itself, through a separate opt-in Microsoft app that holds exactly one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All. It removes only licenses assigned directly to a user, only after an approved request (approved by a different admin or owner by default, or by the requesting admin alone if the Owner chooses one-admin approval), re-reads each user from Microsoft right before removing, and every removal can be undone for 14 days while reclaim stays connected. It changes nothing without an approved request. Documentation: https://docs.licensemeter.com/findings/reclaim/
 - Never reads content: no mailboxes, files or messages. License assignments, sign-in activity and usage metadata only.
-- EU data residency (Postgres, Frankfurt); disconnecting a workspace deletes all synced data immediately.
+- EU data residency (Postgres, Frankfurt); deleting a workspace removes all synced data from the live database immediately. Copies in the database provider's daily backups expire after ${BACKUP_RETENTION_DAYS} days.
 - Free for every workspace: all connectors, waste rules, continuous monitoring, reports and exports, with no time limit. MSP portfolios are free too. The optional Pro and MSP plans add one-click reclaim, support by email, a signed DPA (AVV), an MCP server, Windows Software Metering through Intune and 24 months of waste history.
 - Availability: paid plans carry a ${formatPct(SLA_TERMS.availabilityTargetPct, "en")} monthly availability target with service credits, set out in the Service Level Agreement (see below).
 - Works with and without Entra ID P1: detection falls back to Microsoft 365 usage reports when precise sign-in timestamps are unavailable.
@@ -50,7 +51,6 @@ ${ROUNDUPS.map((r) => `- [${r.title.en}](${base}/compare/${r.slug}): ${r.descrip
 - [FAQ](${base}/faq): the questions IT and security teams ask before granting admin consent
 - [Connectors](${base}/connectors): step-by-step setup guides for all ${CONNECTOR_GUIDES.length} connectors (${CONNECTOR_GUIDES.map((g) => g.name).join(", ")})
 - [Support](${base}/support): contact the Ugurlabs team through the support form or by email
-- [Status](${base}/status): live operational status for LicenseMeter and the infrastructure it relies on
 - [MCP server docs](https://docs.licensemeter.com/mcp/): connect Claude, GitHub Copilot or another MCP client to a Pro or MSP workspace with a read-only token, and the four tools it offers
 `;
   return new Response(body, {

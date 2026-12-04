@@ -15,6 +15,15 @@ import {
 import { startTrialAfterFirstSync } from "~/server/trialStore";
 import { db, type Db } from "~/server/db";
 import {
+  adobeToken,
+  currentFindingFilter,
+  microsoftToken,
+  readSourceTokens,
+  saasToken,
+  type SourceTokens,
+  withSourceLock,
+} from "~/server/connectorPurge";
+import {
   PSEUDONYMISED_KEY_PREFIX,
   pseudonymisedDedupeKey,
 } from "~/server/retention";
@@ -225,6 +234,8 @@ const syncAiSpend = async (
   client: AiSpendClient,
   now: Date,
   record: (step: SyncStep) => void,
+  /** The connection identity the run read; rows are written only while it holds. */
+  token: string | undefined,
   deadline?: number,
 ): Promise<void> => {
   const step = `${provider}Spend` as const;
@@ -250,30 +261,37 @@ const syncAiSpend = async (
     const rows = await client.getSpend(sinceDay, deadline);
     for (const batch of chunk(rows, 250)) {
       ensureWithinDeadline();
-      await db
-        .insert(aiSpendDaily)
-        .values(
-          batch.map((r) => ({
-            tenantId,
-            provider,
-            day: r.day,
-            category: r.category,
-            amountCents: r.amountCents,
-            syncedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [
-            aiSpendDaily.tenantId,
-            aiSpendDaily.provider,
-            aiSpendDaily.day,
-            aiSpendDaily.category,
-          ],
-          set: {
-            amountCents: sql`excluded.amount_cents`,
-            syncedAt: sql`excluded.synced_at`,
-          },
-        });
+      const written = await withSourceLock(tenantId, async (tx) => {
+        if ((await readSourceTokens(tx, tenantId)).saas[provider] !== token)
+          return false;
+        await tx
+          .insert(aiSpendDaily)
+          .values(
+            batch.map((r) => ({
+              tenantId,
+              provider,
+              day: r.day,
+              category: r.category,
+              amountCents: r.amountCents,
+              syncedAt: now,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [
+              aiSpendDaily.tenantId,
+              aiSpendDaily.provider,
+              aiSpendDaily.day,
+              aiSpendDaily.category,
+            ],
+            set: {
+              amountCents: sql`excluded.amount_cents`,
+              syncedAt: sql`excluded.synced_at`,
+            },
+          });
+        return true;
+      });
+      // Disconnected meanwhile: nothing more is written.
+      if (!written) break;
     }
     record({
       step,
@@ -311,6 +329,23 @@ export const runSync = async (
   });
   if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
 
+  // The identity of each source as this run reads it. Every write of a
+  // source's data checks, under the workspace's source lock, that the source
+  // is still connected with the same identity; a source disconnected (or
+  // reconnected elsewhere) in between is not written (see connectorPurge).
+  // Microsoft's token comes from the same tenant row the Graph client is
+  // built from (the managed fallback uses tenant.tid), so a disconnect after
+  // that read still counts as a change and the run's writes are dropped.
+  const msConnAtRead = await db.query.msConnections.findFirst({
+    where: eq(msConnections.tenantId, tenantId),
+    columns: { mode: true, tid: true, generation: true, lastVerifyError: true },
+  });
+  const readWith: SourceTokens = {
+    microsoft: microsoftToken(tenant.tid, msConnAtRead),
+    adobe: null,
+    saas: {},
+  };
+
   /** True once the request budget is spent: optional sources are skipped. */
   const outOfTime = (): boolean =>
     deadline !== undefined && Date.now() >= deadline;
@@ -319,12 +354,7 @@ export const runSync = async (
   // Graph credential: the Microsoft steps are recorded as skipped and the run
   // continues with the connector steps and the analysis. Same condition as
   // resolveMsCredential's "no Microsoft tenant connected" rejection.
-  const connection = tenant.isDemo
-    ? undefined
-    : await db.query.msConnections.findFirst({
-        where: eq(msConnections.tenantId, tenantId),
-        columns: { mode: true, lastVerifyError: true },
-      });
+  const connection = tenant.isDemo ? undefined : msConnAtRead;
   const hasMicrosoft =
     Boolean(clientOverride) ||
     tenant.isDemo ||
@@ -700,6 +730,7 @@ export const runSync = async (
     const adobeConn = await db.query.adobeConnections.findFirst({
       where: eq(adobeConnections.tenantId, tenantId),
     });
+    readWith.adobe = adobeToken(adobeConn);
     if (tenant.isDemo || adobeConn) {
       adobeActive = true;
       const started = Date.now();
@@ -728,7 +759,12 @@ export const runSync = async (
           await db
             .update(adobeConnections)
             .set({ lastSyncAt: now, lastSyncStatus: "ok" })
-            .where(eq(adobeConnections.tenantId, tenantId));
+            .where(
+              and(
+                eq(adobeConnections.tenantId, tenantId),
+                eq(adobeConnections.generation, adobeConn.generation),
+              ),
+            );
         }
       } catch (err) {
         // adobeActive=false skips persistence/pruning; the stored snapshot is
@@ -754,7 +790,12 @@ export const runSync = async (
           await db
             .update(adobeConnections)
             .set({ lastSyncAt: now, lastSyncStatus: "failed" })
-            .where(eq(adobeConnections.tenantId, tenantId));
+            .where(
+              and(
+                eq(adobeConnections.tenantId, tenantId),
+                eq(adobeConnections.generation, adobeConn.generation),
+              ),
+            );
         }
       }
     }
@@ -775,6 +816,7 @@ export const runSync = async (
       : saasConns.map((c) => c.provider);
     for (const provider of activeSaas) {
       const conn = saasConns.find((c) => c.provider === provider);
+      if (conn) readWith.saas[provider] = saasToken(conn);
       const started = Date.now();
       let live: { client: SaasClient; seats: SaasSeat[] } | undefined;
       try {
@@ -840,6 +882,7 @@ export const runSync = async (
               and(
                 eq(saasConnections.tenantId, tenantId),
                 eq(saasConnections.provider, provider),
+                eq(saasConnections.generation, conn.generation),
               ),
             );
         } catch (err) {
@@ -857,6 +900,7 @@ export const runSync = async (
           live.client as AiSpendClient,
           now,
           record,
+          readWith.saas[provider],
           deadline,
         );
       }
@@ -1001,62 +1045,72 @@ export const runSync = async (
         );
     };
 
-    for (const batch of chunk(joined.users, 250)) {
-      await db
-        .insert(tenantUsers)
-        .values(
-          batch.map((u) => ({
-            tenantId,
-            graphId: u.graphId,
-            upn: u.upn,
-            mailAliases: u.mailAliases,
-            displayName: u.displayName,
-            accountEnabled: u.accountEnabled,
-            userType: u.userType,
-            createdDateTime: u.createdDateTime,
-            lastInteractiveSignIn: u.lastInteractiveSignIn,
-            lastNonInteractiveSignIn: u.lastNonInteractiveSignIn,
-            lastActivity: u.lastActivity,
-            workloadActivity: u.workloadActivity,
-            licenses: u.licenses,
-            syncedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [tenantUsers.tenantId, tenantUsers.graphId],
-          set: {
-            upn: sql`excluded.upn`,
-            mailAliases: sql`excluded.mail_aliases`,
-            displayName: sql`excluded.display_name`,
-            accountEnabled: sql`excluded.account_enabled`,
-            userType: sql`excluded.user_type`,
-            createdDateTime: sql`excluded.created_date_time`,
-            lastInteractiveSignIn: sql`excluded.last_interactive_sign_in`,
-            lastNonInteractiveSignIn: sql`excluded.last_non_interactive_sign_in`,
-            lastActivity: sql`excluded.last_activity`,
-            workloadActivity: sql`excluded.workload_activity`,
-            licenses: sql`excluded.licenses`,
-            syncedAt: sql`excluded.synced_at`,
-          },
-        });
-    }
     if (joined.users.length > 0) {
-      await db
-        .delete(tenantUsers)
-        .where(
-          and(
-            eq(tenantUsers.tenantId, tenantId),
-            notInArray(
-              tenantUsers.graphId,
-              textSet(joined.users.map((u) => u.graphId)),
+      await withSourceLock(tenantId, async (tx) => {
+        if (
+          (await readSourceTokens(tx, tenantId)).microsoft !==
+          readWith.microsoft
+        )
+          return;
+        for (const batch of chunk(joined.users, 250)) {
+          await tx
+            .insert(tenantUsers)
+            .values(
+              batch.map((u) => ({
+                tenantId,
+                graphId: u.graphId,
+                upn: u.upn,
+                mailAliases: u.mailAliases,
+                displayName: u.displayName,
+                accountEnabled: u.accountEnabled,
+                userType: u.userType,
+                createdDateTime: u.createdDateTime,
+                lastInteractiveSignIn: u.lastInteractiveSignIn,
+                lastNonInteractiveSignIn: u.lastNonInteractiveSignIn,
+                lastActivity: u.lastActivity,
+                workloadActivity: u.workloadActivity,
+                licenses: u.licenses,
+                syncedAt: now,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [tenantUsers.tenantId, tenantUsers.graphId],
+              set: {
+                upn: sql`excluded.upn`,
+                mailAliases: sql`excluded.mail_aliases`,
+                displayName: sql`excluded.display_name`,
+                accountEnabled: sql`excluded.account_enabled`,
+                userType: sql`excluded.user_type`,
+                createdDateTime: sql`excluded.created_date_time`,
+                lastInteractiveSignIn: sql`excluded.last_interactive_sign_in`,
+                lastNonInteractiveSignIn: sql`excluded.last_non_interactive_sign_in`,
+                lastActivity: sql`excluded.last_activity`,
+                workloadActivity: sql`excluded.workload_activity`,
+                licenses: sql`excluded.licenses`,
+                syncedAt: sql`excluded.synced_at`,
+              },
+            });
+        }
+        await tx
+          .delete(tenantUsers)
+          .where(
+            and(
+              eq(tenantUsers.tenantId, tenantId),
+              notInArray(
+                tenantUsers.graphId,
+                textSet(joined.users.map((u) => u.graphId)),
+              ),
             ),
-          ),
-        );
+          );
+      });
     }
 
-    // Persist Adobe users (upsert + prune) when the connector is active.
+    // Persist Adobe users (upsert + prune) when the connector is active and
+    // still connected as read.
     if (adobeActive) {
-      await db.transaction(async (tx) => {
+      await withSourceLock(tenantId, async (tx) => {
+        if ((await readSourceTokens(tx, tenantId)).adobe !== readWith.adobe)
+          return;
         if (adobeRows.length > 0) {
           for (const batch of chunk(adobeRows, 250)) {
             await tx
@@ -1101,7 +1155,12 @@ export const runSync = async (
     // Persist SaaS seats (upsert + prune) for providers that fetched cleanly.
     for (const provider of saasPersist) {
       const seats = saasRows.get(provider) ?? [];
-      await db.transaction(async (tx) => {
+      await withSourceLock(tenantId, async (tx) => {
+        if (
+          (await readSourceTokens(tx, tenantId)).saas[provider] !==
+          readWith.saas[provider]
+        )
+          return;
         if (seats.length > 0) {
           for (const batch of chunk(seats, 250)) {
             await tx
@@ -1160,9 +1219,12 @@ export const runSync = async (
       });
     }
 
-    const prices = await db.transaction(async (tx) => {
+    const prices = await withSourceLock(tenantId, async (tx) => {
       const locked = await lockAnalysisTenant(tx, tenantId, tenant.currency);
       if (!locked) throw new Error("Workspace removed during sync");
+      const current = await readSourceTokens(tx, tenantId);
+      const microsoftOk = current.microsoft === readWith.microsoft;
+      const adobeOk = current.adobe === readWith.adobe;
 
       // Prefill missing price book rows from the static catalog.
       const existingPrices = await tx.query.priceBook.findMany({
@@ -1173,7 +1235,7 @@ export const runSync = async (
       // catalog's old fallback of 0 picks up the new list price. Only rows the
       // customer never touched (source "default") qualify; any edited price
       // is "custom" and is never overwritten.
-      const skuIds = new Set(skus.map((s) => s.skuId));
+      const skuIds = new Set(microsoftOk ? skus.map((s) => s.skuId) : []);
       for (const p of existingPrices) {
         if (
           p.source !== "default" ||
@@ -1196,7 +1258,9 @@ export const runSync = async (
             ),
           );
       }
-      const missing = skus.filter((s) => !known.has(s.skuId));
+      const missing = microsoftOk
+        ? skus.filter((s) => !known.has(s.skuId))
+        : [];
       if (missing.length > 0) {
         for (const batch of chunk(missing, 250)) {
           await tx.insert(priceBook).values(
@@ -1223,7 +1287,9 @@ export const runSync = async (
         "Acrobat Pro": 2000,
         Photoshop: 2400,
       };
-      const adobeProducts = [...new Set(adobeRows.flatMap((u) => u.products))];
+      const adobeProducts = adobeOk
+        ? [...new Set(adobeRows.flatMap((u) => u.products))]
+        : [];
       const missingAdobe = adobeProducts
         .map(adobePriceKey)
         .filter((id) => !known.has(id));
@@ -1247,6 +1313,9 @@ export const runSync = async (
 
       // Prefill SaaS connector prices (demo gets plausible list estimates).
       const missingSaas = [...saasRows.entries()]
+        .filter(
+          ([provider]) => current.saas[provider] === readWith.saas[provider],
+        )
         .flatMap(([provider, seats]) =>
           [...new Set(seats.flatMap((s) => s.products))].map((p) =>
             saasPriceKey(provider, p),
@@ -1378,6 +1447,7 @@ export const runSync = async (
       preserveMicrosoft,
       persistInventory,
       joined.activitySignal,
+      readWith,
     );
 
     record({
@@ -1389,70 +1459,78 @@ export const runSync = async (
 
     await sendLeakAlert(tenant, inserted, now);
 
-    // --- Snapshot + tenant capabilities ------------------------------------
-    const { spend } = await loadLicenseSpend(tenantId);
-    const totalMonthlySpendCents = spend.totalCents;
-    const openRows = await db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, tenantId),
-        inArray(findings.status, ["open", "acknowledged"]),
-      ),
-    });
-    const totalMonthlyWasteCents = comparableWaste(
-      openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
-      totalMonthlySpendCents,
-    );
-
-    const day = now.toISOString().slice(0, 10);
-    const purchasedSeats = purchasedSeatsOf(inventory);
-    const assignedSeats = assignedSeatsOf(inventory);
-    await db
-      .insert(snapshots)
-      .values({
-        tenantId,
-        day,
+    const microsoftCurrent = await withSourceLock(tenantId, async (tx) => {
+      await lockTenantForWorkspaceUpdate(tx, tenantId);
+      if (
+        (await readSourceTokens(tx, tenantId)).microsoft !== readWith.microsoft
+      )
+        return false;
+      // --- Snapshot + tenant capabilities ------------------------------------
+      const { spend, skus: storedSkus } = await loadLicenseSpend(tenantId, tx);
+      const totalMonthlySpendCents = spend.totalCents;
+      const openRows = await tx.query.findings.findMany({
+        where: and(
+          eq(findings.tenantId, tenantId),
+          inArray(findings.status, ["open", "acknowledged"]),
+        ),
+      });
+      const totalMonthlyWasteCents = comparableWaste(
+        openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
         totalMonthlySpendCents,
-        totalMonthlyWasteCents,
-        purchasedSeats,
-        assignedSeats,
-        bySku: bySkuOf(inventory),
-      })
-      .onConflictDoUpdate({
-        target: [snapshots.tenantId, snapshots.day],
-        set: {
+      );
+
+      const day = now.toISOString().slice(0, 10);
+      const purchasedSeats = purchasedSeatsOf(storedSkus);
+      const assignedSeats = assignedSeatsOf(storedSkus);
+      await tx
+        .insert(snapshots)
+        .values({
+          tenantId,
+          day,
           totalMonthlySpendCents,
           totalMonthlyWasteCents,
           purchasedSeats,
           assignedSeats,
-          bySku: bySkuOf(inventory),
-        },
-      });
-
-    // Directory capabilities describe the Microsoft connection; a workspace
-    // without one keeps its stored values untouched.
-    if (client) {
-      await db
-        .update(tenants)
-        .set({
-          hasP1,
-          concealedNames:
-            concealmentSetting ??
-            (joined.concealed
-              ? true
-              : usageRows.length > 0
-                ? false
-                : tenant.concealedNames),
-          activitySignal: joined.activitySignal,
-          usageReportUnavailable,
-          copilotSignal: joined.copilotSignal,
-          usageAggregate: usageReportUnavailable
-            ? tenant.usageAggregate
-            : (joined.usageAggregate ?? null),
-          copilotAggregate: joined.copilotAggregate ?? null,
-          ...(orgName && !tenant.isDemo ? { name: orgName } : {}),
+          bySku: bySkuOf(storedSkus),
         })
-        .where(eq(tenants.id, tenantId));
-    }
+        .onConflictDoUpdate({
+          target: [snapshots.tenantId, snapshots.day],
+          set: {
+            totalMonthlySpendCents,
+            totalMonthlyWasteCents,
+            purchasedSeats,
+            assignedSeats,
+            bySku: bySkuOf(storedSkus),
+          },
+        });
+
+      // Directory capabilities describe the Microsoft connection; a workspace
+      // without one keeps its stored values untouched.
+      if (client) {
+        await tx
+          .update(tenants)
+          .set({
+            hasP1,
+            concealedNames:
+              concealmentSetting ??
+              (joined.concealed
+                ? true
+                : usageRows.length > 0
+                  ? false
+                  : tenant.concealedNames),
+            activitySignal: joined.activitySignal,
+            usageReportUnavailable,
+            copilotSignal: joined.copilotSignal,
+            usageAggregate: usageReportUnavailable
+              ? tenant.usageAggregate
+              : (joined.usageAggregate ?? null),
+            copilotAggregate: joined.copilotAggregate ?? null,
+            ...(orgName && !tenant.isDemo ? { name: orgName } : {}),
+          })
+          .where(eq(tenants.id, tenantId));
+      }
+      return true;
+    });
 
     const status: SyncRunStatus = steps.some((s) => s.status === "failed")
       ? "partial"
@@ -1465,15 +1543,21 @@ export const runSync = async (
     // The Microsoft connection authenticated and pulled data: clear any prior
     // credential error and stamp the verification time (no-op for tenants
     // without an msConnections row).
-    if (client && !tenant.isDemo) {
+    // Only the connection this run read: a replacement keeps its own state.
+    if (client && !tenant.isDemo && msConnAtRead) {
       await db
         .update(msConnections)
         .set({ lastVerifiedAt: new Date(), lastVerifyError: null })
-        .where(eq(msConnections.tenantId, tenantId));
+        .where(
+          and(
+            eq(msConnections.tenantId, tenantId),
+            eq(msConnections.generation, msConnAtRead.generation),
+          ),
+        );
     }
     // A new workspace's first successful sync starts its reverse trial. Best
     // effort: a trial problem never fails the sync.
-    if (!tenant.isDemo && tenant.tid) {
+    if (microsoftCurrent && !tenant.isDemo && tenant.tid) {
       try {
         await startTrialAfterFirstSync(tenant);
       } catch (err) {
@@ -1502,10 +1586,7 @@ export const runSync = async (
     const authError = classifyMsAuthError(message);
     const failedConnection =
       !tenant.isDemo && authError === "consent_missing"
-        ? await db.query.msConnections.findFirst({
-            where: eq(msConnections.tenantId, tenantId),
-            columns: { mode: true, lastVerifyError: true },
-          })
+        ? msConnAtRead
         : undefined;
     const managedConsentMissing = failedConnection?.mode === "managed";
     let newlyMissing = false;
@@ -1517,6 +1598,7 @@ export const runSync = async (
           .where(
             and(
               eq(msConnections.tenantId, tenantId),
+              eq(msConnections.generation, failedConnection.generation),
               eq(msConnections.mode, "managed"),
               sql`${msConnections.lastVerifyError} is distinct from ${CONSENT_MISSING_VERIFY_ERROR}`,
             ),
@@ -1524,14 +1606,19 @@ export const runSync = async (
           .returning({ tenantId: msConnections.tenantId });
         newlyMissing = updated.length > 0;
       }
-    } else if (!tenant.isDemo && authError) {
+    } else if (!tenant.isDemo && msConnAtRead && authError) {
       await db
         .update(msConnections)
         .set({
           lastVerifyError:
             "Microsoft rejected the stored credential (it may be expired or revoked). Re-enter it on the Microsoft connector page.",
         })
-        .where(eq(msConnections.tenantId, tenantId));
+        .where(
+          and(
+            eq(msConnections.tenantId, tenantId),
+            eq(msConnections.generation, msConnAtRead.generation),
+          ),
+        );
     }
     await log.settled();
     await db
@@ -1610,7 +1697,7 @@ export const runAnalysis = async (
   if ("reconcile" in options) {
     return analyzeActivityBackfill(tenantId, options);
   }
-  await db.transaction(async (tx) => {
+  await withSourceLock(tenantId, async (tx) => {
     const tenant = await lockAnalysisTenant(
       tx,
       tenantId,
@@ -1935,25 +2022,46 @@ export const diffFindings = async (
   preserveMicrosoft: MicrosoftPreservation = "none",
   persistInventory?: (tx: SyncTransaction) => Promise<void>,
   activitySignal?: ActivitySignal,
+  readWith?: SourceTokens,
 ): Promise<InsertedFinding[]> => {
   // One transaction so a mid-loop failure can't leave findings half-diffed
   // (some inserted/reopened, others never resolved) for the tenant.
-  return db.transaction(async (tx) => {
+  return withSourceLock(tenantId, async (tx) => {
     const lockedTenant = await lockAnalysisTenant(
       tx,
       tenantId,
       state?.analysisCurrency,
     );
+    const current = readWith
+      ? await currentFindingFilter(tx, tenantId, readWith)
+      : undefined;
+    if (current === null) return [];
     if (persistInventory) await persistInventory(tx);
+    if (state?.verifiedSources && readWith) {
+      const tokens = await readSourceTokens(tx, tenantId);
+      state = {
+        ...state,
+        verifiedSources: new Set(
+          [...state.verifiedSources].filter(
+            (source) =>
+              source === "microsoft" ||
+              (source === "adobe"
+                ? tokens.adobe === readWith.adobe
+                : tokens.saas[source] === readWith.saas[source]),
+          ),
+        ),
+      };
+    }
     return reconcileFindings(
       tx,
       tenantId,
       lockedTenant,
-      newFindings,
+      current ? newFindings.filter(current) : newFindings,
       now,
       state,
       preserveMicrosoft,
       activitySignal,
+      current,
     );
   });
 };
@@ -2065,6 +2173,7 @@ async function reconcileFindings(
   state?: Parameters<typeof resolutionOf>[0],
   preserveMicrosoft: MicrosoftPreservation = "none",
   activitySignal?: ActivitySignal,
+  current?: (finding: Pick<WasteFinding, "rule" | "detail">) => boolean,
 ): Promise<InsertedFinding[]> {
   const classify = state && resolutionOf(state);
   const entries: (typeof savingsLedger.$inferInsert)[] = [];
@@ -2118,6 +2227,7 @@ async function reconcileFindings(
   }
 
   for (const f of existing) {
+    if (current && !current(f)) continue;
     if (f.lastSeenAt > now || (f.resolvedAt && f.resolvedAt > now)) continue;
     // A row still holding the plain key takes precedence: the pseudonymised
     // row of the same key then stays as it is, so the plain key is never

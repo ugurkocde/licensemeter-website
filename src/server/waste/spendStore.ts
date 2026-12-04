@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "~/server/db";
+import { db, type Db } from "~/server/db";
 import {
   adobeUsers,
   priceBook,
@@ -8,15 +8,19 @@ import {
 } from "~/server/db/schema";
 import { groupSaasSeats, licenseSpend } from "./spend";
 
-export async function loadLicenseSpend(tenantId: string) {
+export async function loadLicenseSpend(tenantId: string, database: Db = db) {
   const [skus, prices, adobe, saas] = await Promise.all([
-    db.query.tenantSkus.findMany({ where: eq(tenantSkus.tenantId, tenantId) }),
-    db.query.priceBook.findMany({ where: eq(priceBook.tenantId, tenantId) }),
-    db.query.adobeUsers.findMany({
+    database.query.tenantSkus.findMany({
+      where: eq(tenantSkus.tenantId, tenantId),
+    }),
+    database.query.priceBook.findMany({
+      where: eq(priceBook.tenantId, tenantId),
+    }),
+    database.query.adobeUsers.findMany({
       where: eq(adobeUsers.tenantId, tenantId),
       columns: { products: true, status: true },
     }),
-    db.query.saasSeats.findMany({
+    database.query.saasSeats.findMany({
       where: eq(saasSeats.tenantId, tenantId),
       columns: { provider: true, products: true, status: true },
     }),

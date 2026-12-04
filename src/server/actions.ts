@@ -18,23 +18,25 @@ import {
 import { audit } from "~/server/audit";
 import { hasFeature } from "~/server/entitlement";
 import {
+  purgeAdobeSource,
+  purgeMicrosoftSource,
+  purgeSaasSource,
+  withSourceLock,
+} from "~/server/connectorPurge";
+import {
   approveJoinRequestRow,
   declineJoinRequestRow,
   holdsJoinableDomain,
 } from "~/server/domainJoin";
 import { pendingApprovalLinks } from "~/server/consentState";
-import { cancelOpenRequestsIn } from "~/server/reclaim/requests";
 import { db } from "~/server/db";
 import {
   adobeConnections,
-  adobeUsers,
-  aiSpendDaily,
   emailBlocks,
   emailSignups,
   consentStates,
   findings,
   memberships,
-  meteringConnections,
   reclaimConnections,
   msConnections,
   priceBook,
@@ -45,7 +47,6 @@ import {
   syncRuns,
   tenants,
   tenantSkus,
-  tenantUsers,
   vendorRenewals,
 } from "~/server/db/schema";
 import {
@@ -62,7 +63,6 @@ import {
 import { parseMembers } from "~/server/saas/parseMembers";
 import { normalizeSalesforceOrgRef } from "~/server/saas/salesforce";
 import { connectorSpec } from "~/lib/connectors";
-import { MICROSOFT_RULES } from "~/lib/rules";
 import { isSupportedCurrency } from "~/lib/currency";
 import { isValidEmailAddress } from "~/lib/emailAddress";
 import {
@@ -1474,24 +1474,29 @@ export const connectAdobe = async (
   }
 
   const adobeAad = secretAad(ctx.tenant.id, "adobe", "clientSecretEnc");
-  await db
-    .insert(adobeConnections)
-    .values({
-      tenantId: ctx.tenant.id,
-      orgId,
-      clientId,
-      clientSecretEnc: encryptSecret(clientSecret, adobeAad),
-    })
-    .onConflictDoUpdate({
-      target: adobeConnections.tenantId,
-      set: {
+  // Under the source lock with a new generation: data a running sync read
+  // under the previous credentials is then never written (see connectorPurge).
+  await withSourceLock(ctx.tenant.id, (tx) =>
+    tx
+      .insert(adobeConnections)
+      .values({
+        tenantId: ctx.tenant.id,
         orgId,
         clientId,
         clientSecretEnc: encryptSecret(clientSecret, adobeAad),
-        lastSyncStatus: null,
-        lastSyncAt: null,
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: adobeConnections.tenantId,
+        set: {
+          orgId,
+          clientId,
+          clientSecretEnc: encryptSecret(clientSecret, adobeAad),
+          lastSyncStatus: null,
+          lastSyncAt: null,
+          generation: sql`gen_random_uuid()`,
+        },
+      }),
+  );
   await audit(ctx, "adobe_connected", { orgId });
   // Sync after the response, not inline; see connectSaasConnector.
   after(() => runSync(ctx.tenant.id, { deadline: requestDeadline() }));
@@ -1499,20 +1504,14 @@ export const connectAdobe = async (
   return ok();
 };
 
-/** Remove the Adobe connection and its data; findings auto-resolve. */
+/** Remove the Adobe connection, its synced users and its findings. */
 export const disconnectAdobe = async (): Promise<ActionResult> => {
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo)
     return fail("The demo workspace ships with demo Adobe data");
 
-  await db.transaction(async (tx) => {
-    await reverseDisconnectedSavings(tx, ctx.tenant.id, "adobe");
-    await tx
-      .delete(adobeConnections)
-      .where(eq(adobeConnections.tenantId, ctx.tenant.id));
-    await tx.delete(adobeUsers).where(eq(adobeUsers.tenantId, ctx.tenant.id));
-  });
+  await purgeAdobeSource(ctx.tenant.id);
   await audit(ctx, "adobe_disconnected", {});
   return refreshAnalysis(ctx.tenant.id, { removedSources: ["adobe"] });
 };
@@ -1581,25 +1580,29 @@ export const connectSaasConnector = async (
   }
 
   const saasAad = secretAad(ctx.tenant.id, provider, "secretEnc");
-  await db
-    .insert(saasConnections)
-    .values({
-      tenantId: ctx.tenant.id,
-      provider,
-      orgRef,
-      clientId,
-      secretEnc: encryptSecret(secret, saasAad),
-    })
-    .onConflictDoUpdate({
-      target: [saasConnections.tenantId, saasConnections.provider],
-      set: {
+  // Under the source lock with a new generation (see connectAdobe).
+  await withSourceLock(ctx.tenant.id, (tx) =>
+    tx
+      .insert(saasConnections)
+      .values({
+        tenantId: ctx.tenant.id,
+        provider,
         orgRef,
         clientId,
         secretEnc: encryptSecret(secret, saasAad),
-        lastSyncStatus: null,
-        lastSyncAt: null,
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: [saasConnections.tenantId, saasConnections.provider],
+        set: {
+          orgRef,
+          clientId,
+          secretEnc: encryptSecret(secret, saasAad),
+          lastSyncStatus: null,
+          lastSyncAt: null,
+          generation: sql`gen_random_uuid()`,
+        },
+      }),
+  );
   await audit(ctx, "connector_connected", { provider, orgRef });
   // Credentials were validated above; the first sync (a full Graph pull plus
   // every connector) runs after the response rather than blocking it, so the
@@ -1610,7 +1613,7 @@ export const connectSaasConnector = async (
   return ok();
 };
 
-/** Remove a SaaS connection and its seats; findings auto-resolve. */
+/** Remove a SaaS connection, its seats and spend, and its findings. */
 export const disconnectSaasConnector = async (
   providerRaw: string,
 ): Promise<ActionResult> => {
@@ -1621,33 +1624,7 @@ export const disconnectSaasConnector = async (
   if (!isSaasProvider(providerRaw)) return fail("Unknown connector");
   const provider = providerRaw;
 
-  await db.transaction(async (tx) => {
-    await reverseDisconnectedSavings(tx, ctx.tenant.id, provider);
-    await tx
-      .delete(saasConnections)
-      .where(
-        and(
-          eq(saasConnections.tenantId, ctx.tenant.id),
-          eq(saasConnections.provider, provider),
-        ),
-      );
-    await tx
-      .delete(saasSeats)
-      .where(
-        and(
-          eq(saasSeats.tenantId, ctx.tenant.id),
-          eq(saasSeats.provider, provider),
-        ),
-      );
-    await tx
-      .delete(aiSpendDaily)
-      .where(
-        and(
-          eq(aiSpendDaily.tenantId, ctx.tenant.id),
-          eq(aiSpendDaily.provider, provider),
-        ),
-      );
-  });
+  await purgeSaasSource(ctx.tenant.id, provider);
   await audit(ctx, "connector_disconnected", { provider });
   return refreshAnalysis(ctx.tenant.id, { removedSources: [provider] });
 };
@@ -1824,7 +1801,7 @@ export const connectMicrosoftByo = async (
   // application-level steal guard above (a concurrent connect to the same tid
   // loses the race here rather than corrupting state).
   try {
-    const connected = await db.transaction(async (tx) => {
+    const connected = await withSourceLock(ctx.tenant.id, async (tx) => {
       const [current] = await tx
         .select({ tid: tenants.tid })
         .from(tenants)
@@ -1866,6 +1843,7 @@ export const connectMicrosoftByo = async (
             secretExpiresAt,
             lastVerifiedAt: now,
             lastVerifyError: null,
+            generation: sql`gen_random_uuid()`,
           },
         });
 
@@ -1927,61 +1905,9 @@ export const disconnectMicrosoft = async (): Promise<ActionResult> => {
   if (ctx.tenant.isDemo)
     return fail("The demo workspace ships with demo Microsoft data");
 
-  // Remove the connection, release the tid binding, and purge the Microsoft
-  // dataset together. The user/SKU/snapshot rows are the Graph-sourced data the
-  // consent authorized; revoking the connection must remove that PII rather than
-  // leave it (mirrors disconnectAdobe/disconnectSaasConnector clearing their
-  // data). Customer-entered prices (priceBook) are deliberately kept. A partial
-  // delete that left tenants.tid set would let the managed fallback in
-  // resolveMsCredential silently re-enable sync. Findings from the Microsoft
-  // rules carry directory names (UPNs, display names) and are deleted with
-  // the dataset; connector findings stay and re-evaluate on the next analysis.
-  await db.transaction(async (tx) => {
-    await reverseDisconnectedSavings(tx, ctx.tenant.id, "microsoft");
-    await tx
-      .select({ id: tenants.id })
-      .from(tenants)
-      .where(eq(tenants.id, ctx.tenant.id))
-      .for("no key update");
-    await tx.delete(consentStates).where(pendingApprovalLinks(ctx.tenant.id));
-    await tx
-      .delete(msConnections)
-      .where(eq(msConnections.tenantId, ctx.tenant.id));
-    await tx
-      .delete(meteringConnections)
-      .where(eq(meteringConnections.tenantId, ctx.tenant.id));
-    // Write access belongs to the tenant being released: never carry it over.
-    await tx
-      .delete(reclaimConnections)
-      .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
-    // Requests for the released tenant must never run later.
-    await cancelOpenRequestsIn(tx, ctx.tenant.id);
-    await tx
-      .delete(findings)
-      .where(
-        and(
-          eq(findings.tenantId, ctx.tenant.id),
-          inArray(findings.rule, MICROSOFT_RULES),
-        ),
-      );
-    await tx.delete(tenantUsers).where(eq(tenantUsers.tenantId, ctx.tenant.id));
-    await tx.delete(tenantSkus).where(eq(tenantSkus.tenantId, ctx.tenant.id));
-    await tx.delete(snapshots).where(eq(snapshots.tenantId, ctx.tenant.id));
-    await tx
-      .update(tenants)
-      .set({
-        tid: null,
-        consentedAt: null,
-        concealedNames: null,
-        hasP1: null,
-        activitySignal: null,
-        copilotSignal: null,
-        usageAggregate: null,
-        copilotAggregate: null,
-        usageReportUnavailable: false,
-      })
-      .where(eq(tenants.id, ctx.tenant.id));
-  });
+  // The Graph-sourced users, licenses, snapshots and Microsoft findings go
+  // with the connection; customer-entered prices stay (see connectorPurge).
+  await purgeMicrosoftSource(ctx.tenant.id);
   await audit(ctx, "microsoft_disconnected", {});
   return refreshAnalysis(ctx.tenant.id);
 };
@@ -2133,7 +2059,7 @@ export const clearImportedSeats = async (
     return fail("Unknown connector");
   const provider = providerRaw;
 
-  await db.transaction(async (tx) => {
+  await withSourceLock(ctx.tenant.id, async (tx) => {
     await reverseDisconnectedSavings(tx, ctx.tenant.id, provider);
     await tx
       .delete(saasSeats)
@@ -2212,8 +2138,7 @@ export const captureEmail = async (
 export const disconnectTenant = async (): Promise<ActionResult> => {
   const ctx = await apiAccess("owner");
   if (!ctx) return fail("Not allowed");
-  if (ctx.tenant.isDemo)
-    return fail("The demo workspace cannot be disconnected");
+  if (ctx.tenant.isDemo) return fail("The demo workspace cannot be deleted");
 
   const actor = ctx.membership.name ?? ctx.membership.email;
   // Resolve the OTHER admins/owners NOW, while the memberships still exist (they
@@ -2234,7 +2159,12 @@ export const disconnectTenant = async (): Promise<ActionResult> => {
   // useless here. notifyOps is the durable, off-table signal of the deletion.
   void notifyOps(`workspace deleted: ${ctx.tenant.id}`);
 
-  await db.delete(tenants).where(eq(tenants.id, ctx.tenant.id));
+  // Under the source lock, so the deletion waits for a sync's locked writes
+  // (snapshot, then tenant row) instead of taking the rows in the opposite
+  // order and deadlocking with them.
+  await withSourceLock(ctx.tenant.id, (tx) =>
+    tx.delete(tenants).where(eq(tenants.id, ctx.tenant.id)),
+  );
   revalidatePath("/", "layout");
   redirect("/");
 };
