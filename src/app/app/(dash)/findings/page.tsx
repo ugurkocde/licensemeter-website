@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { CircleCheck, Search, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,13 +14,17 @@ import {
 } from "~/components/workspace/FindingsSelectionBar";
 import { PriceAccuracyCard } from "~/components/workspace/PriceAccuracyCard";
 import { RequestReclaimButton } from "~/components/workspace/ReclaimRequests";
+import { RightSizeTeaser } from "~/components/workspace/RightSizeTeaser";
+import { RightSizeTier } from "~/components/workspace/RightSizeTier";
 import { ButtonAnchor, Pill, buttonClass } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { CONNECTOR_LABELS, CONNECTORS } from "~/lib/connectors";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { ALL_RULES, isWasteRule, RULE_META } from "~/lib/rules";
+import { featureCopy } from "~/lib/featureCopy";
 import { hasRole, requireAccess } from "~/server/access";
-import { hasFeature } from "~/server/entitlement";
+import { hasFeature, planFor } from "~/server/entitlement";
+import { planName } from "~/lib/planLabel";
 import { bulkSetFindingStatus } from "~/server/actions";
 import { db } from "~/server/db";
 import { findings, priceBook } from "~/server/db/schema";
@@ -80,6 +84,8 @@ export default async function FindingsPage({
       : "impact";
   const isAdmin = hasRole(ctx, "admin");
   const canAct = isAdmin;
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
+  const rightSizeLockedView = !canRightSize && ruleParam === "right_size";
   // Reclaim works on Microsoft 365 findings; without the plan the button
   // opens the page that explains it.
   const reclaimButton = !ctx.tenant.isDemo ? (
@@ -108,10 +114,13 @@ export default async function FindingsPage({
         ? sql`${findings.rule} like 'saas%' and ${findings.detail}->>'provider' = ${sourceParam}`
         : undefined,
   );
+  // On Free, per-user right_size rows are never loaded or searchable; Free
+  // sees only the aggregate count and monthly saving in the teaser card.
   const listWhere = and(
     eq(findings.tenantId, ctx.tenant.id),
     statusFilter,
     ruleParam ? eq(findings.rule, ruleParam) : undefined,
+    !canRightSize ? ne(findings.rule, "right_size") : undefined,
     scopeWhere,
     query
       ? or(
@@ -123,7 +132,7 @@ export default async function FindingsPage({
 
   // Per-rule active counts drive the filter chips (which always link to the
   // active view), and the headline total/impact for the current filtered set.
-  const [activeAgg, totals, prices] = await Promise.all([
+  const [activeAgg, totals, rightSizeAgg, prices] = await Promise.all([
     db
       .select({ rule: findings.rule, count: sql<number>`count(*)::int` })
       .from(findings)
@@ -143,6 +152,23 @@ export default async function FindingsPage({
       .from(findings)
       .where(listWhere)
       .then((r) => r[0] ?? { total: 0, impact: 0 }),
+    !canRightSize && !showResolved
+      ? db
+          .select({
+            count: sql<number>`count(*)::int`,
+            impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
+          })
+          .from(findings)
+          .where(
+            and(
+              eq(findings.tenantId, ctx.tenant.id),
+              inArray(findings.status, ["open", "acknowledged"]),
+              eq(findings.rule, "right_size"),
+              scopeWhere,
+            ),
+          )
+          .then((r) => r[0] ?? { count: 0, impact: 0 })
+      : Promise.resolve({ count: 0, impact: 0 }),
     db.query.priceBook.findMany({
       where: eq(priceBook.tenantId, ctx.tenant.id),
       columns: { source: true, monthlyPriceCents: true },
@@ -161,7 +187,15 @@ export default async function FindingsPage({
   for (const r of activeAgg) totalByRule.set(r.rule, { count: r.count });
   const activeTotal = activeAgg.reduce((s, r) => s + r.count, 0);
   const rowCount = totals.total;
-  const shownImpact = totals.impact;
+  const includeRightSizeInHeadline =
+    !canRightSize &&
+    !showResolved &&
+    !query &&
+    (ruleParam === null || ruleParam === "right_size");
+  const headlineCount =
+    rowCount + (includeRightSizeInHeadline ? rightSizeAgg.count : 0);
+  const shownImpact =
+    totals.impact + (includeRightSizeInHeadline ? rightSizeAgg.impact : 0);
 
   const totalPages = Math.max(1, Math.ceil(rowCount / PAGE_SIZE));
   const pageRaw = typeof sp.page === "string" ? parseInt(sp.page, 10) : 1;
@@ -169,19 +203,24 @@ export default async function FindingsPage({
     Math.max(Number.isFinite(pageRaw) ? pageRaw : 1, 1),
     totalPages,
   );
-  const pageRows = await db.query.findings.findMany({
-    where: listWhere,
-    orderBy:
-      sort === "newest"
-        ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-        : sort === "oldest"
-          ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-          : sort === "status"
-            ? [asc(findings.status), desc(findings.monthlyImpactCents)]
-            : [desc(findings.monthlyImpactCents), desc(findings.firstSeenAt)],
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
-  });
+  const pageRows = rightSizeLockedView
+    ? []
+    : await db.query.findings.findMany({
+        where: listWhere,
+        orderBy:
+          sort === "newest"
+            ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+            : sort === "oldest"
+              ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+              : sort === "status"
+                ? [asc(findings.status), desc(findings.monthlyImpactCents)]
+                : [
+                    desc(findings.monthlyImpactCents),
+                    desc(findings.firstSeenAt),
+                  ],
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+      });
 
   const filterHref = (
     rule: string | null,
@@ -265,6 +304,15 @@ export default async function FindingsPage({
         : CONNECTOR_LABELS[sourceParam as keyof typeof CONNECTOR_LABELS]
       : null;
 
+  const onlyLockedRightSize =
+    !canRightSize &&
+    !showResolved &&
+    !query &&
+    !ruleParam &&
+    !sourceParam &&
+    rowCount === 0 &&
+    rightSizeAgg.count > 0;
+
   const empty = query
     ? { icon: SearchX, heading: "No findings match your search." }
     : showResolved
@@ -285,7 +333,7 @@ export default async function FindingsPage({
           <p className="text-ink-soft mt-1 text-sm">
             {showResolved
               ? `${rowCount} resolved findings`
-              : `${rowCount} findings worth ${fmtMoney(shownImpact, currency)}/mo`}
+              : `${headlineCount} findings worth ${fmtMoney(shownImpact, currency)}/mo`}
           </p>
           {scopeLabel && (
             <p className="text-ink-soft mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -304,7 +352,7 @@ export default async function FindingsPage({
           {/* A vendor-scoped view has no matching script: PowerShell only
               manages Microsoft licenses, and an unscoped script would
               include findings this view does not show. */}
-          {isAdmin && !sourceParam && (
+          {isAdmin && !sourceParam && !rightSizeLockedView && (
             <>
               <CopyScriptButton url={scriptHref} />
               <ButtonAnchor href={scriptHref}>Download .ps1</ButtonAnchor>
@@ -400,58 +448,213 @@ export default async function FindingsPage({
         </section>
       )}
 
-      {/* Desktop table (one form: row checkboxes + bulk action) */}
-      <FindingsBulkForm
-        action={bulkSetFindingStatus}
-        showBar={canAct && !showResolved && rowCount > 0}
-        extra={reclaimButton}
-      >
-        <div className="border-line bg-card overflow-x-auto border">
-          <table className="w-full text-sm">
-            <caption className="sr-only">
-              {showResolved
-                ? `${rowCount} resolved findings`
-                : `${rowCount} active findings worth ${fmtMoney(shownImpact, currency)} per month${ruleParam ? `, filtered to ${RULE_META[ruleParam].label}` : ""}`}
-            </caption>
-            <thead>
-              <tr className="border-line text-ink-faint border-b text-left text-[11px] tracking-[0.14em] uppercase">
-                {canAct && !showResolved && (
-                  <th scope="col" className="w-8 px-3 py-3">
-                    <SelectAllFindings />
-                  </th>
-                )}
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Rule
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Finding
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Impact / mo
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  First seen
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Status
-                </th>
-                {canAct && !showResolved && (
-                  <th scope="col" className="px-4 py-3 text-right font-medium">
-                    Action
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
+      {!canRightSize &&
+        !showResolved &&
+        !rightSizeLockedView &&
+        ruleParam === null &&
+        rightSizeAgg.count > 0 && (
+          <div
+            className={`rise rise-3 mt-5${onlyLockedRightSize ? "mb-8" : ""}`}
+          >
+            <RightSizeTeaser summary={{ ...rightSizeAgg, currency }}>
+              {onlyLockedRightSize
+                ? skuParam
+                  ? "The open findings for this license are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
+                  : "All active findings in this workspace are right-sizing recommendations. Upgrade to inspect per-user downgrade evidence and scripts."
+                : `Upgrade to ${planName(planFor("rightSizing"))} to view each user, the evidence, and the recommended swap.`}
+            </RightSizeTeaser>
+          </div>
+        )}
+
+      {rightSizeLockedView ? (
+        <div className="rise rise-3 mt-6 mb-8">
+          <RightSizeTeaser
+            summary={
+              rightSizeAgg.count > 0 ? { ...rightSizeAgg, currency } : undefined
+            }
+            overQuantity={ctx.entitlement.state === "overQuantity"}
+          >
+            {featureCopy("rightSizing").description}
+            {ctx.entitlement.state === "overQuantity" &&
+              " Not covered by your MSP plan"}
+          </RightSizeTeaser>
+        </div>
+      ) : onlyLockedRightSize ? null : (
+        <>
+          {/* Desktop table (one form: row checkboxes + bulk action) */}
+          <FindingsBulkForm
+            action={bulkSetFindingStatus}
+            showBar={canAct && !showResolved && rowCount > 0}
+            extra={reclaimButton}
+          >
+            <div className="border-line bg-card overflow-x-auto border">
+              <table className="w-full text-sm">
+                <caption className="sr-only">
+                  {showResolved
+                    ? `${rowCount} resolved findings`
+                    : `${rowCount} active findings worth ${fmtMoney(totals.impact, currency)} per month${ruleParam ? `, filtered to ${RULE_META[ruleParam].label}` : ""}`}
+                </caption>
+                <thead>
+                  <tr className="border-line text-ink-faint border-b text-left text-[11px] tracking-[0.14em] uppercase">
+                    {canAct && !showResolved && (
+                      <th scope="col" className="w-8 px-3 py-3">
+                        <SelectAllFindings />
+                      </th>
+                    )}
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Rule
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Finding
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-medium"
+                    >
+                      Impact / mo
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      First seen
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Status
+                    </th>
+                    {canAct && !showResolved && (
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-right font-medium"
+                      >
+                        Action
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((f) => {
+                    const detail = f.detail as { upn?: string };
+                    return (
+                      <tr
+                        key={f.id}
+                        className="border-line hover:bg-canvas border-b align-top last:border-b-0"
+                      >
+                        {canAct && !showResolved && (
+                          <td className="px-3 py-3">
+                            <CheckboxHitArea>
+                              <input
+                                type="checkbox"
+                                name="id"
+                                value={f.id}
+                                aria-label={`Select ${f.title}`}
+                              />
+                            </CheckboxHitArea>
+                          </td>
+                        )}
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <FindingChip rule={f.rule} detail={f.detail} />
+                            {f.rule === "right_size" && (
+                              <span className="text-xs">
+                                <RightSizeTier detail={f.detail} />
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div
+                            className={
+                              f.rule === "right_size"
+                                ? "font-medium text-balance"
+                                : "font-medium"
+                            }
+                          >
+                            <Link
+                              href={`/app/findings/${f.id}`}
+                              className="underline-offset-4 hover:underline"
+                            >
+                              {f.title}
+                            </Link>
+                          </div>
+                          {detail.upn &&
+                            (f.graphUserId ? (
+                              <Link
+                                href={`/app/users/${encodeURIComponent(f.graphUserId)}`}
+                                className="text-ink-faint hover:text-ink mt-0.5 inline-flex min-h-8 items-center font-mono text-[11px] underline-offset-4 hover:underline"
+                              >
+                                {detail.upn} · user profile
+                              </Link>
+                            ) : (
+                              <div className="text-ink-faint mt-0.5 font-mono text-[11px]">
+                                {detail.upn}
+                              </div>
+                            ))}
+                        </td>
+                        <td className="tnum text-waste-text px-4 py-3 text-right font-mono font-medium">
+                          {f.monthlyImpactCents > 0
+                            ? fmtMoney(f.monthlyImpactCents, currency)
+                            : "-"}
+                        </td>
+                        <td className="text-ink-soft px-4 py-3 whitespace-nowrap">
+                          {fmtDate(f.firstSeenAt)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <StatusPill status={f.status} />
+                            {f.remediationStatus !== "unassigned" && (
+                              <Pill tone="outline">
+                                {workflowLabel[f.remediationStatus]}
+                              </Pill>
+                            )}
+                          </div>
+                        </td>
+                        {canAct && !showResolved && (
+                          <td className="px-4 py-3 text-right">
+                            <FindingStatusControl
+                              findingId={f.id}
+                              initial={
+                                f.status === "acknowledged"
+                                  ? "acknowledged"
+                                  : "open"
+                              }
+                            />
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                  {rowCount === 0 && (
+                    <tr>
+                      <td colSpan={canAct && !showResolved ? 7 : 5}>
+                        <EmptyState icon={empty.icon} heading={empty.heading}>
+                          {empty.subtext}
+                        </EmptyState>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </FindingsBulkForm>
+
+          {/* Mobile stacked cards: own bulk form so multi-select works on phones. */}
+          <FindingsBulkForm
+            action={bulkSetFindingStatus}
+            showBar={canAct && !showResolved && rowCount > 0}
+            extra={reclaimButton}
+            className="rise rise-3 mt-5 mb-8 md:hidden"
+          >
+            {canAct && !showResolved && rowCount > 0 && (
+              <div className="text-ink-soft mb-2 flex items-center gap-2 text-sm">
+                <SelectAllFindings />
+                <span>Select all on this page</span>
+              </div>
+            )}
+            <ul className="flex flex-col gap-3">
               {pageRows.map((f) => {
                 const detail = f.detail as { upn?: string };
                 return (
-                  <tr
-                    key={f.id}
-                    className="border-line hover:bg-canvas border-b align-top last:border-b-0"
-                  >
-                    {canAct && !showResolved && (
-                      <td className="px-3 py-3">
+                  <li key={f.id} className="border-line bg-card border p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canAct && !showResolved && (
                         <CheckboxHitArea>
                           <input
                             type="checkbox"
@@ -460,54 +663,54 @@ export default async function FindingsPage({
                             aria-label={`Select ${f.title}`}
                           />
                         </CheckboxHitArea>
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
+                      )}
                       <FindingChip rule={f.rule} detail={f.detail} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">
+                      {f.rule === "right_size" && (
+                        <span className="text-xs">
+                          <RightSizeTier detail={f.detail} />
+                        </span>
+                      )}
+                      <StatusPill status={f.status} />
+                    </div>
+                    <div
+                      className={
+                        f.rule === "right_size"
+                          ? "mt-2 text-[13px] font-medium text-balance"
+                          : "mt-2 text-sm font-medium"
+                      }
+                    >
+                      <Link
+                        href={`/app/findings/${f.id}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {f.title}
+                      </Link>
+                    </div>
+                    {detail.upn &&
+                      (f.graphUserId ? (
                         <Link
-                          href={`/app/findings/${f.id}`}
-                          className="underline-offset-4 hover:underline"
+                          href={`/app/users/${encodeURIComponent(f.graphUserId)}`}
+                          className="text-ink-faint hover:text-ink mt-1 inline-flex min-h-8 items-center font-mono text-[11px] underline-offset-4 hover:underline"
                         >
-                          {f.title}
+                          {detail.upn} · user profile
                         </Link>
-                      </div>
-                      {detail.upn &&
-                        (f.graphUserId ? (
-                          <Link
-                            href={`/app/users/${encodeURIComponent(f.graphUserId)}`}
-                            className="text-ink-faint hover:text-ink mt-0.5 inline-flex min-h-8 items-center font-mono text-[11px] underline-offset-4 hover:underline"
-                          >
-                            {detail.upn} · user profile
-                          </Link>
-                        ) : (
-                          <div className="text-ink-faint mt-0.5 font-mono text-[11px]">
-                            {detail.upn}
-                          </div>
-                        ))}
-                    </td>
-                    <td className="tnum text-waste-text px-4 py-3 text-right font-mono font-medium">
-                      {f.monthlyImpactCents > 0
-                        ? fmtMoney(f.monthlyImpactCents, currency)
-                        : "-"}
-                    </td>
-                    <td className="text-ink-soft px-4 py-3 whitespace-nowrap">
-                      {fmtDate(f.firstSeenAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1.5">
-                        <StatusPill status={f.status} />
-                        {f.remediationStatus !== "unassigned" && (
-                          <Pill tone="outline">
-                            {workflowLabel[f.remediationStatus]}
-                          </Pill>
-                        )}
-                      </div>
-                    </td>
+                      ) : (
+                        <div className="text-ink-faint mt-0.5 font-mono text-[11px]">
+                          {detail.upn}
+                        </div>
+                      ))}
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <span className="text-ink-soft text-xs">
+                        First seen {fmtDate(f.firstSeenAt)}
+                      </span>
+                      <span className="tnum text-waste-text font-mono text-sm font-medium">
+                        {f.monthlyImpactCents > 0
+                          ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
+                          : "-"}
+                      </span>
+                    </div>
                     {canAct && !showResolved && (
-                      <td className="px-4 py-3 text-right">
+                      <div className="border-line mt-3 border-t pt-3">
                         <FindingStatusControl
                           findingId={f.id}
                           initial={
@@ -516,133 +719,51 @@ export default async function FindingsPage({
                               : "open"
                           }
                         />
-                      </td>
+                      </div>
                     )}
-                  </tr>
+                  </li>
                 );
               })}
               {rowCount === 0 && (
-                <tr>
-                  <td colSpan={canAct && !showResolved ? 7 : 5}>
-                    <EmptyState icon={empty.icon} heading={empty.heading}>
-                      {empty.subtext}
-                    </EmptyState>
-                  </td>
-                </tr>
+                <li className="border-line bg-card border">
+                  <EmptyState icon={empty.icon} heading={empty.heading}>
+                    {empty.subtext}
+                  </EmptyState>
+                </li>
               )}
-            </tbody>
-          </table>
-        </div>
-      </FindingsBulkForm>
+            </ul>
+          </FindingsBulkForm>
 
-      {/* Mobile stacked cards: own bulk form so multi-select works on phones. */}
-      <FindingsBulkForm
-        action={bulkSetFindingStatus}
-        showBar={canAct && !showResolved && rowCount > 0}
-        extra={reclaimButton}
-        className="rise rise-3 mt-5 mb-8 md:hidden"
-      >
-        {canAct && !showResolved && rowCount > 0 && (
-          <div className="text-ink-soft mb-2 flex items-center gap-2 text-sm">
-            <SelectAllFindings />
-            <span>Select all on this page</span>
-          </div>
-        )}
-        <ul className="flex flex-col gap-3">
-          {pageRows.map((f) => {
-            const detail = f.detail as { upn?: string };
-            return (
-              <li key={f.id} className="border-line bg-card border p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {canAct && !showResolved && (
-                    <CheckboxHitArea>
-                      <input
-                        type="checkbox"
-                        name="id"
-                        value={f.id}
-                        aria-label={`Select ${f.title}`}
-                      />
-                    </CheckboxHitArea>
-                  )}
-                  <FindingChip rule={f.rule} detail={f.detail} />
-                  <StatusPill status={f.status} />
-                </div>
-                <div className="mt-2 text-sm font-medium">
+          {rowCount > PAGE_SIZE && (
+            <nav
+              aria-label="Findings pages"
+              className="-mt-4 mb-8 flex flex-wrap items-center justify-between gap-3"
+            >
+              <span className="tnum text-ink-soft text-xs">
+                Showing {(page - 1) * PAGE_SIZE + 1} to{" "}
+                {Math.min(page * PAGE_SIZE, rowCount)} of {rowCount}
+              </span>
+              <div className="flex items-center gap-2">
+                {page > 1 && (
                   <Link
-                    href={`/app/findings/${f.id}`}
-                    className="underline-offset-4 hover:underline"
+                    href={pageHref(page - 1)}
+                    className={buttonClass("micro")}
                   >
-                    {f.title}
+                    ← Previous
                   </Link>
-                </div>
-                {detail.upn &&
-                  (f.graphUserId ? (
-                    <Link
-                      href={`/app/users/${encodeURIComponent(f.graphUserId)}`}
-                      className="text-ink-faint hover:text-ink mt-1 inline-flex min-h-8 items-center font-mono text-[11px] underline-offset-4 hover:underline"
-                    >
-                      {detail.upn} · user profile
-                    </Link>
-                  ) : (
-                    <div className="text-ink-faint mt-0.5 font-mono text-[11px]">
-                      {detail.upn}
-                    </div>
-                  ))}
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-ink-soft text-xs">
-                    First seen {fmtDate(f.firstSeenAt)}
-                  </span>
-                  <span className="tnum text-waste-text font-mono text-sm font-medium">
-                    {f.monthlyImpactCents > 0
-                      ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
-                      : "-"}
-                  </span>
-                </div>
-                {canAct && !showResolved && (
-                  <div className="border-line mt-3 border-t pt-3">
-                    <FindingStatusControl
-                      findingId={f.id}
-                      initial={
-                        f.status === "acknowledged" ? "acknowledged" : "open"
-                      }
-                    />
-                  </div>
                 )}
-              </li>
-            );
-          })}
-          {rowCount === 0 && (
-            <li className="border-line bg-card border">
-              <EmptyState icon={empty.icon} heading={empty.heading}>
-                {empty.subtext}
-              </EmptyState>
-            </li>
+                {page < totalPages && (
+                  <Link
+                    href={pageHref(page + 1)}
+                    className={buttonClass("micro")}
+                  >
+                    Next →
+                  </Link>
+                )}
+              </div>
+            </nav>
           )}
-        </ul>
-      </FindingsBulkForm>
-
-      {rowCount > PAGE_SIZE && (
-        <nav
-          aria-label="Findings pages"
-          className="-mt-4 mb-8 flex flex-wrap items-center justify-between gap-3"
-        >
-          <span className="tnum text-ink-soft text-xs">
-            Showing {(page - 1) * PAGE_SIZE + 1} to{" "}
-            {Math.min(page * PAGE_SIZE, rowCount)} of {rowCount}
-          </span>
-          <div className="flex items-center gap-2">
-            {page > 1 && (
-              <Link href={pageHref(page - 1)} className={buttonClass("micro")}>
-                ← Previous
-              </Link>
-            )}
-            {page < totalPages && (
-              <Link href={pageHref(page + 1)} className={buttonClass("micro")}>
-                Next →
-              </Link>
-            )}
-          </div>
-        </nav>
+        </>
       )}
     </div>
   );

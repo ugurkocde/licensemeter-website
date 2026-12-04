@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { resolutionOf } from "./resolution";
+import { findingLicenses, resolutionOf } from "./resolution";
 
 const now = new Date("2026-10-27T00:00:00Z");
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -236,4 +236,66 @@ it("treats only active Adobe rows as holding the flagged product", () => {
       status === "active" ? "activity_resumed" : "license_removed",
     );
   }
+});
+
+it("never treats right_size findings as full-SKU removals in findingLicenses", () => {
+  const E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
+  const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
+  const rsFinding = {
+    rule: "right_size" as const,
+    graphUserId: member.graphId,
+    skuId: E5,
+    monthlyImpactCents: 2100,
+    detail: {
+      fromSkuId: E5,
+      toSkuId: E3,
+      fromMonthlyCents: 5700,
+      toMonthlyCents: 3600,
+    },
+  };
+  expect(findingLicenses(rsFinding).size).toBe(0);
+});
+
+it("credits only the delta when a right_size user moves to a cheaper target SKU", () => {
+  const E5 = "06ebc4ee-1bb5-47dd-8120-11324bc54e06";
+  const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
+  const rsFinding = {
+    rule: "right_size" as const,
+    graphUserId: member.graphId,
+    skuId: E5,
+    monthlyImpactCents: 2100,
+    detail: {
+      fromSkuId: E5,
+      toSkuId: E3,
+      fromMonthlyCents: 5700,
+      toMonthlyCents: 3600,
+    },
+  };
+
+  // Swapped E5 -> E3: credit delta (2100) under license_right_sized
+  expect(
+    classify({
+      users: [{ ...member, licenses: [{ ...license, skuId: E3 }] }],
+      prices: { [E5]: 5700, [E3]: 3600 },
+    })(rsFinding),
+  ).toEqual({
+    reason: "license_right_sized",
+    entries: [{ skuId: E5, seats: 1, monthlyCents: 2100 }],
+  });
+
+  // Offboarded / source removed without target held: NO right-size credit
+  expect(
+    classify({
+      users: [{ ...member, licenses: [] }],
+      prices: { [E5]: 5700, [E3]: 3600 },
+    })(rsFinding),
+  ).toEqual({ reason: "other" });
+
+  // Source still held (e.g., user started using desktop apps or plan re-enabled): no credit
+  expect(
+    classify({
+      users: [{ ...member, licenses: [{ ...license, skuId: E5 }] }],
+      prices: { [E5]: 5700, [E3]: 3600 },
+    })(rsFinding),
+  ).toEqual({ reason: "other" });
 });

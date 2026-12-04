@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   csvToRecords,
+  parseActivationsUserDetail,
   parseActiveUserDetail,
   parseCsv,
+  parseM365AppUserDetail,
+  parseMailboxUsageDetail,
   reportDate,
 } from "./reportCsv";
 
@@ -115,5 +118,180 @@ describe("parseActiveUserDetail", () => {
         },
       ],
     });
+  });
+});
+
+describe("right-sizing Graph report parsers", () => {
+  const buf = (csv: string) => new TextEncoder().encode(csv).buffer;
+
+  it.each([
+    parseActivationsUserDetail,
+    parseM365AppUserDetail,
+    parseMailboxUsageDetail,
+  ])(
+    "keeps refresh dates per row and rejects missing or invalid days in %s",
+    (parse) => {
+      const report = parse(
+        buf(
+          [
+            "Report Refresh Date,User Principal Name",
+            "2026-11-21,first@example.test",
+            ",second@example.test",
+            "2026-02-31,third@example.test",
+          ].join("\n"),
+        ),
+      );
+      expect(report.rows.map((row) => row.reportRefreshDate)).toEqual([
+        "2026-11-21",
+        null,
+        null,
+      ]);
+      expect(report.reportRefreshDate).toBeNull();
+    },
+  );
+
+  it("parses Office 365 activations including Windows, Mac, and shared computer flags", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Display Name,Product Type,Last Activated Date,Windows,Mac,Windows 10 Mobile,iOS,Android,Activated On Shared Computer",
+      "2026-11-21,alice@example.test,Alice,MICROSOFT 365 APPS FOR ENTERPRISE,2026-10-01,2,1,0,0,0,False",
+      "2026-11-21,bob@example.test,Bob,MICROSOFT 365 APPS FOR BUSINESS,,0,0,0,0,0,True",
+    ].join("\n");
+    const parsed = parseActivationsUserDetail(buf(csv));
+    expect(parsed.hasHeader).toBe(true);
+    expect(parsed.reportRefreshDate).toBe("2026-11-21");
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 2,
+        mac: 1,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "bob@example.test",
+        reportRefreshDate: "2026-11-21",
+        productType: "MICROSOFT 365 APPS FOR BUSINESS",
+        windows: 0,
+        mac: 0,
+        activatedOnSharedComputer: true,
+      },
+    ]);
+  });
+
+  it("keeps blank or nonnumeric activation counts as null while preserving explicit zeros", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Product Type,Windows,Mac,Activated On Shared Computer",
+      "2026-11-21,blank@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,,0,False",
+      "2026-11-21,bad@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,0,n/a,False",
+      "2026-11-21,zero@example.test,MICROSOFT 365 APPS FOR ENTERPRISE,0,0,False",
+    ].join("\n");
+    const parsed = parseActivationsUserDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "blank@example.test",
+        reportRefreshDate: "2026-11-21",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: null,
+        mac: 0,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "bad@example.test",
+        reportRefreshDate: "2026-11-21",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 0,
+        mac: null,
+        activatedOnSharedComputer: false,
+      },
+      {
+        userPrincipalName: "zero@example.test",
+        reportRefreshDate: "2026-11-21",
+        productType: "MICROSOFT 365 APPS FOR ENTERPRISE",
+        windows: 0,
+        mac: 0,
+        activatedOnSharedComputer: false,
+      },
+    ]);
+  });
+
+  it("parses M365 app user detail for desktop usage across platform and app columns", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Last Activity Date,Windows,Mac,Mobile,Web,Outlook (Windows),Word (Windows),Excel (Mac)",
+      "2026-11-21,webonly@example.test,2026-11-20,No,No,Yes,Yes,No,No,No",
+      "2026-11-21,macuser@example.test,2026-11-19,No,No,No,Yes,No,No,Yes",
+      "2026-11-21,unknown@example.test,2026-11-18,,,No,Yes,,,",
+    ].join("\n");
+    const parsed = parseM365AppUserDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "webonly@example.test",
+        reportRefreshDate: "2026-11-21",
+        desktopAppUse: false,
+        lastActivityDate: "2026-11-20",
+      },
+      {
+        userPrincipalName: "macuser@example.test",
+        reportRefreshDate: "2026-11-21",
+        desktopAppUse: true,
+        lastActivityDate: "2026-11-19",
+      },
+      {
+        userPrincipalName: "unknown@example.test",
+        reportRefreshDate: "2026-11-21",
+        desktopAppUse: null,
+        lastActivityDate: "2026-11-18",
+      },
+    ]);
+  });
+
+  it("parses mailbox usage detail when Recipient Type column is present, keeping empty cells as null", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive,Recipient Type",
+      "2026-11-21,alice@example.test,5368709120,False,User",
+      "2026-11-21,shared@example.test,1073741824,True,Shared",
+      "2026-11-21,no-type@example.test,1048576,False,",
+    ].join("\n");
+    const parsed = parseMailboxUsageDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
+        storageUsedBytes: 5_368_709_120,
+        hasArchive: false,
+        recipientType: "User",
+      },
+      {
+        userPrincipalName: "shared@example.test",
+        reportRefreshDate: "2026-11-21",
+        storageUsedBytes: 1_073_741_824,
+        hasArchive: true,
+        recipientType: "Shared",
+      },
+      {
+        userPrincipalName: "no-type@example.test",
+        reportRefreshDate: "2026-11-21",
+        storageUsedBytes: 1_048_576,
+        hasArchive: false,
+        recipientType: null,
+      },
+    ]);
+  });
+
+  it("records recipientType as unreported when the Recipient Type column is absent from the CSV header", () => {
+    const csv = [
+      "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive",
+      "2026-11-21,alice@example.test,5368709120,False",
+    ].join("\n");
+    const parsed = parseMailboxUsageDetail(buf(csv));
+    expect(parsed.rows).toEqual([
+      {
+        userPrincipalName: "alice@example.test",
+        reportRefreshDate: "2026-11-21",
+        storageUsedBytes: 5_368_709_120,
+        hasArchive: false,
+        recipientType: "unreported",
+      },
+    ]);
   });
 });

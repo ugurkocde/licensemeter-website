@@ -1,0 +1,7 @@
+{
+  "title": "Priced right-sizing recommendations for Microsoft 365",
+  "summary": "LicenseMeter now flags active Microsoft 365 users who can move to a smaller license (such as E5 to E3, Office 365 E3 to E1, or Business Standard to Business Basic) with the monthly saving per person. Proven recommendations rely on disabled service plans, while usage-based recommendations use recent Microsoft 365 report data or a workspace unused-feature statement in Settings. Savings estimates are capped by the number of paid source seats. Finding details show the estimated monthly saving at renewal, and Free workspaces can see the recommendation count and combined monthly saving.",
+  "type": "new",
+  "publishedOn": "2026-12-04",
+  "idempotencyKey": "licensemeter:priced-right-sizing-2026-12-04"
+}

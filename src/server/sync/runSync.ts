@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   and,
   asc,
+  desc,
   eq,
   gte,
   inArray,
@@ -70,11 +71,14 @@ import {
   GraphHttpError,
   isConcealedUpn,
   PremiumLicenseRequiredError,
+  type ActivationsReport,
   type ActiveUserDetailReport,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
   type GraphUser,
+  type M365AppUsageReport,
+  type MailboxUsageReport,
   type UsageReportRow,
 } from "~/server/graph/types";
 import { emailEnabled } from "~/server/email";
@@ -88,6 +92,7 @@ import {
 import { notifyOps } from "~/server/ops";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
+import { snapshotRightSizeCents } from "~/lib/rightSizeTrend";
 import { optionalStepDeadline } from "~/server/sync/deadline";
 import { errText } from "~/server/sync/errText";
 import { createStepLog, persistRunSteps } from "~/server/sync/stepProgress";
@@ -107,6 +112,7 @@ import type {
   ActivitySignal,
   SyncRunStatus,
   SyncStep,
+  UsageProfile,
   WasteRuleId,
 } from "~/server/types";
 import {
@@ -183,19 +189,49 @@ const analyzeWasteWithCoverage = async (
   input: WasteInput,
   database = db,
 ) => {
-  if (input.activitySignal !== "unknown") return analyzeWaste(input);
+  const needInactivity = input.activitySignal === "unknown";
+  const needRightSize =
+    (input.activitySignal === "full" || needInactivity) &&
+    input.rightSizeReportAvailability !== undefined &&
+    Object.values(input.rightSizeReportAvailability).includes(false);
+  if (!needInactivity && !needRightSize) return analyzeWaste(input);
+  const rulesToLoad: WasteRuleId[] = [
+    ...(needInactivity ? INACTIVITY_RULES : []),
+    ...(needRightSize ? (["right_size"] as const) : []),
+  ];
   const previous = await database.query.findings.findMany({
     where: and(
       eq(findings.tenantId, tenantId),
-      inArray(findings.rule, INACTIVITY_RULES),
+      inArray(findings.rule, rulesToLoad),
       inArray(findings.status, ["open", "acknowledged"]),
     ),
   });
-  const previousInactivity = new Map(previous.map((f) => [f.dedupeKey, f]));
-  const current = analyzeWaste({ ...input, previousInactivity });
+  const previousInactivity = needInactivity
+    ? new Map(
+        previous
+          .filter((f) => INACTIVITY_RULES.includes(f.rule))
+          .map((f) => [f.dedupeKey, f]),
+      )
+    : undefined;
+  const previousRightSize = needRightSize
+    ? new Map(
+        previous
+          .filter((f) => f.rule === "right_size")
+          .map((f) => [f.dedupeKey, f]),
+      )
+    : undefined;
+  const current = analyzeWaste({
+    ...input,
+    previousInactivity,
+    previousRightSize,
+  });
   // An empty directory response leaves the stored directory in place.
-  return input.users.length === 0
-    ? current.concat(previous.filter((f) => f.graphUserId !== null))
+  return needInactivity && input.users.length === 0
+    ? current.concat(
+        previous.filter(
+          (f) => INACTIVITY_RULES.includes(f.rule) && f.graphUserId !== null,
+        ),
+      )
     : current;
 };
 
@@ -210,6 +246,9 @@ const MICROSOFT_STEPS = [
   "users",
   "usageReports",
   "copilotUsage",
+  "activationsReport",
+  "m365AppUsage",
+  "mailboxUsage",
 ] as const satisfies readonly SyncStep["step"][];
 
 export type SyncResult =
@@ -469,6 +508,10 @@ export const runSync = async (
         >
       | undefined;
     let copilotRows: CopilotUsageRow[] = [];
+    let activations: ActivationsReport | undefined;
+    let appUsage: M365AppUsageReport | undefined;
+    let mailbox: MailboxUsageReport | undefined;
+    let previousUsageProfiles: Map<string, UsageProfile | null> | undefined;
 
     if (!client) {
       for (const step of MICROSOFT_STEPS) {
@@ -722,6 +765,135 @@ export const runSync = async (
           durationMs: since(started),
         });
       }
+
+      started = Date.now();
+      const activationsDeadline = optionalStepDeadline(deadline);
+      if (!client.getOffice365ActivationsUserDetail) {
+        record({
+          step: "activationsReport",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else if (activationsDeadline === null) {
+        record({
+          step: "activationsReport",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last activations report data",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          activations =
+            await client.getOffice365ActivationsUserDetail(activationsDeadline);
+          record({
+            step: "activationsReport",
+            status: activations.hasHeader ? "ok" : "warning",
+            message: activations.hasHeader
+              ? undefined
+              : "Activations report returned no usable header",
+            count: activations.rows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          record({
+            step: "activationsReport",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      started = Date.now();
+      const appUsageDeadline = optionalStepDeadline(deadline);
+      if (!client.getM365AppUserDetail) {
+        record({
+          step: "m365AppUsage",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else if (appUsageDeadline === null) {
+        record({
+          step: "m365AppUsage",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last Microsoft 365 app usage data",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          appUsage = await client.getM365AppUserDetail("D90", appUsageDeadline);
+          record({
+            step: "m365AppUsage",
+            status: appUsage.hasHeader ? "ok" : "warning",
+            message: appUsage.hasHeader
+              ? undefined
+              : "Microsoft 365 app usage report returned no usable header",
+            count: appUsage.rows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          record({
+            step: "m365AppUsage",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      started = Date.now();
+      const mailboxDeadline = optionalStepDeadline(deadline);
+      if (!client.getMailboxUsageDetail) {
+        record({
+          step: "mailboxUsage",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else if (mailboxDeadline === null) {
+        record({
+          step: "mailboxUsage",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last mailbox usage data",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          mailbox = await client.getMailboxUsageDetail("D7", mailboxDeadline);
+          record({
+            step: "mailboxUsage",
+            status: mailbox.hasHeader ? "ok" : "warning",
+            message: mailbox.hasHeader
+              ? undefined
+              : "Mailbox usage report returned no usable header",
+            count: mailbox.rows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          record({
+            step: "mailboxUsage",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      if (
+        !activations?.hasHeader ||
+        !appUsage?.hasHeader ||
+        !mailbox?.hasHeader
+      ) {
+        const storedProfiles = await db.query.tenantUsers.findMany({
+          where: eq(tenantUsers.tenantId, tenantId),
+          columns: { graphId: true, usageProfile: true },
+        });
+        previousUsageProfiles = new Map(
+          storedProfiles.map((u) => [u.graphId, u.usageProfile]),
+        );
+      }
     }
 
     // --- Adobe: entitlements for offboarding-leak detection ----------------
@@ -954,12 +1126,28 @@ export const runSync = async (
 
     // --- Join + analyze ---------------------------------------------------
     const analysisStarted = Date.now();
+    const rightSizeReportAvailability = {
+      activations: activations?.hasHeader ?? false,
+      appUsage: appUsage?.hasHeader ?? false,
+      mailbox: mailbox?.hasHeader ?? false,
+    };
     const joined = joinSignals({
       graphUsers,
       usageRows,
       copilotRows,
+      activationRows: activations?.rows,
+      appUsageRows: appUsage?.rows,
+      mailboxRows: mailbox?.rows,
+      rightSizeReports: rightSizeReportAvailability,
+      reportRefreshDates: {
+        activations: activations?.reportRefreshDate,
+        appUsage: appUsage?.reportRefreshDate,
+        mailbox: mailbox?.reportRefreshDate,
+      },
+      reportsConcealed: concealmentSetting === true,
       hasP1,
       previousActivity,
+      previousUsageProfiles,
       reportUnavailable: usageReportUnavailable,
     });
 
@@ -1069,6 +1257,7 @@ export const runSync = async (
                 lastNonInteractiveSignIn: u.lastNonInteractiveSignIn,
                 lastActivity: u.lastActivity,
                 workloadActivity: u.workloadActivity,
+                usageProfile: u.usageProfile,
                 licenses: u.licenses,
                 syncedAt: now,
               })),
@@ -1086,6 +1275,7 @@ export const runSync = async (
                 lastNonInteractiveSignIn: sql`excluded.last_non_interactive_sign_in`,
                 lastActivity: sql`excluded.last_activity`,
                 workloadActivity: sql`excluded.workload_activity`,
+                usageProfile: sql`excluded.usage_profile`,
                 licenses: sql`excluded.licenses`,
                 syncedAt: sql`excluded.synced_at`,
               },
@@ -1219,137 +1409,145 @@ export const runSync = async (
       });
     }
 
-    const prices = await withSourceLock(tenantId, async (tx) => {
-      const locked = await lockAnalysisTenant(tx, tenantId, tenant.currency);
-      if (!locked) throw new Error("Workspace removed during sync");
-      const current = await readSourceTokens(tx, tenantId);
-      const microsoftOk = current.microsoft === readWith.microsoft;
-      const adobeOk = current.adobe === readWith.adobe;
+    const { prices, priceSources } = await withSourceLock(
+      tenantId,
+      async (tx) => {
+        const locked = await lockAnalysisTenant(tx, tenantId, tenant.currency);
+        if (!locked) throw new Error("Workspace removed during sync");
+        const current = await readSourceTokens(tx, tenantId);
+        const microsoftOk = current.microsoft === readWith.microsoft;
+        const adobeOk = current.adobe === readWith.adobe;
 
-      // Prefill missing price book rows from the static catalog.
-      const existingPrices = await tx.query.priceBook.findMany({
-        where: eq(priceBook.tenantId, tenantId),
-      });
-      const known = new Set(existingPrices.map((p) => p.skuId));
-      // Catalog prices added after a row was prefilled: a row still on the
-      // catalog's old fallback of 0 picks up the new list price. Only rows the
-      // customer never touched (source "default") qualify; any edited price
-      // is "custom" and is never overwritten.
-      const skuIds = new Set(microsoftOk ? skus.map((s) => s.skuId) : []);
-      for (const p of existingPrices) {
-        if (
-          p.source !== "default" ||
-          p.monthlyPriceCents !== 0 ||
-          !skuIds.has(p.skuId)
-        ) {
-          continue;
-        }
-        const price = skuDefaultPriceCents(p.skuId, tenant.currencyRatePpm);
-        if (price === 0) continue;
-        await tx
-          .update(priceBook)
-          .set({ monthlyPriceCents: price, updatedAt: now })
-          .where(
-            and(
-              eq(priceBook.tenantId, tenantId),
-              eq(priceBook.skuId, p.skuId),
-              eq(priceBook.source, "default"),
-              eq(priceBook.monthlyPriceCents, 0),
-            ),
-          );
-      }
-      const missing = microsoftOk
-        ? skus.filter((s) => !known.has(s.skuId))
-        : [];
-      if (missing.length > 0) {
-        for (const batch of chunk(missing, 250)) {
-          await tx.insert(priceBook).values(
-            batch.map((s) => ({
-              tenantId,
-              skuId: s.skuId,
-              monthlyPriceCents: skuDefaultPriceCents(
-                s.skuId,
-                tenant.currencyRatePpm,
+        // Prefill missing price book rows from the static catalog.
+        const existingPrices = await tx.query.priceBook.findMany({
+          where: eq(priceBook.tenantId, tenantId),
+        });
+        const known = new Set(existingPrices.map((p) => p.skuId));
+        // Catalog prices added after a row was prefilled: a row still on the
+        // catalog's old fallback of 0 picks up the new list price. Only rows the
+        // customer never touched (source "default") qualify; any edited price
+        // is "custom" and is never overwritten.
+        const skuIds = new Set(microsoftOk ? skus.map((s) => s.skuId) : []);
+        for (const p of existingPrices) {
+          if (
+            p.source !== "default" ||
+            p.monthlyPriceCents !== 0 ||
+            !skuIds.has(p.skuId)
+          ) {
+            continue;
+          }
+          const price = skuDefaultPriceCents(p.skuId, tenant.currencyRatePpm);
+          if (price === 0) continue;
+          await tx
+            .update(priceBook)
+            .set({ monthlyPriceCents: price, updatedAt: now })
+            .where(
+              and(
+                eq(priceBook.tenantId, tenantId),
+                eq(priceBook.skuId, p.skuId),
+                eq(priceBook.source, "default"),
+                eq(priceBook.monthlyPriceCents, 0),
               ),
-              source:
-                tenant.isDemo &&
-                s.skuId === "05e9a617-0261-4cee-bb44-138d3ef5d965"
-                  ? ("custom" as const)
-                  : ("default" as const),
-            })),
-          );
+            );
         }
-      }
-
-      // Prefill Adobe product prices (demo gets plausible list estimates).
-      const DEMO_ADOBE_PRICES: Record<string, number> = {
-        "Creative Cloud All Apps": 7100,
-        "Acrobat Pro": 2000,
-        Photoshop: 2400,
-      };
-      const adobeProducts = adobeOk
-        ? [...new Set(adobeRows.flatMap((u) => u.products))]
-        : [];
-      const missingAdobe = adobeProducts
-        .map(adobePriceKey)
-        .filter((id) => !known.has(id));
-      if (missingAdobe.length > 0) {
-        for (const batch of chunk(missingAdobe, 250)) {
-          await tx
-            .insert(priceBook)
-            .values(
-              batch.map((id) => ({
+        const missing = microsoftOk
+          ? skus.filter((s) => !known.has(s.skuId))
+          : [];
+        if (missing.length > 0) {
+          for (const batch of chunk(missing, 250)) {
+            await tx.insert(priceBook).values(
+              batch.map((s) => ({
                 tenantId,
-                skuId: id,
-                monthlyPriceCents: tenant.isDemo
-                  ? (DEMO_ADOBE_PRICES[id.slice("adobe:".length)] ?? 0)
-                  : 0,
-                source: "default" as const,
+                skuId: s.skuId,
+                monthlyPriceCents: skuDefaultPriceCents(
+                  s.skuId,
+                  tenant.currencyRatePpm,
+                ),
+                source:
+                  tenant.isDemo &&
+                  s.skuId === "05e9a617-0261-4cee-bb44-138d3ef5d965"
+                    ? ("custom" as const)
+                    : ("default" as const),
               })),
-            )
-            .onConflictDoNothing();
+            );
+          }
         }
-      }
 
-      // Prefill SaaS connector prices (demo gets plausible list estimates).
-      const missingSaas = [...saasRows.entries()]
-        .filter(
-          ([provider]) => current.saas[provider] === readWith.saas[provider],
-        )
-        .flatMap(([provider, seats]) =>
-          [...new Set(seats.flatMap((s) => s.products))].map((p) =>
-            saasPriceKey(provider, p),
+        // Prefill Adobe product prices (demo gets plausible list estimates).
+        const DEMO_ADOBE_PRICES: Record<string, number> = {
+          "Creative Cloud All Apps": 7100,
+          "Acrobat Pro": 2000,
+          Photoshop: 2400,
+        };
+        const adobeProducts = adobeOk
+          ? [...new Set(adobeRows.flatMap((u) => u.products))]
+          : [];
+        const missingAdobe = adobeProducts
+          .map(adobePriceKey)
+          .filter((id) => !known.has(id));
+        if (missingAdobe.length > 0) {
+          for (const batch of chunk(missingAdobe, 250)) {
+            await tx
+              .insert(priceBook)
+              .values(
+                batch.map((id) => ({
+                  tenantId,
+                  skuId: id,
+                  monthlyPriceCents: tenant.isDemo
+                    ? (DEMO_ADOBE_PRICES[id.slice("adobe:".length)] ?? 0)
+                    : 0,
+                  source: "default" as const,
+                })),
+              )
+              .onConflictDoNothing();
+          }
+        }
+
+        // Prefill SaaS connector prices (demo gets plausible list estimates).
+        const missingSaas = [...saasRows.entries()]
+          .filter(
+            ([provider]) => current.saas[provider] === readWith.saas[provider],
+          )
+          .flatMap(([provider, seats]) =>
+            [...new Set(seats.flatMap((s) => s.products))].map((p) =>
+              saasPriceKey(provider, p),
+            ),
+          )
+          .filter((id) => !known.has(id));
+        if (missingSaas.length > 0) {
+          for (const batch of chunk(missingSaas, 250)) {
+            await tx
+              .insert(priceBook)
+              .values(
+                batch.map((id) => ({
+                  tenantId,
+                  skuId: id,
+                  monthlyPriceCents: tenant.isDemo
+                    ? (DEMO_SAAS_PRICES[id] ?? 0)
+                    : githubCopilotDefaultPriceCents(
+                        id,
+                        tenant.currency,
+                        tenant.currencyRatePpm,
+                      ),
+                  source: "default" as const,
+                })),
+              )
+              .onConflictDoNothing();
+          }
+        }
+        const rows = await tx.query.priceBook.findMany({
+          where: eq(priceBook.tenantId, tenantId),
+        });
+        return {
+          prices: Object.fromEntries(
+            rows.map((p) => [p.skuId, p.monthlyPriceCents]),
           ),
-        )
-        .filter((id) => !known.has(id));
-      if (missingSaas.length > 0) {
-        for (const batch of chunk(missingSaas, 250)) {
-          await tx
-            .insert(priceBook)
-            .values(
-              batch.map((id) => ({
-                tenantId,
-                skuId: id,
-                monthlyPriceCents: tenant.isDemo
-                  ? (DEMO_SAAS_PRICES[id] ?? 0)
-                  : githubCopilotDefaultPriceCents(
-                      id,
-                      tenant.currency,
-                      tenant.currencyRatePpm,
-                    ),
-                source: "default" as const,
-              })),
-            )
-            .onConflictDoNothing();
-        }
-      }
-      const rows = await tx.query.priceBook.findMany({
-        where: eq(priceBook.tenantId, tenantId),
-      });
-      return Object.fromEntries(
-        rows.map((p) => [p.skuId, p.monthlyPriceCents]),
-      );
-    });
+          priceSources: Object.fromEntries(
+            rows.map((p) => [p.skuId, p.source]),
+          ),
+        };
+      },
+    );
 
     const inventory = verifiedMicrosoft
       ? skus.map((s) => ({
@@ -1358,12 +1556,15 @@ export const runSync = async (
           prepaidEnabled: s.prepaidUnits.enabled,
           consumedUnits: s.consumedUnits,
           trialUnits: termsOf(s.skuId).trialUnits,
+          nextLifecycleAt: termsOf(s.skuId).nextLifecycleAt,
         }))
       : previousSkus;
     const newFindings = await analyzeWasteWithCoverage(tenantId, {
       users: joined.users,
       skus: inventory,
       prices,
+      priceSources,
+      currencyRatePpm: tenant.currencyRatePpm,
       now,
       activitySignal: joined.activitySignal,
       copilotSignal: joined.copilotSignal,
@@ -1371,6 +1572,8 @@ export const runSync = async (
       copilotAggregate: joined.copilotAggregate,
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
+      rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
+      rightSizeReportAvailability,
     });
     // Every sign-in name plus mail alias of each directory user, so connector
     // seats registered under an alias still match. The aliases are stored on
@@ -1474,9 +1677,22 @@ export const runSync = async (
           inArray(findings.status, ["open", "acknowledged"]),
         ),
       });
+      const rawTotalWasteCents = openRows.reduce(
+        (sum, f) => sum + f.monthlyImpactCents,
+        0,
+      );
+      const rawRightSizeCents = openRows
+        .filter((f) => f.rule === "right_size")
+        .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
       const totalMonthlyWasteCents = comparableWaste(
-        openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
+        rawTotalWasteCents,
         totalMonthlySpendCents,
+      );
+      const rightSizeMonthlyCents = snapshotRightSizeCents(
+        rawTotalWasteCents,
+        rawRightSizeCents,
+        totalMonthlySpendCents,
+        comparableWaste,
       );
 
       const day = now.toISOString().slice(0, 10);
@@ -1489,6 +1705,7 @@ export const runSync = async (
           day,
           totalMonthlySpendCents,
           totalMonthlyWasteCents,
+          rightSizeMonthlyCents,
           purchasedSeats,
           assignedSeats,
           bySku: bySkuOf(storedSkus),
@@ -1498,6 +1715,7 @@ export const runSync = async (
           set: {
             totalMonthlySpendCents,
             totalMonthlyWasteCents,
+            rightSizeMonthlyCents,
             purchasedSeats,
             assignedSeats,
             bySku: bySkuOf(storedSkus),
@@ -1735,6 +1953,9 @@ async function analyzeActivityBackfill(
   const prices = Object.fromEntries(
     priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
   );
+  const priceSources = Object.fromEntries(
+    priceRows.map((p) => [p.skuId, p.source]),
+  );
   const users = userRows
     .filter((row) => activity.users.has(row.graphId))
     .map((row) => {
@@ -1750,6 +1971,7 @@ async function analyzeActivityBackfill(
         copilotLastActivity: r.workloadActivity?.copilot
           ? new Date(r.workloadActivity.copilot)
           : null,
+        usageProfile: r.usageProfile,
         licenses: r.licenses,
       };
     });
@@ -1758,9 +1980,12 @@ async function analyzeActivityBackfill(
     users,
     skus: skuRows,
     prices,
+    priceSources,
+    currencyRatePpm: tenant.currencyRatePpm,
     now: activity.now,
     inactiveDays: tenant.inactiveDays,
     exclusions: tenant.findingExclusions,
+    rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     activitySignal: "full",
     copilotSignal: "per-user",
     onActivityEvaluated: (user, rule) => {
@@ -1796,7 +2021,7 @@ async function analyzeStoredInventory(
   changes: AnalysisChanges,
 ) {
   const tenantId = tenant.id;
-  const [skuRows, userRows, priceRows, adobeRows, saasSeatRows] =
+  const [skuRows, userRows, priceRows, adobeRows, saasSeatRows, latestSync] =
     await Promise.all([
       tx.query.tenantSkus.findMany({
         where: eq(tenantSkus.tenantId, tenantId),
@@ -1812,6 +2037,16 @@ async function analyzeStoredInventory(
       }),
       tx.query.saasSeats.findMany({
         where: eq(saasSeatsTable.tenantId, tenantId),
+      }),
+      tx.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenantId),
+          inArray(syncRuns.status, ["success", "partial"]),
+          sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "users" && @.status == "ok" && @.count > 0)')`,
+          sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "wasteAnalysis" && @.status == "ok")')`,
+        ),
+        orderBy: [desc(syncRuns.startedAt)],
+        columns: { steps: true },
       }),
     ]);
   // Nothing synced yet from any source: keep the stored findings untouched.
@@ -1830,6 +2065,9 @@ async function analyzeStoredInventory(
   const prices = Object.fromEntries(
     priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
   );
+  const priceSources = Object.fromEntries(
+    priceRows.map((p) => [p.skuId, p.source]),
+  );
 
   // Older workspaces predate the stored coverage signal.
   const activitySignal =
@@ -1847,14 +2085,22 @@ async function analyzeStoredInventory(
     copilotLastActivity: r.workloadActivity?.copilot
       ? new Date(r.workloadActivity.copilot)
       : null,
+    usageProfile: r.usageProfile,
     licenses: r.licenses,
   }));
+  // Coverage follows the sync that read the directory, even when individual
+  // report fields in the saved profile came from an earlier run.
+  const reportRetrieved = (step: SyncStep["step"]) =>
+    latestSync?.steps?.some((s) => s.step === step && s.status === "ok") ??
+    false;
   const newFindings = await analyzeWasteWithCoverage(
     tenantId,
     {
       users,
       skus: skuRows,
       prices,
+      priceSources,
+      currencyRatePpm: tenant.currencyRatePpm,
       now,
       activitySignal,
       copilotSignal: tenant.copilotSignal ?? "none",
@@ -1865,6 +2111,12 @@ async function analyzeStoredInventory(
       copilotAggregate: tenant.copilotAggregate ?? undefined,
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
+      rightSizeReportAvailability: {
+        activations: reportRetrieved("activationsReport"),
+        appUsage: reportRetrieved("m365AppUsage"),
+        mailbox: reportRetrieved("mailboxUsage"),
+      },
+      rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     },
     tx,
   );
@@ -1938,9 +2190,22 @@ async function analyzeStoredInventory(
       inArray(findings.status, ["open", "acknowledged"]),
     ),
   });
+  const rawTotalWasteCents = openRows.reduce(
+    (sum, f) => sum + f.monthlyImpactCents,
+    0,
+  );
+  const rawRightSizeCents = openRows
+    .filter((f) => f.rule === "right_size")
+    .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
   const totalMonthlyWasteCents = comparableWaste(
-    openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
+    rawTotalWasteCents,
     totalMonthlySpendCents,
+  );
+  const rightSizeMonthlyCents = snapshotRightSizeCents(
+    rawTotalWasteCents,
+    rawRightSizeCents,
+    totalMonthlySpendCents,
+    comparableWaste,
   );
   const day = now.toISOString().slice(0, 10);
   const purchasedSeats = purchasedSeatsOf(skuRows);
@@ -1952,6 +2217,7 @@ async function analyzeStoredInventory(
       day,
       totalMonthlySpendCents,
       totalMonthlyWasteCents,
+      rightSizeMonthlyCents,
       purchasedSeats,
       assignedSeats,
       bySku: bySkuOf(skuRows),
@@ -1961,6 +2227,7 @@ async function analyzeStoredInventory(
       set: {
         totalMonthlySpendCents,
         totalMonthlyWasteCents,
+        rightSizeMonthlyCents,
         purchasedSeats,
         assignedSeats,
         bySku: bySkuOf(skuRows),
@@ -2240,7 +2507,8 @@ async function reconcileFindings(
       (viaHash && !existingByKey.has(viaHash.dedupeKey) ? viaHash : undefined);
     // Carried findings are refreshed without recording an observation.
     const carried =
-      activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule);
+      (activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule)) ||
+      (fresh?.rule === "right_size" && fresh.detail.carriedForward === true);
     // A purchase cut can reclaim some shelfware while the finding stays
     // open. Classify against its previous detail before refreshing it.
     const resolution =
@@ -2290,10 +2558,11 @@ async function reconcileFindings(
     const source = findingSource(f);
     // Keep pseudonymous keys for both the connector account and any known
     // directory identity so a returned seat can be matched by either.
-    const subjectKeys =
-      resolution.reason === "license_removed" ? [...subjects(f)] : [];
-    if (resolution.reason === "license_removed" && subjectKeys.length === 0)
-      continue;
+    const isPerUserCredit =
+      resolution.reason === "license_removed" ||
+      resolution.reason === "license_right_sized";
+    const subjectKeys = isPerUserCredit ? [...subjects(f)] : [];
+    if (isPerUserCredit && subjectKeys.length === 0) continue;
     const subjectKey = subjectKeys.length > 0 ? subjectKeys.join(",") : null;
     for (const entry of resolution.entries) {
       if (entry.monthlyCents <= 0) continue;

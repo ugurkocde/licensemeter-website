@@ -688,4 +688,94 @@ export const SERVICE_PLAN_NAMES: Record<string, string> = {
   "b76fb638-6ba6-402a-b9f9-83d28acb3d86": "Viva Learning Seeded",
   "21b439ba-a0ca-424f-a6cc-52f954a5b111": "Windows 10/11 Enterprise",
   "8e229017-d77b-43d5-9305-903395523b99": "Windows 10/11 Business",
+  "bfc1bbd9-981b-4f71-9b82-17c35fd0e2a4": "Microsoft Defender for Business",
+  "bea4c11e-220a-4e6d-8eb8-8ea15d019f90": "Azure Rights Management",
+  "5689bec4-755d-4753-8b61-40975025187c":
+    "Microsoft Purview Information Protection (Plan 2)",
+  "9f431833-0334-42de-a7dc-70aa40db46db": "Microsoft Purview Customer Lockbox",
+  "4de31727-a228-4ec3-a5bf-8e45b5ca48cc":
+    "Microsoft Purview eDiscovery (Premium)",
+  // Additional plans derived from Microsoft's official licensing CSV (2026-12-04).
+  "de377cbc-0019-4ec2-b77c-3f223947e102": "Azure Active Directory",
+  "932ad362-64a8-4783-9106-97849a1a30b9":
+    "Microsoft Defender for Cloud Apps Discovery",
+  "8c098270-9dd4-4350-9b30-ba4703f3b36b": "Office 365 Cloud App Security",
+  "0d0c0d31-fae7-41f2-b909-eaf4d7f26dba":
+    "Commercial data protection for Microsoft Copilot",
+  "9bec7e34-c9fa-40b7-a9d1-bd6d1165c7ed": "Data Loss Prevention",
+  "95b76021-6a53-4741-ab8b-1d1f3d66a95a": "Common Data Service for Teams",
+  "afa73018-811e-46e9-988f-f75d2b1b8430": "Common Data Service for Teams",
+  "41fcdd7d-4733-4863-9cf4-c65b83ce2df4":
+    "RETIRED - Microsoft Communications Compliance",
+  "6dc145d6-95dd-4191-b9c3-185575ee6f6b": "Microsoft Communications DLP",
+  "d9fa6af4-e046-4c89-9226-729a0786685d":
+    "Information Protection and Governance Analytics - Premium",
+  "2b815d45-56e4-4e3a-b65c-66cb9175b560":
+    "Information Protection and Governance Analytics - Standard",
+  "6db1f1db-2b46-403f-be40-e39395f08dbb": "Microsoft Customer Key",
+  "3ec18638-bd4c-4d3b-8905-479ed636b83e": "Customer Lockbox (A)",
+  "46129a58-a698-46f0-aa5b-17f6586297d9": "Microsoft Data Investigations",
+  "99cd49a9-0e54-4e07-aea1-d8d9f5f704f5":
+    "Defender for IoT - Enterprise IoT Security",
+  "8c7d2df8-86f0-4902-b2ed-a0458298f3b3": "Microsoft StaffHub",
+  "4ff01e01-1ba7-4d71-8cf8-ce96c3bbcf14": "Common Data Service",
+  "28b0fa46-c39a-4188-89e2-58e979a6b014": "Common Data Service",
+  "39b5c996-467e-4e60-bd62-46066f572726": "Microsoft Invoicing",
+  "531ee2f8-b1cb-453b-9c21-d2180d014ca5": "Microsoft Excel Advanced Analytics",
+  "34c0d7a0-a70f-4668-9238-47f9fc208882": "Microsoft MyAnalytics (Full)",
+  "176a09a6-7ec5-4039-ac02-b2791c6ba793": "Exchange Online Archiving",
+  "113feb6c-3fe4-4440-bddc-54d774bf0318": "Exchange Foundation",
+  "a6520331-d7d4-4276-95f5-15c0933bc757": "Graph Connectors Search with Index",
+  "e26c2fcc-ab91-4a61-b35c-03cdc8dddf66": "Microsoft Information Governance",
+  "c4801e8a-cb58-4c35-aca6-f2dcc106f287": "Information Barriers",
+  "d587c7a3-bda9-4f99-8776-9bcf59c84f75": "Microsoft Insider Risk Management",
+  "9d0c4ee5-e4a1-4625-ab39-d82b619b1a34":
+    "RETIRED - Microsoft Insider Risk Management",
+  "882e1d05-acd1-4ccb-8708-6ee03664b117":
+    "Mobile Device Management for Office 365",
+  "8e9ff0ff-aa7a-4b20-83c1-2f636b600ac2": "Microsoft Intune",
+  "0898bdbb-73b0-471a-81e5-20f1fe4dd66e": "Microsoft Kaizala Pro",
+  "2f442157-a11c-46b9-ae5b-6e39ff4e5849": "Microsoft 365 Advanced Auditing",
+  "f6de4823-28fa-440b-b886-4783fa86ddba": "Microsoft 365 Audit Platform",
+  "6f23d6a9-adbf-481c-8538-b4c095654487": "Microsoft 365 Lighthouse (Plan 1)",
+  "d55411c9-cfff-40a9-87c7-240f14df7da5": "Microsoft 365 Lighthouse (Plan 2)",
+  "3efbd4ed-8958-4824-8389-1321f8730af8": "Avatars for Teams (additional)",
+  "dcf9d2f4-772e-4434-b757-77a453cfbc02": "Avatars for Teams",
+  "8a256a2b-b617-496d-b51b-e76466e88db0":
+    "Microsoft Azure Multi-Factor Authentication",
+  "a413a9ff-720c-4822-98ef-2f37c2a21f4c":
+    "Microsoft 365 Communication Compliance",
+  "94065c59-bc8e-4e8b-89e5-5138d471eaff": "Microsoft Search",
+  "29c62f1c-8ffc-4304-9cb9-398a6aa1852b": "Microsoft Teams Events",
+  "64bfac92-2b17-4482-b5e5-a0304429de3e": "Microsoft Endpoint DLP",
+  "5136a095-5cf0-4aff-bec3-e84448b38ea5":
+    "Information Protection for Office 365 - Standard",
+  "efb0351d-3b08-4503-993d-383af8de41e3":
+    "Information Protection for Office 365 - Premium",
+  "cd31b152-6326-4d1b-ae1b-997b625182e6":
+    "Data Classification in Microsoft 365",
+  "d2d51368-76c9-4317-ada2-a12c004c432f": "Microsoft ML-Based Classification",
+  "bf28f719-7844-4079-9c78-c1307898e192": "Microsoft 365 Defender",
+  "db4d623d-b514-490b-b7ef-8885eee514de": "Nucleus",
+  "5bfe124c-bbdc-4494-8835-f1297d457d79": "RETIRED - Outlook Customer Manager",
+  "276d6e8a-f056-4f70-b7e8-4fc27f79f809": "Office Shared Computer Activation",
+  "b1188c4c-1b36-4018-b48b-ee07604f6feb":
+    "Office 365 Privileged Access Management",
+  "13b6da2c-0d84-450e-9f69-a33e221387ca": "People Skills - Foundation",
+  "041fe683-03e4-45b6-b1af-c0cdc516daee": "Power Virtual Agents for Office 365",
+  "ded3d325-1bdc-453e-8432-5bac26d7a014": "Power Virtual Agents for Office 365",
+  "617b097b-4b93-4ede-83de-5f075bb5fb2f": "Premium Encryption in Office 365",
+  "c948ea65-2053-4a5a-8a62-9eaaaf11b522": "Purview Discovery",
+  "65cc641f-cccd-4643-97e0-a17e3045e541": "Microsoft Records Management",
+  "31cf2cfc-6b0d-4adc-a336-88b724ed8122":
+    "Microsoft Azure Rights Management Service",
+  "6c57d4b6-3b23-47a5-9bc9-69f17b4947b3":
+    "Azure Information Protection Premium P1",
+  "bf6f5520-59e3-4f82-974b-7dbbc4fd27c7": "Office 365 SafeDocs",
+  "743dd19e-1ce3-4c62-a3ad-49ba8f63a2f6": "Microsoft Stream for Office 365 E1",
+  "3c53ea51-d578-46fa-a4c0-fd0a92809a60": "Stream for Office 365",
+  "795f6fe0-cc4d-4773-b050-5dde4dc704c9": "Universal Print",
+  "b8afc642-032e-4de5-8c0a-507a7bba7e5d": "Whiteboard (Plan 1)",
+  "7bf960f6-2cd9-443a-8046-5dbff9558365":
+    "Windows Update for Business Deployment Service",
 };

@@ -62,5 +62,25 @@ export const trendMax = (s: ExecutiveSummary) =>
     ...s.trend.flatMap((p) => [p.wasteCents ?? 0, p.realizedCents ?? 0]),
   );
 
+/**
+ * Like-for-like trend note shown when the earliest trend month predates
+ * right-sizing and the latest month includes it. Reports both the comparable
+ * change (excluding newly included right-sizing) and the added right-sizing
+ * amount so readers can distinguish the category addition from the trend.
+ */
+export const trendComparisonNote = (
+  comparison: NonNullable<ExecutiveSummary["trendComparison"]>,
+  currency: string,
+): string => {
+  const { deltaCents, newlyIncludedRightSizeCents } = comparison;
+  const comparableChange =
+    deltaCents === 0
+      ? "Comparable waste unchanged"
+      : deltaCents < 0
+        ? `Comparable waste down ${perMonth(Math.abs(deltaCents), currency)}`
+        : `Comparable waste up ${perMonth(deltaCents, currency)}`;
+  return `${comparableChange} (now includes right-sizing: ${perMonth(newlyIncludedRightSizeCents, currency)}).`;
+};
+
 export const EXEC_FOOTNOTE =
   "Figures come from read-only Microsoft Graph and connector metadata and your price book. Open waste counts open and acknowledged findings, capped at comparable spend. Realized savings are confirmed by a sync and reversed if the seat is used or bought again. Renewal actions come from the renewal savings plan. The report names no users.";

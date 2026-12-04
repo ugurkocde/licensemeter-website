@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { PackageOpen } from "lucide-react";
+import Link from "next/link";
 
 import { ImportPricesForm } from "./ImportPricesForm";
 import { EmptyState } from "~/components/workspace/EmptyState";
@@ -15,6 +16,7 @@ import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { adobePriceKey } from "~/server/adobe/analyze";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { hasFeature } from "~/server/entitlement";
 import {
   assignedSeatsOf,
   billedSeatsOf,
@@ -28,6 +30,7 @@ import {
 import { saasPriceKey } from "~/server/saas/analyze";
 import {
   adobeUsers,
+  findings,
   priceBook,
   saasSeats,
   tenantSkus,
@@ -64,6 +67,7 @@ export default async function LicensesPage({
     ? requestedFilter
     : "all";
   const isAdmin = hasRole(ctx, "admin");
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
   const currency = ctx.tenant.currency;
   // Imported workspaces (consentedAt null, never the demo) have no sync button,
   // so do not tell them to run one.
@@ -72,25 +76,67 @@ export default async function LicensesPage({
     ? "No license data yet. Upload a fresh export to update this workspace."
     : "No license data yet. Run a sync.";
 
-  const [skus, prices, adobeSeats, saasSeatRows] = await Promise.all([
-    db.query.tenantSkus.findMany({
-      where: eq(tenantSkus.tenantId, ctx.tenant.id),
-    }),
-    db.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, ctx.tenant.id),
-    }),
-    // Only the product arrays are needed to tally seat counts; don't pull the
-    // full per-user rows.
-    db.query.adobeUsers.findMany({
-      where: eq(adobeUsers.tenantId, ctx.tenant.id),
-      columns: { products: true },
-    }),
-    db.query.saasSeats.findMany({
-      where: eq(saasSeats.tenantId, ctx.tenant.id),
-      columns: { provider: true, products: true },
-    }),
-  ]);
+  const [skus, prices, adobeSeats, saasSeatRows, rightSizeRows] =
+    await Promise.all([
+      db.query.tenantSkus.findMany({
+        where: eq(tenantSkus.tenantId, ctx.tenant.id),
+      }),
+      db.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, ctx.tenant.id),
+      }),
+      // Only the product arrays are needed to tally seat counts; don't pull the
+      // full per-user rows.
+      db.query.adobeUsers.findMany({
+        where: eq(adobeUsers.tenantId, ctx.tenant.id),
+        columns: { products: true },
+      }),
+      db.query.saasSeats.findMany({
+        where: eq(saasSeats.tenantId, ctx.tenant.id),
+        columns: { provider: true, products: true },
+      }),
+      canRightSize
+        ? db.query.findings.findMany({
+            where: and(
+              eq(findings.tenantId, ctx.tenant.id),
+              eq(findings.rule, "right_size"),
+              inArray(findings.status, ["open", "acknowledged"]),
+            ),
+            columns: {
+              skuId: true,
+              monthlyImpactCents: true,
+              detail: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
   const priceRows = new Map(prices.map((p) => [p.skuId, p]));
+  const rightSizeBySku = new Map<
+    string,
+    { toName: string; count: number; monthlyCents: number }[]
+  >();
+  for (const row of rightSizeRows) {
+    const fromSku =
+      typeof row.detail.fromSkuId === "string"
+        ? row.detail.fromSkuId
+        : row.skuId;
+    const toName =
+      typeof row.detail.toName === "string" ? row.detail.toName : null;
+    if (!fromSku || !toName) continue;
+    const key = fromSku.toLowerCase();
+    const list = rightSizeBySku.get(key) ?? [];
+    const existing = list.find((item) => item.toName === toName);
+    if (existing) {
+      existing.count += 1;
+      existing.monthlyCents += row.monthlyImpactCents;
+    } else {
+      list.push({
+        toName,
+        count: 1,
+        monthlyCents: row.monthlyImpactCents,
+      });
+    }
+    rightSizeBySku.set(key, list);
+  }
 
   const allAdobeProducts = [
     ...adobeSeats
@@ -335,6 +381,22 @@ export default async function LicensesPage({
                       {s.skuPartNumber}
                     </div>
                     <SkuTerms sku={s} />
+                    {(rightSizeBySku.get(s.skuId.toLowerCase()) ?? []).map(
+                      (rs) => (
+                        <div key={rs.toName} className="mt-1 text-xs">
+                          <Link
+                            href={`/app/findings?rule=right_size&sku=${encodeURIComponent(s.skuId)}`}
+                            className="text-brand-text hover:text-brand-deep font-medium underline underline-offset-4"
+                          >
+                            {rs.count} {rs.count === 1 ? "user" : "users"} could
+                            move to {rs.toName}
+                            {rs.monthlyCents > 0
+                              ? `, saving ${fmtMoney(rs.monthlyCents, currency)}/mo`
+                              : ""}
+                          </Link>
+                        </div>
+                      ),
+                    )}
                   </td>
                   <td className="tnum px-4 py-3 text-right font-mono">
                     {fmtNumber(paidSeatsOf(s), currency)}
@@ -432,6 +494,22 @@ export default async function LicensesPage({
                     {s.skuPartNumber}
                   </div>
                   <SkuTerms sku={s} />
+                  {(rightSizeBySku.get(s.skuId.toLowerCase()) ?? []).map(
+                    (rs) => (
+                      <div key={rs.toName} className="mt-1 text-xs">
+                        <Link
+                          href={`/app/findings?rule=right_size&sku=${encodeURIComponent(s.skuId)}`}
+                          className="text-brand-text hover:text-brand-deep font-medium underline underline-offset-4"
+                        >
+                          {rs.count} {rs.count === 1 ? "user" : "users"} could
+                          move to {rs.toName}
+                          {rs.monthlyCents > 0
+                            ? `, saving ${fmtMoney(rs.monthlyCents, currency)}/mo`
+                            : ""}
+                        </Link>
+                      </div>
+                    ),
+                  )}
                 </div>
                 <PriceSourcePill price={p} />
               </div>

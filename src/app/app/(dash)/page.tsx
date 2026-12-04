@@ -1,5 +1,5 @@
 import { wasteShareLabel } from "./wasteShare";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AccessRequestCards } from "~/components/workspace/AccessRequestCards";
 import { AccessGrantedNotice } from "~/components/workspace/AccessGrantedNotice";
@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ButtonAnchor, ButtonLink, Card } from "~/components/ui";
+import { RightSizeTeaser } from "~/components/workspace/RightSizeTeaser";
 import { FindingChip } from "~/components/workspace/FindingChip";
 import { InventoryTable } from "~/components/workspace/InventoryTable";
 import {
@@ -173,6 +174,7 @@ export default async function OverviewPage({
   // import time on the user snapshots.
   const isImported = !ctx.tenant.consentedAt && !ctx.tenant.isDemo;
 
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
   const openFindingsWhere = and(
     eq(findings.tenantId, tenantId),
     inArray(findings.status, ["open", "acknowledged"]),
@@ -192,8 +194,11 @@ export default async function OverviewPage({
     // Only the rows the dashboard actually renders ("Largest open findings").
     // Headline figures come from the grouped aggregate below, so a large
     // tenant never streams every finding row into the page.
+    // Free workspaces never see per-user right-sizing rows here.
     db.query.findings.findMany({
-      where: openFindingsWhere,
+      where: canRightSize
+        ? openFindingsWhere
+        : and(openFindingsWhere, ne(findings.rule, "right_size")),
       orderBy: desc(findings.monthlyImpactCents),
       limit: 6,
     }),
@@ -355,6 +360,7 @@ export default async function OverviewPage({
       cents: (previous?.cents ?? 0) + r.cents,
     });
   }
+  const rightSize = byRule.get("right_size");
   const ruleEntries = [...byRule.entries()].sort(
     (a, b) => b[1].cents - a[1].cents || b[1].count - a[1].count,
   );
@@ -706,34 +712,55 @@ export default async function OverviewPage({
             All findings →
           </Link>
         </div>
-        <ul className="border-line bg-card mt-3 border">
-          {topFindings.map((f) => (
-            <li key={f.id} className="border-line border-b last:border-b-0">
-              <Link
-                href={`/app/findings/${f.id}`}
-                className="group hover:bg-canvas flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <FindingChip rule={f.rule} detail={f.detail} />
-                  <span className="truncate text-sm underline-offset-4 group-hover:underline">
-                    {f.title}
+        {topFindings.length === 0 && !canRightSize && rightSize ? (
+          <div className="mt-3">
+            <RightSizeTeaser
+              heading="h3"
+              summary={{
+                count: rightSize.count,
+                impact: rightSize.cents,
+                currency,
+              }}
+              overQuantity={ctx.entitlement.state === "overQuantity"}
+            >
+              {rightSize.count} open{" "}
+              {rightSize.count === 1
+                ? "right-sizing finding is"
+                : "right-sizing findings are"}{" "}
+              locked on Free. Upgrade to inspect per-user downgrade
+              recommendations and savings.
+            </RightSizeTeaser>
+          </div>
+        ) : (
+          <ul className="border-line bg-card mt-3 border">
+            {topFindings.map((f) => (
+              <li key={f.id} className="border-line border-b last:border-b-0">
+                <Link
+                  href={`/app/findings/${f.id}`}
+                  className="group hover:bg-canvas flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <FindingChip rule={f.rule} detail={f.detail} />
+                    <span className="truncate text-sm underline-offset-4 group-hover:underline">
+                      {f.title}
+                    </span>
+                  </div>
+                  <span className="tnum text-waste-text shrink-0 font-mono text-sm font-medium">
+                    {f.monthlyImpactCents > 0
+                      ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
+                      : "-"}
                   </span>
-                </div>
-                <span className="tnum text-waste-text shrink-0 font-mono text-sm font-medium">
-                  {f.monthlyImpactCents > 0
-                    ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
-                    : "-"}
-                </span>
-              </Link>
-            </li>
-          ))}
-          {topFindings.length === 0 && (
-            <li className="text-ink-soft px-4 py-8 text-center text-sm">
-              No open findings. Either the tenant is spotless or the first sync
-              has not finished yet.
-            </li>
-          )}
-        </ul>
+                </Link>
+              </li>
+            ))}
+            {topFindings.length === 0 && (
+              <li className="text-ink-soft px-4 py-8 text-center text-sm">
+                No open findings. Either the tenant is spotless or the first
+                sync has not finished yet.
+              </li>
+            )}
+          </ul>
+        )}
       </section>
 
       <TrendChart
@@ -748,6 +775,7 @@ export default async function OverviewPage({
             s.totalMonthlyWasteCents,
             s.totalMonthlySpendCents,
           ),
+          rightSizeMonthlyCents: s.rightSizeMonthlyCents,
         }))}
       />
 

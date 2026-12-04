@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Metadata } from "next";
 import { CircleCheck, KeyRound } from "lucide-react";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { Pill } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import { requireAccess } from "~/server/access";
+import { hasFeature } from "~/server/entitlement";
 import { db } from "~/server/db";
 import {
   findings,
@@ -66,12 +67,14 @@ export default async function UserDetailPage({
   // Only price the SKUs this user actually holds, rather than loading the whole
   // tenant price book to look up a handful of ids.
   const userSkuIds = user.licenses.map((l) => l.skuId);
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
 
   const [userFindings, prices, skus] = await Promise.all([
     db.query.findings.findMany({
       where: and(
         eq(findings.tenantId, ctx.tenant.id),
         eq(findings.graphUserId, id),
+        canRightSize ? undefined : ne(findings.rule, "right_size"),
       ),
       orderBy: desc(findings.monthlyImpactCents),
       // A user's findings are bounded by the rule set, but cap defensively.
@@ -109,6 +112,31 @@ export default async function UserDetailPage({
   );
   const monthlyCost = pricing.totalCents;
   const currency = ctx.tenant.currency;
+  const rightSizeBySku = new Map<
+    string,
+    { id: string; toName: string; monthlyImpactCents: number }
+  >();
+  if (canRightSize) {
+    for (const f of userFindings) {
+      if (
+        f.rule !== "right_size" ||
+        (f.status !== "open" && f.status !== "acknowledged")
+      ) {
+        continue;
+      }
+      const fromSku =
+        typeof f.detail.fromSkuId === "string" ? f.detail.fromSkuId : f.skuId;
+      const toName =
+        typeof f.detail.toName === "string" ? f.detail.toName : null;
+      if (fromSku && toName) {
+        rightSizeBySku.set(fromSku.toLowerCase(), {
+          id: f.id,
+          toName,
+          monthlyImpactCents: f.monthlyImpactCents,
+        });
+      }
+    }
+  }
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -192,6 +220,23 @@ export default async function UserDetailPage({
                     {l.disabledPlans.length} plans disabled
                   </span>
                 )}
+                {(() => {
+                  const fit = rightSizeBySku.get(l.skuId.toLowerCase());
+                  if (!fit) return null;
+                  return (
+                    <div className="mt-1 text-[13px]">
+                      <Link
+                        href={`/app/findings/${fit.id}`}
+                        className="text-brand-text hover:text-brand-deep font-medium underline underline-offset-4"
+                      >
+                        Smaller license fits: {fit.toName}
+                        {fit.monthlyImpactCents > 0
+                          ? `, saves ${fmtMoney(fit.monthlyImpactCents, currency)}/mo`
+                          : ""}
+                      </Link>
+                    </div>
+                  );
+                })()}
               </div>
               <span className="tnum font-mono text-sm">
                 {fmtMoney(pricing.rows[i]!.monthlyPriceCents, currency)}/mo

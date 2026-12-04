@@ -14,7 +14,13 @@ export const FindingChip = ({
   rule: WasteRuleId;
   detail: Record<string, unknown>;
 }) => (
-  <span className={`${PILL_BASE} ${RULE_META[rule].badgeClass}`}>
+  <span
+    className={
+      rule === "right_size"
+        ? "text-brand-deep text-xs font-medium"
+        : `${PILL_BASE} ${RULE_META[rule].badgeClass}`
+    }
+  >
     {findingChipLabel(rule, detail)}
   </span>
 );

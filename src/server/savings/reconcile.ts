@@ -80,7 +80,11 @@ export function reconcileSavings(
     if (state && vendor !== microsoft && !verifiedVendors.has(vendor)) continue;
     const products =
       vendor === microsoft
-        ? [...findingLicenses(finding).keys()]
+        ? finding.rule === "right_size"
+          ? finding.skuId
+            ? [finding.skuId]
+            : []
+          : [...findingLicenses(finding).keys()]
         : [null, ...findingProducts(finding).map(normalizedProduct)];
     for (const subject of subjects(finding))
       for (const product of products)
@@ -168,7 +172,8 @@ export function reconcileSavings(
         entry.vendor === microsoft ||
         verifiedVendors.has(entry.vendor));
     const seatReturned =
-      entry.reason === "license_removed" &&
+      (entry.reason === "license_removed" ||
+        entry.reason === "license_right_sized") &&
       (reopenedSeat || keys.some((key) => affectedSubjects.has(key)));
     if (seatReturned) returnedRemovals.add(entry.id);
     if (obsoleteKey || removedVendors.has(entry.vendor) || seatReturned) {
@@ -223,7 +228,9 @@ export function reconcileSavings(
       const fresh = newBySku.get(skuId) ?? [];
       const purchase = fresh.find((entry) => entry.reason === "seats_reduced");
       const removals = fresh.filter(
-        (entry) => entry.reason === "license_removed",
+        (entry) =>
+          entry.reason === "license_removed" ||
+          entry.reason === "license_right_sized",
       );
       const paidDrop = Math.max(
         0,
@@ -251,14 +258,17 @@ export function reconcileSavings(
       let idle = sku ? idleSeatsOf(sku) : 0;
       // Net assignments beyond new paid seats consume existing capacity.
       // A matched return already reversed its own credit above.
+      let remainingDrop = drop;
       let replacedRemovals =
         drop + Math.max(0, assignedGrowth - increase - alreadyReturned);
       let restocked = increase;
+      let rightSizedCutSeats = 0;
 
       // Active credits cover two disjoint pools: net verified purchase reductions
       // and licenses freed into capacity that is still unassigned. A purchase cut
       // replaces old removal credits oldest first, even when shelfware stays open.
-      // A same-sync release can extend the purchase credit beyond the old idle seats.
+      // Replaced right-sized credits keep their delta monthlyCents as a
+      // seats_reduced successor rather than stepping up to the full source price.
       for (const entry of prior) {
         if (reversed.has(entry.id)) continue;
         if (entry.reason === "seats_reduced") {
@@ -289,30 +299,83 @@ export function reconcileSavings(
           }
         } else if (replacedRemovals > 0 || entry.seats > idle) {
           reversed.add(entry.id);
+          const dropReplaced = Math.min(remainingDrop, entry.seats);
+          if (entry.reason === "license_right_sized" && dropReplaced > 0) {
+            successors.push({
+              tenantId: entry.tenantId,
+              findingId: entry.findingId,
+              rule: entry.rule,
+              vendor: entry.vendor,
+              skuId: entry.skuId,
+              reason: "seats_reduced",
+              currency: entry.currency,
+              realizedAt: entry.realizedAt,
+              createdAt: now,
+              replacesEntryId: entry.id,
+              subjectKey: null,
+              seats: dropReplaced,
+              monthlyCents: Math.floor(
+                (entry.monthlyCents * dropReplaced) / entry.seats,
+              ),
+            });
+            rightSizedCutSeats += dropReplaced;
+          }
+          remainingDrop -= dropReplaced;
           replacedRemovals = Math.max(0, replacedRemovals - entry.seats);
         } else {
           idle -= entry.seats;
         }
       }
 
-      const base = Math.min(purchase?.seats ?? 0, drop);
-      const used = Math.min(drop - base, removals.length, release);
-      if (purchase) {
-        const unitPrice = purchase.monthlyCents / purchase.seats;
-        purchase.seats = base + used;
-        purchase.monthlyCents = purchase.seats * unitPrice;
-        if (purchase.seats === 0) discarded.add(purchase);
+      let cutBudget = Math.max(0, drop - rightSizedCutSeats);
+      let releaseBudget = release;
+      const allocatedToCut = new Set<Entry>();
+
+      // Reserve purchase-cut seats for fresh right-sizing removals before the
+      // full-price purchase base uses them so right-sizing seats are always
+      // credited at their source-to-target delta, never stepped up to full price.
+      for (const removal of removals) {
+        if (removal.reason !== "license_right_sized") continue;
+        if (cutBudget >= removal.seats && releaseBudget >= removal.seats) {
+          removal.reason = "seats_reduced";
+          removal.subjectKey = null;
+          allocatedToCut.add(removal);
+          cutBudget -= removal.seats;
+          releaseBudget -= removal.seats;
+        }
       }
-      let freed = Math.min(idle, release - used);
-      for (const [index, removal] of removals.entries()) {
-        if (index < used) {
-          if (purchase) discarded.add(removal);
-          else {
+
+      const base = Math.min(purchase?.seats ?? 0, cutBudget);
+      cutBudget -= base;
+
+      let usedMergedIntoPurchase = 0;
+      for (const removal of removals) {
+        if (allocatedToCut.has(removal)) continue;
+        if (cutBudget >= removal.seats && releaseBudget >= removal.seats) {
+          allocatedToCut.add(removal);
+          cutBudget -= removal.seats;
+          releaseBudget -= removal.seats;
+          if (purchase && removal.reason !== "license_right_sized") {
+            discarded.add(removal);
+            usedMergedIntoPurchase += removal.seats;
+          } else {
             removal.reason = "seats_reduced";
             removal.subjectKey = null;
           }
-        } else if (freed < removal.seats) discarded.add(removal);
+        }
+      }
+
+      let freed = Math.min(idle, releaseBudget);
+      for (const removal of removals) {
+        if (allocatedToCut.has(removal)) continue;
+        if (freed < removal.seats) discarded.add(removal);
         else freed -= removal.seats;
+      }
+      if (purchase) {
+        const unitPrice = purchase.monthlyCents / purchase.seats;
+        purchase.seats = base + usedMergedIntoPurchase;
+        purchase.monthlyCents = purchase.seats * unitPrice;
+        if (purchase.seats === 0) discarded.add(purchase);
       }
     }
     return {

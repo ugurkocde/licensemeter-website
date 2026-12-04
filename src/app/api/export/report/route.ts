@@ -5,6 +5,7 @@ import { audit } from "~/server/audit";
 import { getBranding } from "~/server/billing/branding";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
+import { hasFeature } from "~/server/entitlement";
 import { renderWasteReportPdf } from "~/server/report/renderReport";
 
 export const maxDuration = 60;
@@ -19,7 +20,9 @@ export const GET = async () => {
     // White-label marks only reach a workspace whose plan includes them; every
     // other workspace gets the LicenseMeter report.
     const branding = await getBranding(ctx.tenant, ctx.entitlement);
-    const pdf = await renderWasteReportPdf(ctx.tenant.id, branding);
+    const pdf = await renderWasteReportPdf(ctx.tenant.id, branding, {
+      includeRightSizeDetails: hasFeature(ctx.entitlement, "rightSizing"),
+    });
 
     await audit(ctx, "export_report", {
       findings: pdf.openFindings,

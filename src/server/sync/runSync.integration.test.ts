@@ -16,7 +16,13 @@ import type {
   GraphSubscribedSku,
   GraphUser,
 } from "~/server/graph/types";
+import {
+  parseActivationsUserDetail,
+  parseM365AppUserDetail,
+  parseMailboxUsageDetail,
+} from "~/server/graph/reportCsv";
 import type { SaasSeat } from "~/server/types";
+import { DOWNGRADE_PATHS } from "~/server/waste/rightSize";
 
 /**
  * Integration test for the sync lifecycle racing tenant teardown.
@@ -340,7 +346,8 @@ function makeCtx(
 }
 
 // Imported after the mocks are registered (top-level vi.mock is hoisted).
-const { runAnalysis, runSync } = await import("~/server/sync/runSync");
+const { diffFindings, runAnalysis, runSync } =
+  await import("~/server/sync/runSync");
 const { disconnectMicrosoft, disconnectTenant, triggerSync, updatePrice } =
   await import("~/server/actions");
 
@@ -1913,4 +1920,376 @@ describe("runSync with unavailable Microsoft usage data", () => {
       });
     },
   );
+});
+
+describe("right-sizing sync safeguards", () => {
+  const sourceSku = "6fd2c87f-b296-42f0-b197-1e91e994b900";
+  const targetSku = "18181a46-0d4e-45cd-891e-60aabd171b4e";
+  const makeUser = (id: string): GraphUser => ({
+    ...GRAPH_USER,
+    id,
+    userPrincipalName: `${id}@example.test`,
+    assignedLicenses: [{ skuId: sourceSku, disabledPlans: [] }],
+  });
+  const firstUser = makeUser("first");
+  const day = (daysAgo: number, refMs = Date.now()) =>
+    new Date(refMs - daysAgo * 86_400_000).toISOString().slice(0, 10);
+  const csv = (header: string, rows: string[]) =>
+    new TextEncoder().encode([header, ...rows].join("\n")).buffer;
+  const reportFailure = () => Promise.reject(new Error("Report unavailable"));
+  const runRightSizing = ({
+    users = [firstUser],
+    noP1 = false,
+    activityFailed = false,
+    appFailed = false,
+    appDesktop = false,
+    refMs = Date.now(),
+    mailboxRefreshDate = day(1, refMs),
+    subscriptions,
+  }: {
+    users?: GraphUser[];
+    noP1?: boolean;
+    activityFailed?: boolean;
+    appFailed?: boolean;
+    appDesktop?: boolean;
+    refMs?: number;
+    mailboxRefreshDate?: string;
+    subscriptions?: GraphClient["getSubscriptions"];
+  } = {}) =>
+    runSync(TENANT_ID, {
+      client: makeGraphClient({
+        getSubscribedSkus: async () => [
+          { ...SKU, skuId: sourceSku, consumedUnits: users.length },
+        ],
+        listUsers: async ({ includeSignInActivity }) => {
+          if (noP1 && includeSignInActivity)
+            throw new PremiumLicenseRequiredError();
+          return users.map((user) =>
+            noP1 ? { ...user, signInActivity: null } : user,
+          );
+        },
+        getActiveUserDetail: activityFailed
+          ? reportFailure
+          : async () => usageReport(users, day(1, refMs)),
+        getOffice365ActivationsUserDetail: async () =>
+          parseActivationsUserDetail(
+            csv(
+              "Report Refresh Date,User Principal Name,Product Type,Windows,Mac",
+              users.map(
+                (user) =>
+                  `${day(2, refMs)},${user.userPrincipalName},Microsoft 365 Apps for enterprise,0,0`,
+              ),
+            ),
+          ),
+        getM365AppUserDetail: appFailed
+          ? reportFailure
+          : async () =>
+              parseM365AppUserDetail(
+                csv(
+                  "Report Refresh Date,User Principal Name,Last Activity Date,Windows,Mac",
+                  users.map(
+                    (user) =>
+                      `${day(3, refMs)},${user.userPrincipalName},${day(2, refMs)},${appDesktop ? "Yes" : "No"},No`,
+                  ),
+                ),
+              ),
+        getMailboxUsageDetail: async () =>
+          parseMailboxUsageDetail(
+            csv(
+              "Report Refresh Date,User Principal Name,Storage Used (Byte),Has Archive,Recipient Type",
+              users.map(
+                (user) =>
+                  `${mailboxRefreshDate},${user.userPrincipalName},5000000000,False,User`,
+              ),
+            ),
+          ),
+        getSubscriptions: subscriptions,
+      }),
+    });
+
+  const rightSizeRows = () =>
+    currentDb.query.findings.findMany({
+      where: eq(schema.findings.rule, "right_size"),
+    });
+
+  it("stores each report's refresh date and rejects a weeks-old mailbox for usage and proven findings", async () => {
+    await seedTenant();
+    const refMs = Date.now();
+    const proven = makeUser("proven");
+    proven.assignedLicenses[0]!.disabledPlans = [
+      ...DOWNGRADE_PATHS.find((path) => path.fromSkuId === sourceSku)!
+        .differentiatingPlans,
+    ];
+    await runRightSizing({
+      users: [firstUser, proven],
+      refMs,
+      mailboxRefreshDate: day(25, refMs),
+    });
+    expect(await rightSizeRows()).toHaveLength(0);
+    const stored = await currentDb.query.tenantUsers.findFirst({
+      where: eq(schema.tenantUsers.graphId, firstUser.id),
+    });
+    expect(stored?.usageProfile).toMatchObject({
+      activationsObservedAt: day(2, refMs),
+      appUsageObservedAt: day(3, refMs),
+      mailboxObservedAt: day(25, refMs),
+      observedAt: day(2, refMs),
+    });
+  });
+
+  it.each([false, true])(
+    "carries only open results during app outage (combined outage: %s)",
+    async (combinedOutage) => {
+      await seedTenant();
+      const refMs = Date.now();
+      const resolvedUser = makeUser("resolved");
+      const newUser = makeUser("new");
+      const users = [firstUser, resolvedUser, newUser];
+      await runRightSizing({ users, noP1: combinedOutage, refMs });
+      const baseline = await rightSizeRows();
+      expect(baseline).toHaveLength(3);
+      const original = baseline.find(
+        (row) => row.graphUserId === firstUser.id,
+      )!;
+      await currentDb
+        .update(schema.findings)
+        .set({ status: "resolved", resolvedAt: new Date() })
+        .where(
+          eq(
+            schema.findings.id,
+            baseline.find((row) => row.graphUserId === resolvedUser.id)!.id,
+          ),
+        );
+      await currentDb
+        .delete(schema.findings)
+        .where(
+          eq(
+            schema.findings.id,
+            baseline.find((row) => row.graphUserId === newUser.id)!.id,
+          ),
+        );
+
+      await runRightSizing({
+        users,
+        noP1: combinedOutage,
+        activityFailed: combinedOutage,
+        appFailed: true,
+        refMs,
+      });
+      const rows = await rightSizeRows();
+      expect(rows).toHaveLength(2);
+      expect(rows.find((row) => row.id === original.id)).toMatchObject({
+        status: "open",
+        lastSeenAt: original.lastSeenAt,
+        detail: { carriedForward: true, evidenceObservedAt: day(3, refMs) },
+      });
+      expect(
+        rows.find((row) => row.graphUserId === resolvedUser.id)?.status,
+      ).toBe("resolved");
+      if (combinedOutage) {
+        expect(
+          (await currentDb.query.tenants.findFirst())?.activitySignal,
+        ).toBe("unknown");
+        const unlicensed = { ...firstUser, assignedLicenses: [] };
+        await runRightSizing({
+          users: [unlicensed, resolvedUser, newUser],
+          noP1: true,
+          activityFailed: true,
+          appFailed: true,
+          refMs,
+        });
+        expect(
+          (await rightSizeRows()).find((row) => row.id === original.id)?.status,
+        ).toBe("resolved");
+      }
+    },
+  );
+
+  it("reprices a stale carried finding using the last sync's coverage, then resolves it on contrary report evidence", async () => {
+    await seedTenant();
+    const refMs = Date.now();
+    await runRightSizing({ refMs });
+    const [original] = await rightSizeRows();
+    expect(original?.status).toBe("open");
+    await currentDb.update(schema.tenantUsers).set({
+      usageProfile: {
+        ...(await currentDb.query.tenantUsers.findFirst())!.usageProfile!,
+        appUsageObservedAt: day(25, refMs),
+      },
+    });
+    await runRightSizing({ appFailed: true, refMs });
+    await currentDb.insert(schema.priceBook).values([
+      {
+        tenantId: TENANT_ID,
+        skuId: targetSku,
+        source: "custom",
+        monthlyPriceCents: 1300,
+      },
+    ]);
+    await currentDb
+      .update(schema.priceBook)
+      .set({ source: "custom", monthlyPriceCents: 3000 })
+      .where(eq(schema.priceBook.skuId, sourceSku));
+    await runAnalysis(TENANT_ID);
+    expect(await rightSizeRows()).toMatchObject([
+      {
+        status: "open",
+        lastSeenAt: original!.lastSeenAt,
+        monthlyImpactCents: 1700,
+        detail: { carriedForward: true },
+      },
+    ]);
+
+    await runRightSizing({ appDesktop: true, refMs });
+    await runAnalysis(TENANT_ID);
+    expect(await rightSizeRows()).toMatchObject([{ status: "resolved" }]);
+  });
+
+  it("retains a carried renewal date on subscription failure and clears it after a successful empty response", async () => {
+    await seedTenant();
+    const refMs = Date.now();
+    const renewal = new Date(refMs + 30 * 86_400_000).toISOString();
+    await runRightSizing({
+      refMs,
+      subscriptions: async () => [
+        {
+          skuId: sourceSku,
+          skuPartNumber: SKU.skuPartNumber,
+          status: "Enabled",
+          isTrial: false,
+          totalLicenses: 5,
+          nextLifecycleDateTime: renewal,
+        },
+      ],
+    });
+    await runRightSizing({
+      appFailed: true,
+      refMs,
+      subscriptions: reportFailure,
+    });
+    expect(await rightSizeRows()).toMatchObject([
+      {
+        status: "open",
+        detail: { carriedForward: true, renewalDate: renewal.slice(0, 10) },
+      },
+    ]);
+    await runRightSizing({
+      appFailed: true,
+      refMs,
+      subscriptions: async () => [],
+    });
+    const [carried] = await rightSizeRows();
+    expect(carried).toMatchObject({
+      status: "open",
+      detail: { carriedForward: true },
+    });
+    expect(carried?.detail).not.toHaveProperty("renewalDate");
+  });
+
+  it("skips optional right-sizing reports when sync time is inside the reserve", async () => {
+    await seedTenant({ tid: TID, consentedAt: new Date() });
+    await currentDb.insert(schema.msConnections).values({
+      tenantId: TENANT_ID,
+      mode: "managed",
+      tid: TID,
+    });
+    const activationsSpy = vi.fn();
+    const appUsageSpy = vi.fn();
+    const mailboxSpy = vi.fn();
+    msGraphClientForTenantMock.mockResolvedValueOnce(
+      makeGraphClient({
+        getOffice365ActivationsUserDetail: activationsSpy,
+        getM365AppUserDetail: appUsageSpy,
+        getMailboxUsageDetail: mailboxSpy,
+      }),
+    );
+
+    const result = await runSync(TENANT_ID, {
+      deadline: Date.now() + 10_000,
+    });
+    expect(activationsSpy).not.toHaveBeenCalled();
+    expect(appUsageSpy).not.toHaveBeenCalled();
+    expect(mailboxSpy).not.toHaveBeenCalled();
+    for (const stepName of [
+      "activationsReport",
+      "m365AppUsage",
+      "mailboxUsage",
+    ] as const) {
+      const step = result.steps.find((s) => s.step === stepName);
+      expect(step).toMatchObject({
+        step: stepName,
+        status: "skipped",
+      });
+      expect(step?.message).toContain("Not enough sync time left");
+    }
+  });
+
+  it("only treats right_size findings with carriedForward=true as carried in diffFindings", async () => {
+    await seedTenant();
+    const t0 = new Date("2026-12-01T10:00:00Z");
+    const t1 = new Date("2026-12-02T10:00:00Z");
+    const t2 = new Date("2026-12-03T10:00:00Z");
+    const dedupeKey = "right_size|u1|6fd2c87f-b296-42f0-b197-1e91e994b900";
+
+    await currentDb.insert(schema.findings).values({
+      tenantId: TENANT_ID,
+      dedupeKey,
+      rule: "right_size",
+      graphUserId: "u1",
+      skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+      title: "Right-size User: Office 365 E3 to Office 365 E1",
+      detail: { tier: "usage", usageKind: "desktop_apps" },
+      monthlyImpactCents: 1300,
+      status: "resolved",
+      resolutionReason: "other",
+      firstSeenAt: t0,
+      lastSeenAt: t0,
+      resolvedAt: t0,
+    });
+
+    // Carried-forward finding must NOT reopen a resolved row or advance lastSeenAt.
+    await diffFindings(
+      TENANT_ID,
+      [
+        {
+          dedupeKey,
+          rule: "right_size",
+          graphUserId: "u1",
+          skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+          title: "Right-size User: Office 365 E3 to Office 365 E1",
+          detail: {
+            tier: "usage",
+            usageKind: "desktop_apps",
+            carriedForward: true,
+          },
+          monthlyImpactCents: 1300,
+        },
+      ],
+      t1,
+    );
+    let [row] = await currentDb.select().from(schema.findings);
+    expect(row?.status).toBe("resolved");
+    expect(row?.lastSeenAt.toISOString()).toBe(t0.toISOString());
+
+    // Fresh proven result (no carriedForward flag) MUST reopen and advance lastSeenAt.
+    await diffFindings(
+      TENANT_ID,
+      [
+        {
+          dedupeKey,
+          rule: "right_size",
+          graphUserId: "u1",
+          skuId: "6fd2c87f-b296-42f0-b197-1e91e994b900",
+          title: "Right-size User: Office 365 E3 to Office 365 E1",
+          detail: { tier: "proven", usageKind: null },
+          monthlyImpactCents: 1300,
+        },
+      ],
+      t2,
+    );
+    [row] = await currentDb.select().from(schema.findings);
+    expect(row?.status).toBe("open");
+    expect(row?.resolvedAt).toBeNull();
+    expect(row?.lastSeenAt.toISOString()).toBe(t2.toISOString());
+  });
 });

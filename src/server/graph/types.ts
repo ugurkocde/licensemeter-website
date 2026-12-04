@@ -72,6 +72,54 @@ export type CopilotUsageRow = {
   lastActivityDate: string | null;
 };
 
+/** One row of the Office 365 activations user detail report. */
+export type ActivationReportRow = {
+  reportRefreshDate?: string | null;
+  userPrincipalName: string;
+  productType: string;
+  windows: number | null;
+  mac: number | null;
+  activatedOnSharedComputer: boolean;
+};
+
+export type ActivationsReport = {
+  rows: ActivationReportRow[];
+  hasHeader: boolean;
+  dataRowCount: number;
+  reportRefreshDate: string | null;
+};
+
+/** One row of the Microsoft 365 apps usage user detail report (period D90). */
+export type M365AppUsageRow = {
+  reportRefreshDate?: string | null;
+  userPrincipalName: string;
+  desktopAppUse: boolean | null;
+  lastActivityDate: string | null;
+};
+
+export type M365AppUsageReport = {
+  rows: M365AppUsageRow[];
+  hasHeader: boolean;
+  dataRowCount: number;
+  reportRefreshDate: string | null;
+};
+
+/** One row of the Exchange mailbox usage detail report (period D7). */
+export type MailboxUsageRow = {
+  reportRefreshDate?: string | null;
+  userPrincipalName: string;
+  storageUsedBytes: number | null;
+  hasArchive: boolean | null;
+  recipientType: string | null;
+};
+
+export type MailboxUsageReport = {
+  rows: MailboxUsageRow[];
+  hasHeader: boolean;
+  dataRowCount: number;
+  reportRefreshDate: string | null;
+};
+
 /**
  * Thrown when the customer tenant lacks Entra ID P1/P2, which Graph requires
  * for the signInActivity property. The sync retries without sign-in data.
@@ -115,6 +163,20 @@ export interface GraphClient {
   listUsers(opts: { includeSignInActivity: boolean }): Promise<GraphUser[]>;
   getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport>;
   getCopilotUsage(period: "D90"): Promise<CopilotUsageRow[]>;
+  /** Per-user Microsoft 365 Apps activation counts; optional on test mocks. */
+  getOffice365ActivationsUserDetail?(
+    deadline?: number,
+  ): Promise<ActivationsReport>;
+  /** Per-user desktop/web/mobile app usage over D90; optional on test mocks. */
+  getM365AppUserDetail?(
+    period: "D90",
+    deadline?: number,
+  ): Promise<M365AppUsageReport>;
+  /** Per-user mailbox storage, archive flag and recipient type; optional on test mocks. */
+  getMailboxUsageDetail?(
+    period: "D7",
+    deadline?: number,
+  ): Promise<MailboxUsageReport>;
 }
 
 /** Concealed report rows carry a 32-hex MD5 hash instead of a UPN. */

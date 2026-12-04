@@ -17,6 +17,7 @@ import { MemberActions } from "~/components/workspace/MemberActions";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
 import { PlanBadge } from "~/components/workspace/FeatureLock";
 import { RenewalAlertsToggle } from "~/components/workspace/RenewalAlertsToggle";
+import { RightSizeStatementForm } from "~/components/workspace/RightSizeStatementForm";
 import { RemoveEmailBlock } from "~/components/workspace/RemoveEmailBlock";
 import { ReplayTourButton } from "~/components/workspace/ReplayTourButton";
 import { RoleSelect } from "~/components/workspace/RoleSelect";
@@ -107,6 +108,7 @@ export default async function SettingsPage() {
   const inviteEmailsActive = emailEnabled() && !ctx.tenant.isDemo;
   // Renewal reminders belong to the renewal savings plan.
   const renewalReminders = hasFeature(ctx.entitlement, "renewalPlans");
+  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
 
   const [
     members,
@@ -272,6 +274,36 @@ export default async function SettingsPage() {
                   </ul>
                 ) : (
                   "None"
+                )}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-ink-faint flex items-center gap-2">
+                Features your organization does not use
+                <PlanBadge feature="rightSizing" locked={!canRightSize} />
+              </dt>
+              <dd className="mt-1">
+                {!canRightSize ? (
+                  <p className="text-ink-soft text-sm">
+                    Mark E5 capabilities your organization does not use to
+                    surface usage-based moves from E5 to E3, on Pro.{" "}
+                    <Link
+                      href={upgradePath("rightSizing")}
+                      className="hover:text-ink underline underline-offset-4"
+                    >
+                      See plans
+                    </Link>
+                  </p>
+                ) : (
+                  <RightSizeStatementForm
+                    value={ctx.tenant.rightSizeUnusedFeatures}
+                    readOnly={!canEdit}
+                    readOnlyHint={
+                      ctx.tenant.isDemo
+                        ? "Read-only in the demo workspace. In a live workspace, admins can tick unused E5 capabilities here and refresh findings."
+                        : "Only workspace owners and admins can change this statement."
+                    }
+                  />
                 )}
               </dd>
             </div>

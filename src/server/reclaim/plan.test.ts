@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { UserLicense } from "~/server/types";
 import {
+  BLOCK_REASONS,
   licenseState,
   planLicenseCounts,
   planReclaim,
   planTotals,
+  RECLAIM_RULES,
   type ReclaimFinding,
   type ReclaimUser,
 } from "./plan";
@@ -264,5 +266,34 @@ describe("planReclaim", () => {
       [user("u1", [viaGroup(E3), { ...direct(E5), pathUnknown: true }])],
     );
     expect(result.candidates[0]?.blocked).toBe("unknown");
+  });
+
+  it("never includes right_size in RECLAIM_RULES and rejects it with a swap message", () => {
+    // Guard test: right_size is recommend-only because findingLicenses maps
+    // skuId+graphUserId to full-SKU removal. Reclaiming it would strip the
+    // user's source license without assigning the smaller replacement.
+    expect(RECLAIM_RULES.includes("right_size")).toBe(false);
+    const result = plan(
+      [
+        finding("f-rs", "u1", [], {
+          rule: "right_size",
+          skuId: E5,
+          monthlyImpactCents: 2100,
+          detail: {
+            upn: "u1@contoso.test",
+            fromSkuId: E5,
+            toSkuId: E3,
+          },
+        }),
+      ],
+      [user("u1", [direct(E5)])],
+    );
+    expect(result.candidates).toEqual([]);
+    expect(result.rejected).toEqual([
+      { findingId: "f-rs", reason: "right_size" },
+    ]);
+    expect(BLOCK_REASONS.right_size).toBe(
+      "Right-sizing is a license swap. Change it in Microsoft 365 or at renewal.",
+    );
   });
 });

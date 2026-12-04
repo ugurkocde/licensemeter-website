@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { ALL_RULES, RULE_META } from "~/lib/rules";
@@ -11,7 +11,7 @@ import {
   tenantUsers,
   type TenantRow,
 } from "~/server/db/schema";
-import type { Entitlement } from "~/server/entitlement";
+import { hasFeature, type Entitlement } from "~/server/entitlement";
 import { historyStartDay } from "~/server/history";
 import { comparableWaste } from "~/server/waste/spend";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
@@ -240,12 +240,14 @@ const listFindings: Tool = {
     const limit = parsed.data.limit ?? FINDINGS_LIMIT_DEFAULT;
     const includeUsers = parsed.data.include_users === true;
 
+    const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
     const where = and(
       eq(findings.tenantId, ctx.tenant.id),
       status
         ? eq(findings.status, status)
         : inArray(findings.status, ACTIVE_STATUSES),
       category ? eq(findings.rule, category) : undefined,
+      canRightSize ? undefined : ne(findings.rule, "right_size"),
     );
     const [rows, totals] = await Promise.all([
       db.query.findings.findMany({

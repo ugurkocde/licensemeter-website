@@ -113,6 +113,33 @@ export type WorkloadActivity = {
   copilot: string | null;
 };
 
+/**
+ * Per-user usage signals joined from Microsoft 365 reports for right-sizing.
+ * Stores counts, flags and dates only; missing or concealed rows stay null.
+ */
+export type UsageProfile = {
+  desktopActivations: number | null;
+  desktopAppUse: boolean | null;
+  appLastActivity: string | null;
+  mailboxBytes: number | null;
+  hasArchive: boolean | null;
+  recipientType: string | null;
+  /** Latest observation date across available reports (legacy fallback when per-report dates are absent). */
+  observedAt: string | null;
+  /** Per-report ISO observation dates (yyyy-mm-dd); retained unchanged when a report fails. */
+  activationsObservedAt?: string | null;
+  appUsageObservedAt?: string | null;
+  mailboxObservedAt?: string | null;
+};
+
+/** Capability groups an admin may mark as unused organization-wide for E5 -> E3 right-sizing. */
+export type RightSizeCapabilityGroup =
+  | "teams_phone"
+  | "power_bi_pro"
+  | "advanced_security"
+  | "advanced_compliance"
+  | "e5_productivity";
+
 export type SyncStep = {
   step:
     | "subscribedSkus"
@@ -122,6 +149,9 @@ export type SyncStep = {
     | "signInActivity"
     | "usageReports"
     | "copilotUsage"
+    | "activationsReport"
+    | "m365AppUsage"
+    | "mailboxUsage"
     | "adobeUsers"
     | "zoomSeats"
     | "atlassianSeats"
@@ -154,7 +184,8 @@ export type WasteRuleId =
   | "saas_orphaned"
   | "saas_inactive"
   | "overlapping_licenses"
-  | "service_plans_disabled";
+  | "service_plans_disabled"
+  | "right_size";
 
 /**
  * Connectors built on the generic SaaS framework (Adobe predates it).
@@ -248,6 +279,7 @@ export type AuditAction =
   | "export_executive_report"
   | "threshold_changed"
   | "finding_exclusions_changed"
+  | "right_size_statement_changed"
   | "findings_bulk_updated"
   | "export_pricebook_csv"
   | "prices_imported"
@@ -319,7 +351,8 @@ export type AggregateUsage = {
   totalCount: number;
 };
 
-export type SavingsReason = "license_removed" | "seats_reduced";
+export type SavingsReason =
+  "license_removed" | "seats_reduced" | "license_right_sized";
 export type ResolutionReason =
   | SavingsReason
   | "excluded"

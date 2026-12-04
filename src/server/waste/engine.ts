@@ -2,15 +2,30 @@ import { exclusionMatcher } from "~/lib/findingExclusions";
 import {
   isKnownFreeSku,
   SERVICE_PLAN_NAMES,
+  skuDefaultPriceCents,
   skuDisplayName,
 } from "~/server/graph/skuCatalog";
 import type {
   ActivitySignal,
   AggregateUsage,
+  RightSizeCapabilityGroup,
+  UsageProfile,
   UserLicense,
   WasteRuleId,
 } from "~/server/types";
 import { OVERLAP_MAP, suiteCoversSku } from "./overlap";
+import {
+  downgradePathsFrom,
+  isUnreportedMailboxType,
+  isUserMailboxType,
+  lostCapabilitiesForPath,
+  MAILBOX_HEADROOM_BYTES,
+  RIGHT_SIZE_CAPABILITY_GROUPS,
+  USAGE_MIN_ACCOUNT_AGE_DAYS,
+  USAGE_PROFILE_MAX_AGE_DAYS,
+  type DowngradePath,
+  type RightSizeTier,
+} from "./rightSize";
 
 /** Detection thresholds (days). */
 export const INACTIVE_DAYS = 90;
@@ -36,6 +51,8 @@ export type WasteUser = {
   lastActivity: Date | null;
   /** Last Copilot activity when per-user copilot data could be joined. */
   copilotLastActivity: Date | null;
+  /** Per-user activations, desktop app usage and mailbox signals for right-sizing. */
+  usageProfile?: UsageProfile | null;
   licenses: UserLicense[];
 };
 
@@ -46,6 +63,8 @@ export type WasteSku = {
   consumedUnits: number;
   /** Enabled trial seats included in prepaidEnabled; they cost nothing. */
   trialUnits?: number;
+  /** Next renewal or term date of the SKU when known. */
+  nextLifecycleAt?: Date | null;
 };
 
 export type WasteInput = {
@@ -53,6 +72,10 @@ export type WasteInput = {
   skus: WasteSku[];
   /** skuId -> monthly price in cents. */
   prices: Record<string, number>;
+  /** skuId -> price source from price_book ("custom" or "default"). */
+  priceSources?: Readonly<Record<string, "custom" | "default">>;
+  /** EUR catalog multiplier in parts per million for unowned target SKUs. */
+  currencyRatePpm?: number;
   now: Date;
   /**
    * "full": per-user activity is reliable (Entra P1 sign-ins and/or joinable usage reports).
@@ -62,6 +85,15 @@ export type WasteInput = {
    */
   activitySignal: ActivitySignal;
   previousInactivity?: ReadonlyMap<string, WasteFinding>;
+  /** Per-report availability for right-sizing on this run. */
+  rightSizeReportAvailability?: {
+    activations: boolean;
+    appUsage: boolean;
+    mailbox: boolean;
+  };
+  previousRightSize?: ReadonlyMap<string, WasteFinding>;
+  /** Capability groups the admin stated the organization does not use (E5 -> E3). */
+  rightSizeUnusedFeatures?: readonly RightSizeCapabilityGroup[];
   /** Records the per-user activity decisions that the engine reached. */
   onActivityEvaluated?: (user: WasteUser, rule: WasteRuleId) => void;
   copilotSignal: "per-user" | "aggregate" | "none";
@@ -296,6 +328,327 @@ const userDetail = (u: WasteUser, prices: Record<string, number>) => ({
   licenses: licenseDetail(u.licenses, prices),
 });
 
+const formatGb = (bytes: number): string => {
+  const gb = bytes / (1024 * 1024 * 1024);
+  return gb < 0.1 ? "<0.1 GB" : `${gb.toFixed(1)} GB`;
+};
+
+const CAPABILITY_LABEL: Record<RightSizeCapabilityGroup, string> =
+  Object.fromEntries(
+    RIGHT_SIZE_CAPABILITY_GROUPS.map((g) => [g.key, g.label]),
+  ) as Record<RightSizeCapabilityGroup, string>;
+
+type RightSizeEvidence = { kind: string; text: string };
+
+type PricedRightSize = {
+  fromPriceCents: number;
+  toPriceCents: number;
+  fromPriceSource: "custom" | "default";
+  toPriceSource: "custom" | "default" | "catalog";
+  estimate: boolean;
+  priceMissing: boolean;
+  monthlyImpactCents: number;
+  eligible: boolean;
+};
+
+/**
+ * Price a right-size move from input.prices (unit prices from price_book, not
+ * assignmentPrices). Target SKUs the tenant does not own fall back to the
+ * static catalog list estimate without writing to price_book.
+ */
+const priceRightSize = (
+  fromSkuId: string,
+  toSkuId: string,
+  partNumber: string | undefined,
+  listPrices: Record<string, number>,
+  priceSources: Readonly<Record<string, "custom" | "default">> | undefined,
+  currencyRatePpm: number,
+): PricedRightSize => {
+  const fromPriceCents = Math.max(0, listPrices[fromSkuId] ?? 0);
+  const fromPriceSource: "custom" | "default" =
+    priceSources?.[fromSkuId] ?? "default";
+  const hasTargetPrice =
+    Object.hasOwn(listPrices, toSkuId) &&
+    ((listPrices[toSkuId] ?? 0) > 0 || priceSources?.[toSkuId] === "custom");
+  const toPriceCents = hasTargetPrice
+    ? Math.max(0, listPrices[toSkuId] ?? 0)
+    : skuDefaultPriceCents(toSkuId, currencyRatePpm);
+  const toPriceSource: "custom" | "default" | "catalog" = hasTargetPrice
+    ? (priceSources?.[toSkuId] ?? "default")
+    : "catalog";
+  const estimate = fromPriceSource !== "custom" || toPriceSource !== "custom";
+  if (
+    fromPriceCents === 0 &&
+    fromPriceSource !== "custom" &&
+    !isKnownFreeSku(fromSkuId, partNumber)
+  ) {
+    return {
+      fromPriceCents: 0,
+      toPriceCents,
+      fromPriceSource,
+      toPriceSource,
+      estimate,
+      priceMissing: true,
+      monthlyImpactCents: 0,
+      eligible: true,
+    };
+  }
+  const saving = fromPriceCents - toPriceCents;
+  if (saving <= 0) {
+    return {
+      fromPriceCents,
+      toPriceCents,
+      fromPriceSource,
+      toPriceSource,
+      estimate,
+      priceMissing: false,
+      monthlyImpactCents: 0,
+      eligible: false,
+    };
+  }
+  return {
+    fromPriceCents,
+    toPriceCents,
+    fromPriceSource,
+    toPriceSource,
+    estimate,
+    priceMissing: false,
+    monthlyImpactCents: Math.max(0, saving),
+    eligible: true,
+  };
+};
+
+const isFreshObservation = (
+  dateStr: string | null | undefined,
+  now: Date,
+  maxAgeDays = USAGE_PROFILE_MAX_AGE_DAYS,
+): boolean => {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const observed = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(observed.getTime())) return false;
+  return daysBetween(observed, now) <= maxAgeDays;
+};
+
+const activationsDateOf = (profile: UsageProfile): string | null =>
+  profile.activationsObservedAt !== undefined
+    ? profile.activationsObservedAt
+    : profile.desktopActivations !== null
+      ? profile.observedAt
+      : null;
+
+const appUsageDateOf = (profile: UsageProfile): string | null =>
+  profile.appUsageObservedAt !== undefined
+    ? profile.appUsageObservedAt
+    : profile.desktopAppUse !== null || profile.appLastActivity !== null
+      ? profile.observedAt
+      : null;
+
+const mailboxDateOf = (profile: UsageProfile): string | null =>
+  profile.mailboxObservedAt !== undefined
+    ? profile.mailboxObservedAt
+    : profile.mailboxBytes !== null ||
+        profile.hasArchive !== null ||
+        profile.recipientType !== null
+      ? profile.observedAt
+      : null;
+
+const earliestIsoDay = (
+  ...dates: (string | null | undefined)[]
+): string | null => {
+  let min: string | null = null;
+  for (const d of dates) {
+    if (d && (!min || d < min)) min = d;
+  }
+  return min;
+};
+
+const hasCompatibleFreshMailbox = (
+  profile: UsageProfile | null | undefined,
+  now: Date,
+):
+  | { ok: true; recipientTypeUnreported: boolean; mailboxBytes: number }
+  | { ok: false } => {
+  if (!profile) return { ok: false };
+  if (!isFreshObservation(mailboxDateOf(profile), now)) return { ok: false };
+  if (
+    profile.mailboxBytes === null ||
+    profile.mailboxBytes >= MAILBOX_HEADROOM_BYTES
+  ) {
+    return { ok: false };
+  }
+  if (profile.hasArchive !== false) return { ok: false };
+  const recipientTypeUnreported = isUnreportedMailboxType(
+    profile.recipientType,
+  );
+  if (!recipientTypeUnreported && !isUserMailboxType(profile.recipientType)) {
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    recipientTypeUnreported,
+    mailboxBytes: profile.mailboxBytes,
+  };
+};
+
+const isUnbilledSourceAssignment = (
+  fromSkuId: string,
+  fromSku: WasteSku | undefined,
+  listPrices: Record<string, number>,
+  assignedPrices: Record<string, number>,
+): boolean => {
+  if (!fromSku) return false;
+  if (paidSeatsOf(fromSku) === 0) return true;
+  const listPrice = Math.max(0, listPrices[fromSkuId] ?? 0);
+  return listPrice > 0 && (assignedPrices[fromSkuId] ?? 0) === 0;
+};
+
+const evaluateDowngradePath = (
+  path: DowngradePath,
+  disabledSet: ReadonlySet<string>,
+  opts: {
+    now: Date;
+    usageAllowed: boolean;
+    desktopReportsAvailable: boolean;
+    mailboxAvailable: boolean;
+    usageProfile: UsageProfile | null | undefined;
+    statement: ReadonlySet<RightSizeCapabilityGroup>;
+  },
+): {
+  tier: RightSizeTier;
+  evidence: RightSizeEvidence[];
+  evidenceObservedAt?: string;
+} | null => {
+  // Proven tier: every differentiating service plan is switched off on the assignment.
+  // Paths whose target has a smaller mailbox (e.g. Office 365 E3 -> E1) also
+  // require a fresh compatible mailbox profile (< 45 GB, no archive).
+  if (
+    path.tiers.includes("proven") &&
+    path.differentiatingPlans.length > 0 &&
+    path.differentiatingPlans.every((plan) => disabledSet.has(plan))
+  ) {
+    const count = path.differentiatingPlans.length;
+    if (path.requiresMailboxCompatibility) {
+      const mailbox = hasCompatibleFreshMailbox(opts.usageProfile, opts.now);
+      if (opts.mailboxAvailable && mailbox.ok) {
+        const evidence: RightSizeEvidence[] = [
+          {
+            kind: "disabled_plans",
+            text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
+          },
+          {
+            kind: "mailbox",
+            text: `${mailbox.recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(mailbox.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+          },
+        ];
+        if (mailbox.recipientTypeUnreported) {
+          evidence.push({
+            kind: "mailbox_type",
+            text: "Mailbox type not reported by Microsoft.",
+          });
+        }
+        return {
+          tier: "proven",
+          evidence,
+          evidenceObservedAt:
+            (opts.usageProfile && mailboxDateOf(opts.usageProfile)) ??
+            undefined,
+        };
+      }
+      // Unknown, stale, or incompatible mailbox cannot qualify as proven.
+    } else {
+      return {
+        tier: "proven",
+        evidence: [
+          {
+            kind: "disabled_plans",
+            text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
+          },
+        ],
+      };
+    }
+  }
+
+  if (!opts.usageAllowed || !path.tiers.includes("usage")) return null;
+
+  if (path.usageKind === "desktop_apps") {
+    const profile = opts.usageProfile;
+    if (!opts.desktopReportsAvailable || !profile) return null;
+    const actDate = activationsDateOf(profile);
+    const appDate = appUsageDateOf(profile);
+    const mbxDate = mailboxDateOf(profile);
+    if (
+      !isFreshObservation(actDate, opts.now) ||
+      !isFreshObservation(appDate, opts.now) ||
+      !isFreshObservation(mbxDate, opts.now)
+    ) {
+      return null;
+    }
+    if (profile.desktopActivations !== 0) return null;
+    if (profile.desktopAppUse !== false) return null;
+    const mailbox = hasCompatibleFreshMailbox(profile, opts.now);
+    if (!mailbox.ok) return null;
+    const evidence: RightSizeEvidence[] = [
+      {
+        kind: "activations",
+        text: "0 desktop activations (Windows and Mac) for Microsoft 365 Apps.",
+      },
+      {
+        kind: "app_usage",
+        text: profile.appLastActivity
+          ? `No desktop app use in the last 90 days (web or mobile activity last seen ${profile.appLastActivity}).`
+          : "No desktop app use in the last 90 days.",
+      },
+      {
+        kind: "mailbox",
+        text: `${mailbox.recipientTypeUnreported ? "Mailbox" : "User mailbox"} uses ${formatGb(mailbox.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+      },
+    ];
+    if (mailbox.recipientTypeUnreported) {
+      evidence.push({
+        kind: "mailbox_type",
+        text: "Mailbox type not reported by Microsoft.",
+      });
+    }
+    return {
+      tier: "usage",
+      evidence,
+      evidenceObservedAt:
+        earliestIsoDay(actDate, appDate, mbxDate) ?? undefined,
+    };
+  }
+
+  if (path.usageKind === "e5_capabilities") {
+    const usedGroups = new Set<RightSizeCapabilityGroup>();
+    let disabledCount = 0;
+    for (const plan of path.differentiatingPlans) {
+      if (disabledSet.has(plan)) {
+        disabledCount++;
+        continue;
+      }
+      const group = path.capabilityGroups[plan];
+      if (!group || !opts.statement.has(group)) return null;
+      usedGroups.add(group);
+    }
+    const evidence: RightSizeEvidence[] = [];
+    if (usedGroups.size > 0) {
+      const labels = [...usedGroups].map((g) => CAPABILITY_LABEL[g]);
+      evidence.push({
+        kind: "tenant_statement",
+        text: `Organization statement marks ${labels.join(", ")} as unused.`,
+      });
+    }
+    if (disabledCount > 0) {
+      evidence.push({
+        kind: "disabled_plans",
+        text: `${disabledCount} of ${path.differentiatingPlans.length} differentiating service plans are disabled on this assignment.`,
+      });
+    }
+    return { tier: "usage", evidence };
+  }
+
+  return null;
+};
+
 /** Pure rule evaluation over a tenant snapshot. Persistence and diffing live in the sync layer. */
 export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   const { skus, now } = input;
@@ -321,6 +674,24 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     { users: number; byPlan: Map<string, number> }
   >();
   const partNumberOf = new Map(skus.map((s) => [s.skuId, s.skuPartNumber]));
+  const skuById = new Map(skus.map((s) => [s.skuId.toLowerCase(), s]));
+  const currencyRatePpm = input.currencyRatePpm ?? 1_000_000;
+  const unusedFeatureStatement = new Set<RightSizeCapabilityGroup>(
+    input.rightSizeUnusedFeatures ?? [],
+  );
+  const reportAvail = input.rightSizeReportAvailability ?? {
+    activations: true,
+    appUsage: true,
+    mailbox: true,
+  };
+  const desktopReportsAvailable =
+    reportAvail.activations && reportAvail.appUsage && reportAvail.mailbox;
+  const rightSizeBySourceSku = new Map<string, WasteFinding[]>();
+  const claimedSeatsBySku = new Map<string, number>();
+  const claimSkuSeat = (skuId: string) => {
+    const k = skuId.toLowerCase();
+    claimedSeatsBySku.set(k, (claimedSeatsBySku.get(k) ?? 0) + 1);
+  };
   const isExcluded = exclusionMatcher(input.exclusions ?? []);
   let hasInactivityEligibleUser = false;
 
@@ -347,6 +718,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // Rule 1: disabled account still holding licenses (offboarding leak).
     if (!u.accountEnabled) {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       findings.push({
         dedupeKey: key("disabled_account_with_license", u.graphId),
         rule: "disabled_account_with_license",
@@ -362,6 +734,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // Rule 6: licensed guest account.
     if (u.userType === "Guest") {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       findings.push({
         dedupeKey: key("licensed_guest", u.graphId),
         rule: "licensed_guest",
@@ -407,6 +780,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     // for established findings without re-evaluating their eligibility by age.
     if (neverActive || inactive) {
       if (hasCopilot) copilotSeatsCoveredByUserFindings++;
+      for (const l of u.licenses) claimSkuSeat(l.skuId);
       const monthlyImpactCents = licenseCost(u.licenses, prices);
       if (neverActive) {
         findings.push({
@@ -474,6 +848,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       }
     }
     if (redundantIds.size > 0) {
+      for (const id of redundantIds) claimSkuSeat(id);
       findings.push({
         dedupeKey: key("overlapping_licenses", u.graphId),
         rule: "overlapping_licenses",
@@ -495,6 +870,253 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           0,
         ),
       });
+    }
+
+    // Rule 9: priced right-sizing (active, non-excluded, non-overlap users).
+    // No double counting:
+    // - Removal rules (disabled, never_active, inactive_90d, licensed_guest)
+    //   win via the continues above.
+    // - Overlap users are skipped below.
+    // - Idle target seats are already counted by shelfware at the target price;
+    //   right_size adds only the delta (from - to).
+    if (redundantIds.size === 0) {
+      const usageAgeEligible =
+        u.createdDateTime !== null && ageDays >= USAGE_MIN_ACCOUNT_AGE_DAYS;
+      const recentlyActive =
+        inactiveDays !== null && inactiveDays <= inactiveThreshold;
+      const usageAllowed = fullActivity && usageAgeEligible && recentlyActive;
+      // During an activity outage the previous observation can age without
+      // any new evidence that the user stopped using the license.
+      const carryUsageAllowed =
+        usageAllowed || (carryInactivity && usageAgeEligible);
+
+      for (const license of u.licenses) {
+        const paths = downgradePathsFrom(license.skuId);
+        if (paths.length === 0) continue;
+
+        const disabledSet = new Set(
+          license.disabledPlans.map((p) => p.toLowerCase()),
+        );
+        const fromSku = skuById.get(license.skuId.toLowerCase());
+        const renewalDate =
+          fromSku?.nextLifecycleAt &&
+          Number.isFinite(fromSku.nextLifecycleAt.getTime())
+            ? fromSku.nextLifecycleAt.toISOString().slice(0, 10)
+            : undefined;
+
+        type Candidate = {
+          path: DowngradePath;
+          tier: RightSizeTier;
+          evidence: RightSizeEvidence[];
+          evidenceObservedAt?: string;
+          priced: PricedRightSize;
+        };
+        const candidates: Candidate[] = [];
+        const sourceUnbilled = isUnbilledSourceAssignment(
+          license.skuId,
+          fromSku,
+          listPrices,
+          prices,
+        );
+        if (!sourceUnbilled) {
+          for (const path of paths) {
+            const match = evaluateDowngradePath(path, disabledSet, {
+              now,
+              usageAllowed,
+              desktopReportsAvailable,
+              mailboxAvailable: reportAvail.mailbox,
+              usageProfile: u.usageProfile,
+              statement: unusedFeatureStatement,
+            });
+            if (!match) continue;
+            const priced = priceRightSize(
+              path.fromSkuId,
+              path.toSkuId,
+              partNumberOf.get(path.fromSkuId),
+              listPrices,
+              input.priceSources,
+              currencyRatePpm,
+            );
+            if (!priced.eligible) continue;
+            candidates.push({ path, ...match, priced });
+          }
+        }
+
+        const dedupeKey = key("right_size", u.graphId, license.skuId);
+        const sourceSkuId = license.skuId.toLowerCase();
+        const sourceFindings = rightSizeBySourceSku.get(sourceSkuId) ?? [];
+        if (candidates.length > 0) {
+          // Pick the cheapest qualifying target (lowest target price), breaking
+          // ties in favor of proven over usage and stable SKU id order.
+          candidates.sort(
+            (a, b) =>
+              a.priced.toPriceCents - b.priced.toPriceCents ||
+              (a.tier === "proven" ? 0 : 1) - (b.tier === "proven" ? 0 : 1) ||
+              a.path.toSkuId.localeCompare(b.path.toSkuId),
+          );
+          const best = candidates[0]!;
+          const fromName = skuDisplayName(
+            best.path.fromSkuId,
+            partNumberOf.get(best.path.fromSkuId),
+          );
+          const toName = skuDisplayName(best.path.toSkuId);
+          const targetSku = skuById.get(best.path.toSkuId.toLowerCase());
+          sourceFindings.push({
+            dedupeKey,
+            rule: "right_size",
+            graphUserId: u.graphId,
+            skuId: best.path.fromSkuId,
+            title: `Right-size ${u.displayName ?? u.upn}: ${fromName} to ${toName}`,
+            detail: {
+              upn: u.upn,
+              displayName: u.displayName,
+              fromSkuId: best.path.fromSkuId,
+              toSkuId: best.path.toSkuId,
+              fromName,
+              toName,
+              tier: best.tier,
+              usageKind: best.tier === "usage" ? best.path.usageKind : null,
+              fromPriceCents: best.priced.fromPriceCents,
+              toPriceCents: best.priced.toPriceCents,
+              fromPriceSource: best.priced.fromPriceSource,
+              toPriceSource: best.priced.toPriceSource,
+              estimate: best.priced.estimate,
+              ...(best.priced.priceMissing ? { priceMissing: true } : {}),
+              evidence: best.evidence,
+              ...(best.evidenceObservedAt
+                ? { evidenceObservedAt: best.evidenceObservedAt }
+                : {}),
+              lostCapabilities: lostCapabilitiesForPath(best.path),
+              assignedByGroup: license.assignedByGroup,
+              assignedVia: license.assignedVia ?? [license.assignedByGroup],
+              ...(targetSku !== undefined
+                ? { targetIdleSeats: idleSeatsOf(targetSku) }
+                : {}),
+              ...(best.path.caution ? { caution: best.path.caution } : {}),
+              ...(renewalDate ? { renewalDate } : {}),
+            },
+            monthlyImpactCents: best.priced.monthlyImpactCents,
+          });
+        } else if (!sourceUnbilled && carryUsageAllowed) {
+          // Report-failure carry forward: only when an unavailable report is
+          // the sole blocker. Any successful report this run that rules the
+          // user out prevents carrying the previous finding.
+          const prev = input.previousRightSize?.get(dedupeKey);
+          const prevToSkuId =
+            typeof prev?.detail.toSkuId === "string"
+              ? prev.detail.toSkuId
+              : null;
+          const carriedPath = prevToSkuId
+            ? paths.find(
+                (p) => p.toSkuId.toLowerCase() === prevToSkuId.toLowerCase(),
+              )
+            : undefined;
+          const profile = u.usageProfile;
+          const activationsPassIfAvailable =
+            !reportAvail.activations ||
+            (profile !== null &&
+              profile !== undefined &&
+              isFreshObservation(activationsDateOf(profile), now) &&
+              profile.desktopActivations === 0);
+          const appUsagePassIfAvailable =
+            !reportAvail.appUsage ||
+            (profile !== null &&
+              profile !== undefined &&
+              isFreshObservation(appUsageDateOf(profile), now) &&
+              profile.desktopAppUse === false);
+          const mailboxPassIfAvailable =
+            !reportAvail.mailbox || hasCompatibleFreshMailbox(profile, now).ok;
+          if (
+            prev?.detail.tier === "usage" &&
+            carriedPath?.usageKind === "desktop_apps" &&
+            activationsPassIfAvailable &&
+            appUsagePassIfAvailable &&
+            mailboxPassIfAvailable
+          ) {
+            const priced = priceRightSize(
+              carriedPath.fromSkuId,
+              carriedPath.toSkuId,
+              partNumberOf.get(carriedPath.fromSkuId),
+              listPrices,
+              input.priceSources,
+              currencyRatePpm,
+            );
+            if (priced.eligible) {
+              const fromName = skuDisplayName(
+                carriedPath.fromSkuId,
+                partNumberOf.get(carriedPath.fromSkuId),
+              );
+              const toName = skuDisplayName(carriedPath.toSkuId);
+              const targetSku = skuById.get(carriedPath.toSkuId.toLowerCase());
+              const observedDate =
+                typeof prev.detail.evidenceObservedAt === "string"
+                  ? prev.detail.evidenceObservedAt
+                  : null;
+              const priorEvidence: unknown[] = Array.isArray(
+                prev.detail.evidence,
+              )
+                ? (prev.detail.evidence as unknown[]).filter(
+                    (e) =>
+                      !(
+                        e &&
+                        typeof e === "object" &&
+                        (e as { kind?: unknown }).kind === "carried_forward"
+                      ),
+                  )
+                : [];
+              const carriedEvidence: unknown[] = observedDate
+                ? [
+                    ...priorEvidence,
+                    {
+                      kind: "carried_forward",
+                      text: `Usage data from ${observedDate}`,
+                    },
+                  ]
+                : priorEvidence;
+              sourceFindings.push({
+                dedupeKey,
+                rule: "right_size",
+                graphUserId: u.graphId,
+                skuId: carriedPath.fromSkuId,
+                title: `Right-size ${u.displayName ?? u.upn}: ${fromName} to ${toName}`,
+                detail: {
+                  ...prev.detail,
+                  upn: u.upn,
+                  displayName: u.displayName,
+                  fromSkuId: carriedPath.fromSkuId,
+                  toSkuId: carriedPath.toSkuId,
+                  fromName,
+                  toName,
+                  tier: "usage",
+                  usageKind: carriedPath.usageKind,
+                  carriedForward: true,
+                  evidence: carriedEvidence,
+                  ...(observedDate ? { evidenceObservedAt: observedDate } : {}),
+                  fromPriceCents: priced.fromPriceCents,
+                  toPriceCents: priced.toPriceCents,
+                  fromPriceSource: priced.fromPriceSource,
+                  toPriceSource: priced.toPriceSource,
+                  estimate: priced.estimate,
+                  priceMissing: priced.priceMissing || undefined,
+                  assignedByGroup: license.assignedByGroup,
+                  assignedVia: license.assignedVia ?? [license.assignedByGroup],
+                  targetIdleSeats:
+                    targetSku !== undefined
+                      ? idleSeatsOf(targetSku)
+                      : undefined,
+                  ...(carriedPath.caution
+                    ? { caution: carriedPath.caution }
+                    : {}),
+                  renewalDate,
+                },
+                monthlyImpactCents: priced.monthlyImpactCents,
+              });
+            }
+          }
+        }
+        if (sourceFindings.length > 0)
+          rightSizeBySourceSku.set(sourceSkuId, sourceFindings);
+      }
     }
 
     // Tally for rule 8 (service plans disabled on paid suites).
@@ -521,6 +1143,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       if (idle) {
         for (const license of copilotLicenses) {
           const { skuId } = license;
+          claimSkuSeat(skuId);
           findings.push({
             dedupeKey: key("copilot_unused", u.graphId, skuId),
             rule: "copilot_unused",
@@ -538,6 +1161,32 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         }
       }
     }
+  }
+
+  // Without per-assignment billing data, allocate the remaining paid-seat
+  // budget across both live and carried recommendations for the same source SKU
+  // after other per-user findings have claimed seats on that SKU.
+  for (const [skuId, sourceFindings] of rightSizeBySourceSku) {
+    const sourceSku = skuById.get(skuId);
+    const remainingPaidSeats = sourceSku
+      ? Math.max(
+          0,
+          paidSeatsOf(sourceSku) - (claimedSeatsBySku.get(skuId) ?? 0),
+        )
+      : sourceFindings.length;
+    const selected =
+      sourceFindings.length <= remainingPaidSeats
+        ? sourceFindings
+        : sourceFindings
+            .sort(
+              (a, b) =>
+                Number(b.detail.tier === "proven") -
+                  Number(a.detail.tier === "proven") ||
+                b.monthlyImpactCents - a.monthlyImpactCents ||
+                (a.graphUserId ?? "").localeCompare(b.graphUserId ?? ""),
+            )
+            .slice(0, remainingPaidSeats);
+    for (const finding of selected) findings.push(finding);
   }
 
   // Rule 4: shelfware, paid seats nobody is assigned to. Trial seats are
@@ -582,6 +1231,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         users,
       }));
     const planNames = topPlans.map((p) => p.name).join(", ");
+    const hasRightSize = rightSizeBySourceSku.has(skuId.toLowerCase());
     findings.push({
       dedupeKey: key("service_plans_disabled", "aggregate", skuId),
       rule: "service_plans_disabled",
@@ -593,7 +1243,9 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         skuId,
         usersWithDisabledPlans: count,
         topDisabledPlans: topPlans,
-        hint: `If these users do not need ${planNames}, a smaller SKU may fit them.`,
+        hint: hasRightSize
+          ? `See Right-size findings for priced downgrade recommendations on ${skuDisplayName(skuId)}.`
+          : `If these users do not need ${planNames}, a smaller SKU may fit them.`,
       },
       monthlyImpactCents: 0,
     });

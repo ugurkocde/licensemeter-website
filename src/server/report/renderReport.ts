@@ -31,7 +31,9 @@ export type WasteReportPdf = {
 export const renderWasteReportPdf = async (
   tenantId: string,
   branding: ReportBranding | null = null,
+  options: { includeRightSizeDetails?: boolean } = {},
 ): Promise<WasteReportPdf> => {
+  const includeRightSizeDetails = options.includeRightSizeDetails ?? false;
   const tenant = await db.query.tenants.findFirst({
     where: eq(tenants.id, tenantId),
   });
@@ -84,13 +86,18 @@ export const renderWasteReportPdf = async (
           capAdjustment < 0
             ? `${fmtMoney(capAdjustment, currency)}/mo`
             : undefined,
-        topFindings: open.slice(0, 12).map((f) => ({
-          title: f.title,
-          impact:
-            f.monthlyImpactCents > 0
-              ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
-              : "-",
-        })),
+        topFindings: (includeRightSizeDetails
+          ? open
+          : open.filter((f) => f.rule !== "right_size")
+        )
+          .slice(0, 12)
+          .map((f) => ({
+            title: f.title,
+            impact:
+              f.monthlyImpactCents > 0
+                ? `${fmtMoney(f.monthlyImpactCents, currency)}/mo`
+                : "-",
+          })),
       },
     }),
   );

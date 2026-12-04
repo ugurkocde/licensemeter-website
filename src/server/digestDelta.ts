@@ -1,4 +1,4 @@
-import type { FindingStatus } from "~/server/types";
+import type { FindingStatus, WasteRuleId } from "~/server/types";
 import { isValidIsoDate } from "~/lib/isoDate";
 
 /**
@@ -13,6 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DELTA_WINDOW_MS = 7 * DAY_MS;
 
 export type DeltaFindingRow = {
+  rule?: WasteRuleId;
   status: FindingStatus;
   firstSeenAt: Date;
   resolvedAt: Date | null;
@@ -23,6 +24,12 @@ export type DigestDelta = {
   /** Findings that first appeared within the window and are still open/acknowledged. */
   newCount: number;
   newCents: number;
+  /**
+   * Right-sizing findings first seen within one day of the workspace's first
+   * non-null right-size snapshot, reported separately rather than as new waste.
+   */
+  newlyIncludedRightSizeCount: number;
+  newlyIncludedRightSizeCents: number;
   /** Findings resolved within the window. */
   resolvedCount: number;
   resolvedCents: number;
@@ -30,6 +37,15 @@ export type DigestDelta = {
 
 const withinWindow = (t: Date, now: Date): boolean =>
   now.getTime() - t.getTime() <= DELTA_WINDOW_MS;
+
+const isRightSizeLaunchFinding = (
+  row: DeltaFindingRow,
+  firstRightSizeSnapshotAt: Date | null | undefined,
+): boolean =>
+  row.rule === "right_size" &&
+  firstRightSizeSnapshotAt != null &&
+  Math.abs(row.firstSeenAt.getTime() - firstRightSizeSnapshotAt.getTime()) <=
+    DAY_MS;
 
 /**
  * 7-day delta over finding rows (boundary inclusive: exactly 7 days old still
@@ -42,10 +58,13 @@ const withinWindow = (t: Date, now: Date): boolean =>
 export const computeDigestDelta = (
   rows: DeltaFindingRow[],
   now: Date,
+  options?: { firstRightSizeSnapshotAt?: Date | null },
 ): DigestDelta => {
   const delta: DigestDelta = {
     newCount: 0,
     newCents: 0,
+    newlyIncludedRightSizeCount: 0,
+    newlyIncludedRightSizeCents: 0,
     resolvedCount: 0,
     resolvedCents: 0,
   };
@@ -54,8 +73,13 @@ export const computeDigestDelta = (
       (row.status === "open" || row.status === "acknowledged") &&
       withinWindow(row.firstSeenAt, now)
     ) {
-      delta.newCount++;
-      delta.newCents += row.monthlyImpactCents;
+      if (isRightSizeLaunchFinding(row, options?.firstRightSizeSnapshotAt)) {
+        delta.newlyIncludedRightSizeCount++;
+        delta.newlyIncludedRightSizeCents += row.monthlyImpactCents;
+      } else {
+        delta.newCount++;
+        delta.newCents += row.monthlyImpactCents;
+      }
     } else if (
       row.status === "resolved" &&
       row.resolvedAt &&

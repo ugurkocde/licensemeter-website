@@ -72,6 +72,11 @@ export const RULE_META: Record<
     short: "Plans off",
     badgeClass: "bg-slate-soft text-slate-ink",
   },
+  right_size: {
+    label: "Smaller license fits",
+    short: "Right-size",
+    badgeClass: "bg-teal-soft text-teal-ink",
+  },
 };
 
 export const ALL_RULES = Object.keys(RULE_META) as WasteRuleId[];

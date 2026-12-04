@@ -6,6 +6,9 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   users: "Directory users",
   usageReports: "Microsoft usage reports",
   copilotUsage: "Copilot usage",
+  activationsReport: "Microsoft 365 activations",
+  m365AppUsage: "Microsoft 365 app usage",
+  mailboxUsage: "Mailbox usage",
   adobeUsers: "Adobe users",
   githubSeats: "GitHub Copilot seats",
   wasteAnalysis: "Waste analysis",
@@ -57,6 +60,8 @@ const ACTION_LABELS: Record<string, string> = {
   domain_join_mode_changed: "Who can join changed",
   threshold_changed: "Inactivity threshold changed",
   finding_exclusions_changed: "Finding exclusions changed",
+  right_size_statement_changed:
+    "Unused Microsoft 365 features statement changed",
   currency_changed: "Reporting currency changed",
   renewal_created: "Renewal created",
   renewal_updated: "Renewal updated",

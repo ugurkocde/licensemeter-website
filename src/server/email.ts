@@ -367,6 +367,8 @@ export const digestHtml = (args: {
     resolvedCount: number;
     resolvedImpact: string;
   };
+  /** Pre-composed line for right-sizing findings introduced on launch day. */
+  newlyIncludedLine?: string;
   /** Pre-composed renewal-window line; omitted when no renewal is near. */
   renewalLine?: string;
   /** Pre-composed AI API spend line; omitted when no spend rows exist. */
@@ -380,6 +382,7 @@ export const digestHtml = (args: {
     title: `License waste: ${args.tenantName}`,
     body: `${emailHeading(`License waste: ${escapeHtml(args.tenantName)}`)}
 ${args.delta ? deltaBlock(args.delta) : ""}
+${args.newlyIncludedLine ? lineBlock(args.newlyIncludedLine) : ""}
 ${args.aiSpendLine ? lineBlock(args.aiSpendLine) : ""}
 ${totalsBlock(args)}
 ${emailRows(args.topFindings.map((f) => ({ label: f.title, value: `${f.impact}/mo` })))}

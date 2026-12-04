@@ -56,6 +56,7 @@ export type LicenseCheck = ReclaimLicense & {
 
 export type BlockReason =
   | "rule"
+  | "right_size"
   | "closed"
   | "excluded"
   | "user_missing"
@@ -66,6 +67,8 @@ export type BlockReason =
 
 export const BLOCK_REASONS: Record<BlockReason, string> = {
   rule: "Not a per-user Microsoft 365 license finding. Fix it in Microsoft 365 or with the PowerShell script.",
+  right_size:
+    "Right-sizing is a license swap. Change it in Microsoft 365 or at renewal.",
   closed: "This finding is no longer open.",
   excluded: "The user matches a finding exclusion in Settings.",
   user_missing: "The user is no longer in the directory.",
@@ -131,6 +134,10 @@ export function planReclaim(input: {
   const rejected: ReclaimPlan["rejected"] = [];
   const byUser = new Map<string, ReclaimFinding[]>();
   for (const f of input.findings) {
+    if (f.rule === "right_size") {
+      rejected.push({ findingId: f.id, reason: "right_size" });
+      continue;
+    }
     if (!RECLAIM_RULES.includes(f.rule) || !f.graphUserId) {
       rejected.push({ findingId: f.id, reason: "rule" });
       continue;

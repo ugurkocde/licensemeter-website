@@ -21,6 +21,13 @@ type RemediationDetail = {
   skuPartNumber?: string;
   redundantSkuIds?: string[];
   provider?: string;
+  fromSkuId?: string;
+  toSkuId?: string;
+  fromName?: string;
+  toName?: string;
+  assignedByGroup?: string | null;
+  assignedVia?: (string | null)[];
+  caution?: string;
 };
 
 const RULE_HEADERS: Record<string, string> = {
@@ -37,6 +44,7 @@ const RULE_HEADERS: Record<string, string> = {
   saas_inactive: "Connected app seats inactive past the threshold",
   overlapping_licenses: "Suite + standalone double-pay",
   service_plans_disabled: "Paid suites with disabled service plans",
+  right_size: "Smaller Microsoft 365 license fits",
 };
 
 /**
@@ -83,7 +91,7 @@ export const generateRemediationScript = (
     "# Review every line before running. Requires the Microsoft Graph PowerShell SDK",
     "# and a role allowed to manage licenses (e.g. License Administrator).",
     "#",
-    "# Connect-MgGraph -Scopes 'User.ReadWrite.All'",
+    "# Connect-MgGraph -Scopes 'User.ReadWrite.All', 'LicenseAssignment.Read.All'",
     "",
   ];
 
@@ -135,6 +143,58 @@ export const generateRemediationScript = (
           `#   PowerShell cannot manage ${provider || "third-party"} seats.`,
           "",
         );
+        continue;
+      }
+
+      if (rule === "right_size") {
+        if (!detail.upn) continue;
+        const upn = oneLine(detail.upn).replaceAll("'", "''");
+        const fromSkuId =
+          typeof detail.fromSkuId === "string"
+            ? detail.fromSkuId
+            : (f.skuId ?? "");
+        const toSkuId =
+          typeof detail.toSkuId === "string" ? detail.toSkuId : "";
+        const fromName = oneLine(
+          detail.fromName ??
+            (fromSkuId ? skuDisplayName(fromSkuId) : "source license"),
+        );
+        const toName = oneLine(
+          detail.toName ??
+            (toSkuId ? skuDisplayName(toSkuId) : "smaller license"),
+        );
+        lines.push(`# ${oneLine(f.title)}`);
+        lines.push(
+          `#   Admin center: Microsoft 365 admin center > Users > Active users > ${upn} > Licenses and apps: switch from ${fromName} to ${toName}.`,
+        );
+        if (detail.caution) {
+          lines.push(`#   CAUTION: ${oneLine(detail.caution)}`);
+        }
+        const paths = detail.assignedVia ?? [detail.assignedByGroup ?? null];
+        const groups = paths.filter((g): g is string => typeof g === "string");
+        if (groups.length > 0) {
+          for (const group of groups) {
+            lines.push(
+              `#   ${fromName} is assigned through group ${oneLine(group)}. After review, move ${upn} to a group that assigns ${toName} in Microsoft Entra.`,
+              `#   Only change the group's license after checking every affected member.`,
+            );
+          }
+        } else if (
+          SKU_ID_PATTERN.test(fromSkuId) &&
+          SKU_ID_PATTERN.test(toSkuId)
+        ) {
+          lines.push(
+            `try {`,
+            `  $targetPlans = (Get-MgSubscribedSku -ErrorAction Stop | Where-Object SkuId -eq '${toSkuId}').ServicePlans.ServicePlanId`,
+            `  $prevDisabled = (Get-MgUserLicenseDetail -UserId '${upn}' -ErrorAction Stop | Where-Object SkuId -eq '${fromSkuId}').ServicePlans | Where-Object ProvisioningStatus -eq 'Disabled' | Select-Object -ExpandProperty ServicePlanId`,
+            `  $keepDisabled = @($prevDisabled | Where-Object { $targetPlans -contains $_ })`,
+            `  Set-MgUserLicense -UserId '${upn}' -AddLicenses @(@{ SkuId = '${toSkuId}'; DisabledPlans = $keepDisabled }) -RemoveLicenses @('${fromSkuId}') -ErrorAction Stop`,
+            `} catch {`,
+            `  Write-Warning ('Skipping ${upn}: ' + $_.Exception.Message)`,
+            `}`,
+          );
+        }
+        lines.push("");
         continue;
       }
 

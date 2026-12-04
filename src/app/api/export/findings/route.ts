@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { apiAccess } from "~/server/access";
@@ -7,6 +7,7 @@ import { centsToDecimal, csvResponse, toCsv } from "~/server/csv";
 import { db } from "~/server/db";
 import { findings } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
+import { hasFeature } from "~/server/entitlement";
 
 export const GET = async () => {
   const ctx = await apiAccess("viewer");
@@ -14,8 +15,12 @@ export const GET = async () => {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   return withTenant(db, ctx.tenant.id, async () => {
+    const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
     const rows = await db.query.findings.findMany({
-      where: eq(findings.tenantId, ctx.tenant.id),
+      where: and(
+        eq(findings.tenantId, ctx.tenant.id),
+        canRightSize ? undefined : ne(findings.rule, "right_size"),
+      ),
       orderBy: desc(findings.monthlyImpactCents),
     });
 

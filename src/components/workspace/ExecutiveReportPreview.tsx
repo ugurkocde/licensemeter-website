@@ -12,6 +12,7 @@ import {
   perYear,
   renewalsTotal,
   seatCount,
+  trendComparisonNote,
   trendMax,
 } from "~/server/report/executiveFormat";
 import type { ExecutiveSummary } from "~/server/report/executiveSummary";
@@ -262,6 +263,11 @@ export function ExecutiveReportPreview({
               </span>
             )}
           </div>
+          {summary.trendComparison && (
+            <p className="text-ink-faint mt-1.5 text-xs">
+              {trendComparisonNote(summary.trendComparison, currency)}
+            </p>
+          )}
         </Section>
 
         <Section title="Open waste by rule">
