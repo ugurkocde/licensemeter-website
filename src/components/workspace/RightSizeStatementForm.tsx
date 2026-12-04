@@ -28,6 +28,9 @@ export const RightSizeStatementForm = ({
   const [selected, setSelected] = useState<RightSizeCapabilityGroup[]>([
     ...value,
   ]);
+  const [userOpened, setUserOpened] = useState<
+    Partial<Record<RightSizeCapabilityGroup, boolean>>
+  >({});
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
@@ -88,6 +91,7 @@ export const RightSizeStatementForm = ({
         {RIGHT_SIZE_CAPABILITY_GROUPS.map((group) => {
           const checked = selected.includes(group.key);
           const plans = RIGHT_SIZE_CAPABILITY_GROUP_PLANS[group.key];
+          const open = checked || Boolean(userOpened[group.key]);
           return (
             <div
               key={group.key}
@@ -116,8 +120,28 @@ export const RightSizeStatementForm = ({
                   </span>
                 </span>
               </label>
-              <details className="mt-1.5 pl-7">
-                <summary className="text-ink-faint hover:text-ink inline-flex min-h-8 cursor-pointer items-center text-xs font-medium underline-offset-4 hover:underline">
+              <details
+                className="mt-1.5 pl-7"
+                open={open}
+                onToggle={(e) => {
+                  const isOpen = e.currentTarget.open;
+                  if (checked) {
+                    if (!isOpen) e.currentTarget.open = true;
+                    return;
+                  }
+                  setUserOpened((prev) =>
+                    prev[group.key] === isOpen
+                      ? prev
+                      : { ...prev, [group.key]: isOpen },
+                  );
+                }}
+              >
+                <summary
+                  onClick={(e) => {
+                    if (checked) e.preventDefault();
+                  }}
+                  className="text-ink-faint hover:text-ink inline-flex min-h-8 cursor-pointer items-center text-xs font-medium underline-offset-4 hover:underline"
+                >
                   Covers {plans.length} {plans.length === 1 ? "plan" : "plans"}
                 </summary>
                 <ul className="text-ink-soft mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-relaxed">

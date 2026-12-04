@@ -1,4 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("~/server/actions", () => ({
+  setRightSizeUnusedFeatures: vi.fn(),
+}));
+
+import { RightSizeStatementForm } from "~/components/workspace/RightSizeStatementForm";
 
 import {
   SERVICE_PLAN_NAMES,
@@ -1637,5 +1648,38 @@ describe("analyzeWaste right_size rule", () => {
     expect(
       RIGHT_SIZE_CAPABILITY_GROUP_PLANS.e5_productivity.map((p) => p.name),
     ).toContain(SERVICE_PLAN_NAMES["a6520331-d7d4-4276-95f5-15c0933bc757"]);
+  });
+
+  it("renders the covered plans list open for checked groups and closed for unchecked groups", () => {
+    const detailsTagFor = (html: string, key: string): string => {
+      const marker = `value="${key}"`;
+      const at = html.indexOf(marker);
+      expect(at).toBeGreaterThanOrEqual(0);
+      const start = html.indexOf("<details", at);
+      expect(start).toBeGreaterThan(at);
+      return html.slice(start, html.indexOf(">", start) + 1);
+    };
+
+    const withOneChecked = renderToStaticMarkup(
+      createElement(RightSizeStatementForm, { value: ["e5_productivity"] }),
+    );
+    expect(detailsTagFor(withOneChecked, "e5_productivity")).toMatch(
+      /\bopen(?:="")?(?=[\s>])/,
+    );
+    for (const key of RIGHT_SIZE_CAPABILITY_KEYS) {
+      if (key === "e5_productivity") continue;
+      expect(detailsTagFor(withOneChecked, key)).not.toMatch(
+        /\bopen(?:="")?(?=[\s>])/,
+      );
+    }
+
+    const withNoneChecked = renderToStaticMarkup(
+      createElement(RightSizeStatementForm, { value: [] }),
+    );
+    for (const key of RIGHT_SIZE_CAPABILITY_KEYS) {
+      expect(detailsTagFor(withNoneChecked, key)).not.toMatch(
+        /\bopen(?:="")?(?=[\s>])/,
+      );
+    }
   });
 });
