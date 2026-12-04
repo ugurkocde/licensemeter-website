@@ -1,4 +1,12 @@
-import type { ActiveUserDetailReport } from "./types";
+import type {
+  ActivationReportRow,
+  ActivationsReport,
+  ActiveUserDetailReport,
+  M365AppUsageReport,
+  M365AppUsageRow,
+  MailboxUsageReport,
+  MailboxUsageRow,
+} from "./types";
 
 /**
  * Minimal CSV parser for Microsoft Graph usage report downloads.
@@ -106,5 +114,114 @@ export const parseActiveUserDetail = (
         ),
         teamsLastActivityDate: reportDate(r["Teams Last Activity Date"]),
       })),
+  };
+};
+
+const refreshDateOf = (records: Record<string, string>[]): string | null =>
+  records
+    .map((r) => r["Report Refresh Date"]?.trim())
+    .find((date) => date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ?? null;
+
+const reportBool = (value: string | undefined): boolean | null => {
+  const v = value?.trim().toLowerCase();
+  if (!v) return null;
+  if (v === "yes" || v === "true" || v === "1") return true;
+  if (v === "no" || v === "false" || v === "0") return false;
+  return null;
+};
+
+const reportNonNegInt = (value: string | undefined): number | null => {
+  const v = value?.trim();
+  if (!v || !/^\d+$/.test(v)) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+};
+
+/** Parse getOffice365ActivationsUserDetail CSV into per-product activation rows. */
+export const parseActivationsUserDetail = (
+  body: ArrayBuffer,
+): ActivationsReport => {
+  const csv = parseCsv(new TextDecoder().decode(body));
+  const hasHeader = csv[0]?.includes("User Principal Name") ?? false;
+  const records = hasHeader ? recordsFromRows(csv) : [];
+  const rows: ActivationReportRow[] = records
+    .filter((r) => r["User Principal Name"]?.trim())
+    .map((r) => ({
+      userPrincipalName: r["User Principal Name"]!.trim(),
+      productType: r["Product Type"]?.trim() ?? "",
+      windows: reportNonNegInt(r.Windows) ?? 0,
+      mac: reportNonNegInt(r.Mac) ?? 0,
+      activatedOnSharedComputer:
+        reportBool(r["Activated On Shared Computer"]) === true,
+    }));
+  return {
+    hasHeader,
+    dataRowCount: records.length,
+    reportRefreshDate: refreshDateOf(records),
+    rows,
+  };
+};
+
+/** Parse getM365AppUserDetail(period='D90') CSV into per-user desktop-app flags. */
+export const parseM365AppUserDetail = (
+  body: ArrayBuffer,
+): M365AppUsageReport => {
+  const csv = parseCsv(new TextDecoder().decode(body));
+  const header = csv[0] ?? [];
+  const hasHeader = header.includes("User Principal Name");
+  const records = hasHeader ? recordsFromRows(csv) : [];
+  const desktopAppColumns = header.filter(
+    (col) => /\(Windows\)$/i.test(col) || /\(Mac\)$/i.test(col),
+  );
+  const rows: M365AppUsageRow[] = records
+    .filter((r) => r["User Principal Name"]?.trim())
+    .map((r) => {
+      const windows = reportBool(r.Windows);
+      const mac = reportBool(r.Mac);
+      const appDesktopFlags = desktopAppColumns.map((col) =>
+        reportBool(r[col]),
+      );
+      const anyDesktop =
+        windows === true ||
+        mac === true ||
+        appDesktopFlags.some((flag) => flag === true);
+      const confirmedNone = windows === false && mac === false && !anyDesktop;
+      return {
+        userPrincipalName: r["User Principal Name"]!.trim(),
+        desktopAppUse: anyDesktop ? true : confirmedNone ? false : null,
+        lastActivityDate: reportDate(r["Last Activity Date"]),
+      };
+    });
+  return {
+    hasHeader,
+    dataRowCount: records.length,
+    reportRefreshDate: refreshDateOf(records),
+    rows,
+  };
+};
+
+/** Parse getMailboxUsageDetail(period='D7') CSV into per-user mailbox metadata. */
+export const parseMailboxUsageDetail = (
+  body: ArrayBuffer,
+): MailboxUsageReport => {
+  const csv = parseCsv(new TextDecoder().decode(body));
+  const hasHeader = csv[0]?.includes("User Principal Name") ?? false;
+  const records = hasHeader ? recordsFromRows(csv) : [];
+  const rows: MailboxUsageRow[] = records
+    .filter((r) => r["User Principal Name"]?.trim())
+    .map((r) => {
+      const recipient = r["Recipient Type"]?.trim();
+      return {
+        userPrincipalName: r["User Principal Name"]!.trim(),
+        storageUsedBytes: reportNonNegInt(r["Storage Used (Byte)"]),
+        hasArchive: reportBool(r["Has Archive"]),
+        recipientType: recipient && recipient.length > 0 ? recipient : null,
+      };
+    });
+  return {
+    hasHeader,
+    dataRowCount: records.length,
+    reportRefreshDate: refreshDateOf(records),
+    rows,
   };
 };

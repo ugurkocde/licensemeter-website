@@ -1,6 +1,9 @@
 import type {
+  ActivationReportRow,
   CopilotUsageRow,
   GraphUser,
+  M365AppUsageRow,
+  MailboxUsageRow,
   UsageReportRow,
 } from "~/server/graph/types";
 import { isConcealedUpn } from "~/server/graph/types";
@@ -11,7 +14,11 @@ import {
   type WasteInput,
   type WasteUser,
 } from "~/server/waste/engine";
-import type { AggregateUsage, WorkloadActivity } from "~/server/types";
+import type {
+  AggregateUsage,
+  UsageProfile,
+  WorkloadActivity,
+} from "~/server/types";
 
 const maxDate = (...dates: (Date | null)[]): Date | null =>
   dates.reduce<Date | null>(
@@ -44,6 +51,7 @@ export type JoinedUser = WasteUser & {
   lastInteractiveSignIn: Date | null;
   lastNonInteractiveSignIn: Date | null;
   workloadActivity: WorkloadActivity;
+  usageProfile: UsageProfile | null;
 };
 
 type StoredActivity = {
@@ -61,6 +69,16 @@ export type JoinResult = {
   copilotAggregate?: AggregateUsage;
 };
 
+const isM365AppsProduct = (productType: string): boolean => {
+  const value = productType.trim();
+  return (
+    value === "" ||
+    /microsoft 365 apps|office 365 (proplus|business|enterprise)|apps for (enterprise|business)/i.test(
+      value,
+    )
+  );
+};
+
 /**
  * Merges directory users with usage/copilot report rows into the engine's
  * input shape, deciding which signals are usable:
@@ -72,8 +90,14 @@ export const joinSignals = (args: {
   graphUsers: GraphUser[];
   usageRows: UsageReportRow[];
   copilotRows: CopilotUsageRow[];
+  activationRows?: ActivationReportRow[];
+  appUsageRows?: M365AppUsageRow[];
+  mailboxRows?: MailboxUsageRow[];
   hasP1: boolean;
   previousActivity?: ReadonlyMap<string, StoredActivity>;
+  /** Stored profiles preserved when right-sizing reports failed to load. */
+  previousUsageProfiles?: ReadonlyMap<string, UsageProfile | null>;
+  now?: Date;
   /**
    * The usage report failed or came back without usable rows for a tenant
    * that had report coverage before. Passed explicitly: the stored directory
@@ -81,11 +105,31 @@ export const joinSignals = (args: {
    */
   reportUnavailable?: boolean;
 }): JoinResult => {
-  const { graphUsers, usageRows, copilotRows, hasP1 } = args;
+  const {
+    graphUsers,
+    usageRows,
+    copilotRows,
+    activationRows = [],
+    appUsageRows = [],
+    mailboxRows = [],
+    hasP1,
+  } = args;
 
+  const activationsConcealed = activationRows.some((r) =>
+    isConcealedUpn(r.userPrincipalName),
+  );
+  const appUsageConcealed = appUsageRows.some((r) =>
+    isConcealedUpn(r.userPrincipalName),
+  );
+  const mailboxConcealed = mailboxRows.some((r) =>
+    isConcealedUpn(r.userPrincipalName),
+  );
   const concealed =
     usageRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
-    copilotRows.some((r) => isConcealedUpn(r.userPrincipalName));
+    copilotRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
+    activationsConcealed ||
+    appUsageConcealed ||
+    mailboxConcealed;
 
   const usageByUpn = new Map(
     usageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
@@ -93,11 +137,52 @@ export const joinSignals = (args: {
   const copilotByUpn = new Map(
     copilotRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
   );
+  const activationsByUpn = new Map<string, number>();
+  if (!concealed && !activationsConcealed) {
+    for (const row of activationRows) {
+      if (!isM365AppsProduct(row.productType)) continue;
+      const key = row.userPrincipalName.toLowerCase();
+      const count =
+        row.windows +
+        row.mac +
+        (row.activatedOnSharedComputer && row.windows === 0 && row.mac === 0
+          ? 1
+          : 0);
+      activationsByUpn.set(key, (activationsByUpn.get(key) ?? 0) + count);
+    }
+  }
+  const appUsageByUpn =
+    !concealed && !appUsageConcealed
+      ? new Map(appUsageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
+      : new Map<string, M365AppUsageRow>();
+  const mailboxByUpn =
+    !concealed && !mailboxConcealed
+      ? new Map(mailboxRows.map((r) => [r.userPrincipalName.toLowerCase(), r]))
+      : new Map<string, MailboxUsageRow>();
+  const observedAt = (args.now ?? new Date()).toISOString().slice(0, 10);
 
   const users: JoinedUser[] = graphUsers.map((g) => {
     const upnKey = g.userPrincipalName.toLowerCase();
     const usage = concealed ? undefined : usageByUpn.get(upnKey);
     const copilot = concealed ? undefined : copilotByUpn.get(upnKey);
+    const desktopActivations = activationsByUpn.get(upnKey);
+    const appUsage = appUsageByUpn.get(upnKey);
+    const mailbox = mailboxByUpn.get(upnKey);
+    const hasFreshProfile =
+      desktopActivations !== undefined ||
+      appUsage !== undefined ||
+      mailbox !== undefined;
+    const usageProfile: UsageProfile | null = hasFreshProfile
+      ? {
+          desktopActivations: desktopActivations ?? null,
+          desktopAppUse: appUsage?.desktopAppUse ?? null,
+          appLastActivity: appUsage?.lastActivityDate ?? null,
+          mailboxBytes: mailbox?.storageUsedBytes ?? null,
+          hasArchive: mailbox?.hasArchive ?? null,
+          recipientType: mailbox?.recipientType ?? null,
+          observedAt,
+        }
+      : (args.previousUsageProfiles?.get(g.id) ?? null);
 
     const previous = args.previousActivity?.get(g.id);
     const storedWorkloads = previous?.workloadActivity;
@@ -157,6 +242,7 @@ export const joinSignals = (args: {
       lastInteractiveSignIn,
       lastNonInteractiveSignIn,
       workloadActivity,
+      usageProfile,
     };
   });
 

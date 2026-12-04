@@ -61,11 +61,14 @@ import {
   GraphHttpError,
   isConcealedUpn,
   PremiumLicenseRequiredError,
+  type ActivationReportRow,
   type ActiveUserDetailReport,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
   type GraphUser,
+  type M365AppUsageRow,
+  type MailboxUsageRow,
   type UsageReportRow,
 } from "~/server/graph/types";
 import { emailEnabled } from "~/server/email";
@@ -98,6 +101,7 @@ import type {
   ActivitySignal,
   SyncRunStatus,
   SyncStep,
+  UsageProfile,
   WasteRuleId,
 } from "~/server/types";
 import {
@@ -174,19 +178,48 @@ const analyzeWasteWithCoverage = async (
   input: WasteInput,
   database = db,
 ) => {
-  if (input.activitySignal !== "unknown") return analyzeWaste(input);
+  const needInactivity = input.activitySignal === "unknown";
+  const needRightSize =
+    input.rightSizeReportsUnavailable === true &&
+    input.activitySignal === "full";
+  if (!needInactivity && !needRightSize) return analyzeWaste(input);
+  const rulesToLoad: WasteRuleId[] = [
+    ...(needInactivity ? INACTIVITY_RULES : []),
+    ...(needRightSize ? (["right_size"] as const) : []),
+  ];
   const previous = await database.query.findings.findMany({
     where: and(
       eq(findings.tenantId, tenantId),
-      inArray(findings.rule, INACTIVITY_RULES),
+      inArray(findings.rule, rulesToLoad),
       inArray(findings.status, ["open", "acknowledged"]),
     ),
   });
-  const previousInactivity = new Map(previous.map((f) => [f.dedupeKey, f]));
-  const current = analyzeWaste({ ...input, previousInactivity });
+  const previousInactivity = needInactivity
+    ? new Map(
+        previous
+          .filter((f) => INACTIVITY_RULES.includes(f.rule))
+          .map((f) => [f.dedupeKey, f]),
+      )
+    : undefined;
+  const previousRightSize = needRightSize
+    ? new Map(
+        previous
+          .filter((f) => f.rule === "right_size")
+          .map((f) => [f.dedupeKey, f]),
+      )
+    : undefined;
+  const current = analyzeWaste({
+    ...input,
+    previousInactivity,
+    previousRightSize,
+  });
   // An empty directory response leaves the stored directory in place.
-  return input.users.length === 0
-    ? current.concat(previous.filter((f) => f.graphUserId !== null))
+  return needInactivity && input.users.length === 0
+    ? current.concat(
+        previous.filter(
+          (f) => INACTIVITY_RULES.includes(f.rule) && f.graphUserId !== null,
+        ),
+      )
     : current;
 };
 
@@ -201,6 +234,9 @@ const MICROSOFT_STEPS = [
   "users",
   "usageReports",
   "copilotUsage",
+  "activationsReport",
+  "m365AppUsage",
+  "mailboxUsage",
 ] as const satisfies readonly SyncStep["step"][];
 
 export type SyncResult =
@@ -439,6 +475,11 @@ export const runSync = async (
         >
       | undefined;
     let copilotRows: CopilotUsageRow[] = [];
+    let activationRows: ActivationReportRow[] = [];
+    let appUsageRows: M365AppUsageRow[] = [];
+    let mailboxRows: MailboxUsageRow[] = [];
+    let rightSizeReportsUnavailable = false;
+    let previousUsageProfiles: Map<string, UsageProfile | null> | undefined;
 
     if (!client) {
       for (const step of MICROSOFT_STEPS) {
@@ -692,6 +733,100 @@ export const runSync = async (
           durationMs: since(started),
         });
       }
+
+      started = Date.now();
+      if (!client.getOffice365ActivationsUserDetail) {
+        record({
+          step: "activationsReport",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          const activations = await client.getOffice365ActivationsUserDetail();
+          activationRows = activations.rows;
+          record({
+            step: "activationsReport",
+            status: "ok",
+            count: activationRows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          rightSizeReportsUnavailable = true;
+          record({
+            step: "activationsReport",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      started = Date.now();
+      if (!client.getM365AppUserDetail) {
+        record({
+          step: "m365AppUsage",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          const appUsage = await client.getM365AppUserDetail("D90");
+          appUsageRows = appUsage.rows;
+          record({
+            step: "m365AppUsage",
+            status: "ok",
+            count: appUsageRows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          rightSizeReportsUnavailable = true;
+          record({
+            step: "m365AppUsage",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      started = Date.now();
+      if (!client.getMailboxUsageDetail) {
+        record({
+          step: "mailboxUsage",
+          status: "skipped",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          const mailbox = await client.getMailboxUsageDetail("D7");
+          mailboxRows = mailbox.rows;
+          record({
+            step: "mailboxUsage",
+            status: "ok",
+            count: mailboxRows.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          rightSizeReportsUnavailable = true;
+          record({
+            step: "mailboxUsage",
+            status: "warning",
+            message: errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      if (rightSizeReportsUnavailable) {
+        const storedProfiles = await db.query.tenantUsers.findMany({
+          where: eq(tenantUsers.tenantId, tenantId),
+          columns: { graphId: true, usageProfile: true },
+        });
+        previousUsageProfiles = new Map(
+          storedProfiles.map((u) => [u.graphId, u.usageProfile]),
+        );
+      }
     }
 
     // --- Adobe: entitlements for offboarding-leak detection ----------------
@@ -914,8 +1049,13 @@ export const runSync = async (
       graphUsers,
       usageRows,
       copilotRows,
+      activationRows,
+      appUsageRows,
+      mailboxRows,
       hasP1,
       previousActivity,
+      previousUsageProfiles,
+      now,
       reportUnavailable: usageReportUnavailable,
     });
 
@@ -1018,6 +1158,7 @@ export const runSync = async (
             lastNonInteractiveSignIn: u.lastNonInteractiveSignIn,
             lastActivity: u.lastActivity,
             workloadActivity: u.workloadActivity,
+            usageProfile: u.usageProfile,
             licenses: u.licenses,
             syncedAt: now,
           })),
@@ -1035,6 +1176,7 @@ export const runSync = async (
             lastNonInteractiveSignIn: sql`excluded.last_non_interactive_sign_in`,
             lastActivity: sql`excluded.last_activity`,
             workloadActivity: sql`excluded.workload_activity`,
+            usageProfile: sql`excluded.usage_profile`,
             licenses: sql`excluded.licenses`,
             syncedAt: sql`excluded.synced_at`,
           },
@@ -1160,7 +1302,7 @@ export const runSync = async (
       });
     }
 
-    const prices = await db.transaction(async (tx) => {
+    const { prices, priceSources } = await db.transaction(async (tx) => {
       const locked = await lockAnalysisTenant(tx, tenantId, tenant.currency);
       if (!locked) throw new Error("Workspace removed during sync");
 
@@ -1277,9 +1419,12 @@ export const runSync = async (
       const rows = await tx.query.priceBook.findMany({
         where: eq(priceBook.tenantId, tenantId),
       });
-      return Object.fromEntries(
-        rows.map((p) => [p.skuId, p.monthlyPriceCents]),
-      );
+      return {
+        prices: Object.fromEntries(
+          rows.map((p) => [p.skuId, p.monthlyPriceCents]),
+        ),
+        priceSources: Object.fromEntries(rows.map((p) => [p.skuId, p.source])),
+      };
     });
 
     const inventory = verifiedMicrosoft
@@ -1289,12 +1434,15 @@ export const runSync = async (
           prepaidEnabled: s.prepaidUnits.enabled,
           consumedUnits: s.consumedUnits,
           trialUnits: termsOf(s.skuId).trialUnits,
+          nextLifecycleAt: termsOf(s.skuId).nextLifecycleAt,
         }))
       : previousSkus;
     const newFindings = await analyzeWasteWithCoverage(tenantId, {
       users: joined.users,
       skus: inventory,
       prices,
+      priceSources,
+      currencyRatePpm: tenant.currencyRatePpm,
       now,
       activitySignal: joined.activitySignal,
       copilotSignal: joined.copilotSignal,
@@ -1302,6 +1450,8 @@ export const runSync = async (
       copilotAggregate: joined.copilotAggregate,
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
+      rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
+      rightSizeReportsUnavailable,
     });
     // Every sign-in name plus mail alias of each directory user, so connector
     // seats registered under an alias still match. The aliases are stored on
@@ -1378,6 +1528,7 @@ export const runSync = async (
       preserveMicrosoft,
       persistInventory,
       joined.activitySignal,
+      rightSizeReportsUnavailable,
     );
 
     record({
@@ -1402,6 +1553,9 @@ export const runSync = async (
       openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
       totalMonthlySpendCents,
     );
+    const rightSizeMonthlyCents = openRows
+      .filter((f) => f.rule === "right_size")
+      .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
 
     const day = now.toISOString().slice(0, 10);
     const purchasedSeats = purchasedSeatsOf(inventory);
@@ -1413,6 +1567,7 @@ export const runSync = async (
         day,
         totalMonthlySpendCents,
         totalMonthlyWasteCents,
+        rightSizeMonthlyCents,
         purchasedSeats,
         assignedSeats,
         bySku: bySkuOf(inventory),
@@ -1422,6 +1577,7 @@ export const runSync = async (
         set: {
           totalMonthlySpendCents,
           totalMonthlyWasteCents,
+          rightSizeMonthlyCents,
           purchasedSeats,
           assignedSeats,
           bySku: bySkuOf(inventory),
@@ -1648,6 +1804,9 @@ async function analyzeActivityBackfill(
   const prices = Object.fromEntries(
     priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
   );
+  const priceSources = Object.fromEntries(
+    priceRows.map((p) => [p.skuId, p.source]),
+  );
   const users = userRows
     .filter((row) => activity.users.has(row.graphId))
     .map((row) => {
@@ -1663,6 +1822,7 @@ async function analyzeActivityBackfill(
         copilotLastActivity: r.workloadActivity?.copilot
           ? new Date(r.workloadActivity.copilot)
           : null,
+        usageProfile: r.usageProfile,
         licenses: r.licenses,
       };
     });
@@ -1671,9 +1831,12 @@ async function analyzeActivityBackfill(
     users,
     skus: skuRows,
     prices,
+    priceSources,
+    currencyRatePpm: tenant.currencyRatePpm,
     now: activity.now,
     inactiveDays: tenant.inactiveDays,
     exclusions: tenant.findingExclusions,
+    rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     activitySignal: "full",
     copilotSignal: "per-user",
     onActivityEvaluated: (user, rule) => {
@@ -1743,6 +1906,9 @@ async function analyzeStoredInventory(
   const prices = Object.fromEntries(
     priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
   );
+  const priceSources = Object.fromEntries(
+    priceRows.map((p) => [p.skuId, p.source]),
+  );
 
   // Older workspaces predate the stored coverage signal.
   const activitySignal =
@@ -1760,6 +1926,7 @@ async function analyzeStoredInventory(
     copilotLastActivity: r.workloadActivity?.copilot
       ? new Date(r.workloadActivity.copilot)
       : null,
+    usageProfile: r.usageProfile,
     licenses: r.licenses,
   }));
   const newFindings = await analyzeWasteWithCoverage(
@@ -1768,6 +1935,8 @@ async function analyzeStoredInventory(
       users,
       skus: skuRows,
       prices,
+      priceSources,
+      currencyRatePpm: tenant.currencyRatePpm,
       now,
       activitySignal,
       copilotSignal: tenant.copilotSignal ?? "none",
@@ -1778,6 +1947,7 @@ async function analyzeStoredInventory(
       copilotAggregate: tenant.copilotAggregate ?? undefined,
       inactiveDays: tenant.inactiveDays,
       exclusions: tenant.findingExclusions,
+      rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     },
     tx,
   );
@@ -1855,6 +2025,9 @@ async function analyzeStoredInventory(
     openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
     totalMonthlySpendCents,
   );
+  const rightSizeMonthlyCents = openRows
+    .filter((f) => f.rule === "right_size")
+    .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
   const day = now.toISOString().slice(0, 10);
   const purchasedSeats = purchasedSeatsOf(skuRows);
   const assignedSeats = assignedSeatsOf(skuRows);
@@ -1865,6 +2038,7 @@ async function analyzeStoredInventory(
       day,
       totalMonthlySpendCents,
       totalMonthlyWasteCents,
+      rightSizeMonthlyCents,
       purchasedSeats,
       assignedSeats,
       bySku: bySkuOf(skuRows),
@@ -1874,6 +2048,7 @@ async function analyzeStoredInventory(
       set: {
         totalMonthlySpendCents,
         totalMonthlyWasteCents,
+        rightSizeMonthlyCents,
         purchasedSeats,
         assignedSeats,
         bySku: bySkuOf(skuRows),
@@ -1935,6 +2110,7 @@ export const diffFindings = async (
   preserveMicrosoft: MicrosoftPreservation = "none",
   persistInventory?: (tx: SyncTransaction) => Promise<void>,
   activitySignal?: ActivitySignal,
+  rightSizeReportsUnavailable = false,
 ): Promise<InsertedFinding[]> => {
   // One transaction so a mid-loop failure can't leave findings half-diffed
   // (some inserted/reopened, others never resolved) for the tenant.
@@ -1954,6 +2130,7 @@ export const diffFindings = async (
       state,
       preserveMicrosoft,
       activitySignal,
+      rightSizeReportsUnavailable,
     );
   });
 };
@@ -2065,6 +2242,7 @@ async function reconcileFindings(
   state?: Parameters<typeof resolutionOf>[0],
   preserveMicrosoft: MicrosoftPreservation = "none",
   activitySignal?: ActivitySignal,
+  rightSizeReportsUnavailable = false,
 ): Promise<InsertedFinding[]> {
   const classify = state && resolutionOf(state);
   const entries: (typeof savingsLedger.$inferInsert)[] = [];
@@ -2130,7 +2308,11 @@ async function reconcileFindings(
       (viaHash && !existingByKey.has(viaHash.dedupeKey) ? viaHash : undefined);
     // Carried findings are refreshed without recording an observation.
     const carried =
-      activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule);
+      (activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule)) ||
+      (rightSizeReportsUnavailable &&
+        f.rule === "right_size" &&
+        f.detail.tier === "usage" &&
+        f.detail.usageKind === "desktop_apps");
     // A purchase cut can reclaim some shelfware while the finding stays
     // open. Classify against its previous detail before refreshing it.
     const resolution =
@@ -2180,10 +2362,11 @@ async function reconcileFindings(
     const source = findingSource(f);
     // Keep pseudonymous keys for both the connector account and any known
     // directory identity so a returned seat can be matched by either.
-    const subjectKeys =
-      resolution.reason === "license_removed" ? [...subjects(f)] : [];
-    if (resolution.reason === "license_removed" && subjectKeys.length === 0)
-      continue;
+    const isPerUserCredit =
+      resolution.reason === "license_removed" ||
+      resolution.reason === "license_right_sized";
+    const subjectKeys = isPerUserCredit ? [...subjects(f)] : [];
+    if (isPerUserCredit && subjectKeys.length === 0) continue;
     const subjectKey = subjectKeys.length > 0 ? subjectKeys.join(",") : null;
     for (const entry of resolution.entries) {
       if (entry.monthlyCents <= 0) continue;

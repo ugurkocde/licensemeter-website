@@ -1,11 +1,15 @@
+import { DOWNGRADE_PATHS } from "~/server/waste/rightSize";
 import {
   PremiumLicenseRequiredError,
+  type ActivationsReport,
+  type ActiveUserDetailReport,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
   type GraphSubscription,
   type GraphUser,
-  type ActiveUserDetailReport,
+  type M365AppUsageReport,
+  type MailboxUsageReport,
 } from "./types";
 
 /**
@@ -17,11 +21,31 @@ import {
 
 const SKU = {
   E3: "05e9a617-0261-4cee-bb44-138d3ef5d965", // Microsoft 365 E3
+  M365_E5: "06ebc4ee-1bb5-47dd-8120-11324bc54e06", // Microsoft 365 E5
+  O365_E3: "6fd2c87f-b296-42f0-b197-1e91e994b900", // Office 365 E3
+  BUS_STD: "f245ecc8-75af-4f8e-b61f-27d8114de5f3", // Microsoft 365 Business Standard
+  BUS_PREM: "cbdc14ab-d96c-4c30-b9f4-6ada7cdc1d46", // Microsoft 365 Business Premium
   COPILOT: "639dec6b-bb19-468b-871c-c5c441c4b0cb",
   POWER_BI: "f8a1db68-be16-40ed-86d5-cb42ce701560",
   TEAMS_PHONE: "e43b5b99-8dfb-405f-9987-dc307f34bcbd",
   VISIO: "c5928f49-12ba-48f7-ada3-0d743a3601d5",
 } as const;
+
+const M365_E5_PLANS = [
+  ...(DOWNGRADE_PATHS.find((p) => p.fromSkuId === SKU.M365_E5)
+    ?.differentiatingPlans ?? []),
+];
+const BUS_PREM_PLANS = [
+  ...(DOWNGRADE_PATHS.find((p) => p.fromSkuId === SKU.BUS_PREM)
+    ?.differentiatingPlans ?? []),
+];
+const MAILBOX_SKUS: ReadonlySet<string> = new Set([
+  SKU.E3,
+  SKU.M365_E5,
+  SKU.O365_E3,
+  SKU.BUS_STD,
+  SKU.BUS_PREM,
+]);
 
 const FIRST = [
   "Anna",
@@ -98,6 +122,11 @@ type DemoUser = {
   lastActivity: Date | null;
   copilotActivity: Date | null;
   hasMailbox: boolean;
+  desktopWindows: number;
+  desktopMac: number;
+  desktopAppUse: boolean;
+  mailboxBytes: number;
+  hasArchive: boolean;
 };
 
 export type DemoOptions = {
@@ -140,7 +169,11 @@ export class DemoGraphClient implements GraphClient {
       prepaidUnits: { enabled: purchased, suspended: 0, warning: 0 },
     });
     return Promise.resolve([
-      sku(SKU.E3, "SPE_E3", 165),
+      sku(SKU.E3, "SPE_E3", 143),
+      sku(SKU.M365_E5, "SPE_E5", 8),
+      sku(SKU.O365_E3, "ENTERPRISEPACK", 5),
+      sku(SKU.BUS_STD, "O365_BUSINESS_PREMIUM", 4),
+      sku(SKU.BUS_PREM, "SPB", 3),
       sku(SKU.COPILOT, "Microsoft_365_Copilot", 25),
       sku(SKU.POWER_BI, "POWER_BI_PRO", 40),
       sku(SKU.TEAMS_PHONE, "MCOEV", 60),
@@ -212,6 +245,67 @@ export class DemoGraphClient implements GraphClient {
         })),
     );
   }
+
+  getOffice365ActivationsUserDetail(): Promise<ActivationsReport> {
+    const rows = this.users
+      .filter((u) => u.hasMailbox)
+      .map((u, i) => ({
+        userPrincipalName: this.concealed
+          ? concealedId(2000 + i)
+          : u.graph.userPrincipalName,
+        productType: u.graph.assignedLicenses.some(
+          (l) => l.skuId === SKU.BUS_STD || l.skuId === SKU.BUS_PREM,
+        )
+          ? "Microsoft 365 Apps for business"
+          : "Microsoft 365 Apps for enterprise",
+        windows: u.desktopWindows,
+        mac: u.desktopMac,
+        activatedOnSharedComputer: false,
+      }));
+    return Promise.resolve({
+      rows,
+      hasHeader: true,
+      dataRowCount: rows.length,
+      reportRefreshDate: isoDay(this.now),
+    });
+  }
+
+  getM365AppUserDetail(_period: "D90"): Promise<M365AppUsageReport> {
+    const rows = this.users
+      .filter((u) => u.hasMailbox)
+      .map((u, i) => ({
+        userPrincipalName: this.concealed
+          ? concealedId(3000 + i)
+          : u.graph.userPrincipalName,
+        desktopAppUse: u.desktopAppUse,
+        lastActivityDate: isoDay(u.lastActivity),
+      }));
+    return Promise.resolve({
+      rows,
+      hasHeader: true,
+      dataRowCount: rows.length,
+      reportRefreshDate: isoDay(this.now),
+    });
+  }
+
+  getMailboxUsageDetail(_period: "D7"): Promise<MailboxUsageReport> {
+    const rows = this.users
+      .filter((u) => u.hasMailbox)
+      .map((u, i) => ({
+        userPrincipalName: this.concealed
+          ? concealedId(4000 + i)
+          : u.graph.userPrincipalName,
+        storageUsedBytes: u.mailboxBytes,
+        hasArchive: u.hasArchive,
+        recipientType: "User",
+      }));
+    return Promise.resolve({
+      rows,
+      hasHeader: true,
+      dataRowCount: rows.length,
+      reportRefreshDate: isoDay(this.now),
+    });
+  }
 }
 
 const buildUsers = (now: Date): DemoUser[] => {
@@ -224,10 +318,16 @@ const buildUsers = (now: Date): DemoUser[] => {
       enabled: boolean;
       userType?: "Member" | "Guest";
       skuIds: string[];
+      disabledPlansBySku?: Record<string, string[]>;
       groupAssigned?: boolean;
       lastActivityDaysAgo: number | null;
       copilotDaysAgo?: number | null;
       createdDaysAgo?: number;
+      desktopWindows?: number;
+      desktopMac?: number;
+      desktopAppUse?: boolean;
+      mailboxGb?: number;
+      hasArchive?: boolean;
     },
   ): DemoUser => {
     const first = FIRST[i % FIRST.length]!;
@@ -241,10 +341,16 @@ const buildUsers = (now: Date): DemoUser[] => {
       cfg.copilotDaysAgo === undefined || cfg.copilotDaysAgo === null
         ? null
         : daysAgo(now, cfg.copilotDaysAgo + Math.floor(rand() * 5));
+    const plansFor = (skuId: string) => cfg.disabledPlansBySku?.[skuId] ?? [];
     return {
       lastActivity,
       copilotActivity,
-      hasMailbox: cfg.skuIds.includes(SKU.E3),
+      hasMailbox: cfg.skuIds.some((id) => MAILBOX_SKUS.has(id)),
+      desktopWindows: cfg.desktopWindows ?? 1,
+      desktopMac: cfg.desktopMac ?? 0,
+      desktopAppUse: cfg.desktopAppUse ?? true,
+      mailboxBytes: Math.round((cfg.mailboxGb ?? 14) * 1024 * 1024 * 1024),
+      hasArchive: cfg.hasArchive ?? false,
       graph: {
         id: `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`,
         displayName: `${first} ${last}`,
@@ -254,14 +360,14 @@ const buildUsers = (now: Date): DemoUser[] => {
         createdDateTime: daysAgo(now, cfg.createdDaysAgo ?? 700).toISOString(),
         assignedLicenses: cfg.skuIds.map((skuId) => ({
           skuId,
-          disabledPlans: [],
+          disabledPlans: plansFor(skuId),
         })),
         licenseAssignmentStates: cfg.skuIds.map((skuId) => ({
           skuId,
           assignedByGroup: cfg.groupAssigned
             ? "11111111-2222-3333-4444-555555555555"
             : null,
-          disabledPlans: [],
+          disabledPlans: plansFor(skuId),
           state: "Active",
         })),
         signInActivity: {
@@ -274,8 +380,8 @@ const buildUsers = (now: Date): DemoUser[] => {
 
   let i = 0;
 
-  // 120 active members on E3; some hold Copilot, Power BI, Teams Phone, Visio.
-  for (; i < 120; i++) {
+  // 95 active members on M365 E3; some hold Copilot, Power BI, Teams Phone, Visio.
+  for (; i < 95; i++) {
     const skuIds: string[] = [SKU.E3];
     if (i >= 1 && i <= 22) skuIds.push(SKU.COPILOT);
     if (i >= 30 && i <= 57) skuIds.push(SKU.POWER_BI);
@@ -289,6 +395,130 @@ const buildUsers = (now: Date): DemoUser[] => {
         lastActivityDaysAgo: Math.floor(rand() * 21),
         // Copilot seats 1-8 are used, 9-22 never opened it: the demo's headline waste.
         copilotDaysAgo: i >= 1 && i <= 8 ? Math.floor(rand() * 14) : null,
+      }),
+    );
+  }
+
+  // 4 proven M365 E5 -> M365 E3 candidates (all E5-only plans disabled).
+  for (; i < 99; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.M365_E5],
+        disabledPlansBySku: { [SKU.M365_E5]: M365_E5_PLANS },
+        groupAssigned: i === 98,
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+      }),
+    );
+  }
+
+  // 4 active M365 E5 users whose usage-tier findings appear after ticking the
+  // organization unused-feature statement in Settings.
+  for (; i < 103; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.M365_E5],
+        disabledPlansBySku:
+          i === 102
+            ? {
+                [SKU.M365_E5]: M365_E5_PLANS.slice(0, 3), // Teams Phone + Audio Conf + Power BI Pro off
+              }
+            : undefined,
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+      }),
+    );
+  }
+
+  // 3 usage-based Office 365 E3 -> Office 365 E1 candidates (web-only, 0 desktop activations, small mailbox).
+  for (; i < 106; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.O365_E3],
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+        desktopWindows: 0,
+        desktopMac: 0,
+        desktopAppUse: false,
+        mailboxGb: 8 + (i - 103) * 4,
+        hasArchive: false,
+      }),
+    );
+  }
+
+  // 2 active Office 365 E3 users who actively use desktop apps.
+  for (; i < 108; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.O365_E3],
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+        desktopWindows: 2,
+        desktopAppUse: true,
+        mailboxGb: 22,
+      }),
+    );
+  }
+
+  // 2 usage-based Business Standard -> Business Basic candidates (web-only, 0 desktop activations).
+  for (; i < 110; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.BUS_STD],
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+        desktopWindows: 0,
+        desktopMac: 0,
+        desktopAppUse: false,
+        mailboxGb: 5 + (i - 108) * 3,
+        hasArchive: false,
+      }),
+    );
+  }
+
+  // 2 active Business Standard users who use desktop apps.
+  for (; i < 112; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.BUS_STD],
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+        desktopWindows: 1,
+        desktopAppUse: true,
+        mailboxGb: 11,
+      }),
+    );
+  }
+
+  // 1 proven Business Premium -> Business Standard candidate (all BP-only plans disabled; caution applies).
+  users.push(
+    make(i++, {
+      enabled: true,
+      skuIds: [SKU.BUS_PREM],
+      disabledPlansBySku: { [SKU.BUS_PREM]: BUS_PREM_PLANS },
+      lastActivityDaysAgo: Math.floor(rand() * 14),
+    }),
+  );
+
+  // 2 active Business Premium users keeping security and Intune plans on.
+  for (; i < 115; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.BUS_PREM],
+        lastActivityDaysAgo: Math.floor(rand() * 14),
+      }),
+    );
+  }
+
+  // Remaining 5 active members on M365 E3.
+  for (; i < 120; i++) {
+    users.push(
+      make(i, {
+        enabled: true,
+        skuIds: [SKU.E3],
+        groupAssigned: i % 3 === 0,
+        lastActivityDaysAgo: Math.floor(rand() * 21),
       }),
     );
   }

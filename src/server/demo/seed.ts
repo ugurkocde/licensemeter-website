@@ -102,6 +102,7 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
     amount: number;
   }[] = [
     { daysAgo: 3, reason: "license_removed", amount: 3_670 },
+    { daysAgo: 6, reason: "license_right_sized", amount: 2_080 },
     { daysAgo: 11, reason: "seats_reduced", amount: 10_200 },
     { daysAgo: 16, reason: "excluded", amount: 0 },
     { daysAgo: 21, reason: "activity_resumed", amount: 0 },
@@ -115,8 +116,17 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
   await db.transaction(async (tx) => {
     for (const [index, scenario] of scenarios.entries()) {
       const { daysAgo, reason, amount } = scenario;
-      const rule = reason === "seats_reduced" ? "shelfware" : "inactive_90d";
+      const rule =
+        reason === "seats_reduced"
+          ? "shelfware"
+          : reason === "license_right_sized"
+            ? "right_size"
+            : "inactive_90d";
       const date = new Date(Date.now() - daysAgo * 86_400_000);
+      const entrySkuId =
+        reason === "license_right_sized"
+          ? "06ebc4ee-1bb5-47dd-8120-11324bc54e06"
+          : skuId;
       const [finding] = await tx
         .insert(findings)
         .values({
@@ -126,8 +136,10 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
           title:
             rule === "shelfware"
               ? "Unassigned seats reviewed"
-              : "Inactive license reviewed",
-          skuId,
+              : rule === "right_size"
+                ? "Moved from Microsoft 365 E5 to E3"
+                : "Inactive license reviewed",
+          skuId: entrySkuId,
           monthlyImpactCents: amount,
           status: "resolved",
           resolutionReason: reason,
@@ -139,21 +151,26 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
         .returning({ id: findings.id });
       if (
         finding &&
-        (reason === "license_removed" || reason === "seats_reduced")
+        (reason === "license_removed" ||
+          reason === "seats_reduced" ||
+          reason === "license_right_sized")
       ) {
         await tx.insert(savingsLedger).values({
           tenantId,
           findingId: finding.id,
           rule,
           vendor: "Microsoft",
-          skuId,
+          skuId: entrySkuId,
           reason,
           monthlyCents: amount,
-          seats: Math.max(1, Math.round(amount / 3670)),
+          seats:
+            reason === "license_right_sized"
+              ? 1
+              : Math.max(1, Math.round(amount / 3670)),
           currency: "EUR",
           realizedAt: date,
           reversedAt:
-            index === 6 ? new Date(date.getTime() + 14 * 86_400_000) : null,
+            index === 7 ? new Date(date.getTime() + 14 * 86_400_000) : null,
         });
       }
     }
@@ -235,7 +252,9 @@ const seedDemoHistory = async (tenantId: string): Promise<void> => {
         Math.round(310_000 - i * 1_500 + wobble),
         200_000,
       ),
-      purchasedSeats: 300,
+      rightSizeMonthlyCents:
+        i >= 38 ? DEMO_FIGURES.byCategory.rightSizing : null,
+      purchasedSeats: 298,
       assignedSeats: DEMO_FIGURES.assignedSeats,
       bySku: {},
     };

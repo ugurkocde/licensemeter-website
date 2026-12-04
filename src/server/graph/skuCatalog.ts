@@ -688,4 +688,11 @@ export const SERVICE_PLAN_NAMES: Record<string, string> = {
   "b76fb638-6ba6-402a-b9f9-83d28acb3d86": "Viva Learning Seeded",
   "21b439ba-a0ca-424f-a6cc-52f954a5b111": "Windows 10/11 Enterprise",
   "8e229017-d77b-43d5-9305-903395523b99": "Windows 10/11 Business",
+  "bfc1bbd9-981b-4f71-9b82-17c35fd0e2a4": "Microsoft Defender for Business",
+  "bea4c11e-220a-4e6d-8eb8-8ea15d019f90": "Azure Rights Management",
+  "5689bec4-755d-4753-8b61-40975025187c":
+    "Microsoft Purview Information Protection (Plan 2)",
+  "9f431833-0334-42de-a7dc-70aa40db46db": "Microsoft Purview Customer Lockbox",
+  "4de31727-a228-4ec3-a5bf-8e45b5ca48cc":
+    "Microsoft Purview eDiscovery (Premium)",
 };

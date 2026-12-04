@@ -43,19 +43,33 @@ const INACTIVE_DAYS = 90;
  */
 const recompute = async () => {
   const client = new DemoGraphClient();
-  const [orgName, skus, graphUsers, usageReport, copilotRows] =
-    await Promise.all([
-      client.getOrganizationName(),
-      client.getSubscribedSkus(),
-      client.listUsers({ includeSignInActivity: true }),
-      client.getActiveUserDetail("D90"),
-      client.getCopilotUsage("D90"),
-    ]);
+  const [
+    orgName,
+    skus,
+    graphUsers,
+    usageReport,
+    copilotRows,
+    activations,
+    appUsage,
+    mailbox,
+  ] = await Promise.all([
+    client.getOrganizationName(),
+    client.getSubscribedSkus(),
+    client.listUsers({ includeSignInActivity: true }),
+    client.getActiveUserDetail("D90"),
+    client.getCopilotUsage("D90"),
+    client.getOffice365ActivationsUserDetail(),
+    client.getM365AppUserDetail("D90"),
+    client.getMailboxUsageDetail("D7"),
+  ]);
 
   const joined = joinSignals({
     graphUsers,
     usageRows: usageReport.rows,
     copilotRows,
+    activationRows: activations.rows,
+    appUsageRows: appUsage.rows,
+    mailboxRows: mailbox.rows,
     hasP1: true,
   });
   const prices: Record<string, number> = {
@@ -153,7 +167,7 @@ describe("DEMO_FIGURES matches the recomputed demo tenant analysis", () => {
     expect(sumByRules(findings, MICROSOFT_RULES)).toBe(
       DEMO_FIGURES.microsoftMonthlyWasteCents,
     );
-    expect(billedSeats).toBe(300);
+    expect(billedSeats).toBe(298);
     expect(assignedSeats).toBe(DEMO_FIGURES.assignedSeats);
     expect(monthlySpendCents).toBe(DEMO_FIGURES.monthlySpendCents);
     expect(findings).toHaveLength(DEMO_FIGURES.findingsCount);
@@ -193,6 +207,7 @@ describe("DEMO_FIGURES matches the recomputed demo tenant analysis", () => {
       copilotUnused: sumByRules(findings, ["copilot_unused"]),
       shelfware: sumByRules(findings, ["shelfware"]),
       guests: sumByRules(findings, ["licensed_guest"]),
+      rightSizing: sumByRules(findings, ["right_size"]),
     };
     expect(byCategory).toEqual(DEMO_FIGURES.byCategory);
     expect(Object.values(byCategory).reduce((a, b) => a + b, 0)).toBe(
