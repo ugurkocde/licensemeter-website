@@ -1,22 +1,25 @@
 -- For deployments using Supabase and the dedicated application role.
--- Run as postgres. Add the four indexes that cover foreign keys which were
--- created without one:
+-- Run as postgres. The following indexes cover foreign keys:
 --
---   consent_states.tenant_id
---   join_requests.decided_by_membership_id
---   metering_consent_states.tenant_id
---   metering_consent_states.connection_id
+--   consent_states.tenant_id -> consent_states_tenant_idx
+--   join_requests.decided_by_membership_id -> join_requests_decided_by_idx
+--   metering_consent_states.tenant_id -> metering_consent_states_tenant_idx
+--   metering_consent_states.connection_id -> metering_consent_states_connection_idx
+--   reclaim_actions.finding_id -> reclaim_actions_finding_idx
+--   reclaim_consent_states.tenant_id -> reclaim_consent_states_tenant_idx
+--   reclaim_consent_states.connection_id -> reclaim_consent_states_connection_idx
+--   savings_ledger.replaces_entry_id -> savings_ledger_replaces_entry_idx
 --
--- Every other public foreign key already has a covering index. Without these,
--- db-audit-posture.sql fails and parent deletes or updates must scan the
--- child tables.
+-- Mirrors src/server/db/schema.ts and the self-host migration
+-- docker/migrations/0033_foreign_key_indexes.sql. Keep the three in step.
 --
--- Mirrors the Drizzle schema in src/server/db/schema.ts and the self-host
--- migration docker/migrations/0016_foreign_key_indexes.sql. Keep the three
--- in step. The indexes inherit the existing table access model and expose no
--- new data.
+-- As of 2026-12-04 (read-only check), production already has
+-- consent_states_tenant_idx, join_requests_decided_by_idx,
+-- metering_consent_states_tenant_idx and metering_consent_states_connection_idx;
+-- the remaining statements are still to be applied.
 --
--- Run each CREATE INDEX CONCURRENTLY separately and outside a transaction.
+-- Run each CREATE INDEX CONCURRENTLY IF NOT EXISTS as its own statement
+-- outside a transaction.
 -- CONCURRENTLY avoids blocking writes while each index is built. Safe to
 -- rerun; no existing rows are changed. If a build is interrupted and leaves
 -- an invalid index behind, drop that named index before rerunning its
@@ -34,7 +37,19 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS metering_consent_states_tenant_idx
 CREATE INDEX CONCURRENTLY IF NOT EXISTS metering_consent_states_connection_idx
   ON public.metering_consent_states USING btree (connection_id);
 
--- Verification: expect four rows, each valid and ready.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS reclaim_actions_finding_idx
+  ON public.reclaim_actions USING btree (finding_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS reclaim_consent_states_tenant_idx
+  ON public.reclaim_consent_states USING btree (tenant_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS reclaim_consent_states_connection_idx
+  ON public.reclaim_consent_states USING btree (connection_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS savings_ledger_replaces_entry_idx
+  ON public.savings_ledger USING btree (replaces_entry_id);
+
+-- Verification: expect eight rows, each valid and ready.
 SELECT
   i.relname AS index_name,
   idx.indisvalid,
@@ -47,6 +62,10 @@ WHERE n.nspname = 'public'
     'consent_states_tenant_idx',
     'join_requests_decided_by_idx',
     'metering_consent_states_tenant_idx',
-    'metering_consent_states_connection_idx'
+    'metering_consent_states_connection_idx',
+    'reclaim_actions_finding_idx',
+    'reclaim_consent_states_tenant_idx',
+    'reclaim_consent_states_connection_idx',
+    'savings_ledger_replaces_entry_idx'
   )
 ORDER BY i.relname;
