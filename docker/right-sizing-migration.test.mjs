@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
-test("self-host 0034 migration and hosted right-sizing script stay idempotent and enforce checks", async (t) => {
+test("self-host 0035 migration and hosted right-sizing script stay idempotent and enforce checks", async (t) => {
   const client = new PGlite();
   t.after(() => client.close());
   await client.exec(
@@ -22,7 +22,7 @@ test("self-host 0034 migration and hosted right-sizing script stay idempotent an
     await client.exec(hosted.slice(splitAt));
   };
 
-  // Safe to run on top of 0034 and safe to rerun.
+  // Safe to run on top of 0035 and safe to rerun.
   await applyHosted();
   await applyHosted();
 
@@ -90,7 +90,7 @@ test("self-host 0034 migration and hosted right-sizing script stay idempotent an
   );
 });
 
-test("existing 0033 installation upgrades cleanly to 0034_right_sizing", async (t) => {
+test("existing 0034 installation upgrades cleanly to 0035_right_sizing", async (t) => {
   const client = new PGlite();
   t.after(() => client.close());
   const folder = "docker/migrations";
@@ -100,7 +100,7 @@ test("existing 0033 installation upgrades cleanly to 0034_right_sizing", async (
   const old = await mkdtemp(join(tmpdir(), "right-sizing-upgrade-"));
   t.after(() => rm(old, { recursive: true, force: true }));
   await mkdir(join(old, "meta"));
-  const entries = journal.entries.filter((entry) => entry.idx < 34);
+  const entries = journal.entries.filter((entry) => entry.idx < 35);
   await writeFile(
     join(old, "meta/_journal.json"),
     JSON.stringify({ ...journal, entries }),
