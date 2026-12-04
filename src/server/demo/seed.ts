@@ -102,7 +102,6 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
     amount: number;
   }[] = [
     { daysAgo: 3, reason: "license_removed", amount: 3_670 },
-    { daysAgo: 6, reason: "license_right_sized", amount: 2_080 },
     { daysAgo: 11, reason: "seats_reduced", amount: 10_200 },
     { daysAgo: 16, reason: "excluded", amount: 0 },
     { daysAgo: 21, reason: "activity_resumed", amount: 0 },
@@ -111,6 +110,7 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
     { daysAgo: 99, reason: "license_removed", amount: 11_010 },
     { daysAgo: 132, reason: "seats_reduced", amount: 14_680 },
     { daysAgo: 162, reason: "license_removed", amount: 3_670 },
+    { daysAgo: 6, reason: "license_right_sized", amount: 2_080 },
   ];
   const skuId = "05e9a617-0261-4cee-bb44-138d3ef5d965";
   await db.transaction(async (tx) => {
@@ -170,7 +170,7 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
           currency: "EUR",
           realizedAt: date,
           reversedAt:
-            index === 7 ? new Date(date.getTime() + 14 * 86_400_000) : null,
+            index === 6 ? new Date(date.getTime() + 14 * 86_400_000) : null,
         });
       }
     }
