@@ -510,7 +510,7 @@ export function subscriptionToEvent(
     quantity:
       plan === "pro"
         ? meta.type === "ChangeQuantity"
-          ? Number(subscription.quantity)
+          ? (seats ?? 1)
           : 1
         : Math.max(seats ?? MSP_INCLUDED_TENANTS, MSP_INCLUDED_TENANTS),
     trialEnd: status === "trialing" ? periodEnd : null,
