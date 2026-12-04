@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { isDemoMode, signInEnabled, signInPath, siteUrl } from "~/env";
+import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
+import { DemoLink } from "~/components/demo/DemoBooking";
 import { buttonClass } from "~/components/ui";
 import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
 import { SUPPORT_MAILTO } from "~/lib/support";
@@ -50,13 +51,13 @@ const FEATURES = [
 ] as const;
 
 const TRUST_ITEMS = [
-  "Read-only application permissions. No write scope exists.",
-  "Nothing changes in the client tenant unless their IT team reviews and runs the generated script themselves.",
+  "Read-only application permissions for the core connector. Write permissions belong only to two optional, separately consented modules: Software Metering and one-click reclaim.",
+  "LicenseMeter itself changes licenses in a client tenant only through reclaim, after an approved request and with a 14-day undo. Otherwise their IT team reviews and runs the generated script.",
   "Data stays in the EU (Postgres, Frankfurt).",
   "Disconnecting a workspace deletes its data immediately.",
 ] as const;
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /* Static breadcrumb; "<" escaped so nothing can terminate the script. */
 const MSP_LD = {
@@ -109,6 +110,12 @@ const Ctas = ({
         </button>
       </form>
     )}
+    <DemoLink
+      placement="msp"
+      className={buttonClass("secondary", "w-full sm:w-auto")}
+    >
+      Book a demo
+    </DemoLink>
     {signInOk && (
       <a
         href={SUPPORT_MAILTO}

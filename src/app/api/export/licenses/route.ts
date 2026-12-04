@@ -7,7 +7,12 @@ import { centsToDecimal, csvResponse, toCsv } from "~/server/csv";
 import { db } from "~/server/db";
 import { priceBook, tenantSkus } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
-import { isShelfwareExempt } from "~/server/waste/engine";
+import {
+  billedSeatsOf,
+  idleSeatsOf,
+  isShelfwareExempt,
+  paidSeatsOf,
+} from "~/server/waste/engine";
 
 export const GET = async () => {
   const ctx = await apiAccess("viewer");
@@ -31,7 +36,7 @@ export const GET = async () => {
     // capacity sentinels (WINDOWS_STORE, FLOW_FREE, etc.) so the export lists only
     // the real, purchased SKUs the user sees on screen.
     const visibleSkus = skus.filter(
-      (s) => !isShelfwareExempt(s.skuPartNumber, s.prepaidEnabled),
+      (s) => !isShelfwareExempt(s.skuPartNumber, s.skuId),
     );
 
     const csv = toCsv([
@@ -47,16 +52,16 @@ export const GET = async () => {
       ],
       ...visibleSkus.map((s) => {
         const price = priceBySku.get(s.skuId) ?? 0;
-        // Clamp to match the table's Unassigned column (no negative counts).
-        const available = Math.max(0, s.prepaidEnabled - s.consumedUnits);
+        // Paid seats only, clamped like the table's Unassigned column.
+        const available = idleSeatsOf(s);
         return [
           s.displayName ?? s.skuPartNumber,
           s.skuPartNumber,
-          s.prepaidEnabled,
+          paidSeatsOf(s),
           s.consumedUnits,
           available,
           centsToDecimal(price),
-          centsToDecimal(s.consumedUnits * price),
+          centsToDecimal(billedSeatsOf(s) * price),
           centsToDecimal(available * price),
         ];
       }),

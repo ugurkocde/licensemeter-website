@@ -28,6 +28,7 @@ import {
 import { skuDefaultPriceCents } from "~/server/graph/skuCatalog";
 import { rateLimitDurable } from "~/server/rateLimit";
 import { runAnalysis } from "~/server/sync/runSync";
+import { WorkspaceUpdateInProgressError } from "~/server/sync/lockTenant";
 import type { UserLicense, WorkloadActivity } from "~/server/types";
 
 export type CsvImportResult = { ok: boolean; error?: string };
@@ -306,6 +307,9 @@ export const submitCsvImport = async (
           prepaidSuspended: 0,
           prepaidWarning: 0,
           consumedUnits: s.count,
+          // Exports carry no subscription data: no trial seats, no dates.
+          trialUnits: 0,
+          nextLifecycleAt: null,
           updatedAt: now,
         })),
       )
@@ -316,6 +320,8 @@ export const submitCsvImport = async (
           displayName: sql`excluded.display_name`,
           prepaidEnabled: sql`excluded.prepaid_enabled`,
           consumedUnits: sql`excluded.consumed_units`,
+          trialUnits: sql`excluded.trial_units`,
+          nextLifecycleAt: sql`excluded.next_lifecycle_at`,
           updatedAt: sql`excluded.updated_at`,
         },
       });
@@ -389,13 +395,20 @@ export const submitCsvImport = async (
       hasP1: false,
       activitySignal: hasUsage ? "full" : "none",
       copilotSignal: "none",
+      usageReportUnavailable: false,
       usageAggregate: null,
       copilotAggregate: null,
     })
     .where(eq(tenants.id, tenantId));
 
-  await runAnalysis(tenantId);
+  let analysisDeferred = false;
+  try {
+    await runAnalysis(tenantId);
+  } catch (error) {
+    if (!(error instanceof WorkspaceUpdateInProgressError)) throw error;
+    analysisDeferred = true;
+  }
 
   (await cookies()).set(WORKSPACE_COOKIE, tenantId, workspaceCookieOptions());
-  redirect("/app");
+  redirect(analysisDeferred ? "/app?csvAnalysis=pending" : "/app");
 };

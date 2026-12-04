@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { siteUrl } from "~/env";
+import { publicSiteUrl } from "~/env";
 import { connection } from "next/server";
 
 /*
@@ -31,12 +31,12 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     await connection();
     return { rules: { userAgent: "*", disallow: "/" } };
   }
-  const disallow = ["/app", "/api"];
+  const disallow = ["/app", "/api", "/r/"];
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow },
       ...AI_CRAWLERS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
     ],
-    sitemap: `${siteUrl()}/sitemap.xml`,
+    sitemap: `${publicSiteUrl()}/sitemap.xml`,
   };
 }

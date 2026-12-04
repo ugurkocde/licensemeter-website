@@ -17,12 +17,25 @@ import {
   stateLabel,
 } from "~/components/billing/billingView";
 import { Card, Pill } from "~/components/ui";
-import { billingEnabled, env, polarEnabled } from "~/env";
+import { DowngradeList } from "~/components/workspace/Downgrade";
+import { TrialActions } from "~/components/billing/TrialActions";
+import { billingEnabled, env, polarEnabled, reverseTrialEnabled } from "~/env";
 import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
+import { BILLING_EMAIL, INVOICE_MAILTO } from "~/lib/support";
 import { hasRole, requireAccess } from "~/server/access";
+import {
+  checkoutAllowsTrial,
+  mspCheckoutBlocker,
+} from "~/server/billing/checkoutEligibility";
+import { entitlementRowOf, polarProductId } from "~/server/billing/polar";
 import { listCoverage } from "~/server/billing/mspAccount";
-import { hasFeature } from "~/server/entitlement";
+import { downgradeChanges } from "~/server/downgrade";
+import { loadDowngradeSetup } from "~/server/downgradeStore";
+import { hasFeature, paidPlan } from "~/server/entitlement";
+import { canExtendTrial } from "~/server/trial";
+import { loadTrial } from "~/server/trialStore";
+import { fmtDate } from "~/lib/format";
 
 export const metadata = { title: "Plan and billing" };
 
@@ -90,12 +103,99 @@ export default async function BillingPage({
   const cardCheckout = polarEnabled() && channelOpen("polar");
 
   const statusOf = (plan: PricedPlan): PlanCardStatus => {
-    if (entitlement.plan === plan) return "current";
+    // A reverse trial is not a purchase: both plans stay on offer.
+    const paid = paidPlan(entitlement);
+    if (paid === plan) return "current";
     if (plan === "msp" && accountPlanRunning) return "current";
-    if (plan === "pro" && entitlement.plan === "msp") return "included";
+    if (plan === "pro" && paid === "msp") return "included";
     return "available";
   };
-  const neverPaid = entitlement.state === "free" && !accountPlanRunning;
+  const mspBlocker =
+    canAct && statusOf("msp") === "available"
+      ? await mspCheckoutBlocker(ctx.tenant.id)
+      : null;
+  let mspBlockedReason: string | undefined;
+  if (mspBlocker?.source === "polar") {
+    mspBlockedReason = mspBlocker.cancelAtPeriodEnd
+      ? "You can buy MSP by card once your Pro plan ends."
+      : "Cancel Pro in the billing portal. You can buy MSP once Pro ends.";
+  } else if (mspBlocker?.source === "comped") {
+    mspBlockedReason =
+      "Contact us to move from complimentary Pro to MSP by card.";
+  } else if (mspBlocker?.source === "marketplace") {
+    mspBlockedReason = marketplaceUrl
+      ? "MSP requires a separate Marketplace purchase. Cancel Pro in the Microsoft admin portal to avoid overlapping charges."
+      : "Cancel Pro in the Microsoft admin portal. You can buy MSP by card once Pro ends.";
+  }
+  const trialFor = async (plan: PricedPlan) => {
+    if (
+      !canAct ||
+      !cardCheckout ||
+      statusOf(plan) !== "available" ||
+      !polarProductId({ plan, interval }) ||
+      (plan === "msp" && mspBlocker)
+    ) {
+      return false;
+    }
+    const owner =
+      plan === "pro"
+        ? { tenantId: ctx.tenant.id }
+        : coverage?.account
+          ? { mspAccountId: coverage.account.id }
+          : null;
+    const existing = owner ? await entitlementRowOf(owner) : null;
+    return checkoutAllowsTrial(plan, existing, ctx.tenant);
+  };
+  const [proTrial, mspTrial] = await Promise.all([
+    trialFor("pro"),
+    trialFor("msp"),
+  ]);
+  const trialLine =
+    proTrial && mspTrial
+      ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
+      : proTrial
+        ? `Pro starts with a ${TRIAL_DAYS}-day trial.`
+        : mspTrial
+          ? `MSP starts with a ${TRIAL_DAYS}-day trial.`
+          : null;
+
+  // The reverse trial of this workspace's Microsoft tenant, if it had one.
+  const trial = isDemo ? null : await loadTrial(ctx.tenant);
+  const onTrial = entitlement.state === "reverseTrial";
+  // Extensions follow the kill switch, like starts; the server checks again.
+  const canExtend = reverseTrialEnabled() && canExtendTrial(trial, new Date());
+  // A trial that ran out and can still be extended once.
+  const trialEnded =
+    trial !== null && !onTrial && entitlement.state === "free" && canExtend;
+
+  // What this workspace would lose when its plan ends, or what is paused now
+  // that it has. A comp does not end, so it gets no list.
+  const downgradeMode = isDemo
+    ? null
+    : running || entitlement.state === "reverseTrial"
+      ? ("pro" as const)
+      : entitlement.state === "free" || overQuantity
+        ? ("free" as const)
+        : null;
+  const downgradeSetup = downgradeMode
+    ? await loadDowngradeSetup(ctx.tenant)
+    : null;
+  // Share links and finance recipients are for owners and admins, as on the
+  // executive report page.
+  const downgradeItems =
+    downgradeMode && downgradeSetup
+      ? downgradeChanges(
+          hasRole(ctx, "admin")
+            ? downgradeSetup
+            : {
+                ...downgradeSetup,
+                shareLinks: 0,
+                snapshotLinks: 0,
+                financeRecipients: 0,
+              },
+          downgradeMode,
+        )
+      : [];
 
   return (
     <Shell>
@@ -144,11 +244,25 @@ export default async function BillingPage({
                 )}
               </dl>
 
+              {onTrial && canAct && (
+                <TrialActions canExtend={canExtend} canEnd />
+              )}
+
+              {trialEnded && trial && (
+                <div className="flex flex-col gap-3">
+                  <p className="text-ink-soft text-sm text-pretty">
+                    Your free Pro trial ended on {fmtDate(trial.endsAt)}. You
+                    can extend it once by 14 days.
+                  </p>
+                  {canAct && <TrialActions canExtend canEnd={false} />}
+                </div>
+              )}
+
               {entitlement.state === "free" && (
                 <p className="text-ink-soft text-sm">
-                  Free keeps working as it does today. A paid plan only adds
-                  features, and nothing is ever locked or deleted if you go
-                  back.
+                  Free keeps every feature it has today, and your data is never
+                  deleted if you go back. Features from a paid plan pause until
+                  you upgrade again.
                 </p>
               )}
 
@@ -200,6 +314,14 @@ export default async function BillingPage({
           )}
         </Card>
 
+        {downgradeMode && (
+          <DowngradeList
+            items={downgradeItems}
+            mode={downgradeMode}
+            planName={planName(entitlement.plan)}
+          />
+        )}
+
         <section
           aria-labelledby="plans-heading"
           className="flex flex-col gap-4"
@@ -213,9 +335,7 @@ export default async function BillingPage({
                 Plans
               </h2>
               <p className="text-ink-soft mt-1 text-sm">
-                {neverPaid
-                  ? `Both plans start with a ${TRIAL_DAYS}-day trial.`
-                  : "Prices are in euros."}
+                Prices are in euros.{trialLine && ` ${trialLine}`}
                 {!canAct &&
                   !isDemo &&
                   " Only a workspace owner can change the plan."}
@@ -234,24 +354,54 @@ export default async function BillingPage({
                 canBuy={canAct}
                 marketplaceUrl={marketplaceUrl}
                 cardCheckout={cardCheckout}
-                note={
-                  plan === "msp" &&
-                  entitlement.plan === "pro" &&
-                  running &&
-                  canAct
-                    ? "MSP is a separate subscription. Cancel Pro once MSP is active, so you are not charged for both."
-                    : undefined
+                checkoutBlockedReason={
+                  plan === "msp" ? mspBlockedReason : undefined
                 }
               />
             ))}
           </div>
 
-          {canAct && marketplaceUrl && (
-            <p className="text-ink-faint text-xs">
-              Microsoft Marketplace puts the plan on your Microsoft invoice.
-              {cardCheckout &&
-                " Card payments are handled by Polar, who is the merchant of record."}
-            </p>
+          {!isDemo && (
+            <div className="border-line bg-card text-ink-soft flex flex-col gap-2 rounded-xl border px-4 py-3 text-sm">
+              {canAct && marketplaceUrl && (
+                <p>
+                  <span className="text-ink font-medium">
+                    Prefer to pay through Microsoft?
+                  </span>{" "}
+                  Buy on{" "}
+                  <a
+                    href={marketplaceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-ink underline underline-offset-2"
+                  >
+                    Microsoft Marketplace
+                    <span className="sr-only">, opens in a new tab</span>
+                  </a>{" "}
+                  instead of using a credit card. The plan is billed to your
+                  organization&apos;s Microsoft billing account and appears on
+                  your Microsoft invoice, so you can use your existing Microsoft
+                  budget or credits where your agreement allows.
+                </p>
+              )}
+              <p>
+                <span className="text-ink font-medium">Need an invoice?</span>{" "}
+                Email{" "}
+                <a
+                  href={INVOICE_MAILTO}
+                  className="text-ink underline underline-offset-2"
+                >
+                  {BILLING_EMAIL}
+                </a>{" "}
+                and we will send you one.
+              </p>
+              {canAct && marketplaceUrl && cardCheckout && (
+                <p className="text-ink-faint text-xs">
+                  Card payments are handled by Polar, who is the merchant of
+                  record.
+                </p>
+              )}
+            </div>
           )}
         </section>
 

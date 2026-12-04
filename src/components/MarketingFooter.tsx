@@ -33,6 +33,7 @@ const ENGLISH = {
         ["/pricing", "Pricing"],
         ["/connectors", "Connectors"],
         ["/security", "Security"],
+        ["/about", "About"],
         ["/faq", "FAQ"],
       ],
     },
@@ -43,7 +44,13 @@ const ENGLISH = {
         ["/waste", "Waste patterns"],
         ["/sample-report", "Sample report"],
         ["/roi", "ROI calculator"],
-        ["/compare/m365-admin-center", "vs M365 admin center"],
+        ["/compare", "Compare tools"],
+        [
+          "/compare/best-microsoft-365-license-management-tools",
+          "Best M365 license tools",
+        ],
+        ["/compare/coreview-alternatives", "CoreView alternatives"],
+        ["/compare/cipp", "LicenseMeter vs CIPP"],
       ],
     },
     {
@@ -53,6 +60,7 @@ const ENGLISH = {
         ["/impressum", "Imprint"],
         ["/privacy", "Privacy"],
         ["/terms", "Terms"],
+        ["/sla", "Service Level Agreement"],
         ["/dpa", "Data Processing Agreement"],
       ],
     },
@@ -87,6 +95,13 @@ const GERMAN = {
     {
       title: "Informationen",
       links: [
+        ["/de/compare", "Tool-Vergleiche"],
+        [
+          "/de/compare/best-microsoft-365-license-management-tools",
+          "Beste M365-Lizenztools",
+        ],
+        ["/de/compare/coreview-alternatives", "CoreView-Alternativen"],
+        ["/de/compare/cipp", "LicenseMeter vs. CIPP"],
         ["/de/dpa", "Auftragsverarbeitung"],
         ["/status", "Systemstatus (EN)"],
         ["/faq", "FAQ (EN)"],
@@ -98,6 +113,7 @@ const GERMAN = {
         ["/impressum", "Impressum"],
         ["/privacy", "Datenschutz (EN)"],
         ["/terms", "Nutzungsbedingungen (EN)"],
+        ["/de/sla", "Service Level Agreement"],
       ],
     },
     {

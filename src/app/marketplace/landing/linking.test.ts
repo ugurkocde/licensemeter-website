@@ -60,4 +60,14 @@ describe("ownerConflict", () => {
       "otherSubscription",
     );
   });
+
+  it("lets a workspace on the reverse trial link a Marketplace purchase", async () => {
+    vi.mocked(loadEntitlement).mockResolvedValue({
+      plan: "pro",
+      state: "reverseTrial",
+    } as unknown as Awaited<ReturnType<typeof loadEntitlement>>);
+    ownRows = [];
+
+    expect(await ownerConflict({ tenantId: "t1" }, "sub_new")).toBeNull();
+  });
 });

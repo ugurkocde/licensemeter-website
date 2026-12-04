@@ -22,9 +22,11 @@ export type DeliveryOutcome =
 export const deliverOnce = async (
   key: DeliveryKey,
   message: () => Promise<Omit<EmailArgs, "to" | "tags" | "idempotencyKey">>,
+  /** The job's clock, stamped on the claim; jobs that space emails by it pass theirs. */
+  now?: Date,
 ): Promise<DeliveryOutcome> => {
   if (await isBlocked(key.tenantId, key.recipient)) return "skippedBlocked";
-  const claim = await claimDelivery(key);
+  const claim = await claimDelivery(key, now);
   if (!claim.won) {
     // "failed" here means the retries are used up; "claimed" means another
     // run is sending to this person right now.

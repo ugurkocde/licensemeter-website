@@ -29,6 +29,7 @@ const {
   resetMarketplaceTokenCache,
   resolveSubscription,
   subscriptionToEvent,
+  unmappedMarketplaceAlert,
   verifyWebhookToken,
   withOperation,
 } = await import("./marketplace");
@@ -181,8 +182,20 @@ describe("subscriptionToEvent", () => {
     ).toBe(true);
   });
 
-  it("keeps Pro at one workspace whatever quantity Microsoft reports", () => {
+  it("keeps Pro at one workspace for renewal events", () => {
     expect(subscriptionToEvent(sub({ quantity: 25 }), META)?.quantity).toBe(1);
+  });
+
+  it.each([
+    [3, 3],
+    ["1", 1],
+    [null, 1],
+  ])("maps Pro ChangeQuantity quantity %j to %i", (quantity, expected) => {
+    const event = subscriptionToEvent(sub({ quantity }), {
+      ...META,
+      type: "ChangeQuantity",
+    });
+    expect(event?.quantity).toBe(expected);
   });
 
   it("reads the MSP quantity, never below the ten included tenants", () => {
@@ -448,5 +461,31 @@ describe("fulfillment client", () => {
     await expect(
       acknowledgeOperation(SUB_ID, "op-1", "Failure"),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("unmappedMarketplaceAlert", () => {
+  it("shows known actions, plans and statuses", () => {
+    expect(
+      unmappedMarketplaceAlert({
+        action: "ChangePlan",
+        planId: null,
+        status: "Subscribed",
+      }),
+    ).toBe(
+      "Marketplace ChangePlan could not be mapped (plan none, status Subscribed). The entitlement was left unchanged.",
+    );
+  });
+
+  it("never forwards provider text", () => {
+    const text = unmappedMarketplaceAlert({
+      action: "Alex Example",
+      planId: "alex-example-plan",
+      status: "Alex Example",
+    });
+    expect(text.toLowerCase()).not.toContain("alex");
+    expect(text).toBe(
+      "Marketplace unrecognized could not be mapped (plan unrecognized, status unrecognized). The entitlement was left unchanged.",
+    );
   });
 });

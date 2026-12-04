@@ -17,6 +17,13 @@ export type BlogBlock =
   | { type: "list"; items: Inline[][] }
   | { type: "steps"; items: { title: string; body: Inline[] }[] }
   | { type: "note"; title: string; text: Inline[] }
+  | {
+      type: "table";
+      caption: string;
+      head: string[];
+      rows: Inline[][][];
+    }
+  | { type: "code"; label: string; code: string }
   | { type: "meteringSample" };
 
 export type BlogPost = {
@@ -28,6 +35,8 @@ export type BlogPost = {
   excerpt: string;
   /** YYYY-MM-DD. */
   publishedOn: string;
+  /** YYYY-MM-DD, when the post was last substantively updated. */
+  updatedOn?: string;
   author: { name: string; role: string; url: string };
   tag: string;
   body: BlogBlock[];
@@ -51,10 +60,4401 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "what-does-inactive-user-mean-microsoft-365",
+    title: "What does inactive user mean in Microsoft 365?",
+    description:
+      "An inactive Microsoft 365 user has no recorded activity within a chosen window. See which sign-in timestamp to use and what to check before removing a license.",
+    excerpt:
+      "In a Microsoft 365 license review, an inactive user is an account whose last recorded activity falls outside the review window. Before removing a license, check which signal the report used, how far back it looked, and whether the account still needs access.",
+    publishedOn: "2026-12-04",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review inactive licensed users with the definition spelled out",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats against a threshold you set, and shows which signals your tenant can supply, so you can check each candidate before changing a license.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Read how LicenseMeter detects inactive seats",
+        href: "https://docs.licensemeter.com/findings/rules/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-definition",
+        text: "The definition Microsoft gives",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft Entra guidance treats a long gap in sign-ins as a reason to check whether the account still needs access. For a license review, also check whether the user has recorded activity in the services the license covers. See ",
+          {
+            text: "Microsoft's guidance on inactive user accounts",
+            href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Record which activity signal and cutoff you use. For the steps to pull a list of candidates, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "three-timestamps",
+        text: "The three sign-in timestamps in Microsoft Entra",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft Entra ID stores sign-in activity on the user object, in the ",
+          { strong: "signInActivity" },
+          " property, for as long as the user object exists. It holds three timestamps, each in UTC. They do not measure the same thing, so a report built on one can disagree with a report built on another.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "What each signInActivity timestamp records",
+        head: [
+          "Property",
+          "What Microsoft says it records",
+          "What it means for an inactive review",
+        ],
+        rows: [
+          [
+            [{ strong: "lastSignInDateTime" }],
+            [
+              "The last interactive sign-in attempt, whether the attempt was successful or not.",
+            ],
+            [
+              "A failed attempt moves this date forward, so it can show an account as recently active when nobody got in.",
+            ],
+          ],
+          [
+            [{ strong: "lastNonInteractiveSignInDateTime" }],
+            [
+              "The last time a client attempted, successfully or unsuccessfully, to sign in on behalf of a user.",
+            ],
+            [
+              "Can show a client attempted to sign in after the last interactive attempt. Check the successful timestamp for evidence of access.",
+            ],
+          ],
+          [
+            [{ strong: "lastSuccessfulSignInDateTime" }],
+            [
+              "The most recent successful interactive or non-interactive sign-in, available since December 1, 2023 and not backfilled.",
+            ],
+            [
+              "The one Microsoft points to for when the account was actually accessed.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's resource reference says to use ",
+          { strong: "lastSuccessfulSignInDateTime" },
+          " when you need to know when the account was accessed, and notes that it can be used to build reports such as inactive users. For ",
+          { strong: "lastSignInDateTime" },
+          ", it notes that unsuccessful attempts are logged too, so the value might not accurately reflect actual system usage. For the exact wording, see the ",
+          {
+            text: "signInActivity resource type reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "interactive-vs-non-interactive",
+        text: "Interactive and non-interactive sign-ins",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft explains the reason for the non-interactive date: some users use clients to access tenant resources rather than signing in to your tenant directly. It says you can use the non-interactive date along with lastSignInDateTime to identify inactive users. An old interactive date next to a recent non-interactive date is a reason to check which client attempted access and whether it succeeded.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Remember that the non-interactive value counts attempts, successful or not. A recent date there does not show that the person is working. Pair it with lastSuccessfulSignInDateTime when you need a successful event.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The Microsoft Entra admin center helps with the interactive view. In ",
+          { strong: "Entra ID > Users" },
+          ", the column in Microsoft's steps is ",
+          { strong: "Last interactive sign-in time" },
+          ", so the portal view covers interactive sign-ins. Use Microsoft Graph when you need all three timestamps.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensing-and-permissions",
+        text: "What you need to read the timestamps",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Licensing." },
+            " Microsoft states that reading lastSuccessfulSignInDateTime through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license. The user list reference says the same for the signInActivity property.",
+          ],
+          [
+            { strong: "Permissions." },
+            " Grant the app AuditLog.Read.All and User.Read.All. When accessing activity logs as a signed-in administrator, Reports Reader is the least privileged role Microsoft lists.",
+          ],
+          [
+            { strong: "Request shape." },
+            " Include signInActivity in $select to return it in the users list. When you select or filter by signInActivity, each page contains at most 500 users. Follow @odata.nextLink, when present, for the remaining pages.",
+          ],
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph: list users with their sign-in activity",
+        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity",
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph: users whose last successful sign-in is on or before your cutoff",
+        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
+      },
+      {
+        type: "p",
+        text: [
+          "These examples use the beta endpoint, which Microsoft says can change. Replace the date with your own cutoff. Use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. To narrow candidates by other properties, apply those filters after export. See ",
+          {
+            text: "Microsoft's list users reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "choose-a-cutoff",
+        text: "Choose a cutoff and read blank values carefully",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft notes that, in many organizations, a reasonable window for inactive user accounts is between 90 and 180 days. It also reminds you to consider every legitimate reason for not signing in, such as vacation. Write down the window and timestamp you use for each group of accounts so you can explain a result later.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Timing." },
+            " The last sign-in date is stored on the user object and kept until the next sign-in. Microsoft says it can take up to 24 hours to update, and that interactive sign-ins typically show up in the sign-in report within 6 hours, so treat dates near your cutoff with care.",
+          ],
+          [
+            { strong: "Blank values." },
+            " lastSignInDateTime can be blank if the last attempted sign-in was before April 2020 or the account was never used for a sign-in attempt. Because Microsoft says lastSuccessfulSignInDateTime is not backfilled, read a blank there as no recorded value, not as proof that the person never signed in.",
+          ],
+          [
+            { strong: "Log retention." },
+            " Individual Entra sign-in events are retained by default for seven days on Free and 30 days on P1 and P2. The last-sign-in summary on the user object can still be available after the underlying event expires. See ",
+            {
+              text: "Microsoft Entra data retention",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
+            },
+            ".",
+          ],
+          [
+            { strong: "Scope." },
+            " Microsoft's inactive accounts guidance applies to Microsoft Entra ID and does not apply to Azure AD B2C.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-a-timestamp-cannot-show",
+        text: "What a sign-in timestamp cannot show",
+      },
+      {
+        type: "p",
+        text: [
+          "A sign-in date is evidence about the account, not a statement about need. Some accounts are not meant to be used by a person at a keyboard, and they can look inactive by this measure while still serving a purpose. Examples to check with an owner before acting are service accounts, room accounts and shared mailboxes. For the licensing side of the last one, see ",
+          {
+            text: "whether a shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sign-in data also says nothing about what the person did after signing in. If you also want workload activity such as Exchange, OneDrive, SharePoint and Teams last active dates, combine it with the Active users report as described in ",
+          {
+            text: "the inactive users how-to",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-before-acting",
+        text: "What to check before you remove a license",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Name the timestamp and the cutoff.",
+            body: [
+              "Write down whether the report used lastSignInDateTime, lastNonInteractiveSignInDateTime, lastSuccessfulSignInDateTime or a workload activity date, and the number of days it applied.",
+            ],
+          },
+          {
+            title: "Look at more than one signal.",
+            body: [
+              "Compare the interactive, non-interactive and successful dates for the account. A recent value in any of them is a reason to look closer before you flag it.",
+            ],
+          },
+          {
+            title: "Check blanks and account age.",
+            body: [
+              "For a user with no value, check when the account was created and whether the data could exist yet, using the blank value cases above.",
+            ],
+          },
+          {
+            title: "Confirm whether access is still needed.",
+            body: [
+              "Check whether the person still works with your organization, which resources they need, and whether the account supports another process.",
+            ],
+          },
+          {
+            title: "Confirm with the owner or manager.",
+            body: [
+              "Ask about leave, seasonal roles and accounts used by automation, then record who agreed.",
+            ],
+          },
+          {
+            title: "Remove the license as a separate, recorded action.",
+            body: [
+              "Follow your own change process, and use ",
+              {
+                text: "the license removal guide",
+                href: "/blog/remove-license-from-disabled-user",
+              },
+              " for retention and mailbox checks.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-definition",
+        text: "How LicenseMeter defines inactive",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's read-only Microsoft 365 connector produces findings for review. It uses the newest available date across Exchange, OneDrive, SharePoint, Teams and Copilot usage, interactive and non-interactive sign-in attempts, and previously recorded activity. A recent failed sign-in attempt can therefore keep a licensed user out of the inactive findings.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          { strong: "Inactive seat" },
+          " finding flags a user whose newest date is older than the workspace's inactivity threshold. The default is 90 days, and an admin can choose 30, 60, 90, 120 or 180 days under ",
+          { strong: "Settings" },
+          ". A user with no recorded activity at all is handled by a separate rule, ",
+          { strong: "Licensed but never active" },
+          ", which can apply when activity data is available and the account is at least 30 days old. Disabled accounts and guests holding paid or unpriced licenses are evaluated under separate rules. Service, room and shared accounts can be kept out of per-user findings with ",
+          { strong: "Excluded accounts" },
+          " in Settings.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Open ",
+          { strong: "Settings > Detection capabilities" },
+          " to see whether ",
+          { strong: "Entra ID P1 sign-in activity" },
+          " and identifiable usage reports are available. When either signal is unavailable, check what the latest sync could read before drawing conclusions from the findings. See ",
+          {
+            text: "inactive users still holding Microsoft 365 licenses",
+            href: "/waste/inactive-licensed-users",
+          },
+          " and ",
+          {
+            text: "the detection rules reference",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Where can I check inactivity in Microsoft 365?",
+            },
+            " Review account sign-in dates in the Microsoft Entra admin center. For service activity, use the Microsoft 365 admin center usage reports.",
+          ],
+          [
+            {
+              strong: "Which timestamp should I use?",
+            },
+            " Microsoft points to lastSuccessfulSignInDateTime for determining when an account was accessed, and says it can be used to build reports such as inactive users. Review it next to lastSignInDateTime and lastNonInteractiveSignInDateTime, because each answers a different question.",
+          ],
+          [
+            {
+              strong: "Does a non-interactive sign-in count as activity?",
+            },
+            " The non-interactive timestamp records a client attempting, successfully or not, to sign in on behalf of a user. Microsoft suggests using it together with lastSignInDateTime to identify inactive users. Decide in advance whether an attempt by a client counts as use in your policy.",
+          ],
+          [
+            {
+              strong:
+                "Do I need Microsoft Entra ID P1 to read these timestamps?",
+            },
+            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All permission. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
+          ],
+          [
+            {
+              strong: "Which cutoff is right?",
+            },
+            " Microsoft says a reasonable window in many organizations is between 90 and 180 days, and that you should consider legitimate reasons such as vacation. The right number is the one your organization has approved and can explain.",
+          ],
+          [
+            {
+              strong: "How fresh is the sign-in date?",
+            },
+            " Microsoft says interactive sign-ins typically show up in the sign-in report within 6 hours, and that the stored last sign-in value can take up to 24 hours to update.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "check-microsoft-365-copilot-usage",
+    title: "How to check who is using their Microsoft 365 Copilot license",
+    description:
+      "Check who uses Microsoft 365 Copilot with the admin center usage report. Handle concealed names and match usage to current license assignments.",
+    excerpt:
+      "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center under Reports > Usage or query the Microsoft Graph Copilot usage user detail report. Then join those last activity dates with your current Copilot license assignments, because the user table includes everyone licensed over the past 180 days and activity alone does not prove whether a seat should be reassigned.",
+    publishedOn: "2026-12-03",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review unused Copilot seats in your tenant",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads available Copilot usage reports and joins them with current license assignments so you can review idle seats before changing access.",
+      primary: {
+        label: "Review the unused Copilot finding",
+        href: "/waste/unused-copilot-licenses",
+      },
+      secondary: {
+        label: "Read the report privacy guide",
+        href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center and read the user last activity table, or pull the same per-user data from Microsoft Graph. Then join it with your current Copilot assignments before you change any seat, because a user can sign in to Microsoft 365 every day and still never use the Copilot add-on. For the broader tenant review, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Confirm your role and report privacy.",
+            body: [
+              "Use a least-privileged reporting role, and check whether the tenant conceals user names in usage reports.",
+            ],
+          },
+          {
+            title: "Open the Microsoft Copilot usage report.",
+            body: [
+              "Review the summary metrics, timeframes and per-user last activity table in the Microsoft 365 admin center, then export to CSV.",
+            ],
+          },
+          {
+            title: "Pull the report via Microsoft Graph if you script it.",
+            body: [
+              "Call the /copilot/reports user detail endpoint with Reports.Read.All, and know that the older /reports path is beta only.",
+            ],
+          },
+          {
+            title: "Join the report with current Copilot assignments.",
+            body: [
+              "Filter out users who no longer hold a seat, and spot newly assigned users who do not appear yet.",
+            ],
+          },
+          {
+            title: "Check report caveats and user context.",
+            body: [
+              "Allow for reporting delays and confirm with the user or manager before removing or reassigning any license.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center-report",
+        text: "Check the Microsoft 365 admin center Copilot usage report",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft recommends using roles with the fewest permissions and limiting Global Administrator to emergency scenarios. To view usage reports, Microsoft lists roles including ",
+          { strong: "Reports Reader" },
+          ", ",
+          { strong: "Exchange Administrator" },
+          ", ",
+          { strong: "SharePoint Administrator" },
+          ", ",
+          { strong: "Teams Administrator" },
+          " and ",
+          { strong: "Teams Communications Administrator" },
+          ", ",
+          { strong: "AI Administrator" },
+          " and ",
+          { strong: "Global Administrator" },
+          ". ",
+          { strong: "Usage Summary Reports Reader" },
+          " and ",
+          { strong: "User Experience Success Manager" },
+          " are listed with no user details, so they cannot give you a per-user view. The admin center report is listed for the public cloud, GCC, GCC High and DoD, and not for Microsoft 365 operated by 21Vianet. See the full role list and availability table in ",
+          {
+            text: "Microsoft's usage reports overview",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the Copilot usage report.",
+            body: [
+              "In the Microsoft 365 admin center, select ",
+              { strong: "Reports" },
+              " (select ",
+              { strong: "Show all" },
+              " first if Reports is hidden), then ",
+              { strong: "Usage" },
+              ". Under Reports, select ",
+              { strong: "Microsoft Copilot" },
+              ", choose ",
+              { strong: "Copilot" },
+              ", and open the ",
+              { strong: "Usage" },
+              " tab.",
+            ],
+          },
+          {
+            title: "Pick a timeframe.",
+            body: [
+              "Filter the report at the top for the last ",
+              { strong: "7, 28, 90 or 180 days" },
+              ". The top cards show ",
+              { strong: "Enabled Users" },
+              " (unique users with Microsoft Copilot licenses over the selected timeframe), ",
+              { strong: "Active Users" },
+              " (enabled users who tried a user-initiated Copilot feature in one or more Microsoft 365 apps over that period) and ",
+              { strong: "Active users rate" },
+              ".",
+            ],
+          },
+          {
+            title: "Inspect and export the user table.",
+            body: [
+              "Scroll to the ",
+              { strong: "User last activity" },
+              " table. Use ",
+              { strong: "Choose columns" },
+              " to add or remove columns, and select ",
+              { strong: "Export" },
+              " to download a CSV file covering all users in the table.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For Copilot activity on a given day, Microsoft says the report typically becomes available within 48 hours of the end of that UTC day. The system also performs daily data validation checks for the past three days and fills any gaps it detects, so recent historical numbers can shift slightly. See ",
+          {
+            text: "Microsoft's Copilot usage report documentation",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/microsoft-365-copilot-usage?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft counts a user as active in an app only when they perform an intentional action for a Copilot capability. Opening the Copilot chat pane from the Word ribbon does not count toward active usage; submitting a prompt in that pane does.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The user-level table mixes period-scoped counts with fixed last-activity dates:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Identity columns:" },
+            " User name (the user's principal name) and Display name.",
+          ],
+          [
+            { strong: "Timeframe-scoped columns:" },
+            " Prompts submitted (any app), Copilot Chat (work) prompts submitted, Copilot Chat (web) prompts submitted, and Active Days (days the user submitted prompts to Microsoft Copilot Chat within the selected timeframe).",
+          ],
+          [
+            { strong: "Overall Last activity date (UTC):" },
+            " The most recent date the user sent a message to Microsoft Copilot Chat in Teams, Outlook, m365.cloud.microsoft/chat, Microsoft Edge, the Microsoft Copilot app, Word, Excel, PowerPoint or OneNote. Microsoft notes this date stays fixed even when you change the report timeframe.",
+          ],
+          [
+            { strong: "Per-app last activity dates (UTC):" },
+            " Separate columns for Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat (work), Copilot Chat (web), Microsoft 365 App and Microsoft Edge. Each shows the latest date of intentional activity in that app regardless of whether you selected 7, 28, 90 or 180 days.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "The user table covers a 180-day licensing window",
+        text: [
+          "Microsoft notes that the user-level table lists every user who was licensed for Microsoft Copilot at any point over the past 180 days, even if the license was later removed or the user never had any Copilot activity. Do not treat every row in the export as an active license holder without checking current assignments.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-api-report",
+        text: "Query the Microsoft Graph Copilot usage user detail report",
+      },
+      {
+        type: "p",
+        text: [
+          "If you want to pull the same per-user activity programmatically, call ",
+          {
+            strong: "copilotReportRoot: getMicrosoft365CopilotUsageUserDetail",
+          },
+          ". Microsoft's reference lists both a ",
+          { strong: "v1.0" },
+          " and a ",
+          { strong: "beta" },
+          " URL under ",
+          { strong: "/copilot/reports" },
+          ": ",
+          {
+            strong:
+              "GET https://graph.microsoft.com/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period={period}, version={version})",
+          },
+          ". The older ",
+          { strong: "reportRoot" },
+          " function under ",
+          { strong: "/reports" },
+          " is documented for the ",
+          { strong: "beta" },
+          " endpoint only, and Microsoft states that APIs under ",
+          { strong: "/beta" },
+          " are subject to change and not supported in production applications. Its reference page tells callers to use the ",
+          { strong: "/copilot" },
+          " APIs going forward. See ",
+          {
+            text: "Microsoft's copilotReportRoot getMicrosoft365CopilotUsageUserDetail reference",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/admin-settings/reports/copilotreportroot-getmicrosoft365copilotusageuserdetail",
+          },
+          " and ",
+          {
+            text: "the older reportRoot reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getmicrosoft365copilotusageuserdetail?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The least-privileged permission is ",
+          { strong: "Reports.Read.All" },
+          ", delegated (work or school account) or application. For delegated access, the signed-in admin must also hold a supported Microsoft Entra role. For the ",
+          { strong: "/copilot" },
+          " API, Microsoft lists Company Administrator, AI Administrator, Exchange Administrator, SharePoint Administrator, Lync Administrator, Teams Service Administrator, Teams Communications Administrator and Reports Reader. Supported period values are ",
+          { strong: "D7, D28, D90, D180" },
+          " and ",
+          { strong: "ALL" },
+          ". Microsoft lists the API as available in the Global service only, not in US Government L4, US Government L5 (DOD) or China operated by 21Vianet. It returns usage data only for users who hold a Microsoft 365 Copilot license; unlicensed Copilot Chat usage is not available through Microsoft Graph reports APIs, and Microsoft points to the Copilot Chat usage report in the admin center for that.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: export the Copilot usage user detail CSV",
+        code: "Connect-MgGraph -Scopes 'Reports.Read.All'\n$uri = \"https://graph.microsoft.com/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D90')\"\nInvoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath copilot-usage.csv",
+      },
+      {
+        type: "p",
+        text: [
+          "Per Microsoft's reference, the report fields include ",
+          { strong: "Report Refresh Date" },
+          ", ",
+          { strong: "User Principal Name" },
+          ", ",
+          { strong: "Display Name" },
+          ", ",
+          { strong: "Last Activity Date" },
+          ", prompt counts, active usage days, ",
+          { strong: "Report Period" },
+          " and last activity dates per app (Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat and Microsoft Edge). The older beta ",
+          { strong: "/reports" },
+          " function returns a smaller set of columns and, for ",
+          { strong: "$format=text/csv" },
+          ", answers with a ",
+          { strong: "302 Found" },
+          " redirect to a short-lived preauthenticated download URL. Its PowerShell cmdlet is ",
+          { strong: "Get-MgBetaReportMicrosoft365CopilotUsageUserDetail" },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "concealed-user-names",
+        text: "Handle concealed user names and report privacy",
+      },
+      {
+        type: "p",
+        text: [
+          "Since September 1, 2021, Microsoft hides user, group and site names by default in Microsoft 365 usage reports to help organizations support local privacy laws. That setting applies across the Microsoft 365 admin center, Microsoft Graph usage reports, Power BI and Microsoft Teams admin center reports. When it is turned on, ",
+          { strong: "User Principal Name" },
+          " and ",
+          { strong: "Display Name" },
+          " come back as anonymous strings, so you cannot match report rows to individual users. See ",
+          {
+            text: "Microsoft's article on anonymous user names in reports",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/microsoft-365/admin/miscellaneous/reports-show-anonymous-user-name",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Get internal privacy approval before changing this setting. It applies across the entire tenant, and Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview portal audit log. After approval, a ",
+          { strong: "Global Administrator" },
+          " can open ",
+          { strong: "Settings > Org Settings > Services > Reports" },
+          " in the Microsoft 365 admin center, clear ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          " and select ",
+          { strong: "Save" },
+          ". Allow a few minutes for the change to take effect before running a new export.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Keeping user names concealed is a valid choice when local privacy rules or works-council agreements require it. In that setup, use the aggregate active-user counts to gauge adoption and run license reviews through team owners instead of user-level exports. See ",
+          {
+            text: "how report privacy affects detection coverage",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "join-with-assignments",
+        text: "Join the usage report with current license assignments",
+      },
+      {
+        type: "p",
+        text: [
+          "Because the usage report includes everyone who held a Copilot license at any point over the past 180 days, you must join it with today's license assignments before building a review list. Joining also shows whether an account is disabled and whether the license is assigned directly or through a group.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In the Microsoft 365 admin center, open ",
+          { strong: "Billing > Licenses" },
+          " and select your Copilot product. Direct assignments list individual users; group-based assignments list the group name, so open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " to see group members. Microsoft says you must be at least a License Administrator or User Administrator to assign or unassign licenses, so a reporting role alone will not be enough to act on what you find. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In Microsoft Graph PowerShell, read tenant SKUs and licensed users with ",
+          { strong: "User.Read.All" },
+          " and ",
+          { strong: "Organization.Read.All" },
+          ", as documented in ",
+          {
+            text: "Microsoft's guide to viewing licensed users with PowerShell",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-licensed-and-unlicensed-users-with-microsoft-365-powershell?view=o365-worldwide",
+          },
+          ". Run ",
+          { strong: "Get-MgSubscribedSku" },
+          " first to confirm the exact ",
+          { strong: "SkuPartNumber" },
+          " in your tenant (",
+          {
+            text: "Microsoft's licensing service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " lists ",
+          { strong: "Microsoft_365_Copilot" },
+          " for Copilot for Microsoft 365 and ",
+          { strong: "Microsoft_365_Copilot_EDU" },
+          " for Microsoft 365 Copilot (Education Faculty), so your tenant may hold more than one Copilot SKU and the script below needs adjusting to match), then join those users with your exported CSV on ",
+          { strong: "UserPrincipalName" },
+          " when report names are visible.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: join current Copilot license holders with the usage CSV",
+        code: "Connect-MgGraph -Scopes 'User.Read.All', 'Organization.Read.All'\n$sku = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq 'Microsoft_365_Copilot'\n$licensed = Get-MgUser -Filter \"assignedLicenses/any(x:x/skuId eq $($sku.SkuId))\" `\n  -ConsistencyLevel eventual -CountVariable copilotCount -All `\n  -Property UserPrincipalName, DisplayName, AccountEnabled\n\n$usageByUpn = @{}\nImport-Csv copilot-usage.csv | ForEach-Object {\n  if ($_.'User Principal Name') {\n    $usageByUpn[$_.'User Principal Name'.ToLowerInvariant()] = $_\n  }\n}\n\n$licensed | ForEach-Object {\n  $row = $usageByUpn[$_.UserPrincipalName.ToLowerInvariant()]\n  [pscustomobject]@{\n    UserPrincipalName = $_.UserPrincipalName\n    AccountEnabled    = $_.AccountEnabled\n    LastActivityDate  = $row.'Last Activity Date'\n  }\n}",
+      },
+      {
+        type: "table",
+        caption: "How to read the join between assignments and Copilot usage",
+        head: ["What you see", "What it means", "Next step"],
+        rows: [
+          [
+            ["Licensed today, recent Last Activity Date"],
+            ["The user triggered at least one Copilot action recently."],
+            ["Keep the seat out of the idle review list."],
+          ],
+          [
+            ["Licensed today, stale or blank Last Activity Date"],
+            ["No recorded Copilot action within your review window."],
+            [
+              "Treat as a candidate for review after checking assignment date and user context.",
+            ],
+          ],
+          [
+            ["Not licensed today, row present in CSV"],
+            [
+              "Historical row from the 180-day window after the license was removed.",
+            ],
+            ["Ignore for active seat reclamation."],
+          ],
+          [
+            ["Licensed today, missing from CSV"],
+            ["Newly assigned seat, or activity not yet reported."],
+            [
+              "Check when the seat was assigned in your own change records, and allow for the 48-hour report delay.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "activity-is-not-value",
+        text: "Activity is not value: practical checks before any license change",
+      },
+      {
+        type: "p",
+        text: [
+          "A last activity date or prompt count tells you only that someone triggered a Copilot feature on a given day. It does not measure whether Copilot saved time, improved output quality or fits the person's role. One curiosity prompt during a rollout does not prove ongoing value, and a quiet month does not automatically mean the license is wasted.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Before removing or reassigning any Copilot seat, run these practical checks:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Rule out known reporting gaps." },
+            " Beyond the 48-hour reporting delay, Microsoft notes two cases where a user's last activity date can be blank or off: rare cases where the user only tried Copilot within less than 24 hours of license assignment and never afterward, and delayed client event uploads for Word, Excel, PowerPoint, OneNote or Outlook (for example, when someone disconnects from the internet right after an action).",
+          ],
+          [
+            { strong: "Check overall account activity first." },
+            " If the account is disabled or inactive across all Microsoft 365 workloads, address offboarding or account inactivity rather than only the Copilot add-on. See ",
+            {
+              text: "how to find inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+          [
+            { strong: "Treat usage data as a prompt to ask, not a verdict." },
+            " The same principle applies as when you ",
+            {
+              text: "check whether Microsoft 365 E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ": reports narrow the list of seats to verify, while the user or manager confirms whether the license is still needed or whether the person simply needs enablement.",
+          ],
+          [
+            { strong: "Check direct versus group assignment." },
+            " Group-based assignments appear on the Licenses page under the group name, not the user, so a seat granted through a group is freed by changing the group assignment or membership, not by editing the user. Microsoft warns that a user can be unlicensed until group-based licensing finishes processing a membership change, and that group license changes need at least a Groups Administrator, License Administrator or User Administrator.",
+          ],
+          [
+            { strong: "Record the assignment before changing anything." },
+            " Identify the affected account and services, check retention and downstream access, and write down the current assignments before making any license change. Microsoft documents unassigning per product: under Billing > Licenses, select the product, select the users, then select Unassign licenses.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-in-licensemeter",
+        text: "What LicenseMeter shows for Copilot seats",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's read-only Microsoft 365 connector reads directory users, assigned licenses, available Copilot usage reports through ",
+          { strong: "Reports.Read.All" },
+          " and report-privacy settings through ",
+          { strong: "ReportSettings.Read.All" },
+          ". It does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "When per-user reporting is identifiable, the ",
+          { strong: "Copilot seat unused" },
+          " rule joins the Copilot usage report against current Copilot assignments and flags users whose last Copilot activity is more than 60 days old, or who never used Copilot at all. See ",
+          {
+            text: "unused Microsoft 365 Copilot licenses",
+            href: "/waste/unused-copilot-licenses",
+          },
+          " and ",
+          {
+            text: "the detection rules reference",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not change report privacy on your behalf. If the tenant conceals user names, LicenseMeter reports the aggregate count of Copilot seats with no usage and prices only the portion not already covered by per-user findings. Check ",
+          { strong: "Settings > Detection capabilities" },
+          " for ",
+          { strong: "Identifiable usage reports" },
+          ", ",
+          { strong: "Entra ID P1 sign-in activity" },
+          " and ",
+          { strong: "Copilot usage data" },
+          ". An unavailable capability explains a limit in the evidence; it is not evidence that every Copilot seat is in use. Confirm report availability and adoption context before acting on any finding.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "How quickly does Copilot activity show up in the usage report?",
+            },
+            " Microsoft says activity for a given day typically becomes available within 48 hours of the end of that UTC day, and daily validation checks run across the past three days to fill gaps.",
+          ],
+          [
+            {
+              strong:
+                "Why do users who no longer have a Copilot license still appear in the table?",
+            },
+            " The user-level table includes all users who held a Microsoft Copilot license at any point over the past 180 days, even if the license was later removed. Join the export with current license assignments before taking action.",
+          ],
+          [
+            {
+              strong:
+                "Why does the report show anonymized strings instead of user names?",
+            },
+            " Microsoft conceals user, group and site names by default since September 1, 2021. After internal approval, a Global Administrator can clear Conceal user, group, and site names in all reports under Settings > Org Settings > Services > Reports; the change is logged in the Microsoft Purview audit log.",
+          ],
+          [
+            {
+              strong:
+                "Can I use Microsoft Purview audit logs to measure Copilot usage instead?",
+            },
+            " Microsoft states that Purview audit log data is built for data security and compliance, not Copilot usage reporting, and aggregated metrics built from it may not match official Copilot usage reports. Microsoft recommends using the Microsoft Copilot usage report in the admin center or the Copilot Dashboard in Viva Insights.",
+          ],
+          [
+            {
+              strong:
+                "Is the Microsoft Graph Copilot usage user detail API in v1.0?",
+            },
+            " Microsoft's reference lists a v1.0 URL under /copilot/reports/getMicrosoft365CopilotUsageUserDetail, which requires Reports.Read.All and returns usage data only for users who hold a Microsoft 365 Copilot license. The older reportRoot function under /reports is documented for beta only, and Microsoft states that beta APIs are subject to change and not supported in production applications.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "verify-license-removal-after-offboarding",
+    title:
+      "How to verify a Microsoft 365 license was removed after offboarding",
+    description:
+      "Confirm a leaver's Microsoft 365 license was released: check direct or group assignment, review its state and errors, and verify in LicenseMeter.",
+    excerpt:
+      "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
+    publishedOn: "2026-12-02",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See which departed accounts still hold licenses",
+      body: "LicenseMeter uses its read-only connector to flag disabled accounts that still hold licenses. The finding resolves when a sync confirms the account no longer meets the rule.",
+      primary: {
+        label: "Review the finding",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "See how a removal is verified",
+        href: "https://docs.licensemeter.com/findings/workflow/#understand-the-outcome",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "This guide covers one leaver, after the removal has been done or ordered. To clean up many disabled accounts, see ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ". For a tenant-wide process, use the ",
+          {
+            text: "license audit and reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Find out how the license was assigned.",
+            body: [
+              "The user may have held it directly, through a group, or both.",
+            ],
+          },
+          {
+            title: "Read the assignment state and any error.",
+            body: [
+              "Match entries by product SKU. Check any remaining assignment or error before calling the removal complete.",
+            ],
+          },
+          {
+            title: "Compare the assigned seat count.",
+            body: [
+              "Compare the product's assigned count with the count from before the change.",
+            ],
+          },
+          {
+            title: "Check before you remove anything else.",
+            body: [
+              "Holds, the 30-day Exchange Online period and retention matter if a leftover assignment needs removing.",
+            ],
+          },
+          {
+            title: "Confirm in LicenseMeter after the next sync.",
+            body: [
+              "Check whether the finding resolved. If it stays open, read the sync history and check for other assignments.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-assignment-source",
+        text: "Check whether the license was direct, inherited or both",
+      },
+      {
+        type: "p",
+        text: [
+          "The assignment source tells you where to check for a remaining license. In the Microsoft 365 admin center, open ",
+          { strong: "Billing > Licenses" },
+          " and select the product. A direct assignment lists the user individually. A group assignment lists the group's name instead of its members. To see who receives the license through that group, open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " and view its members. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In Microsoft Graph, the user's ",
+          { strong: "assignedLicenses" },
+          " property includes inherited licenses and does not differentiate between direct and inherited ones. Read ",
+          { strong: "licenseAssignmentStates" },
+          " instead. Its ",
+          { strong: "assignedByGroup" },
+          " field is null for a direct assignment and holds the group's ID for an inherited one. See ",
+          {
+            text: "Microsoft's licenseAssignmentState reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph PowerShell: read one user's assignment states",
+        code: 'Get-MgBetaUser -UserId "<UserId or UPN>" -Property LicenseAssignmentStates |\n  Select-Object -ExpandProperty LicenseAssignmentStates',
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft lists the permissions that can read user properties in its ",
+          {
+            text: "Get a user reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-beta",
+          },
+          ". The same product can be assigned both ways. Check every entry with the product’s skuId. The seat stays assigned if the user still receives the product through a group.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-assignment-state",
+        text: "Read the assignment state and any error",
+      },
+      {
+        type: "p",
+        text: [
+          "Each entry in licenseAssignmentStates carries a ",
+          { strong: "state" },
+          " (Active, ActiveWithError, Disabled or Error), an ",
+          { strong: "error" },
+          ", and ",
+          { strong: "lastUpdatedDateTime" },
+          ", the timestamp when the state of the assignment was last updated. A successful assignment can report \"None\" in the error field. After a successful removal, the product's entry for that user should be gone. The user's ",
+          {
+            text: "licenseDetails",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-beta",
+          },
+          " cover directly assigned licenses and those assigned through licensed groups, so the product should be missing there as well. In PowerShell, ",
+          { strong: "Get-MgBetaUserLicenseDetail -UserId" },
+          " with the user's object ID lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "What an assignment entry tells you after a removal",
+        head: ["What you see", "What it means", "What to do"],
+        rows: [
+          [
+            [
+              "No entry for the product, and the product is missing from the user's license details",
+            ],
+            ["The assignment is released for this user."],
+            ["Move on to the seat count."],
+          ],
+          [
+            [
+              "Active assignment and ",
+              { strong: "assignedByGroup" },
+              " is null",
+            ],
+            ["The license is still assigned directly."],
+            [
+              "Remove it as described in the ",
+              {
+                text: "removal guide",
+                href: "/blog/remove-license-from-disabled-user#remove-in-admin-center",
+              },
+              ".",
+            ],
+          ],
+          [
+            [
+              "Active assignment and ",
+              { strong: "assignedByGroup" },
+              " holds a group ID",
+            ],
+            ["The user still inherits the license from that group."],
+            [
+              "Check whether the user should leave the group. Unassigning the license from the group affects everyone who gets it through that group. See ",
+              {
+                text: "removing a group-based license",
+                href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+              },
+              ".",
+            ],
+          ],
+          [
+            ["State is Error or ActiveWithError, with an error value"],
+            [
+              "The assignment did not apply cleanly. Microsoft documents CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
+            ],
+            [
+              "In ",
+              { strong: "Billing > Licenses" },
+              ", select the product, open the ",
+              { strong: "Errors & issues" },
+              " tab, select the user and read the error. If the assignment should stay, fix the cause and select ",
+              { strong: "Reprocess" },
+              ". Reprocessing tries to apply the license again. If the user should lose a group-based assignment, remove the membership that grants it.",
+            ],
+          ],
+          [
+            ["A direct entry appears after you removed a group license"],
+            [
+              "Microsoft gives the example of a user with Audio Conferencing assigned directly. If you remove a group license that supplies Skype for Business, removal can fail or the inherited license can become a direct assignment.",
+            ],
+            [
+              "Remove or reassign the dependent service before you remove the prerequisite.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Group-based errors surface late. Microsoft notes that unlike direct assignment, where errors appear immediately, group-based licensing records the failure on the user object and surfaces it later in the admin portal. Processing time also varies with tenant size and current load, and in certain high load situations license changes for groups can take a long time. Microsoft gives no fixed time, so read the entry's state and lastUpdatedDateTime rather than waiting on a clock. See ",
+          {
+            text: "Microsoft's group license guide",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "confirm-seat-count",
+        text: "Compare the assigned seat count",
+      },
+      {
+        type: "p",
+        text: [
+          "In ",
+          { strong: "Billing > Licenses" },
+          ", find the product and compare its assigned seat count with your baseline. The product row may combine multiple subscriptions with the same product name.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Other assignments and removals can change the total. If the count is inconclusive or you have no baseline, use the user's assignment and license details to verify the removal. For purchased quantities, ",
+          { strong: "Your products" },
+          " shows a row per subscription.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Unassigning a license frees the seat for reassignment. It does not by itself lower what you pay. Microsoft suggests removing the licenses from your subscription if you do not plan to reassign them, so that you are not paying for more than you need. In ",
+          { strong: "Billing > Your products" },
+          ", select the subscription and choose ",
+          { strong: "Remove licenses" },
+          ". The ",
+          {
+            text: "removal guide",
+            href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
+          },
+          " has the steps. Check ",
+          {
+            text: "Microsoft’s subscription rules",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " for when a reduction can take effect.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "checks-before-removing-more",
+        text: "Check before you remove anything else",
+      },
+      {
+        type: "p",
+        text: [
+          "If the checks above show a leftover assignment, the next step changes access again. Check these first.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Holds." },
+            " If the mailbox is under a hold or must be preserved, check the retention requirements before changing the license. Microsoft documents an inactive mailbox workflow that applies a hold while the mailbox is correctly licensed, then deletes the corresponding account. See ",
+            {
+              text: "Microsoft’s inactive mailbox guidance",
+              href: "https://learn.microsoft.com/en-us/purview/create-and-manage-inactive-mailboxes",
+            },
+            ".",
+          ],
+          [
+            { strong: "The 30-day mailbox period." },
+            " By default, removing the Exchange Online license disconnects a regular mailbox without a hold immediately. Reassign an Exchange Online license within 30 days to reconnect it before permanent deletion. See ",
+            {
+              text: "Microsoft’s mailbox recovery guidance",
+              href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+            },
+            ". If your tenant has ",
+            {
+              text: "Exchange Online Delicensing Resiliency",
+              href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
+            },
+            " enabled, mailbox access can continue during an additional grace period.",
+          ],
+          [
+            { strong: "OneDrive." },
+            " Preserve or transfer needed files before removing a license that provides OneDrive. If the user account stays in place, an unlicensed OneDrive can still be archived and eventually be subject to deletion if it remains unpaid. Microsoft’s ",
+            {
+              text: "unlicensed OneDrive policy",
+              href: "https://learn.microsoft.com/en-us/sharepoint/unlicensed-onedrive-accounts",
+            },
+            " explains the timelines and the exceptions for education, GCC and DoD customers.",
+          ],
+          [
+            { strong: "Installed apps." },
+            " If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors after the license is removed.",
+          ],
+          [
+            { strong: "Other products in the group." },
+            " Before you change group membership, check which other products the group assigns and whether the person still needs any of them.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a removal turns out to be wrong, LicenseMeter's documentation says reassigning the original license may restore access if a seat remains available, but does not guarantee recovery of data already deleted under a service's retention rules. For a leaver whose mailbox becomes a shared mailbox, see ",
+          {
+            text: "the licensing checks for shared mailboxes",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "confirm-in-licensemeter",
+        text: "Confirm the result in LicenseMeter after the next sync",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's Microsoft 365 connector is read-only, so it reports what Microsoft returns at sync time. Its documentation says to perform an approved license change through the provider's administration tools and then refresh LicenseMeter to verify the result. See the ",
+          {
+            text: "remediation workflow",
+            href: "https://docs.licensemeter.com/findings/workflow/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Run or wait for a sync.",
+            body: [
+              "A scheduled live sync runs daily at 03:00 UTC on the hosted service. An Admin or Owner can select ",
+              { strong: "Sync now" },
+              " to refresh sooner. Viewers cannot run refreshes.",
+            ],
+          },
+          {
+            title: "Check the run.",
+            body: [
+              { strong: "Last synced" },
+              " on Overview shows freshness, but a recent timestamp does not by itself prove that every provider returned every signal. In ",
+              { strong: "Settings > Sync history" },
+              ", success means the run completed, partial means some source steps did not complete, and failed needs investigation before you rely on fresh results. See ",
+              {
+                text: "verify your first sync",
+                href: "https://docs.licensemeter.com/getting-started/first-sync/",
+              },
+              " for recovery steps.",
+            ],
+          },
+          {
+            title: "Find the finding.",
+            body: [
+              "LicenseMeter resolves a finding automatically when its condition is no longer present. A verified license removal adds to ",
+              { strong: "Realized savings (30d)" },
+              " when it can be credited. Other resolutions appear under ",
+              { strong: "No longer flagged" },
+              ". A workflow status alone does not verify the outcome.",
+            ],
+          },
+          {
+            title: "Read what is left.",
+            body: [
+              "If the finding stays open, check that the Microsoft source step completed, then see which paid assignments still match the rule. A different product can keep a disabled account flagged. See ",
+              {
+                text: "the detection rules",
+                href: "https://docs.licensemeter.com/findings/rules/",
+              },
+              ".",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Savings on the invoice still depend on the contract and billing cycle.",
+        ],
+      },
+      {
+        type: "note",
+        title: "If you removed the license with one-click reclaim",
+        text: [
+          "Reclaim is included in the ",
+          { text: "Pro and MSP plans", href: "/pricing" },
+          " and stays off until a workspace Owner connects it. The request page shows each user as Removed, Skipped or Failed, with the reason. Reclaim removes only direct assignments and skips a product if the user still receives it through a group. If an entry is Skipped, read the reason before choosing what to check next. The findings a removal resolves close as License removed. Undo is available for 14 days while reclaim stays connected, provided a seat is available. See ",
+          {
+            text: "the reclaim documentation",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How long until the seat is released?" },
+            " Microsoft does not publish a fixed time for group-based changes. It says processing time varies based on tenant size and current load. Read the assignment entry and its lastUpdatedDateTime instead of waiting.",
+          ],
+          [
+            { strong: "Does LicenseMeter show the change right away?" },
+            " No. It reads Microsoft on its next sync, which is the scheduled daily run at 03:00 UTC on the hosted service, or a run an Admin or Owner starts with Sync now.",
+          ],
+          [
+            { strong: "Is the mailbox deleted when the license is removed?" },
+            " By default, a regular Exchange Online mailbox without a hold disconnects immediately when its license is removed. Reassign the license within 30 days to reconnect it before permanent deletion.",
+          ],
+          [
+            { strong: "Does deleting the account release the license?" },
+            " Microsoft says that when you delete a user account, their license is immediately available to assign to someone else. Settle OneDrive and mailbox retention before you delete an account.",
+          ],
+          [
+            {
+              strong:
+                "The seat is free in Microsoft but the finding is still open. Why?",
+            },
+            " The sync may not have run since the change, or the run may have been partial or failed. Check Last synced and Sync history. If the run succeeded, another assignment on the account may still match the finding's rule.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "find-unused-microsoft-365-licenses",
+    title: "How to find unused Microsoft 365 licenses",
+    description:
+      "Find unused Microsoft 365 licenses with admin center reports, Microsoft Graph and PowerShell, or LicenseMeter. Compare permissions and limits.",
+    excerpt:
+      "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page, the Active users report and the Entra user list show the inputs, and you join them by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in from a single users query. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
+    publishedOn: "2026-12-01",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See which seats are unused in your tenant",
+      body: "LicenseMeter's read-only connector checks unassigned seats, disabled accounts and inactive licensed users every night and prices each finding.",
+      primary: {
+        label: "Review the unassigned seats finding",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Review inactive licensed users",
+        href: "/waste/inactive-licensed-users",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [{ strong: "Last updated: 2026-12-01." }],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The method at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Choose a cutoff.",
+            body: [
+              "Decide how many days without activity count as unused. Microsoft says 90 to 180 days is reasonable for many organizations.",
+            ],
+          },
+          {
+            title: "Count seats nobody holds.",
+            body: [
+              "Compare the licenses you bought with the licenses assigned, per product.",
+            ],
+          },
+          {
+            title: "List licensed accounts that are disabled or inactive.",
+            body: [
+              "Join each user's assigned licenses with their last activity and sign-in dates.",
+            ],
+          },
+          {
+            title: "Read the gaps in the data.",
+            body: [
+              "Blank dates, concealed names and group-based licenses all change what a result means.",
+            ],
+          },
+          {
+            title: "Confirm before you remove anything.",
+            body: [
+              "Each result is a candidate. Ask the owner and check mailboxes.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-counts-as-unused",
+        text: "What counts as an unused license",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Unassigned seats." },
+            " You pay for the seat, but no user or group holds it. The fix is a smaller subscription, not a removal from a user. When you can reduce it depends on your agreement.",
+          ],
+          [
+            { strong: "Licenses on disabled accounts." },
+            " The account is disabled, but it still holds a paid assignment. See ",
+            {
+              text: "how to remove licenses from disabled Microsoft 365 users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ".",
+          ],
+          [
+            { strong: "Licenses on inactive accounts." },
+            " The account is enabled, but nothing shows recent use. Microsoft suggests a window of 90 to 180 days, and warns that people can be away for legitimate reasons, such as leave. See ",
+            {
+              text: "Microsoft's guidance on inactive accounts",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            " and our guide to ",
+            {
+              text: "finding inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center",
+        text: "Find them in the Microsoft 365 admin center",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "See who holds each product",
+            body: [
+              "Open ",
+              { strong: "Billing > Licenses" },
+              " and select a product. Direct assignments list the user. Group-based assignments list the group name, so open ",
+              { strong: "Teams & groups > Active teams & groups" },
+              " to see who receives the license through it. The page may add up several subscriptions of the same product. See ",
+              {
+                text: "Microsoft's assign or unassign licenses page",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Check last activity per workload",
+            body: [
+              "Open ",
+              { strong: "Reports > Usage" },
+              ", select ",
+              { strong: "Microsoft 365 apps" },
+              ", then the ",
+              { strong: "Active users" },
+              " tab. Use ",
+              { strong: "Choose columns" },
+              " for the last active dates of Exchange, OneDrive, SharePoint, Viva Engage and Microsoft Teams, and select ",
+              { strong: "Export" },
+              " for a CSV of all users. The report also shows whether each user has an Exchange, OneDrive, SharePoint, Viva Engage or Teams license, but not which product it comes from. See ",
+              {
+                text: "Microsoft's Active users report",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Add the last sign-in in Microsoft Entra",
+            body: [
+              "In the Microsoft Entra admin center, sign in as at least a Reports Reader, open ",
+              { strong: "Entra ID > Users" },
+              ", add the ",
+              { strong: "Last interactive sign-in time" },
+              " column, and filter with ",
+              { strong: "<=" },
+              " and your cutoff date.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says Entra ID has no built-in report for inactive user accounts, so you join these views yourself, for example in a spreadsheet. Usage reports conceal user names by default; our ",
+          {
+            text: "inactive users guide",
+            href: "/blog/find-inactive-users-microsoft-365#concealed-user-names",
+          },
+          " covers how to change that after internal approval.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "microsoft-graph",
+        text: "Find them with Microsoft Graph or PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "Graph can answer the seat question and the activity question in two calls. The permissions below are the ones Microsoft documents for the properties used here.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Seats bought and assigned: " },
+            "GET /subscribedSkus returns, per product, prepaidUnits and consumedUnits. consumedUnits is the number of licenses assigned, and prepaidUnits.enabled is the number of units enabled for the active subscription. The least privileged permission Microsoft lists is LicenseAssignment.Read.All. See ",
+            {
+              text: "the subscribedSku resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Assigned licenses and last sign-in per user: " },
+            "GET /users with $select for assignedLicenses, accountEnabled and signInActivity. User.Read.All reads the users. signInActivity also needs AuditLog.Read.All and a Microsoft Entra ID P1 or P2 license in the tenant. When signInActivity is selected, the maximum page size is 500. See ",
+            {
+              text: "List users",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Which sign-in date to use: " },
+            "lastSuccessfulSignInDateTime is the most recent successful interactive or non-interactive sign-in. Microsoft added it on December 1, 2023 and did not backfill it. lastSignInDateTime records the last interactive attempt, successful or not, so it can overstate real use. See ",
+            {
+              text: "the signInActivity resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Workload activity: " },
+            "GET /reports/getOffice365ActiveUserDetail(period='D90') returns per-user activity detail for one reporting period. It needs Reports.Read.All, and the supported periods are D7, D30, D90 and D180. For delegated access, Microsoft also requires an appropriate Entra role. See ",
+            {
+              text: "getOffice365ActiveUserDetail",
+              href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph requests",
+        code: `GET https://graph.microsoft.com/v1.0/subscribedSkus
+
+GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,assignedLicenses,signInActivity
+
+GET https://graph.microsoft.com/v1.0/users?$filter=signInActivity/lastSuccessfulSignInDateTime le 2026-09-02T00:00:00Z`,
+      },
+      {
+        type: "p",
+        text: [
+          "The filter on signInActivity cannot be combined with other filterable properties, and 2026-09-02 is 90 days before 2026-12-01. Users without a recorded sign-in have no value to compare, so look at them in the unfiltered list.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "The seat and inactivity checks with the Microsoft Graph PowerShell module",
+        code: `Connect-MgGraph -Scopes "User.Read.All","AuditLog.Read.All","LicenseAssignment.Read.All"
+
+# Seats you pay for versus seats assigned, per product
+Get-MgSubscribedSku | Select-Object SkuPartNumber,
+  @{ n = "Purchased"; e = { $_.PrepaidUnits.Enabled } },
+  ConsumedUnits,
+  @{ n = "Unassigned"; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } }
+
+# Licensed accounts with no successful sign-in since the cutoff
+$cutoff = (Get-Date).AddDays(-90)
+Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedLicenses,SignInActivity |
+  Where-Object { $_.AssignedLicenses.Count -gt 0 } |
+  Where-Object {
+    $last = $_.SignInActivity.LastSuccessfulSignInDateTime
+    -not $last -or $last -lt $cutoff
+  } |
+  Select-Object DisplayName,UserPrincipalName,AccountEnabled,
+    @{ n = "LastSuccessfulSignIn"; e = { $_.SignInActivity.LastSuccessfulSignInDateTime } }`,
+      },
+      {
+        type: "note",
+        title: "Check the script in a test tenant first",
+        text: [
+          "This script only reads. It was written from Microsoft's documentation and its logic was checked with sample objects, but it has not been run against a production tenant, so try it on a test tenant or a small group of users before you rely on the output. The seat count is indicative, because units in Warning or Suspended state are reported separately in prepaidUnits.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-the-results",
+        text: "Read the results before you act",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Group-based licenses. " },
+            "assignedLicenses includes licenses inherited from groups and does not tell direct and inherited assignments apart. Use licenseAssignmentStates for that. See ",
+            {
+              text: "the user resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "how to remove a group-based license",
+              href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Blank dates. " },
+            "A user with no value in a sign-in or activity column is not proof of inactivity. Check the age of the account and whether the report covers the workload.",
+          ],
+          [
+            { strong: "Sign-in lag. " },
+            "Microsoft notes that the last sign-in shown in the Entra admin center can take up to 24 hours to update. Treat dates close to your cutoff with care.",
+          ],
+          [
+            { strong: "Mailboxes. " },
+            "Removing a license that includes Exchange Online can start a deletion countdown for the mailbox. Read ",
+            {
+              text: "whether a shared mailbox needs a license",
+              href: "/blog/shared-mailbox-license",
+            },
+            " and the ",
+            {
+              text: "reclamation checklist",
+              href: "/blog/license-audit-reclamation-checklist",
+            },
+            " before you remove anything.",
+          ],
+          [
+            { strong: "Expensive suites. " },
+            "A recent sign-in does not show that an expensive plan is needed. See ",
+            {
+              text: "how to check whether E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "compare-the-methods",
+        text: "Compare the three methods",
+      },
+      {
+        type: "table",
+        caption:
+          "Admin center, Graph or PowerShell, and LicenseMeter compared on effort, what each shows and the main limits. Checked 2026-12-01.",
+        head: ["Method", "Effort", "What it shows", "Limits"],
+        rows: [
+          [
+            ["Admin center reports"],
+            [
+              "Manual. Three views to open, export and join in a spreadsheet each time.",
+            ],
+            [
+              "Who holds each product, last active date per workload, last interactive sign-in time in Entra.",
+            ],
+            [
+              "No built-in inactive-accounts report. User names are concealed by default. No cost per finding. A point-in-time view unless you repeat it.",
+            ],
+          ],
+          [
+            ["Graph or PowerShell"],
+            [
+              "A script you write, test and maintain. Needs an admin or app with the permissions above.",
+            ],
+            [
+              "Seat counts, assigned licenses, enabled state and last sign-in for every user.",
+            ],
+            [
+              "Sign-in data needs Entra ID P1 or P2 and AuditLog.Read.All. You handle paging, errors and scheduling. No cost per finding.",
+            ],
+          ],
+          [
+            ["LicenseMeter"],
+            [
+              "One admin consent for read-only permissions, then a nightly sync.",
+            ],
+            [
+              "Findings for unassigned paid seats, disabled accounts still licensed, licenses never used and inactive seats, each with a monthly cost from your price book.",
+            ],
+            [
+              "Depends on the data your tenant exposes, such as sign-in activity and unconcealed report names. Findings are candidates. Removing a license is a separate step.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "where-licensemeter-fits",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter is a hosted SaaS product at licensemeter.com (it can also be self-hosted). Its Microsoft 365 connector is read-only and runs a sync every night. The ",
+          { strong: "Unassigned paid seats" },
+          ", ",
+          { strong: "Disabled account still licensed" },
+          ", ",
+          { strong: "Licensed but never active" },
+          " and ",
+          { strong: "Inactive seat" },
+          " findings correspond to the checks in this guide, and each finding carries a monthly cost. The costs come from an editable price book that is prefilled with list-price estimates, so enter your contract prices before you quote a saving. See the ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ". The Free plan has no time limit.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sign-in timestamps need a Microsoft Entra ID P1 or P2 license. Without it, detection falls back to the Microsoft 365 usage reports, and concealed report names limit some findings. ",
+          {
+            text: "Settings > Detection capabilities",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          " shows which signals your workspace has.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not remove a license on its own. You can act on a finding with a generated PowerShell script that your admins review and run, or, on the hosted Pro and MSP plans and in self-hosted installations, an Owner can connect ",
+          {
+            text: "one-click reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ", which removes licenses assigned directly to a user (not licenses that user also receives through a group) only after an approved request, and can be undone for 14 days while reclaim stays connected.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How long without activity makes a license unused?" },
+            " Microsoft does not set one value for everyone. It says 90 to 180 days is a reasonable window for many organizations. Pick one value and use it for every check.",
+          ],
+          [
+            {
+              strong: "Why is the last sign-in empty for some licensed users?",
+            },
+            " The user may never have signed in, or may have last signed in before Microsoft added lastSuccessfulSignInDateTime on December 1, 2023, which was not backfilled. Microsoft also documents that signInActivity details require an Entra ID P1 or P2 license.",
+          ],
+          [
+            { strong: "Does an unassigned seat cost money?" },
+            " Yes, if the seat is part of an active subscription you pay for. When you can reduce the quantity depends on your agreement and its change window. See ",
+            {
+              text: "how to prepare a license review before renewal",
+              href: "/blog/microsoft-365-license-review-before-renewal",
+            },
+            ".",
+          ],
+          [
+            { strong: "Can I find unused licenses without writing a script?" },
+            " Yes. The admin center reports work without code but need manual joining, and LicenseMeter joins the same signals for you.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-01. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "List users, Microsoft Graph v1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ": permissions, signInActivity requirements, page size, filter support.",
+          ],
+          [
+            {
+              text: "signInActivity resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            ": the three sign-in properties and the December 1, 2023 date.",
+          ],
+          [
+            {
+              text: "subscribedSku resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            ": consumedUnits, prepaidUnits and the permission.",
+          ],
+          [
+            {
+              text: "user resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            ": assignedLicenses and licenseAssignmentStates.",
+          ],
+          [
+            {
+              text: "reportRoot: getOffice365ActiveUserDetail",
+              href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-1.0",
+            },
+            ": permission and periods.",
+          ],
+          [
+            {
+              text: "Manage inactive user accounts in Microsoft Entra ID",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ": the 90 to 180 day window, the Reports Reader role and the Entra admin center steps.",
+          ],
+          [
+            {
+              text: "Microsoft 365 apps Active users report",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+            },
+            ": admin center path, columns and export.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses for users",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            ": the Licenses page and how direct and group assignments appear.",
+          ],
+          [
+            {
+              text: "LicenseMeter detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            " and ",
+            {
+              text: "one-click reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            ": product behavior, read on 2026-12-01.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "microsoft-365-license-review-before-renewal",
+    title: "How to prepare a Microsoft 365 license review before renewal",
+    description:
+      "Find the last date to reduce Microsoft 365 seats, refresh data, shortlist candidates, check Exchange retention and record the decision before renewal.",
+    excerpt:
+      "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
+    publishedOn: "2026-12-01",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Plan the review around your own dates",
+      body: "Record each agreement with its notice period in LicenseMeter, and review open findings against the decision deadline it displays.",
+      primary: {
+        label: "Read how the renewal calendar works",
+        href: "https://docs.licensemeter.com/renewals/",
+      },
+      secondary: {
+        label: "Read how to review findings",
+        href: "https://docs.licensemeter.com/findings/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The review at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Find the real deadline.",
+            body: [
+              "Work from the date you can still reduce seats, not from the renewal date.",
+            ],
+          },
+          {
+            title: "Get fresh data.",
+            body: [
+              "Check that your last sync is recent and that your prices are covered.",
+            ],
+          },
+          {
+            title: "Shortlist reclaim candidates.",
+            body: ["Treat each finding as a candidate, not as an instruction."],
+          },
+          {
+            title: "Validate with owners and check retention.",
+            body: [
+              "Confirm the need, and know what an Exchange Online removal starts.",
+            ],
+          },
+          {
+            title: "Reduce seats inside the window that applies to you.",
+            body: [
+              "Remove the licenses from users first, then from the subscription.",
+            ],
+          },
+          {
+            title: "Record the decision.",
+            body: [
+              "Write down what you decided, which dates apply and what changed.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "real-deadline",
+        text: "Find the real deadline",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with the date by which a change has to be made. LicenseMeter's renewal docs say the notice period determines how far ahead you need to act, and to check the displayed decision deadline rather than assuming the renewal date is the last day you can reduce or cancel seats. Microsoft's own rules add more conditions, and they depend on how the subscription was bought. Work through these in order:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How the subscription was bought." },
+            " Microsoft says that if you bought your subscription through a Microsoft representative, you contact them directly to increase or reduce your license count.",
+          ],
+          [
+            { strong: "The billing account type." },
+            " Microsoft says that with an MCA billing account type you can only remove licenses from your subscription if it's within seven days of buying or renewing it. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought.",
+          ],
+          [
+            { strong: "The subscription details page." },
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
+          ],
+          [
+            { strong: "Recurring billing." },
+            " In its section for an MCA billing account, Microsoft says you can only remove licenses when recurring billing is turned on. For subscriptions paid by credit or debit card or a billing profile, recurring billing is on by default, and Microsoft continues to bill at the end of the subscription term period.",
+          ],
+          [
+            { strong: "A product key." },
+            " Microsoft says that if you used a product key to add licenses and want fewer, you must renew with a product key that has fewer licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The details are in Microsoft's ",
+          {
+            text: "guide to buying or removing licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " and its ",
+          {
+            text: "article on recurring billing",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/subscriptions/renew-your-subscription?view=o365-worldwide",
+          },
+          ". This guide does not state any other term or cancellation rule. Read your agreement and the subscription details page for the rest.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Then record the agreement in LicenseMeter. Use ",
+          { strong: "Renewals" },
+          " to record a vendor contract and its decision window, so license review is connected to the date when you can change a commitment. See the ",
+          {
+            text: "renewal calendar docs",
+            href: "https://docs.licensemeter.com/renewals/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "A renewal entry is a plan, not a request.",
+        text: [
+          "Saving or editing a renewal in LicenseMeter is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract. Confirm terms and deadlines with your agreement owner.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "fresh-data",
+        text: "Get fresh data before you count seats",
+      },
+      {
+        type: "p",
+        text: [
+          "A shortlist built on old data wastes the review. Open ",
+          { strong: "Findings" },
+          " and check data freshness and contract-price coverage first. After syncing, set the license price book to your agreements. If you have not connected Microsoft 365 yet, the ",
+          {
+            text: "Microsoft 365 connector docs",
+            href: "https://docs.licensemeter.com/connectors/microsoft/",
+          },
+          " cover the read-only permissions and consent.",
+        ],
+      },
+      {
+        type: "note",
+        title: "An estimate is not a refund.",
+        text: [
+          "An opportunity estimate is not a guaranteed refund. Purchased commitments, renewal dates, minimum quantities and discounts determine what your organization can actually save.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "shortlist",
+        text: "Shortlist reclaim candidates",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's findings identify accounts that still hold licenses and help you investigate inactivity. Keep the shortlist to candidates you can explain. These are possible starting points:",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To build the first list of candidates, including seats nobody holds, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive seats." },
+            " See ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ", and how to ",
+            {
+              text: "find inactive users in Microsoft 365",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            ".",
+          ],
+          [
+            { strong: "Disabled accounts that still hold a license." },
+            " See ",
+            {
+              text: "disabled accounts still licensed",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            ".",
+          ],
+          [
+            { strong: "Suites such as E5." },
+            " If E5 is on the list, the relevant finding is service plans disabled on a paid suite. See how to ",
+            {
+              text: "check whether Microsoft 365 E5 assignments need review",
+              href: "/blog/check-microsoft-365-e5-assignments",
+            },
+            ".",
+          ],
+          [
+            { strong: "Desktop apps." },
+            " Pro and MSP include Software Metering for the Windows apps you deploy through Intune, so you can see which desktop licenses go unused before a renewal. It has its own optional Microsoft consent and a collector that runs as an Intune Remediation, which needs qualifying Remediations licensing. See ",
+            {
+              text: "Intune software metering",
+              href: "/blog/intune-software-metering",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "validate-and-retention",
+        text: "Validate with owners and check Exchange retention",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Ask whoever owns the person's work or the service whether the license is still needed, and note the answer next to the candidate.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Exchange Online starts a countdown.",
+        text: [
+          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the user's mailbox is deleted. Check retention before the removal, not after it.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules. The ",
+          {
+            text: "license audit reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          " covers each of these checks in detail.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "reduce-seats",
+        text: "Reduce seats inside the window that applies to you",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user: a license that comes through a group is shown as not reclaimable, and the user has to be removed from the group instead. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. For a license that includes Exchange Online, undo within 14 days restores the license and the mailbox with it. See ",
+          {
+            text: "how one-click reclaim works",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "record-decision",
+        text: "Record the decision",
+      },
+      {
+        type: "p",
+        text: [
+          "Write down the quantity you decided on, the dates you worked from, the candidates you removed and the ones you kept, with the reason. Keep the record of the previous assignments with it. After the change, a later sync can confirm whether an issue has been resolved.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached. Annual and multi-year terms are covered by default; a monthly subscription gets a 30 day reminder only if you set its billing term to include it in reminders.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Is the renewal date the last day I can reduce seats?",
+            },
+            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account, Microsoft says licenses can only be removed within seven days of buying or renewing.",
+          ],
+          [
+            {
+              strong: "Does saving a renewal in LicenseMeter cancel anything?",
+            },
+            " No. It is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract.",
+          ],
+          [
+            {
+              strong: "Can I reduce seats when every license is assigned?",
+            },
+            " No. Microsoft says to first remove licenses from users, then remove the licenses from the subscription.",
+          ],
+          [
+            {
+              strong:
+                "I bought through a Microsoft representative. Where do I reduce seats?",
+            },
+            " Microsoft says to contact them directly to reduce your license count.",
+          ],
+          [
+            {
+              strong:
+                "What happens to the mailbox when I remove an Exchange Online license?",
+            },
+            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it, provided a seat is free and reclaim is still connected.",
+          ],
+          [
+            {
+              strong: "Is an opportunity estimate what I will save?",
+            },
+            " Not by itself. Purchased commitments, renewal dates, minimum quantities and discounts determine what you can actually save.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "check-microsoft-365-e5-assignments",
+    title: "How to check whether Microsoft 365 E5 assignments need review",
+    description:
+      "List the service plans on each Microsoft 365 E5 assignment, compare them with Microsoft's SPE_E5 plan list, add sign-in evidence and check each workload.",
+    excerpt:
+      "To check whether Microsoft 365 E5 assignments need review, list the service plans on each assigned user, compare them with the plan names Microsoft's service plan reference lists under SPE_E5, and add sign-in evidence. A sign-in is account activity, not use of any E5 feature, so confirm each E5 workload in its own admin portal before you change anything.",
+    publishedOn: "2026-11-30",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review E5 assignments with evidence",
+      body: "See how LicenseMeter flags inactive seats and disabled accounts that still hold a license, and what to check before removing one.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Review disabled accounts that are still licensed",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Count the E5 assignments.",
+            body: [
+              "Know how many users hold Microsoft 365 E5 and who they are.",
+            ],
+          },
+          {
+            title: "Read the service plans on each assignment.",
+            body: [
+              "Use Microsoft Graph licenseDetails or Microsoft Graph PowerShell.",
+            ],
+          },
+          {
+            title: "Compare them with Microsoft's reference.",
+            body: [
+              "Check the plan names against the lists Microsoft gives for SPE_E5 and SPE_E3.",
+            ],
+          },
+          {
+            title: "Add account activity.",
+            body: ["Sign-in times show account activity and nothing more."],
+          },
+          {
+            title: "Check each workload.",
+            body: ["Confirm use in the workload's own admin portal."],
+          },
+          {
+            title: "Record the assignments, then decide.",
+            body: [
+              "Write down the current assignments before any license changes.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "count-assignments",
+        text: "Count the E5 assignments",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with the number of users who hold Microsoft 365 E5 and a list of who they are. Microsoft notes that the admin center might show an aggregate total of licenses for all subscriptions for the same product name. For example, one subscription with five licenses and another with eight licenses for the same product shows a total of 13. Check any total against your per-user list. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-service-plans",
+        text: "Read the service plans on each assignment",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft notes that a user might not have access to all the services that are available in a license that's currently assigned to them. So read the service plans on each assignment instead of relying on the license name. There are two documented ways.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft Graph." },
+            " The ",
+            {
+              text: "list licenseDetails",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-1.0",
+            },
+            " call returns licenseDetails. In the ",
+            {
+              text: "licenseDetails resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licensedetails",
+            },
+            ", skuPartNumber is the SKU display name, and servicePlans holds information about the service plans assigned with the license. It is read-only.",
+          ],
+          [
+            { strong: "PowerShell." },
+            " ",
+            {
+              text: "Microsoft's PowerShell article",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-account-license-and-service-details-with-microsoft-365-powershell?view=o365-worldwide",
+            },
+            " shows Get-MgSubscribedSku -Property SkuPartNumber, ServicePlans, Get-MgUserLicenseDetail -UserId with the user's sign-in name (UPN), and (Get-MgUserLicenseDetail -UserId <UPN> -Property ServicePlans).ServicePlans for the service plans of one user.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "compare-service-plans",
+        text: "Compare the plans with Microsoft's reference",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's ",
+          {
+            text: "licensing service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " lists Microsoft 365 E5 as SPE_E5 and Microsoft 365 E3 as SPE_E3. Under SPE_E5 it lists these service plan names, among others: AAD_PREMIUM_P2 (Microsoft Entra ID P2), WINDEFATP, MCOEV, BI_AZURE_P2, M365_ADVANCED_AUDITING, INSIDER_RISK, EXCEL_PREMIUM, MCOMEETADV, ADALLOM_S_STANDALONE, ATA, PAM_ENTERPRISE, THREAT_INTELLIGENCE, CUSTOMER_KEY, INFORMATION_BARRIERS and MIP_S_CLP2.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The SPE_E3 list includes AAD_PREMIUM, MDE_LITE, MIP_S_CLP1 and ADALLOM_S_DISCOVERY, and does not list AAD_PREMIUM_P2, WINDEFATP, MIP_S_CLP2 or ADALLOM_S_STANDALONE. It has no MCOEV, BI_AZURE_P2, M365_ADVANCED_AUDITING or INSIDER_RISK entry. Both products list EXCHANGE_S_ENTERPRISE, OFFICESUBSCRIPTION, SHAREPOINTENTERPRISE, TEAMS1 and INTUNE_A.",
+        ],
+      },
+      {
+        type: "note",
+        title: "A list of names, not a verdict.",
+        text: [
+          "This compares plan names on a reference page. It does not say what any plan does, what it costs or whether anyone needs it, and it is not a recommendation to change a license. Microsoft can change the plan lists, so read the current reference page.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use the comparison to see which of these plan names sit on each assignment, and read the reference page for the rest of each list. Those plans are what to ask about in the next checks.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "account-activity",
+        text: "Add account activity and read it for what it is",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft Graph's ",
+          {
+            text: "signInActivity resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity",
+          },
+          " provides the last interactive or non-interactive sign-in attempt time for a specific user. Microsoft describes its properties with these cautions:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "lastSignInDateTime" },
+            " is the last interactive sign-in. Since unsuccessful attempts are also logged, Microsoft says this value might not accurately reflect actual system usage, and points to lastSuccessfulSignInDateTime for tracking actual account access.",
+          ],
+          [
+            { strong: "lastNonInteractiveSignInDateTime" },
+            ": Microsoft says to use the non-interactive sign-in date along with lastSignInDateTime to identify inactive users.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Sign-in is not feature use.",
+        text: [
+          "A sign-in is account activity. It is not use of any E5 feature, so it cannot tell you whether a service plan on the assignment is being used. For the wider inactivity process, see how to ",
+          {
+            text: "find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-workloads",
+        text: "Check each E5 workload in its own admin portal",
+      },
+      {
+        type: "p",
+        text: [
+          "Once the plan names tell you which E5 plans a user holds, check each workload where it is administered. Neither license data nor sign-in evidence shows whether a feature behind a plan is in use. Ask the owner of the workload, look in that workload's own admin portal, and write down what you find next to the user or group of users.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Also look for accounts that should not hold an assignment at all. A disabled directory account that retains a paid assignment needs an offboarding and retention check first. See how to ",
+          {
+            text: "remove a license from a disabled user",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "What LicenseMeter shows and what it does not",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter brings Microsoft 365 license findings, SaaS seats and AI API spending into one workspace. For a review of E5 assignments, three Microsoft 365 findings are relevant:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive seat." },
+            " Activity falls outside the workspace's configured inactivity window. Verify the user's current need. See ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ".",
+          ],
+          [
+            { strong: "Disabled account still licensed." },
+            " A disabled directory account retains a paid assignment. Check offboarding and retention requirements. See ",
+            {
+              text: "disabled accounts still licensed",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            ".",
+          ],
+          [
+            { strong: "Service plans disabled on paid suite." },
+            " Paid suite services are disabled. Check the intentional service-plan policy and the remaining benefits of the suite.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not detect whether E5 features are unused, and it does not tell you that a user can move to another license. The plan comparison and the workload checks above stay with you.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Check ",
+          { strong: "Settings > Detection capabilities" },
+          " for Identifiable usage reports, Entra ID P1 sign-in activity and Copilot usage data. An unavailable capability explains a limit in the evidence. It is not evidence that the tenant has no unused licenses.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-changing",
+        text: "Before you change an assignment",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "When the review ends in a removal, the ",
+          {
+            text: "license audit reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          " covers the steps from evidence to verification.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Does a recent sign-in mean an E5 assignment is needed?",
+            },
+            " No. A sign-in is account activity, not use of any E5 feature. Microsoft also says lastSignInDateTime might not accurately reflect actual system usage, because unsuccessful attempts are logged too.",
+          ],
+          [
+            {
+              strong: "Does LicenseMeter tell me which users can move to E3?",
+            },
+            " No. It surfaces inactive seats, licenses on disabled accounts and suites with disabled service plans, plus the sign-in evidence. You check each E5 workload in its own admin portal.",
+          ],
+          [
+            { strong: "Where do I see the service plans on an assignment?" },
+            " In the servicePlans collection of Microsoft Graph licenseDetails, or with Get-MgUserLicenseDetail in PowerShell.",
+          ],
+          [
+            {
+              strong:
+                "Will the plan list on Microsoft's reference page stay the same?",
+            },
+            " It can change. Read the current page when you review.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "license-audit-reclamation-checklist",
+    title:
+      "How to turn a Microsoft 365 license audit into a reclamation checklist",
+    description:
+      "Turn Microsoft 365 audit findings into safe removals: confirm evidence, name an owner, check group licenses and mailboxes, remove, verify and plan for undo.",
+    excerpt:
+      "To turn a Microsoft 365 license audit into a reclamation checklist, treat each finding as a candidate rather than an instruction. Confirm the evidence and business context, record an owner and a decision, check how the license is assigned and what mailbox data depends on it, then remove it and verify the result after the next sync. Keep a record of the previous assignments so a removal can be reversed.",
+    publishedOn: "2026-11-29",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Work through your own findings",
+      body: "Review each finding with its evidence, record an owner and a decision, and let the next sync confirm the result.",
+      primary: {
+        label: "Read how to review findings",
+        href: "https://docs.licensemeter.com/findings/",
+      },
+      secondary: {
+        label: "See how one-click reclaim works",
+        href: "https://docs.licensemeter.com/findings/reclaim/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "the-checklist",
+        text: "The checklist at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Pick candidates.",
+            body: [
+              "Start with the findings that matter most, and group them by person.",
+            ],
+          },
+          {
+            title: "Read the evidence and the context.",
+            body: [
+              "Confirm the account is not intentionally retained or needed for another role.",
+            ],
+          },
+          {
+            title: "Record an owner and a decision.",
+            body: ["Write down who decided, by when, and why."],
+          },
+          {
+            title: "Check how each license is assigned.",
+            body: [
+              "A direct assignment and a group assignment need different fixes.",
+            ],
+          },
+          {
+            title: "Check mailbox and retention.",
+            body: ["Know what data depends on the license before it goes."],
+          },
+          {
+            title: "Remove the license.",
+            body: [
+              "Use the admin center, PowerShell or one-click reclaim, and start small.",
+            ],
+          },
+          {
+            title: "Sync and verify.",
+            body: [
+              "Confirm the finding resolves, then decide whether to reduce the purchased quantity.",
+            ],
+          },
+          {
+            title: "Keep the undo path.",
+            body: [
+              "Record the old assignments so a license can be given back.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "pick-candidates",
+        text: "Pick candidates and read the evidence",
+      },
+      {
+        type: "p",
+        text: [
+          "A finding is a reason to investigate an account, license or subscription. It is not an instruction to remove access automatically. If you are still building the list, ",
+          {
+            text: "find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          " first, or open the ",
+          {
+            text: "inactive licensed users",
+            href: "/waste/inactive-licensed-users",
+          },
+          " finding.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Choose the order." },
+            " In ",
+            { strong: "Findings" },
+            ", use the filters and search to narrow the list, then prioritize by monthly impact, offboarding risk or an upcoming renewal. Check data freshness and contract-price coverage first.",
+          ],
+          [
+            { strong: "Review one person at a time." },
+            " Several findings can describe the same person or related entitlements. Follow the user profile link in the finding details and review them together before you quote a combined savings figure.",
+          ],
+          [
+            { strong: "Confirm the business context." },
+            " Check whether the account is intentionally retained, the person is on leave, access is needed for another role, or the product is covered by a fixed contract. Missing activity is only as reliable as the reports available to the connector.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "review findings guide",
+            href: "https://docs.licensemeter.com/findings/",
+          },
+          " walks through these checks in the product.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "record-decision",
+        text: "Record the owner and the decision",
+      },
+      {
+        type: "p",
+        text: [
+          "In a finding, an Admin can set a remediation status (Not planned, Planned, Remediation requested or In progress), an assignee from the current workspace, a due date, an external ticket URL and notes. The notes hold the decision context, approvals or next steps. Select ",
+          { strong: "Save workflow" },
+          " to store them.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Acknowledging is not removing.",
+        text: [
+          "Acknowledging a finding records review. It does not remove a license, resolve the detection condition or count as verified savings. The work happens at the provider, in a separate step.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-assignment-source",
+        text: "Check how each license is assigned",
+      },
+      {
+        type: "p",
+        text: [
+          "On the ",
+          { strong: "Billing > Licenses" },
+          " page of the Microsoft 365 admin center, a license assigned directly to a user lists that user individually. A license assigned to a group lists the group name instead of individual users. To see who receives it through the group, open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " and view the group's members. See ",
+          {
+            text: "Microsoft's guide to assigning and unassigning licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable, also when it is assigned directly as well, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated ",
+          {
+            text: "remediation script",
+            href: "https://docs.licensemeter.com/exports/",
+          },
+          ". The ",
+          {
+            text: "group-based removal steps",
+            href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+          },
+          " cover the admin center side.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-mailbox-retention",
+        text: "Check mailbox, retention and downstream access",
+      },
+      {
+        type: "p",
+        text: [
+          "Before changing Microsoft licenses, identify the affected account and services, check retention and downstream access, and record the current assignments. Microsoft's guide describes what happens to a user's data when you remove their license:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Exchange Online data" },
+            " is held for 30 days. After the 30-day grace period the data is deleted and can't be recovered, although content that matches retention labels is retained for discovery.",
+          ],
+          [
+            { strong: "Search stops." },
+            " When the license is removed, the user's mailbox is no longer searchable with Content Search or eDiscovery (Premium).",
+          ],
+          [
+            { strong: "OneDrive files" },
+            ": Microsoft's guide says files saved in OneDrive for Business aren't deleted unless the user is deleted from the Microsoft 365 admin center or removed through Active Directory synchronization. Do not treat that as a guarantee. Copy or hand over any files that must be kept, and check your retention settings, before you remove the license.",
+          ],
+          [
+            { strong: "Inactive mailboxes." },
+            " With an Enterprise subscription such as Office 365 Enterprise E3, Exchange Online can preserve the mailbox data of a deleted user account by using inactive mailboxes.",
+          ],
+          [
+            { strong: "Installed apps." },
+            " A user who still has Microsoft 365 productivity apps installed sees Unlicensed Product and activation errors in Office.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a leaver's mailbox should become shared, check the ",
+          {
+            text: "licensing for a shared mailbox",
+            href: "/blog/shared-mailbox-license",
+          },
+          " before you remove anything. The ",
+          {
+            text: "checks before removal for disabled users",
+            href: "/blog/remove-license-from-disabled-user#check-before-removal",
+          },
+          " apply to any account on your list.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-licenses",
+        text: "Remove the licenses",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with a small batch and check it before you repeat the step. There are three ways to do the removal itself.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft 365 admin center." },
+            " Microsoft requires at least a License or User Administrator to assign licenses, so use an account with that role. For one user, open ",
+            { strong: "Users > Active users" },
+            ", select the row, open ",
+            { strong: "Licenses and Apps" },
+            ", clear the licenses and select ",
+            { strong: "Save changes" },
+            ". For several users, select them, choose ",
+            { strong: "Manage product licenses" },
+            " and use ",
+            { strong: "Unassign all" },
+            " only when the decision is to remove every license from those accounts.",
+          ],
+          [
+            { strong: "PowerShell." },
+            " Microsoft documents removing licenses with the Microsoft Graph PowerShell SDK. A script generated from a finding is a proposal that requires separate review and execution. See ",
+            {
+              text: "Microsoft's PowerShell license removal guide",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/remove-licenses-from-user-accounts-with-microsoft-365-powershell?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "One-click reclaim." },
+            " Included in the Pro and MSP plans, and off until a workspace Owner connects it. It removes licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in Microsoft app. The Microsoft 365 connector stays read-only.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "use-one-click-reclaim",
+        text: "How a reclaim request works",
+      },
+      {
+        type: "p",
+        text: [
+          "On the ",
+          { strong: "Findings" },
+          " page, select the findings for the users whose licenses should go and choose ",
+          { strong: "Request reclaim" },
+          ". Up to 50 users fit in one request. The review page lists each user with the licenses to remove and the monthly saving, and shows why a user cannot be reclaimed: a license that comes through a group, a license the user no longer holds, a missing assignment source from the last sync, a matching finding exclusion or an open request.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Approval." },
+            " By default, one admin requests and a different admin or owner approves in LicenseMeter. Owners can choose one-admin approval instead, where the requester confirms by typing the number of licenses. A request that is not approved and run within 14 days expires.",
+          ],
+          [
+            { strong: "A fresh check." },
+            " For each user, LicenseMeter reads the current licenses again and skips any license that is no longer assigned directly. The request page shows each user as Removed, Skipped or Failed, with the reason.",
+          ],
+          [
+            { strong: "Scope." },
+            " The reclaim app holds one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All, and cannot change users, groups, mailboxes or files. Every request, approval, removal and undo is recorded in the activity log.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the mailbox is deleted, so check retention and downstream access before you approve, as you would for a manual removal. The ",
+          {
+            text: "one-click reclaim docs",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          " cover setup, approval rules and the activity log.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "sync-and-verify",
+        text: "Sync, verify and reduce what you buy",
+      },
+      {
+        type: "p",
+        text: [
+          "After an approved change, run another sync. LicenseMeter resolves a finding automatically when the relevant condition is no longer present, and records a reason for new automatic resolutions. A verified license removal or purchased-seat reduction adds to Realized savings (30d) when it can be credited. Other resolutions appear under No longer flagged. On Pro and MSP, the savings ledger reverses an entry if the seat is assigned again or bought back. Financial savings still depend on the contract and billing cycle. See the ",
+          {
+            text: "remediation workflow",
+            href: "https://docs.licensemeter.com/findings/workflow/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's advice after unassigning licenses: if you don't plan to reassign the unused licenses to other users, consider removing the licenses from your subscription so that you're not paying for more licenses than you need. The ",
+          {
+            text: "steps to reduce the subscription quantity",
+            href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
+          },
+          " are in the disabled-user guide.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "keep-undo-path",
+        text: "Keep the undo path",
+      },
+      {
+        type: "p",
+        text: [
+          "Record the current assignments before you remove anything. Reassigning the original license may restore access if a seat remains available, but it does not guarantee recovery of data already deleted under a service's retention rules.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "With one-click reclaim, every removal can be undone for 14 days, from the request page or the Undo available list on the Reclaim page. Undo:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "gives the user the same licenses back, with the same disabled service plans;",
+          ],
+          [
+            "checks first that a seat is free, and seats in Microsoft's grace period count;",
+          ],
+          [
+            "leaves a license alone that someone already assigned again by hand;",
+          ],
+          [
+            "reverses the savings-ledger credit and reopens the findings the removal closed.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Undoing within 14 days restores the license and the mailbox with it. If no seat is free, the removal stays undoable: free or buy a seat in Microsoft 365, then undo again. After you disconnect reclaim, restore licenses in the Microsoft 365 admin center instead.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Do I need a paid plan to remove licenses?" },
+            " No. You can remove licenses in the Microsoft 365 admin center or with PowerShell on any plan, and Free includes every scan, finding and report. One-click reclaim is included in Pro and MSP.",
+          ],
+          [
+            {
+              strong:
+                "Does acknowledging a finding change anything in Microsoft 365?",
+            },
+            " No. Acknowledging records review. Neither acknowledging nor reopening a finding changes anything at the provider.",
+          ],
+          [
+            { strong: "Why can't a user be reclaimed?" },
+            " The review page shows the reason: a license that comes through a group, a license the user no longer holds, a user who is no longer in the directory, a missing assignment source from the last sync, a finding exclusion or an open request that already includes the user. At approval time, a license that is no longer assigned directly is marked Skipped.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "microsoft-graph-licenseassignment-read-all",
+    title: 'What the "Read all license assignments" Graph permission allows',
+    description:
+      "See the limits of LicenseAssignment.Read.All, the permissions for a read-only license review, and how to check a grant in Entra.",
+    excerpt:
+      "LicenseAssignment.Read.All is a Microsoft Graph permission that allows an app to read license assignments for users and groups. As an application permission it works without a signed-in user and needs admin consent, and as a delegated permission it acts on behalf of the signed-in user.",
+    publishedOn: "2026-11-28",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Compare LicenseMeter's grant with the docs",
+      body: "Read the connector's permission table and consent lines, then match them against the Admin consent tab in your tenant.",
+      primary: {
+        label: "Read the Microsoft 365 connector permissions",
+        href: "https://docs.licensemeter.com/connectors/microsoft/#data-used",
+      },
+      secondary: {
+        label: "Review LicenseMeter security",
+        href: "/security",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "what-it-allows",
+        text: "What LicenseAssignment.Read.All allows",
+      },
+      {
+        type: "p",
+        text: [
+          'Microsoft\'s permissions reference lists LicenseAssignment.Read.All in two forms, both with the display text "Read all license assignments." The application permission "Allows an app to read license assignments for users and groups, without a signed-in user" and requires admin consent. The delegated permission allows the same read on behalf of the signed-in user, and Microsoft lists it as not requiring admin consent. See ',
+          {
+            text: "Microsoft's Graph permissions reference",
+            href: "https://learn.microsoft.com/en-us/graph/permissions-reference",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For ",
+          { strong: "GET /subscribedSkus" },
+          ", Microsoft marks LicenseAssignment.Read.All as the least privileged permission for both delegated and application access. Directory.Read.All, Directory.ReadWrite.All, Organization.Read.All and Organization.ReadWrite.All are listed as higher privileged alternatives. Microsoft's advice is to use a higher privileged permission only if your app requires it. See ",
+          {
+            text: "the List subscribedSkus permissions table",
+            href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "subscribedskus-fields",
+        text: "What the subscribedSkus counts show",
+      },
+      {
+        type: "p",
+        text: [
+          "Each SKU in the response carries these fields, as defined in ",
+          {
+            text: "the subscribedSku resource reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+          },
+          ":",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "skuPartNumber:" },
+            " the SKU part number, for example AAD_PREMIUM or RMSBASIC.",
+          ],
+          [
+            { strong: "consumedUnits:" },
+            " the number of licenses that have been assigned.",
+          ],
+          [
+            { strong: "prepaidUnits:" },
+            " information about the number and status of prepaid licenses.",
+          ],
+          [
+            { strong: "appliesTo:" },
+            " only SKUs with target class User are assignable.",
+          ],
+          [
+            { strong: "capabilityStatus:" },
+            " Enabled means prepaidUnits has at least one enabled unit. LockedOut means the customer canceled the subscription.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Inside prepaidUnits, ",
+          {
+            text: "the licenseUnitsDetail resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-1.0",
+          },
+          " splits the units by status:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "enabled:" },
+            " units that are enabled for the active subscription of the SKU.",
+          ],
+          [
+            { strong: "warning:" },
+            " units in warning status. When the subscription has expired, there is a grace period to renew before it is canceled and moved to a suspended state.",
+          ],
+          [
+            { strong: "suspended:" },
+            " units suspended because the subscription was canceled. They can't be assigned but can still be reactivated before they're deleted.",
+          ],
+          [
+            { strong: "lockedOut:" },
+            " units locked out because the subscription was canceled.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Reading consumedUnits next to prepaidUnits puts assigned licenses beside the number and status of prepaid licenses for each SKU. The method supports only the $select query parameter and doesn't support $filter, so narrow the fields with $select and filter the results on your side.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-it-does-not-cover",
+        text: "What LicenseAssignment.Read.All does not cover",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Changing assignments." },
+            ' Managing license assignments is a separate permission, LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments". Its application form allows an app to manage license assignments for users and groups without a signed-in user. If you see this line in a dialog for a tool you expected to be read-only, stop and ask why.',
+          ],
+          [
+            { strong: "Per-user licenseDetails without a signed-in user." },
+            " For the List licenseDetails API, Microsoft lists delegated LicenseAssignment.Read.All as least privileged and application permissions as not supported. See ",
+            {
+              text: "the List licenseDetails permissions table",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Listing users." },
+            " LicenseAssignment.Read.All is not among the application permissions Microsoft lists for List users. The least privileged one there is User.Read.All. See ",
+            {
+              text: "the List users permissions table",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ".",
+          ],
+          [
+            { strong: "Enabling or disabling accounts." },
+            " Microsoft names User.EnableDisableAccount.All plus User.Read.All as the least privileged combination to read and write the accountEnabled property.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Directory.Read.All reads data in your organization's directory, such as users, groups and apps. Organization.Read.All reads the organization and related resources, such as subscribed SKUs and tenant branding information. For reading SKUs, Microsoft lists both as higher privileged than LicenseAssignment.Read.All.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If your review ends with removing licenses from accounts that are already disabled, follow the ",
+          {
+            text: "license removal guide for disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-only-permission-set",
+        text: "A read-only permission set for a license review",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's live connector pairs LicenseAssignment.Read.All with four other read permissions. It reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, and report-privacy settings. Each line shows the text Microsoft displays in the consent dialog and what the connector reads with it.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "User.Read.All" },
+            ' ("Read all users\' full profiles"): directory users, enabled state and assigned licenses.',
+          ],
+          [
+            { strong: "AuditLog.Read.All" },
+            ' ("Read all audit log data"): sign-in timestamps, subject to the tenant\'s licensing and available signal.',
+          ],
+          [
+            { strong: "Reports.Read.All" },
+            ' ("Read all usage reports"): usage and Copilot activity reports.',
+          ],
+          [
+            { strong: "LicenseAssignment.Read.All" },
+            ' ("Read all license assignments."): purchased versus assigned seat counts.',
+          ],
+          [
+            { strong: "ReportSettings.Read.All" },
+            ' ("Read all admin report settings"): whether reports conceal user identities.',
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft lists all five application permissions as requiring admin consent. Read access is tenant-wide for the approved data, not limited to the person who signs in. The connector does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content. See ",
+          {
+            text: "the connector's data and permission table",
+            href: "https://docs.licensemeter.com/connectors/microsoft/#data-used",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "The sixth line in the dialog",
+        text: [
+          "Microsoft adds \"Sign in and read user profile\" (User.Read, delegated) to the consent dialog itself. LicenseMeter's connector registration doesn't declare it, and the connector authenticates as an application without a signed-in user, so it never reads data on behalf of the approving administrator.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-grant-in-entra",
+        text: "Check what an app was granted in Entra",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the enterprise application",
+            body: [
+              "Sign in to the Microsoft Entra admin center as at least a Cloud Application Administrator. Browse to ",
+              { strong: "Entra ID > Enterprise apps > All applications" },
+              " and select the application you want to check.",
+            ],
+          },
+          {
+            title: "Read the Admin consent tab",
+            body: [
+              "Select ",
+              { strong: "Permissions" },
+              ". The ",
+              { strong: "Admin consent" },
+              " tab shows permissions that apply to your entire organization. The ",
+              { strong: "User consent" },
+              " tab shows permissions granted to a specific user or group.",
+            ],
+          },
+          {
+            title: "Open the details of each permission",
+            body: [
+              "Select a permission from the list to open the ",
+              { strong: "Permission Details" },
+              " pane. Compare each entry with the permissions the vendor or app owner documented.",
+            ],
+          },
+          {
+            title: "Revoke a permission you don't expect",
+            body: [
+              "Before you revoke, confirm with the app's owner which feature relies on the permission. In the Admin consent tab, choose the permission, select the ",
+              { strong: "..." },
+              " control for it, then select ",
+              { strong: "Revoke permission" },
+              ". Revoking the current grant doesn't stop users from consenting again to the permissions the application requests.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "You can't revoke permissions in the User consent tab using the portal. Microsoft points to Microsoft Graph API calls or PowerShell cmdlets for those.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "See ",
+          {
+            text: "Microsoft's guide to reviewing permissions granted to enterprise applications",
+            href: "https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/manage-application-permissions",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-licensemeter-grant",
+        text: "Check LicenseMeter's connector grant",
+      },
+      {
+        type: "p",
+        text: [
+          "Accepting consent creates an enterprise application named ",
+          { strong: "LicenseMeter Connector" },
+          " in your tenant. Its publisher is Ugurlabs UG (haftungsbeschränkt) as a Microsoft verified publisher, and its application ID is ",
+          { strong: "1a1a346a-05d5-4f54-87a5-5b5e63f9c610" },
+          ". In Enterprise applications, clear the application type filter or search by name or application ID, then open Permissions. The Admin consent tab lists the five Microsoft Graph application permissions. No client secret or certificate is created in your tenant.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "A publisher shown as unverified, a different application name, or any permission containing write, manage or mail, file and chat content is not the LicenseMeter connector. Select Cancel and contact Support. See ",
+          {
+            text: "how to review Microsoft's approval screen and find the grant afterwards",
+            href: "https://docs.licensemeter.com/connectors/microsoft-managed/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Consent grants no connector write permission. To end the connector's access, disconnect it and revoke that application's permissions in Entra, or delete the enterprise application. Previously collected data remains until separately deleted. The ",
+          { text: "security overview", href: "/security" },
+          " and the ",
+          { text: "trust center", href: "/trust-center" },
+          " describe how the rest of the service handles that data, and the ",
+          { text: "FAQ", href: "/faq" },
+          " answers whether LicenseMeter can change anything in your tenant.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Can LicenseAssignment.Read.All assign or remove licenses?",
+            },
+            ' No. Microsoft describes it as a read permission. Managing assignments is LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments".',
+          ],
+          [
+            { strong: "Does the delegated permission need admin consent?" },
+            " Microsoft lists admin consent as not required for the delegated permission and required for the application permission.",
+          ],
+          [
+            {
+              strong:
+                "Do I need Directory.Read.All or Organization.Read.All to read subscribedSkus?",
+            },
+            " No. Microsoft lists LicenseAssignment.Read.All as the least privileged permission for that API and the other two as higher privileged.",
+          ],
+          [
+            {
+              strong:
+                "Can an app read a user's licenseDetails with application permissions?",
+            },
+            " Microsoft lists application permissions as not supported for List licenseDetails. The least privileged delegated permission there is LicenseAssignment.Read.All.",
+          ],
+          [
+            { strong: "What does the User consent tab show?" },
+            " Permissions granted to a specific user or group, as opposed to the organization-wide grants on the Admin consent tab. You can't revoke User consent permissions in the portal.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "intune-software-metering",
+    title: "How to do software metering in Microsoft Intune",
+    description:
+      "Compare Intune inventory with SCCM software metering. Track Windows app starts with Event ID 4688 and Intune Remediations before renewing desktop licenses.",
+    excerpt:
+      "Microsoft Intune has no built-in software metering equivalent to Configuration Manager (SCCM). Discovered apps and App inventory show installed software only.",
+    publishedOn: "2026-11-27",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Preview Software Metering before rollout",
+      body: "See a report with fictional device data or follow the setup guide for your Intune pilot.",
+      primary: {
+        label: "Explore the sample metering report",
+        href: "https://docs.licensemeter.com/connectors/windows-metering/#see-it-in-the-sample-workspace-first",
+      },
+      secondary: {
+        label: "Read the metering setup guide",
+        href: "https://docs.licensemeter.com/connectors/windows-metering/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "intune-versus-sccm",
+        text: "Intune app inventory and SCCM software metering",
+      },
+      {
+        type: "p",
+        text: [
+          "To decide whether to renew licenses for Visio, Project, Acrobat Pro or a CAD tool, use Windows process auditing with Intune Remediations to collect app start evidence on the devices where you deployed it. See ",
+          {
+            text: "Microsoft's guide to Discovered apps and App inventory",
+            href: "https://learn.microsoft.com/en-us/intune/app-management/discovered-apps",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Configuration Manager meters Windows desktop apps with .exe files. Enable software metering in client settings and define rules by file name or original file name, with version and language criteria. Viewing reports requires a reporting services point. Clients submit data on a seven-day default collection schedule. Metering records and summaries stay in the Configuration Manager database until configurable site maintenance tasks delete them. See ",
+          {
+            text: "Microsoft's Configuration Manager software metering reference",
+            href: "https://learn.microsoft.com/en-us/intune/configmgr/apps/deploy-use/monitor-app-usage-with-software-metering",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-remediations-requirements",
+        text: "Check Intune Remediations requirements",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with a small group of Microsoft Entra joined or hybrid joined Windows devices. They must run Windows Enterprise, Pro or Education and be enrolled in Intune MDM, or be co-managed Windows devices. Their users need Windows Enterprise E3 or E5, Windows Education A3 or A5, or Windows Virtual Desktop Access (VDA) per user. An Intune Service Administrator must confirm licensing before the first use. See ",
+          {
+            text: "Microsoft's device and licensing requirements for Remediations",
+            href: "https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations#prerequisites",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "collect-app-starts",
+        text: "Collect Windows app starts with Event ID 4688",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Enable Audit Process Creation",
+            body: [
+              "In your approved Intune settings catalog or Group Policy, go to Advanced Audit Policy Configuration > Detailed Tracking and enable ",
+              { strong: "Audit Process Creation (Success)" },
+              ". Windows writes Event ID 4688 to the Security log when a process starts. Leave command-line auditing out of this setup because the event already identifies the new executable. On a pilot device, confirm Success is enabled with ",
+              {
+                strong:
+                  'auditpol /get /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}"',
+              },
+              ". Start a pilot app and confirm its executable appears in the event. See ",
+              {
+                text: "Microsoft's Audit Process Creation policy",
+                href: "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/audit-process-creation",
+              },
+              " and ",
+              {
+                text: "the Event ID 4688 field reference",
+                href: "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4688",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Size the Security log for the pilot",
+            body: [
+              "The default maximum is 20 MB. If old events are overwritten between runs, try 100 to 200 MB as a starting point. Set the maximum through Administrative Templates > Windows Components > Event Log Service > Security > Specify the maximum log file size (KB), or the equivalent Group Policy setting. Restart the device, then confirm the applied size with ",
+              { strong: "wevtutil gl Security" },
+              ".",
+            ],
+          },
+          {
+            title: "Assign a detection-only script",
+            body: [
+              "In the Intune admin center, open Devices > Scripts and remediations. Upload a UTF-8 detection script that reads Event ID 4688 locally and matches the executable names you want to meter. Return a compact device-level summary within Intune's 2,048-character output limit and exit with code 0 after a successful run. Keep personal data, including user names and raw event contents, out of collection and output. Set ",
+              { strong: "Run this script using the logged-on credentials" },
+              " to No so it runs as SYSTEM, and set ",
+              { strong: "Run script in 64-bit PowerShell" },
+              " to Yes. Assign it to the pilot group hourly.",
+            ],
+          },
+          {
+            title: "Check collection and coverage before expanding",
+            body: [
+              "Verify that a known pilot app start appears in the script output. Keep a local checkpoint so you can carry results across runs and identify gaps when events roll over before the script can read them. Intune can run the script hourly, but it sends recurring results when they change and sends an unchanged result every seven days. Check reporting and coverage before widening the assignment. See ",
+              {
+                text: "Microsoft's Remediations deployment and reporting guidance",
+                href: "https://learn.microsoft.com/en-us/intune/device-management/tools/deploy-remediations",
+              },
+              ".",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-reclaiming-licenses",
+        text: "What to check before reclaiming a desktop app license",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Wait for a full observation window." },
+            " Choose 30, 60 or 90 days and confirm uninterrupted coverage on the device. Treat missing results, stale checkpoints and lost events as unknown.",
+          ],
+          [
+            { strong: "Check the work the app supports." },
+            " Ask the app owner about seasonal work, infrequent tasks and shared devices where a quiet period can still be normal.",
+          ],
+          [
+            { strong: "Check which executable started." },
+            " Look for background launches and other programs that share the same executable name before you interpret a start as evidence of demand.",
+          ],
+          [
+            { strong: "Confirm the assignment and owner." },
+            " Verify who or what holds the license and confirm continued access needs with the owner before uninstalling the app or reclaiming the seat.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For a separate review of cloud account activity, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-software-metering",
+        text: "How LicenseMeter Software Metering collects app starts",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter generates a workspace-specific detection script and combines its start results with Intune install status. It covers Intune-deployed Win32, Microsoft Store, WinGet and line-of-business apps, plus Microsoft 365 Apps with Visio and Project listed separately. The report shows which devices have the app installed and which started it during the observation window. See ",
+          {
+            text: "the Software Metering report overview",
+            href: "/blog/software-metering",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Metering uses a separate Microsoft Entra app with its own consent. LicenseMeter reads results live from Intune and caches them in server memory for at most five minutes, without storing them. The collector reports no user names, command lines or file paths. Software Metering is included in ",
+          { text: "the Pro and MSP plans", href: "/pricing#software-metering" },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "What does Discovered apps show on personal devices?" },
+            " It collects managed apps on personal devices. On corporate devices, it inventories both managed and unmanaged apps.",
+          ],
+          [
+            { strong: "Can I measure app starts from before rollout?" },
+            " Start your observation window with the first collector run. A short Security log cannot reconstruct months of activity.",
+          ],
+          [
+            { strong: "Does a start tell me how long someone used the app?" },
+            " A start records a process launch. Measuring foreground time or productive work would require different evidence.",
+          ],
+          [
+            { strong: "Can I preview the report before granting consent?" },
+            " Yes. Choose Open the sample tenant, then Software Metering in the sidebar to explore fictional results without granting Microsoft permissions.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "find-inactive-users-microsoft-365",
+    title: "How to find inactive users in Microsoft 365",
+    description:
+      "Use the Microsoft 365 Active users report, export workload activity to CSV, and compare it with last interactive sign-in times in Microsoft Entra.",
+    excerpt:
+      "Microsoft Entra ID has no built-in report for inactive user accounts. To find candidates for review, compare the last active dates for each workload in the Microsoft 365 apps Active users report with each user's last interactive sign-in time in Microsoft Entra.",
+    publishedOn: "2026-11-26",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review inactive licensed users",
+      body: "See how LicenseMeter flags inactive seats and what to check before removing a license.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Review licensed accounts with no usable activity",
+        href: "/waste/licensed-but-never-active",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "choose-an-inactivity-threshold",
+        text: "Choose a cutoff date",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with your organization's inactivity policy. Microsoft suggests 90 to 180 days as a reasonable window for many organizations. Allow for planned leave and other legitimate absences, then use the same cutoff date for workload activity and sign-in review. See ",
+          {
+            text: "Microsoft's guidance on inactive accounts",
+            href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "export-the-active-users-report",
+        text: "Open and export the Active users report",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Find the report",
+            body: [
+              "In the Microsoft 365 admin center, open ",
+              { strong: "Reports > Usage" },
+              ". Use ",
+              { strong: "Show all" },
+              " if Reports is hidden. Under Reports on the Usage page, select ",
+              { strong: "Microsoft 365 apps > Active users" },
+              ".",
+            ],
+          },
+          {
+            title: "Read the last active dates",
+            body: [
+              "Use ",
+              { strong: "Choose columns" },
+              " to show the last active dates for Exchange, OneDrive, SharePoint, Viva Engage, and Microsoft Teams. Each date reflects the most recent intentional activity in that workload, regardless of the trend period you select. The trend options are 7, 30, 90, or 180 days. The data usually covers activity up to the last 24 to 48 hours.",
+            ],
+          },
+          {
+            title: "Export to CSV",
+            body: [
+              "Select ",
+              { strong: "Export" },
+              " to download usage data for all users. Sort and filter the workload dates in your spreadsheet.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "See ",
+          {
+            text: "Microsoft's Active users report column definitions",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+          },
+          " and ",
+          {
+            text: "the usage reports overview",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          " for how Microsoft defines the last activity date.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "concealed-user-names",
+        text: "Check report privacy if names are concealed",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft has hidden user identities in usage reports by default since September 1, 2021. Get internal approval before showing names. The setting applies across the tenant, and showing identifiable user information is a logged event in the Microsoft Purview audit log. See ",
+          {
+            text: "Microsoft's explanation of anonymous user names",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/microsoft-365/admin/miscellaneous/reports-show-anonymous-user-name",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "After approval, a Global Administrator can open ",
+          { strong: "Settings > Org Settings > Services > Reports" },
+          " in the Microsoft 365 admin center, clear ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          ", and select ",
+          { strong: "Save" },
+          ". Allow a few minutes for the change to take effect before exporting again. See ",
+          {
+            text: "how report privacy affects LicenseMeter's detection coverage",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-last-interactive-sign-in",
+        text: "Check the last interactive sign-in in Entra",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Add the sign-in column",
+            body: [
+              "In the Microsoft Entra admin center, sign in as at least a Reports Reader and open ",
+              { strong: "Entra ID > Users" },
+              ". Choose ",
+              { strong: "Manage view > Edit columns" },
+              ", select ",
+              { strong: "+ Add column" },
+              ", add ",
+              { strong: "Last interactive sign-in time" },
+              ", and save.",
+            ],
+          },
+          {
+            title: "Filter by the cutoff",
+            body: [
+              "Select ",
+              { strong: "Add filter" },
+              ", set a time frame with the filter options, choose ",
+              { strong: "<=" },
+              " as the operator, and select your cutoff date.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft notes that the last sign-in date and time in the Entra admin center can take up to 24 hours to update, so treat dates close to your cutoff with care. Users with no value in the column need a separate look before you draw any conclusion.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "compare-dates",
+        text: "Compare the dates for each user",
+      },
+      {
+        type: "p",
+        text: [
+          "Match the users in Entra to their rows in the usage export. Take the most recent date across the available workload and sign-in dates, then flag users whose newest recorded date is on or before your cutoff. The two sources can disagree because they track different events. If a workload shows recent activity, keep that user off the inactivity list even if their last interactive sign-in is old.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Look up users with blank dates separately in the unfiltered list. Where both sources lack a usable date, check the age of the account and the available report coverage before treating it as inactive.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Inactivity is one of three signals for unused licenses. For seats nobody holds and licenses on disabled accounts, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-before-acting",
+        text: "Review each account before changing access",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft suggests starting with three questions after you identify inactive users.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          ["Does the person still work for the organization?"],
+          [
+            "Does the person still need access to the resources they have access to?",
+          ],
+          ["Does the organization still need this account for another reason?"],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If an account is already disabled and you've approved removing its license, follow the ",
+          {
+            text: "license removal guide for disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-inactive-seats-in-licensemeter",
+        text: "Review inactive seats in LicenseMeter",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's read-only Microsoft 365 connector reads available sign-in activity, usage reports, and the tenant's report-privacy setting. The ",
+          { strong: "Inactive seat" },
+          " finding flags activity outside your workspace's configured inactivity window. Set the threshold to match your review policy and treat the results as candidates for review.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Open ",
+          { strong: "Settings > Detection capabilities" },
+          " to see which signals are available, including identifiable usage reports and sign-in activity. License removal and tenant changes are separate administrative actions.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "remove-license-from-disabled-user",
+    title: "How to remove licenses from disabled Microsoft 365 users",
+    description:
+      "Check mailbox retention, remove direct or group-based licenses from disabled Microsoft 365 users, and verify the assignment and billing changes.",
+    excerpt:
+      "To remove a direct license from a disabled Microsoft 365 user, open Users > Active users, select the account, then clear the license under Licenses and Apps and save. Check mailbox holds and retention first, and remove any inherited assignment through the group that grants it.",
+    publishedOn: "2026-11-25",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review disabled accounts that still hold licenses",
+      body: "Find the accounts that still have paid assignments and track each one through your offboarding review.",
+      primary: {
+        label: "Review the finding",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "Read the remediation workflow",
+        href: "https://docs.licensemeter.com/findings/workflow/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "This guide starts after you have decided to remove a license. To find the accounts that hold licenses they no longer use, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-before-removal",
+        text: "Check holds and data before removing a license",
+      },
+      {
+        type: "p",
+        text: [
+          "Confirm that sign-in was blocked intentionally. Record the user's current licenses and identify any services or downstream access that still depend on them.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Holds and legal access." },
+            " Check whether a hold still needs to be in place before proceeding. Microsoft's former employee guidance requires clearing holds before license removal. If authorized staff still need eDiscovery access for compliance or legal reasons, keep the required Exchange license while you arrange preservation. Microsoft specifies Exchange Online Plan 2 or Plan 1 with the Exchange Online Archiving add-on to apply a hold before deleting the mailbox. See ",
+            {
+              text: "Microsoft's offboarding guidance on holds",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee-step-6?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "Exchange data and search." },
+            " Exchange Online holds the user's mailbox data for 30 days after license removal. After that grace period, the data is permanently deleted, with content covered by retention labels kept for discovery. Once the license is removed, the user's mailbox is no longer searchable through Content Search or eDiscovery (Premium). If you plan to delete the account and need to preserve mailbox data, review inactive mailboxes for eligible Enterprise subscriptions.",
+          ],
+          [
+            { strong: "OneDrive files." },
+            " Before removing the license, identify and preserve the OneDrive files your organization still needs, even if you plan to keep the user account. Check retention requirements and who needs continued access. See ",
+            {
+              text: "Microsoft's guidance for former employee data",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "Shared mailbox conversion." },
+            " If a leaver's mailbox should become shared, review ",
+            {
+              text: "the licensing checks for converting to a shared mailbox",
+              href: "/blog/shared-mailbox-license#convert-a-user-mailbox",
+            },
+            " before removing its license.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          {
+            text: "Microsoft's license unassignment guide covers the effects on user data",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-assignment-source",
+        text: "Check whether the license is direct or group-based",
+      },
+      {
+        type: "p",
+        text: [
+          "For a group assignment, the product's license list shows the group name. In the Microsoft 365 admin center, open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " to check the group's members.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In Microsoft Graph, select the user's ",
+          { strong: "licenseAssignmentStates" },
+          " and check ",
+          { strong: "assignedByGroup" },
+          " for each assignment of the product. A null value means the license is assigned directly. A group ID identifies the group that grants it. The assignedLicenses field lists both kinds of assignment together. See ",
+          {
+            text: "Microsoft's group licensing PowerShell examples",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-powershell-graph-examples",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-in-admin-center",
+        text: "Remove direct licenses in the Microsoft 365 admin center",
+      },
+      {
+        type: "p",
+        text: [
+          "Open ",
+          { strong: "Users > Active users" },
+          " with an appropriate role, such as License Administrator or User Administrator.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "One user." },
+            " Select the user's row and open ",
+            { strong: "Licenses and Apps" },
+            ". Expand ",
+            { strong: "Licenses" },
+            ", clear the products you intend to remove, and select ",
+            { strong: "Save changes" },
+            ".",
+          ],
+          [
+            { strong: "Multiple users." },
+            " Select the circles beside the reviewed accounts and choose ",
+            { strong: "Manage product licenses" },
+            ". Use ",
+            { strong: "Unassign all" },
+            " only when you intend to remove every license from those accounts. Follow the group steps below for inherited assignments. Select ",
+            { strong: "Save changes" },
+            ", then ",
+            { strong: "Done" },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-with-powershell",
+        text: "Remove a direct license with PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "Connect to your tenant using the permissions in ",
+          {
+            text: "Microsoft's PowerShell license removal guide",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/remove-licenses-from-user-accounts-with-microsoft-365-powershell?view=o365-worldwide",
+          },
+          ". Use the reviewed account and the SKU ID of the license you intend to remove.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Destructive command. Test on one account first.",
+        text: [
+          "Replace the placeholders with a single approved account and its target SKU ID, then verify the result before repeating the operation.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          'Set-MgUserLicense -UserId "<Account>" -RemoveLicenses @("<AccountSkuId1>") -AddLicenses @{}',
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-group-based-license",
+        text: "Remove a group-based license at its source",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Remove the assignment for one user." },
+            " Remove the user from the group that grants the license. Review the group's other assigned products and any access the user still needs before changing membership.",
+          ],
+          [
+            { strong: "Remove the assignment for the whole group." },
+            " Go to ",
+            { strong: "Billing > Licenses" },
+            ", select the product, and find the group's row. Open the three-dot menu and select ",
+            { strong: "Unassign" },
+            ". Use this option only if the group should stop granting that product to its members. See ",
+            {
+              text: "Microsoft's group license instructions",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "reduce-subscription-quantity",
+        text: "Reduce the subscription quantity if you no longer need the seat",
+      },
+      {
+        type: "p",
+        text: [
+          "Unassigning a license frees it for reassignment. To stop paying for a seat you no longer need, reduce the purchased quantity. In ",
+          { strong: "Billing > Your products" },
+          ", select the subscription and choose ",
+          { strong: "Remove licenses" },
+          ". Specify when the change can take effect and the new total quantity, then select ",
+          { strong: "Save" },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "verify-removal",
+        text: "Confirm the license is gone",
+      },
+      {
+        type: "p",
+        text: [
+          "Reopen the user's ",
+          { strong: "Licenses and Apps" },
+          " pane and confirm the target product is gone. If it still appears, check for another group assignment or a remaining direct assignment. If you reduced the subscription quantity, verify the new total in ",
+          { strong: "Billing > Your products" },
+          " when the change takes effect.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "track-remediation",
+        text: "Track and verify the change in LicenseMeter",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          { strong: "Disabled account still licensed" },
+          " finding flags a disabled directory account with a paid assignment. An Admin can set the remediation status, assignee, due date, external ticket URL, and notes. The status options are Not planned, Planned, Remediation requested, and In progress.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter connectors are read-only and do not remove licenses. After you make the change in Microsoft 365, run another sync. LicenseMeter resolves the finding when the condition is gone. See ",
+          {
+            text: "the detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " for what the finding checks.",
+        ],
+      },
+    ],
+  },
+  {
+    slug: "shared-mailbox-license",
+    title: "Does a Microsoft 365 shared mailbox need a license?",
+    description:
+      "Check when a Microsoft 365 shared mailbox needs a license and what to verify in Exchange before removing one or converting a user mailbox.",
+    excerpt:
+      "A Microsoft 365 shared mailbox can store up to 50 GB without a license. It needs a license for storage over 50 GB, archive expansion, Litigation Hold or In-Place Hold, and some advanced features might also require one.",
+    publishedOn: "2026-11-24",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review disabled accounts that still hold licenses",
+      body: "Use the finding to identify accounts for review, then check in Exchange whether the mailbox still needs its license.",
+      primary: {
+        label: "Review the finding",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "Read the detection rules",
+        href: "https://docs.licensemeter.com/findings/rules/",
+      },
+    },
+    body: [
+      {
+        type: "h2",
+        id: "when-a-license-is-required",
+        text: "When does a shared mailbox need a license?",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "More than 50 GB." },
+            " Exchange Online Plan 2 raises the mailbox limit to 100 GB.",
+          ],
+          [
+            { strong: "Archive growth or auto-expanding archiving." },
+            " Use Exchange Online Plan 2 or Exchange Online Plan 1 with the Exchange Online Archiving add-on.",
+          ],
+          [
+            { strong: "Litigation Hold or In-Place Hold." },
+            " Use Exchange Online Plan 2 or Exchange Online Plan 1 with the Exchange Online Archiving add-on.",
+          ],
+          [
+            { strong: "Advanced features." },
+            " Microsoft Defender for Office 365, Microsoft Purview eDiscovery (Premium), and retention policies might require licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "See ",
+          {
+            text: "Microsoft’s shared mailbox licensing guidance",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/email/about-shared-mailboxes?view=o365-worldwide#licensing-and-mailbox-storage-limits",
+          },
+          " for details.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-removing-a-license",
+        text: "What to check before removing a license",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Mailbox size." },
+            " Check the size in Exchange and confirm the mailbox is below 50 GB. At the storage limit, the mailbox stops sending. It eventually stops receiving too, and senders get a non-delivery report.",
+          ],
+          [
+            { strong: "Holds and archive." },
+            " Check for Litigation Hold, In-Place Hold, and archive settings in Exchange. Confirm whether archive expansion or any retention or other advanced feature still requires the license.",
+          ],
+          [
+            { strong: "Account sign-in." },
+            " Verify that sign-in is blocked for the shared mailbox account and keep it blocked.",
+          ],
+          [
+            { strong: "The associated account." },
+            " Keep the user account when you remove its license. The shared mailbox depends on that account as its anchor.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "convert-a-user-mailbox",
+        text: "Convert a user mailbox before removing its license",
+      },
+      {
+        type: "p",
+        text: [
+          "The user mailbox must have a license assigned when you convert it to a shared mailbox. If you already removed the license, reassign it before converting. After conversion, you can remove the license if the mailbox is below 50 GB and none of the licensing requirements above apply. Follow ",
+          {
+            text: "Microsoft’s mailbox conversion steps",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/email/convert-user-mailbox-to-shared-mailbox?view=o365-worldwide",
+          },
+          " to make the change.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-licensed-accounts",
+        text: "Review licensed accounts in LicenseMeter",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter’s ",
+          { strong: "Disabled account still licensed" },
+          " finding lists disabled directory accounts that retain a paid license assignment. A shared mailbox account with blocked sign-in can appear there if it still has a paid license.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The finding is based on directory and license data. LicenseMeter does not read mailbox content, so check mailbox size, holds, and retention requirements in Exchange before removing a license.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "member-licenses",
+        text: "Do people who use the shared mailbox need their own licenses?",
+      },
+      {
+        type: "p",
+        text: [
+          "Yes. Each member needs their own licensed Exchange Online mailbox. Member access does not require an additional license for the shared mailbox itself.",
+        ],
+      },
+    ],
+  },
+  {
     slug: "software-metering",
     title: "Introducing Software Metering: see which Windows apps get started",
     description:
-      "LicenseMeter Software Metering shows, for every Windows app you deploy through Intune, how many devices have it installed and how many started it. Read live from Intune, no user names, included in Pro and MSP.",
+      "LicenseMeter Software Metering shows how many devices have each Intune-deployed Windows app installed and how many started it. Included in Pro and MSP.",
     excerpt:
       "Microsoft 365 tells you who signs in. It does not tell you whether the Visio, Acrobat Pro or AutoCAD on a laptop actually gets opened. Software Metering does, from the day you roll it out.",
     publishedOn: "2026-10-27",
@@ -270,6 +4670,14 @@ export const readingMinutes = (post: BlogPost): number => {
           return block.items.flatMap((s) => [s.title, ...inline(s.body)]);
         case "note":
           return [block.title, ...inline(block.text)];
+        case "table":
+          return [
+            block.caption,
+            ...block.head,
+            ...block.rows.flatMap((row) => row.flatMap(inline)),
+          ];
+        case "code":
+          return [block.label];
         case "meteringSample":
           return [];
       }

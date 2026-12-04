@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { siteUrl } from "~/env";
+import { publicSiteUrl } from "~/env";
 
 import { SecurityView } from "../../security/SecurityView";
 
@@ -12,7 +12,7 @@ import { SecurityView } from "../../security/SecurityView";
 export const metadata: Metadata = {
   title: "Sicherheit",
   description:
-    "Wie LicenseMeter auf Microsoft-365-Tenants zugreift: ausnahmslos nur lesende Anwendungsberechtigungen, Datenhaltung in der EU, Löschung bei Trennung, benannte Unterauftragsverarbeiter.",
+    "Wie LicenseMeter auf Microsoft-365-Tenants zugreift: nur lesende Graph-Berechtigungen für die Kernanwendung, separat genehmigte Schreibberechtigungen nur für die optionalen Module Software Metering und One-Click-Reclaim, Datenhaltung in der EU, Löschung bei Trennung, benannte Unterauftragsverarbeiter.",
   alternates: {
     canonical: "/de/security",
     languages: {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   },
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 export default function SecurityPageDe() {
   return (

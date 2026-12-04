@@ -1,11 +1,16 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_MISSING_VERIFY_ERROR } from "~/lib/msAuthError";
 import * as schema from "~/server/db/schema";
+import {
+  GraphHttpError,
+  PremiumLicenseRequiredError,
+} from "~/server/graph/types";
 import type {
   GraphClient,
   GraphSubscribedSku,
@@ -137,12 +142,15 @@ vi.mock("~/server/exchangeRates", () => ({
   ),
 }));
 
-// Every test injects a fake GraphClient; the MSAL-backed factory must never run.
-const msGraphClientForTenantMock = vi.fn(() => {
+// Stub the live factory for tests that exercise client selection.
+const msGraphClientForTenantMock = vi.fn<
+  (...args: unknown[]) => Promise<GraphClient>
+>(() => {
   throw new Error("msGraphClientForTenant must not be called in tests");
 });
 vi.mock("~/server/graph/msConnection", () => ({
-  msGraphClientForTenant: () => msGraphClientForTenantMock(),
+  msGraphClientForTenant: (...args: unknown[]) =>
+    msGraphClientForTenantMock(...args),
 }));
 
 // SaaS connectors are stubbed per test; the registry's other exports are real.
@@ -192,8 +200,10 @@ async function seedSchema(client: PGlite): Promise<void> {
   for (const stmt of await schemaDdl()) await client.exec(stmt);
 }
 
+const logQuery = vi.fn<(query: string) => void>();
+
 function makeDb(client: PGlite) {
-  return drizzle(client, { schema });
+  return drizzle(client, { schema, logger: { logQuery } });
 }
 
 // --- fixtures ----------------------------------------------------------------
@@ -225,6 +235,19 @@ const GRAPH_USER: GraphUser = {
   },
 };
 
+const usageReport = (users: GraphUser[], date: string | null = null) => ({
+  rows: users.map((user) => ({
+    userPrincipalName: user.userPrincipalName,
+    exchangeLastActivityDate: date,
+    oneDriveLastActivityDate: null,
+    sharePointLastActivityDate: null,
+    teamsLastActivityDate: null,
+  })),
+  hasHeader: true,
+  dataRowCount: users.length,
+  reportRefreshDate: null,
+});
+
 /** A healthy fake Graph client; overrides let a test hook individual calls. */
 function makeGraphClient(overrides: Partial<GraphClient> = {}): GraphClient {
   return {
@@ -232,7 +255,9 @@ function makeGraphClient(overrides: Partial<GraphClient> = {}): GraphClient {
     getSubscribedSkus: vi.fn(() => Promise.resolve([SKU])),
     getReportConcealment: vi.fn(() => Promise.resolve<boolean | null>(false)),
     listUsers: vi.fn(() => Promise.resolve([GRAPH_USER])),
-    getActiveUserDetail: vi.fn(() => Promise.resolve([])),
+    getActiveUserDetail: vi.fn(() =>
+      Promise.resolve(usageReport([GRAPH_USER])),
+    ),
     getCopilotUsage: vi.fn(() => Promise.resolve([])),
     ...overrides,
   };
@@ -315,8 +340,8 @@ function makeCtx(
 }
 
 // Imported after the mocks are registered (top-level vi.mock is hoisted).
-const { runSync } = await import("~/server/sync/runSync");
-const { disconnectMicrosoft, disconnectTenant } =
+const { runAnalysis, runSync } = await import("~/server/sync/runSync");
+const { disconnectMicrosoft, disconnectTenant, triggerSync, updatePrice } =
   await import("~/server/actions");
 
 // --- helpers to read state ---------------------------------------------------
@@ -328,9 +353,10 @@ const getRuns = () => currentDb.select().from(schema.syncRuns);
 
 // --- per-test setup ----------------------------------------------------------
 
-beforeEach(async () => {
+beforeEach(async ({ onTestFinished }) => {
   currentCtx = null;
   const client = new PGlite();
+  onTestFinished(() => client.close());
   await seedSchema(client);
   currentDb = makeDb(client);
 
@@ -344,6 +370,93 @@ beforeEach(async () => {
   buildSaasClientMock.mockReset();
 });
 
+describe("runSync missing consent", () => {
+  const consentError =
+    "invalid_client: AADSTS7000229: The client application is missing service principal in the tenant.";
+  const consentAlert = { key: `sync:consent-missing:${TENANT_ID}` };
+
+  beforeEach(async () => {
+    await seedTenant();
+    await currentDb.insert(schema.msConnections).values({
+      tenantId: TENANT_ID,
+      mode: "managed",
+      tid: TID,
+    });
+  });
+
+  const failSync = (message: string) =>
+    runSync(TENANT_ID, {
+      client: makeGraphClient({
+        getSubscribedSkus: () => Promise.reject(new Error(message)),
+      }),
+    });
+  const verificationError = async () =>
+    (
+      await currentDb.query.msConnections.findFirst({
+        where: eq(schema.msConnections.tenantId, TENANT_ID),
+      })
+    )?.lastVerifyError;
+
+  it("alerts once for repeated loss and alerts again after a healthy sync", async ({
+    onTestFinished,
+  }) => {
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(await verificationError()).toBe(CONSENT_MISSING_VERIFY_ERROR);
+    const logError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    onTestFinished(() => logError.mockRestore());
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(logError).not.toHaveBeenCalled();
+    expect(
+      (await getRuns()).filter((run) => run.status === "failed"),
+    ).toHaveLength(2);
+    expect(notifyOpsMock).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("Nightly sync is paused"),
+      consentAlert,
+    );
+
+    expect(
+      (await runSync(TENANT_ID, { client: makeGraphClient() })).status,
+    ).toBe("success");
+    expect(await verificationError()).toBeNull();
+    expect((await failSync(consentError)).status).toBe("failed");
+    expect(notifyOpsMock).toHaveBeenCalledTimes(2);
+    expect(notifyOpsMock).toHaveBeenLastCalledWith(
+      expect.any(String),
+      consentAlert,
+    );
+  });
+
+  it("passes no token waits when testing a paused connection", async () => {
+    await failSync(consentError);
+    msGraphClientForTenantMock.mockResolvedValueOnce(
+      makeGraphClient({
+        getSubscribedSkus: () => Promise.reject(new Error(consentError)),
+      }),
+    );
+    expect((await runSync(TENANT_ID)).status).toBe("failed");
+    expect(msGraphClientForTenantMock).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TENANT_ID }),
+      undefined,
+      { waits: [] },
+    );
+  });
+
+  it("keeps the existing alert and marker for credential failures", async () => {
+    await failSync(
+      "AADSTS7000222: The provided client secret keys are expired.",
+    );
+    expect(await verificationError()).toContain(
+      "Microsoft rejected the stored credential",
+    );
+    expect(notifyOpsMock).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      key: `sync:${TENANT_ID}`,
+      cooldownMs: 30 * 60 * 1000,
+    });
+  });
+});
+
 describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {
   it("a second sync while one is running returns the in-flight run instead of starting another", async () => {
     await seedTenant();
@@ -353,7 +466,19 @@ describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {
     );
     const client = makeGraphClient({ getOrganizationName });
 
+    logQuery.mockClear();
     const result = await runSync(TENANT_ID, { client });
+    const statements = logQuery.mock.calls.map(([query]) => query);
+    const lock = statements.findIndex(
+      (query) =>
+        query.includes('from "tenants"') && query.endsWith("for no key update"),
+    );
+    const claim = statements.findIndex((query) =>
+      query.startsWith('insert into "sync_runs"'),
+    );
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(statements[lock + 1]).toBe("set local lock_timeout = '0'");
+    expect(claim).toBeGreaterThan(lock);
 
     expect(result.status).toBe("running");
     expect(result.runId).toBe(inFlightId);
@@ -364,6 +489,70 @@ describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]!.status).toBe("running");
     expect(getOrganizationName).not.toHaveBeenCalled();
+  });
+
+  it("returns an in-flight status and a retry message when repair holds the tenant lock", async ({
+    onTestFinished,
+  }) => {
+    const tenant = await seedTenant();
+    currentCtx = makeCtx(tenant, "admin");
+    const transaction = currentDb.transaction.bind(currentDb);
+    // PGlite has one connection. Assert the transaction's timeout and
+    // simulate the PostgreSQL error raised by the competing lock.
+    const transactionSpy = vi
+      .spyOn(currentDb, "transaction")
+      .mockImplementation((run, config) =>
+        transaction(async (tx) => {
+          vi.spyOn(tx, "select").mockImplementationOnce(() => {
+            throw Object.assign(
+              new Error("canceling statement due to lock timeout"),
+              {
+                code: "55P03",
+              },
+            );
+          });
+          return run(tx);
+        }, config),
+      );
+    onTestFinished(() => {
+      transactionSpy.mockRestore();
+    });
+    const client = makeGraphClient();
+    logQuery.mockClear();
+    await expect(runSync(TENANT_ID, { client })).resolves.toEqual({
+      runId: null,
+      status: "running",
+      steps: [],
+    });
+    await expect(runAnalysis(TENANT_ID)).rejects.toThrow("then retry");
+    expect(
+      logQuery.mock.calls.filter(
+        ([query]) => query === "set local lock_timeout = '5s'",
+      ),
+    ).toHaveLength(2);
+    expect(await getRuns()).toEqual([]);
+    // Avoid the fake connector's authenticated-client factory in the action.
+    await currentDb.update(schema.tenants).set({ tid: null });
+    await expect(triggerSync()).resolves.toMatchObject({
+      ok: false,
+      error: "Wait for the current workspace update to finish, then retry",
+    });
+
+    await currentDb.insert(schema.priceBook).values({
+      tenantId: TENANT_ID,
+      skuId: SKU.skuId,
+      monthlyPriceCents: 900,
+      source: "default",
+    });
+    await expect(updatePrice(SKU.skuId, "12.50")).resolves.toEqual({
+      ok: false,
+      error: "Wait for the current workspace update to finish, then retry",
+    });
+    expect(await currentDb.query.priceBook.findFirst()).toMatchObject({
+      monthlyPriceCents: 1250,
+      source: "custom",
+    });
+    expect(revalidatePathMock).toHaveBeenCalledWith("/app", "layout");
   });
 
   it("a stale running run is force-failed and the new sync proceeds", async () => {
@@ -386,6 +575,27 @@ describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {
     expect(await countRows(schema.tenantUsers)).toBe(1);
     expect(await countRows(schema.tenantSkus)).toBe(1);
     expect(await countRows(schema.snapshots)).toBe(1);
+  });
+});
+
+describe("runSync failure alerts", () => {
+  it("never forwards a value that a database error echoes", async () => {
+    await seedTenant();
+    const client = makeGraphClient({
+      listUsers: vi.fn(async () => {
+        // Postgres echoes the rejected value in its message.
+        await currentDb.execute(sql`select ${"Alex Example"}::integer`);
+        return [GRAPH_USER];
+      }),
+    });
+
+    const result = await runSync(TENANT_ID, { client });
+
+    expect(result.status).toBe("failed");
+    const alerts = JSON.stringify(notifyOpsMock.mock.calls);
+    expect(alerts).toContain("sync FAILED for workspace");
+    expect(alerts).toContain("Database error 22P02");
+    expect(alerts).not.toContain("Alex Example");
   });
 });
 
@@ -433,6 +643,167 @@ describe("runSync against a deleted tenant", () => {
 });
 
 describe("runSync without a Microsoft connection", () => {
+  it("prefills GitHub Copilot USD prices and preserves assignment evidence and custom prices", async () => {
+    await seedTenant({
+      tid: null,
+      consentedAt: null,
+      currency: "USD",
+      currencyRatePpm: 1_200_000,
+    });
+    await currentDb.insert(schema.saasConnections).values({
+      tenantId: TENANT_ID,
+      provider: "github",
+      orgRef: "your-org",
+      secretEnc: "enc",
+    });
+    const assignedAt = new Date(Date.now() - 70 * 86_400_000);
+    const business: SaasSeat = {
+      email: "demo-dev-01",
+      displayName: null,
+      status: "active",
+      products: ["Copilot Business"],
+      lastActiveAt: null,
+      assignedAt,
+    };
+    buildSaasClientMock.mockResolvedValue({
+      getSeats: () =>
+        Promise.resolve([
+          { ...business, assignedAt: new Date(Date.now() - 20 * 86_400_000) },
+          { ...business, email: "DEMO-DEV-01" },
+          {
+            ...business,
+            email: "demo-dev-02",
+            products: ["Copilot Enterprise"],
+          },
+        ]),
+    });
+
+    expect((await runSync(TENANT_ID)).status).toBe("success");
+    expect(await currentDb.query.priceBook.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skuId: "github:Copilot Business",
+          monthlyPriceCents: 1900,
+          source: "default",
+        }),
+        expect.objectContaining({
+          skuId: "github:Copilot Enterprise",
+          monthlyPriceCents: 3900,
+          source: "default",
+        }),
+      ]),
+    );
+    expect(await currentDb.query.saasSeats.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ email: business.email, assignedAt }),
+      ]),
+    );
+
+    await currentDb
+      .update(schema.priceBook)
+      .set({ monthlyPriceCents: 1500, source: "custom" })
+      .where(eq(schema.priceBook.skuId, "github:Copilot Business"));
+    expect((await runSync(TENANT_ID)).status).toBe("success");
+    await runAnalysis(TENANT_ID);
+    expect(await currentDb.query.priceBook.findMany()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skuId: "github:Copilot Business",
+          monthlyPriceCents: 1500,
+          source: "custom",
+        }),
+      ]),
+    );
+    const finding = await currentDb.query.findings.findFirst({
+      where: eq(
+        schema.findings.dedupeKey,
+        "saas_inactive|github:demo-dev-01|-",
+      ),
+    });
+    expect(finding).toMatchObject({
+      status: "open",
+      monthlyImpactCents: 1500,
+      detail: {
+        noRecordedActivity: true,
+        assignedAt: assignedAt.toISOString(),
+      },
+    });
+  });
+
+  it("rolls back earlier seat batches when a later batch fails", async () => {
+    await seedTenant({ tid: null, consentedAt: null });
+    await currentDb.insert(schema.saasConnections).values({
+      tenantId: TENANT_ID,
+      provider: "zoom",
+      orgRef: "acct-1",
+      clientId: "client",
+      secretEnc: "enc",
+    });
+    await currentDb.insert(schema.saasSeats).values({
+      tenantId: TENANT_ID,
+      provider: "zoom",
+      email: "existing@contoso.test",
+      displayName: "Original",
+      status: "active",
+      products: ["Licensed"],
+    });
+    await currentDb.execute(sql`
+      create function reject_later_seat() returns trigger language plpgsql as $$
+      begin
+        if NEW.email = 'seat250@contoso.test' then
+          raise exception 'injected later batch failure';
+        end if;
+        return NEW;
+      end $$;
+    `);
+    await currentDb.execute(sql`
+      create trigger reject_later_seat before insert on saas_seats
+      for each row execute function reject_later_seat();
+    `);
+    const seats = Array.from({ length: 251 }, (_, i) => ({
+      email: i === 0 ? "existing@contoso.test" : `seat${i}@contoso.test`,
+      displayName: "Changed",
+      status: "active",
+      products: ["Licensed"],
+      lastActiveAt: null,
+    }));
+    buildSaasClientMock.mockImplementation(() =>
+      Promise.resolve({
+        getSeats: () => Promise.resolve(seats),
+      }),
+    );
+    expect((await runSync(TENANT_ID)).status).toBe("failed");
+    const stored = await currentDb.select().from(schema.saasSeats);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.displayName).toBe("Original");
+  });
+
+  it("persists thousands of seats and findings without exceeding the bind limit", async () => {
+    await seedTenant({ tid: null, consentedAt: null });
+    await currentDb.insert(schema.saasConnections).values({
+      tenantId: TENANT_ID,
+      provider: "zoom",
+      orgRef: "acct-1",
+      clientId: "client",
+      secretEnc: "enc",
+    });
+    const seats = Array.from({ length: 6500 }, (_, i) => ({
+      email: `seat${i}@contoso.test`,
+      displayName: `Seat ${i}`,
+      status: "active",
+      products: ["Licensed"],
+      lastActiveAt: new Date(Date.now() - 200 * 86400000),
+    }));
+    buildSaasClientMock.mockImplementation(() =>
+      Promise.resolve({
+        getSeats: () => Promise.resolve(seats),
+      }),
+    );
+    expect((await runSync(TENANT_ID)).status).toBe("success");
+    expect(await countRows(schema.saasSeats)).toBe(6500);
+    expect(await countRows(schema.findings)).toBe(6500);
+  }, 30000);
+
   it("skips the Microsoft steps, syncs the SaaS connector and does not fail", async () => {
     // No tid, no ms_connections row: resolveMsCredential would reject.
     await seedTenant({ tid: null, consentedAt: null });
@@ -576,6 +947,87 @@ describe("runSync without a Microsoft connection", () => {
   });
 });
 
+describe("runSync live step progress", () => {
+  it("writes the steps so far to the running row before the run finishes", async () => {
+    await seedTenant();
+    let midRun: (typeof schema.syncRuns.$inferSelect)[] = [];
+    // The usage report pull runs after the SKU, settings and user steps: the
+    // running row must already carry those steps when it starts.
+    const client = makeGraphClient({
+      getActiveUserDetail: vi.fn(async () => {
+        await vi.waitFor(async () => {
+          midRun = await getRuns();
+          expect(midRun[0]!.steps.map((s) => s.step)).toContain("users");
+        });
+        return usageReport([GRAPH_USER]);
+      }),
+    });
+
+    const result = await runSync(TENANT_ID, { client });
+
+    expect(midRun).toHaveLength(1);
+    expect(midRun[0]!.status).toBe("running");
+    expect(midRun[0]!.finishedAt).toBeNull();
+    const midSteps = midRun[0]!.steps.map((s) => s.step);
+    expect(midSteps).toContain("subscribedSkus");
+    expect(midSteps).not.toContain("wasteAnalysis");
+    // The final write carries the full log and the final status.
+    expect(result.status).toBe("success");
+    const [final] = await getRuns();
+    expect(final!.status).toBe("success");
+    expect(final!.steps).toEqual(result.steps);
+    expect(final!.steps.map((s) => s.step)).toContain("wasteAnalysis");
+  });
+
+  it("a progress write landing after the final write leaves the final row untouched", async () => {
+    await seedTenant();
+    const result = await runSync(TENANT_ID, { client: makeGraphClient() });
+    const { persistRunSteps } = await import("~/server/sync/stepProgress");
+
+    expect(result.runId).not.toBeNull();
+    await persistRunSteps(result.runId!, [
+      { step: "subscribedSkus", status: "ok" },
+    ]);
+
+    const [run] = await getRuns();
+    expect(run!.status).toBe("success");
+    expect(run!.steps).toEqual(result.steps);
+  });
+
+  it("failing progress writes never fail the sync", async () => {
+    await seedTenant();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // Reject every progress write (a steps-only update of sync_runs); the
+    // final write, which also sets the status, goes through.
+    const realUpdate = currentDb.update.bind(currentDb);
+    const update = vi
+      .spyOn(currentDb, "update")
+      .mockImplementation((table: PgTable) => {
+        const builder = realUpdate(table);
+        if (table !== schema.syncRuns) return builder;
+        const realSet = builder.set.bind(builder);
+        builder.set = (values: Record<string, unknown>) => {
+          if (!("status" in values)) throw new Error("progress write refused");
+          return realSet(values);
+        };
+        return builder;
+      });
+
+    const result = await runSync(TENANT_ID, { client: makeGraphClient() });
+
+    expect(result.status).toBe("success");
+    const [run] = await getRuns();
+    expect(run!.status).toBe("success");
+    expect(run!.steps).toEqual(result.steps);
+    expect(warn).toHaveBeenCalledWith(
+      "[sync] progress write failed",
+      "progress write refused",
+    );
+    update.mockRestore();
+    warn.mockRestore();
+  });
+});
+
 describe("disconnectMicrosoft during a running sync", () => {
   it("purges the Microsoft dataset but leaves the running run and findings in place", async () => {
     const tenant = await seedTenant({ tid: TID, consentedAt: new Date() });
@@ -653,4 +1105,681 @@ describe("disconnectTenant during a running sync", () => {
     expect(await countRows(schema.tenants)).toBe(0);
     expect(await getRuns()).toHaveLength(0);
   });
+});
+
+it("reverses a returned connector seat without a new finding only after a successful fetch", async () => {
+  await seedTenant({ tid: null, consentedAt: null });
+  await currentDb.insert(schema.saasConnections).values({
+    tenantId: TENANT_ID,
+    provider: "zoom",
+    orgRef: "fixture",
+    secretEnc: "enc",
+  });
+  await currentDb.insert(schema.priceBook).values({
+    tenantId: TENANT_ID,
+    skuId: "zoom:Licensed",
+    monthlyPriceCents: 1500,
+  });
+  const member: SaasSeat = {
+    email: "member@example.test",
+    displayName: null,
+    status: "active",
+    products: ["Licensed"],
+    lastActiveAt: new Date(),
+  };
+  const getSeats = vi
+    .fn<() => Promise<SaasSeat[]>>()
+    .mockResolvedValueOnce([
+      { ...member, lastActiveAt: new Date(Date.now() - 200 * 86_400_000) },
+    ])
+    .mockResolvedValueOnce([])
+    .mockRejectedValueOnce(new Error("fixture fetch failed"))
+    .mockResolvedValueOnce([member]);
+  buildSaasClientMock.mockImplementation(() => Promise.resolve({ getSeats }));
+
+  await runSync(TENANT_ID);
+  await runSync(TENANT_ID);
+  const [original] = await currentDb.query.savingsLedger.findMany();
+  expect(original).toMatchObject({
+    vendor: "Zoom",
+    reason: "license_removed",
+    reversedAt: null,
+  });
+
+  // A cached current seat is insufficient evidence during the failed fetch.
+  await currentDb.insert(schema.saasSeats).values({
+    ...member,
+    provider: "zoom",
+    tenantId: TENANT_ID,
+    syncedAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  expect((await runSync(TENANT_ID)).steps).toContainEqual(
+    expect.objectContaining({ step: "zoomSeats", status: "warning" }),
+  );
+  expect(await currentDb.query.savingsLedger.findMany()).toEqual([original]);
+  expect(await currentDb.query.saasSeats.findFirst()).toMatchObject({
+    syncedAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  expect(await currentDb.query.findings.findMany()).toEqual([
+    expect.objectContaining({ status: "resolved", rule: "saas_inactive" }),
+  ]);
+
+  expect((await runSync(TENANT_ID)).steps).toContainEqual(
+    expect.objectContaining({ step: "zoomSeats", status: "ok" }),
+  );
+  expect(await currentDb.query.findings.findMany()).toEqual([
+    expect.objectContaining({ status: "resolved", rule: "saas_inactive" }),
+  ]);
+  const entries = await currentDb.query.savingsLedger.findMany();
+  expect(entries.map((entry) => entry.id)).toEqual([original!.id]);
+  expect(entries[0]?.reversedAt).toBeInstanceOf(Date);
+});
+
+it("reverses connector credits for only the returned product, with a subject fallback for legacy credits", async () => {
+  await seedTenant({ tid: null, consentedAt: null });
+  await currentDb.insert(schema.saasConnections).values({
+    tenantId: TENANT_ID,
+    provider: "zoom",
+    orgRef: "fixture",
+    secretEnc: "enc",
+  });
+  await currentDb.insert(schema.priceBook).values([
+    { tenantId: TENANT_ID, skuId: "zoom:Licensed", monthlyPriceCents: 1500 },
+    { tenantId: TENANT_ID, skuId: "zoom:Add-on", monthlyPriceCents: 900 },
+  ]);
+  const inactive: SaasSeat = {
+    email: "member@example.test",
+    displayName: null,
+    status: "active",
+    products: ["Licensed", "Add-on"],
+    lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+  };
+  const getSeats = vi
+    .fn<() => Promise<SaasSeat[]>>()
+    .mockResolvedValueOnce([inactive])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ ...inactive, products: ["LICENSED"] }])
+    .mockResolvedValueOnce([
+      { ...inactive, products: ["Add-on"], lastActiveAt: new Date() },
+    ]);
+  buildSaasClientMock.mockResolvedValue({ getSeats });
+
+  await runSync(TENANT_ID);
+  await runSync(TENANT_ID);
+  const entries = await currentDb.query.savingsLedger.findMany();
+  expect(entries).toHaveLength(2);
+  expect(entries).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        product: "licensed",
+        seats: 1,
+        monthlyCents: 1500,
+      }),
+      expect.objectContaining({
+        product: "add-on",
+        seats: 1,
+        monthlyCents: 900,
+      }),
+    ]),
+  );
+  const [first] = entries;
+  const [legacy] = await currentDb
+    .insert(schema.savingsLedger)
+    .values({
+      ...first!,
+      id: undefined,
+      product: null,
+      findingId: null,
+    })
+    .returning({ id: schema.savingsLedger.id });
+
+  await runSync(TENANT_ID);
+  expect(await currentDb.query.findings.findMany()).toEqual([
+    expect.objectContaining({ id: first!.findingId, status: "open" }),
+  ]);
+  const afterReturn = await currentDb.query.savingsLedger.findMany();
+  const active = afterReturn.filter(({ reversedAt }) => reversedAt === null);
+  expect(active.map(({ product }) => product)).toEqual(["add-on"]);
+  for (const id of [
+    legacy!.id,
+    entries.find(({ product }) => product === "licensed")!.id,
+  ]) {
+    expect(
+      afterReturn.find((entry) => entry.id === id)?.reversedAt,
+    ).toBeInstanceOf(Date);
+  }
+
+  await runSync(TENANT_ID);
+  expect(
+    (await currentDb.query.savingsLedger.findMany()).find(
+      ({ product }) => product === "add-on",
+    )?.reversedAt,
+  ).toBeInstanceOf(Date);
+});
+
+it("persists and verifies a successful connector fetch even when its status write fails", async () => {
+  await seedTenant({ tid: null, consentedAt: null });
+  await currentDb.insert(schema.saasConnections).values({
+    tenantId: TENANT_ID,
+    provider: "zoom",
+    orgRef: "fixture",
+    secretEnc: "enc",
+  });
+  await currentDb.insert(schema.priceBook).values({
+    tenantId: TENANT_ID,
+    skuId: "zoom:Licensed",
+    monthlyPriceCents: 1500,
+  });
+  const getSeats = vi
+    .fn<() => Promise<SaasSeat[]>>()
+    .mockResolvedValueOnce([
+      {
+        email: "member@example.test",
+        displayName: null,
+        status: "active",
+        products: ["Licensed"],
+        lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+      },
+    ])
+    .mockResolvedValueOnce([]);
+  buildSaasClientMock.mockResolvedValue({ getSeats });
+  await runSync(TENANT_ID);
+  expect(await countRows(schema.saasSeats)).toBe(1);
+
+  await currentDb.execute(
+    sql`alter table saas_connections add constraint fixture_reject_status check (last_sync_status is distinct from 'ok') not valid`,
+  );
+  const warn = vi.spyOn(console, "warn").mockReturnValue(undefined);
+  try {
+    expect(
+      (await runSync(TENANT_ID)).steps.filter(
+        ({ step }) => step === "zoomSeats",
+      ),
+    ).toEqual([expect.objectContaining({ status: "ok", count: 0 })]);
+    expect(warn).toHaveBeenCalledWith(
+      "[sync] connector status write failed",
+      "zoom",
+      expect.any(String),
+    );
+  } finally {
+    warn.mockRestore();
+  }
+  expect(await countRows(schema.saasSeats)).toBe(0);
+  expect(await currentDb.query.savingsLedger.findMany()).toEqual([
+    expect.objectContaining({
+      product: "licensed",
+      reason: "license_removed",
+      monthlyCents: 1500,
+    }),
+  ]);
+});
+
+describe("runSync with unavailable Microsoft usage data", () => {
+  const emptyReport = { ...usageReport([]), bodyBytes: 42 };
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const user = (id: string): GraphUser => ({
+    ...GRAPH_USER,
+    id,
+    userPrincipalName: `${id}@example.test`,
+    signInActivity: null,
+  });
+  const active = user("active");
+  const inactive = user("inactive");
+  const never = user("never");
+  const directory = [active, inactive, never];
+  const listUsers =
+    (users: GraphUser[], hasP1 = false): GraphClient["listUsers"] =>
+    async ({ includeSignInActivity }) => {
+      if (!hasP1 && includeSignInActivity)
+        throw new PremiumLicenseRequiredError();
+      return users;
+    };
+  const sync = (overrides: Partial<GraphClient> = {}) =>
+    runSync(TENANT_ID, {
+      client: makeGraphClient({
+        getSubscribedSkus: vi.fn(() =>
+          Promise.resolve([{ ...SKU, consumedUnits: directory.length }]),
+        ),
+        listUsers: listUsers(directory),
+        getActiveUserDetail: async () => ({
+          ...usageReport(directory),
+          rows: [
+            ...usageReport([active], daysAgo(2)).rows,
+            ...usageReport([inactive], daysAgo(120)).rows,
+            ...usageReport([never]).rows,
+          ],
+        }),
+        ...overrides,
+      }),
+    });
+  const storedUser = (graphId: string) =>
+    currentDb.query.tenantUsers.findFirst({
+      where: eq(schema.tenantUsers.graphId, graphId),
+    });
+  const storedTenant = () => currentDb.query.tenants.findFirst();
+  const activityFindings = async () =>
+    (await currentDb.query.findings.findMany())
+      .filter((row) => ["inactive_90d", "never_active"].includes(row.rule))
+      .sort((a, b) => a.dedupeKey.localeCompare(b.dedupeKey));
+
+  it("keeps no activity coverage on both an initial and a repeated 403 without report history", async () => {
+    await seedTenant();
+    const denied = {
+      getActiveUserDetail: async () => {
+        throw new GraphHttpError(403, null, "Denied");
+      },
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await sync(denied);
+      expect(
+        result.steps.find((step) => step.step === "usageReports"),
+      ).toMatchObject({
+        status: "warning",
+      });
+      expect(await storedTenant()).toMatchObject({
+        activitySignal: "none",
+        usageReportUnavailable: false,
+      });
+      expect(await activityFindings()).toHaveLength(0);
+    }
+  });
+
+  it("expires report history after 30 days when there are no stored dates or counts", async () => {
+    await seedTenant();
+    const baseline = await sync({
+      getActiveUserDetail: async () => usageReport(directory),
+    });
+    const missing = { getActiveUserDetail: async () => emptyReport };
+    await sync(missing);
+    expect(await storedTenant()).toMatchObject({
+      activitySignal: "unknown",
+      usageReportUnavailable: true,
+    });
+    expect(baseline.runId).not.toBeNull();
+    await currentDb
+      .update(schema.syncRuns)
+      .set({ startedAt: new Date(daysAgo(31)) })
+      .where(eq(schema.syncRuns.id, baseline.runId!));
+
+    await sync(missing);
+    expect(await storedTenant()).toMatchObject({
+      activitySignal: "none",
+      usageReportUnavailable: false,
+    });
+  });
+
+  it.each(["empty", "denied", "unmatched"])(
+    "keeps workload dates and findings without P1 when the report is %s",
+    async (kind) => {
+      await seedTenant();
+      await sync();
+      const before = await activityFindings();
+      expect(before.map((f) => [f.rule, f.graphUserId, f.status])).toEqual([
+        ["inactive_90d", inactive.id, "open"],
+        ["never_active", never.id, "open"],
+      ]);
+      const result = await sync({
+        listUsers: listUsers([...directory, user("new-license")]),
+        getActiveUserDetail: async () => {
+          if (kind === "denied") throw new GraphHttpError(403, null, "Denied");
+          return kind === "unmatched"
+            ? usageReport([user("deleted")])
+            : emptyReport;
+        },
+      });
+      const step = result.steps.find((step) => step.step === "usageReports");
+      expect(step?.status).toBe("warning");
+      if (kind === "unmatched")
+        expect(step?.message).toContain("no rows matched");
+      expect(
+        (await getRuns()).find((run) => run.id === result.runId)?.steps,
+      ).toEqual(result.steps);
+      expect(await storedUser(active.id)).toMatchObject({
+        workloadActivity: { exchange: daysAgo(2) },
+        lastActivity: new Date(daysAgo(2)),
+      });
+      expect(await storedTenant()).toMatchObject({
+        activitySignal: "unknown",
+        usageReportUnavailable: true,
+      });
+      expect(await activityFindings()).toMatchObject(
+        before.map(({ id, status, lastSeenAt }) => ({
+          id,
+          status,
+          lastSeenAt,
+        })),
+      );
+
+      await sync({
+        getActiveUserDetail: async () => usageReport(directory, daysAgo(1)),
+      });
+      expect(await storedTenant()).toMatchObject({
+        activitySignal: "full",
+        usageReportUnavailable: false,
+      });
+      expect((await activityFindings()).map((f) => f.status)).toEqual([
+        "resolved",
+        "resolved",
+      ]);
+    },
+  );
+
+  it.each(["empty", "denied"])(
+    "uses fresh P1 sign-ins while preserving workloads when the report is %s",
+    async (kind) => {
+      await seedTenant();
+      await sync({ listUsers: listUsers(directory, true) });
+      await sync({
+        listUsers: listUsers(
+          [
+            ...directory.map((entry) =>
+              entry.id === inactive.id
+                ? {
+                    ...entry,
+                    signInActivity: {
+                      lastSignInDateTime: daysAgo(1),
+                      lastNonInteractiveSignInDateTime: null,
+                    },
+                  }
+                : entry,
+            ),
+            {
+              ...user("old-sign-in"),
+              signInActivity: {
+                lastSignInDateTime: daysAgo(100),
+                lastNonInteractiveSignInDateTime: null,
+              },
+            },
+          ],
+          true,
+        ),
+        getActiveUserDetail: async () => {
+          if (kind === "denied") throw new GraphHttpError(403, null, "Denied");
+          return emptyReport;
+        },
+      });
+      expect(await storedTenant()).toMatchObject({
+        activitySignal: "full",
+        usageReportUnavailable: true,
+      });
+      expect(await storedUser(inactive.id)).toMatchObject({
+        workloadActivity: { exchange: daysAgo(120) },
+        lastActivity: new Date(daysAgo(1)),
+      });
+      expect(
+        (await activityFindings()).map((f) => [f.graphUserId, f.status]),
+      ).toEqual([
+        [inactive.id, "resolved"],
+        ["old-sign-in", "open"],
+        [never.id, "open"],
+      ]);
+    },
+  );
+
+  it("resolves findings for removed licenses, deleted accounts and newly disabled users during an outage", async () => {
+    await seedTenant();
+    const removed = user("removed-license");
+    await sync({
+      listUsers: listUsers([...directory, removed]),
+      getActiveUserDetail: async () => usageReport([...directory, removed]),
+    });
+    await sync({
+      listUsers: listUsers([
+        active,
+        { ...never, accountEnabled: false },
+        { ...removed, assignedLicenses: [] },
+      ]),
+      getActiveUserDetail: async () => emptyReport,
+    });
+    expect(await storedUser(inactive.id)).toBeUndefined();
+    expect(await storedTenant()).toMatchObject({
+      activitySignal: "unknown",
+      usageReportUnavailable: true,
+    });
+    expect(
+      (await activityFindings()).map((f) => [f.graphUserId, f.status]),
+    ).toEqual([
+      [active.id, "open"],
+      [inactive.id, "resolved"],
+      [never.id, "resolved"],
+      [removed.id, "resolved"],
+    ]);
+    expect(
+      await currentDb.query.findings.findFirst({
+        where: eq(schema.findings.rule, "disabled_account_with_license"),
+      }),
+    ).toMatchObject({ graphUserId: never.id, status: "open" });
+  });
+
+  it("refreshes carried details after price and threshold changes without recording a new observation", async () => {
+    await seedTenant();
+    await sync();
+    const neverKey = `never_active|${inactive.id}|-`;
+    await currentDb.insert(schema.findings).values({
+      tenantId: TENANT_ID,
+      dedupeKey: neverKey,
+      rule: "never_active",
+      graphUserId: inactive.id,
+      title: "Earlier finding",
+      status: "acknowledged",
+    });
+    await sync({ getActiveUserDetail: async () => emptyReport });
+    const before = await activityFindings();
+    expect(before.filter((f) => f.graphUserId === inactive.id)).toHaveLength(2);
+
+    await currentDb.update(schema.tenants).set({ inactiveDays: 180 });
+    await currentDb
+      .update(schema.priceBook)
+      .set({ monthlyPriceCents: 7_500 })
+      .where(eq(schema.priceBook.skuId, SKU.skuId));
+    await currentDb
+      .update(schema.tenantUsers)
+      .set({
+        displayName: "Renamed user",
+        lastActivity: new Date(daysAgo(125)),
+      })
+      .where(eq(schema.tenantUsers.graphId, inactive.id));
+    logQuery.mockClear();
+    await runAnalysis(TENANT_ID);
+    const statements = logQuery.mock.calls.map(([query]) => query);
+    const lock = statements.findIndex((query) =>
+      query.endsWith("for no key update"),
+    );
+    expect(lock).toBeGreaterThan(0);
+    expect(statements[lock - 1]).toBe("set local lock_timeout = '5s'");
+    expect(statements[lock + 1]).toBe("set local lock_timeout = '0'");
+    expect(
+      statements.findIndex((query) => query.startsWith('update "findings"')),
+    ).toBeGreaterThan(lock + 1);
+
+    const after = await activityFindings();
+    expect(after).toMatchObject(
+      before.map(({ id, dedupeKey, rule, status, lastSeenAt }) => ({
+        id,
+        dedupeKey,
+        rule,
+        status,
+        lastSeenAt,
+      })),
+    );
+    expect(after[0]).toMatchObject({
+      title: "No activity for 125 days: Renamed user",
+      monthlyImpactCents: 7_500,
+      detail: {
+        inactiveDays: 125,
+        inactiveThresholdDays: 180,
+        licenses: [{ skuId: SKU.skuId, monthlyPriceCents: 7_500 }],
+      },
+    });
+    expect(after.find((f) => f.dedupeKey === neverKey)).toMatchObject({
+      title: "Licensed but never active: Renamed user",
+      monthlyImpactCents: 7_500,
+      status: "acknowledged",
+    });
+  });
+
+  it.each(["license removal", "exclusion"])(
+    "retains the last concealed aggregate during an outage until %s",
+    async (change) => {
+      await seedTenant();
+      const concealed = {
+        listUsers: listUsers([never]),
+        getReportConcealment: async () => true,
+      };
+      await sync({
+        ...concealed,
+        getActiveUserDetail: async () =>
+          usageReport([{ ...never, userPrincipalName: "a".repeat(32) }]),
+      });
+      const aggregate = () =>
+        currentDb.query.findings.findFirst({
+          where: eq(schema.findings.rule, "inactive_90d"),
+        });
+      const before = await aggregate();
+      expect(before).toMatchObject({
+        graphUserId: null,
+        status: "open",
+        detail: { aggregate: true },
+      });
+
+      await sync({
+        ...concealed,
+        getActiveUserDetail: async () => emptyReport,
+      });
+      await runAnalysis(TENANT_ID);
+      expect(await aggregate()).toMatchObject({
+        id: before?.id,
+        status: "open",
+        lastSeenAt: before?.lastSeenAt,
+        detail: { aggregate: true },
+      });
+      expect(await storedTenant()).toMatchObject({
+        concealedNames: true,
+        usageReportUnavailable: true,
+      });
+
+      if (change === "license removal") {
+        await sync({
+          ...concealed,
+          listUsers: listUsers([{ ...never, assignedLicenses: [] }]),
+          getActiveUserDetail: async () => emptyReport,
+        });
+      } else {
+        await currentDb
+          .update(schema.tenants)
+          .set({ findingExclusions: [never.userPrincipalName] });
+        await runAnalysis(TENANT_ID);
+      }
+      expect(await aggregate()).toMatchObject({
+        id: before?.id,
+        status: "resolved",
+      });
+    },
+  );
+
+  it("does not reopen a concealed aggregate during an outage with an empty directory", async () => {
+    await seedTenant();
+    const listNoUsers = listUsers([]);
+    await sync({
+      listUsers: listNoUsers,
+      getActiveUserDetail: async () =>
+        usageReport([{ ...never, userPrincipalName: "a".repeat(32) }]),
+    });
+    expect(await activityFindings()).toMatchObject([{ status: "open" }]);
+
+    await sync({
+      listUsers: listNoUsers,
+      getActiveUserDetail: async () => emptyReport,
+    });
+    expect(await storedTenant()).toMatchObject({
+      activitySignal: "unknown",
+      usageReportUnavailable: true,
+    });
+    expect(await activityFindings()).toMatchObject([{ status: "resolved" }]);
+    await runAnalysis(TENANT_ID);
+    expect(await activityFindings()).toMatchObject([{ status: "resolved" }]);
+  });
+
+  it("keeps a concealed aggregate when a licensed user appears during an outage", async () => {
+    await seedTenant();
+    await sync({
+      listUsers: listUsers([]),
+      getActiveUserDetail: async () =>
+        usageReport([{ ...never, userPrincipalName: "a".repeat(32) }]),
+    });
+    const [before] = await activityFindings();
+    expect(before).toMatchObject({ status: "open" });
+
+    await sync({
+      listUsers: listUsers([never]),
+      getActiveUserDetail: async () => emptyReport,
+    });
+    expect(await storedTenant()).toMatchObject({
+      activitySignal: "unknown",
+      usageReportUnavailable: true,
+    });
+    expect(await activityFindings()).toMatchObject([
+      { id: before?.id, status: "open" },
+    ]);
+    await runAnalysis(TENANT_ID);
+    expect(await activityFindings()).toMatchObject([
+      { id: before?.id, status: "open" },
+    ]);
+  });
+
+  it("accepts a report with a licensed match and a deleted user's row", async () => {
+    await seedTenant();
+    await sync();
+    const result = await sync({
+      getActiveUserDetail: async () =>
+        usageReport([active, user("deleted")], daysAgo(1)),
+    });
+    expect(
+      result.steps.find((step) => step.step === "usageReports"),
+    ).toMatchObject({
+      status: "ok",
+      count: 2,
+    });
+    expect(await storedUser(active.id)).toMatchObject({
+      workloadActivity: { exchange: daysAgo(1) },
+    });
+    expect(await storedTenant()).toMatchObject({
+      usageReportUnavailable: false,
+    });
+  });
+
+  it.each(["Entra-only license", "unlicensed user with consumed inventory"])(
+    "accepts header-only history for a tenant with an %s",
+    async (scenario) => {
+      await seedTenant();
+      const entraSku = {
+        ...SKU,
+        skuId: "sku-entra",
+        skuPartNumber: "AAD_PREMIUM",
+      };
+      const list = [
+        {
+          ...active,
+          assignedLicenses: scenario.startsWith("Entra")
+            ? [{ skuId: entraSku.skuId, disabledPlans: [] }]
+            : [],
+        },
+      ];
+      const result = await sync({
+        listUsers: listUsers(list, scenario.startsWith("Entra")),
+        getSubscribedSkus: async () => [entraSku],
+        getActiveUserDetail: async () => emptyReport,
+      });
+      expect(
+        result.steps.find((step) => step.step === "usageReports"),
+      ).toMatchObject({
+        status: "ok",
+        count: 0,
+      });
+      expect(await storedTenant()).toMatchObject({
+        usageReportUnavailable: false,
+      });
+    },
+  );
 });

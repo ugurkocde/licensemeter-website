@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { fmtDateTime } from "~/lib/format";
+import { METERING_DAILY_DAYS, utcDay } from "~/lib/metering";
 import type { DayBar, FleetDaily } from "~/server/metering/summary";
 import { Tip } from "./MeteringCharts";
 
@@ -19,6 +21,9 @@ export const fmtDay = (day: number) =>
     month: "short",
     timeZone: "UTC",
   }).format(new Date(day * 86_400_000));
+
+/** The UTC day a counting start falls on, as "28 Oct", like the chart's days. */
+export const sinceDay = (at: Date) => fmtDay(utcDay(at.getTime()));
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -50,6 +55,64 @@ function DayAxis({ days }: { days: number[] }) {
   );
 }
 
+/**
+ * The chart's frame before any day was counted: hatched days, the axis and
+ * the reason, so the chart reads as waiting rather than empty or broken.
+ */
+function NotCountedYet({
+  days,
+  height,
+  message,
+  counted,
+}: {
+  days: number[];
+  height: string;
+  message: React.ReactNode;
+  /** Days that were counted (with no start) stay unhatched. */
+  counted?: boolean[];
+}) {
+  const list = days.length
+    ? days
+    : Array.from(
+        { length: METERING_DAILY_DAYS },
+        (_, index) => utcDay(Date.now()) - METERING_DAILY_DAYS + 1 + index,
+      );
+  return (
+    <div>
+      <div className={`relative ${height}`}>
+        <div
+          aria-hidden="true"
+          className="border-line grid h-full items-end gap-[2px] border-b"
+          style={{
+            gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))`,
+          }}
+        >
+          {list.map((day, index) =>
+            counted?.[index] ? (
+              <span key={day} />
+            ) : (
+              <span
+                key={day}
+                className="metering-hatch h-full rounded-t-[4px] opacity-25"
+              />
+            ),
+          )}
+        </div>
+        <div className="absolute inset-0 grid place-items-center p-3">
+          <p className="bg-card border-line text-ink-soft max-w-sm rounded-lg border px-3 py-2 text-center text-sm shadow-sm">
+            {message}
+          </p>
+        </div>
+      </div>
+      <DayAxis days={list} />
+    </div>
+  );
+}
+
+/** Counted days so far had no start: say when counting began, not "0 in 30 days". */
+const quietSince = (since: Date, who: string) =>
+  `Counting per day began ${fmtDateTime(since)}. No metered app has started ${who} since then; new starts show after the next hourly report.`;
+
 const NoCount = () => (
   <span className="metering-hatch block h-full w-full rounded-t-[4px] opacity-40" />
 );
@@ -61,17 +124,37 @@ const NoCount = () => (
 export function FleetChart({
   fleet,
   hrefFor,
+  empty,
 }: {
   fleet: FleetDaily;
   hrefFor: (id: string) => string;
+  /** Why no day is counted yet, shown inside the empty chart. */
+  empty?: React.ReactNode;
 }) {
-  const { days, apps, other } = fleet;
+  const { days, apps, other, countingSince } = fleet;
+  if (
+    countingSince &&
+    days.every((bar) => !bar.starts) &&
+    days.some((bar) => bar.starts === 0)
+  )
+    return (
+      <NotCountedYet
+        days={days.map((bar) => bar.day)}
+        counted={days.map((bar) => bar.starts !== null)}
+        height="h-44"
+        message={quietSince(countingSince, "on a reporting device")}
+      />
+    );
   if (days.every((bar) => bar.starts === null))
     return (
-      <p className="text-ink-soft py-6 text-sm">
-        Starts per day appear once devices run the current collector. They count
-        from the first report after the update.
-      </p>
+      <NotCountedYet
+        days={days.map((bar) => bar.day)}
+        height="h-44"
+        message={
+          empty ??
+          "Starts per day appear once devices run the current collector. Each device counts from its first run after the update."
+        }
+      />
     );
   const max = Math.max(1, ...days.map((bar) => bar.starts ?? 0));
   const maxDevices = Math.max(1, ...days.map((bar) => bar.devices));
@@ -310,26 +393,52 @@ export function FleetChart({
 
 /**
  * Starts per day for one app or one device, a single series. Hatched days
- * were not counted, or fall before coverage restarted, so starts may be
+ * were not counted, or fall before watching restarted, so starts may be
  * missing there.
  */
 export function DailyStarts({
   bars,
   title,
   unit = "device",
+  empty,
+  since,
 }: {
-  bars: DayBar[];
+  bars: DayBar[] | null;
   /** Names the series in tips and the accessible label. */
   title: string;
   /** What "devices" counts: devices for an app, or none for one device. */
   unit?: "device" | "none";
+  /** Why no day is counted yet, shown inside the empty chart. */
+  empty?: React.ReactNode;
+  /** Counting per day began within the chart's days. */
+  since?: Date | null;
 }) {
-  if (bars.every((bar) => bar.starts === null))
+  if (
+    since &&
+    bars?.every((bar) => !bar.starts) &&
+    bars.some((bar) => bar.starts === 0)
+  )
     return (
-      <p className="text-ink-soft text-sm">
-        No starts per day yet. They appear once devices run the current
-        collector.
-      </p>
+      <NotCountedYet
+        days={bars.map((bar) => bar.day)}
+        counted={bars.map((bar) => bar.starts !== null)}
+        height="h-28"
+        message={quietSince(
+          since,
+          unit === "none" ? "on this device" : "on a reporting device",
+        )}
+      />
+    );
+  if (!bars || bars.every((bar) => bar.starts === null))
+    return (
+      <NotCountedYet
+        days={bars?.map((bar) => bar.day) ?? []}
+        height="h-28"
+        message={
+          empty ??
+          "No starts per day yet. They appear once devices run the current collector."
+        }
+      />
     );
   const max = Math.max(1, ...bars.map((bar) => bar.starts ?? 0));
   const total = bars.reduce((sum, bar) => sum + (bar.starts ?? 0), 0);
@@ -337,7 +446,8 @@ export function DailyStarts({
     <div>
       <p className="text-ink-soft mb-2 text-xs">
         <span className="text-ink font-semibold tabular-nums">{total}</span>{" "}
-        {total === 1 ? "start" : "starts"} in {bars.length} days
+        {total === 1 ? "start" : "starts"}{" "}
+        {since ? `since ${fmtDateTime(since)}` : `in ${bars.length} days`}
       </p>
       <div
         className="border-line grid h-28 items-end gap-[2px] border-b"
@@ -350,7 +460,7 @@ export function DailyStarts({
           const text =
             bar.starts === null
               ? "Not counted."
-              : `${plural(bar.starts, "start")}${unit === "device" ? ` on ${plural(bar.devices, "device")}` : ""}.${bar.partial ? " Coverage restarted, so starts may be missing." : ""}`;
+              : `${plural(bar.starts, "start")}${unit === "device" ? ` on ${plural(bar.devices, "device")}` : ""}.${bar.partial ? " Watching restarted that day or later, so starts may be missing." : ""}`;
           return (
             <div
               key={bar.day}
@@ -392,7 +502,8 @@ export function DailyStarts({
             aria-hidden="true"
             className="metering-hatch size-2.5 rounded-[3px]"
           />
-          Hatched days were not counted or had a coverage restart. Days are UTC.
+          Hatched days were not counted, or fall before watching restarted. Days
+          are UTC.
         </p>
       )}
     </div>
@@ -434,7 +545,10 @@ export const totalStarts = (bars: DayBar[] | null) =>
     : null;
 
 /** "Not counted", "1 start" or "12 starts", for table cells. */
-export const startsLabel = (bars: DayBar[] | null) => {
+export const startsLabel = (bars: DayBar[] | null, since?: Date | null) => {
   const total = totalStarts(bars);
-  return total === null ? "Not counted" : plural(total, "start");
+  if (total === null) return "Not counted";
+  return since
+    ? `${plural(total, "start")} since ${sinceDay(since)}`
+    : plural(total, "start");
 };

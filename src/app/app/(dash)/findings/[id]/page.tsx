@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { Lightbulb } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,35 +22,76 @@ const DETAIL_LABELS: Record<string, string> = {
   upn: "User",
   displayName: "Display name",
   lastActivity: "Last activity",
+  lastActiveAt: "Last activity",
+  assignedAt: "Assigned on",
+  noRecordedActivity: "No recorded activity",
+  daysSinceAssignment: "Days since assignment",
+  idleDays: "Days without activity",
+  inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
   inactiveDays: "Inactive for",
+  inactiveThresholdDays: "Inactivity threshold",
   accountAgeDays: "Account age",
-  purchased: "Purchased seats",
+  purchased: "Paid seats",
   assigned: "Assigned seats",
   unassigned: "Unassigned seats",
   usersWithDisabledPlans: "Affected users",
+  topDisabledPlans: "Most often disabled",
+  trialSeats: "Trial seats (not counted)",
   inactiveCount: "Inactive seats",
+  pricedInactiveCount: "Inactive seats included in this estimate",
   totalCount: "Total seats",
   hint: "Recommended next step",
   pairs: "Overlapping products",
   licenses: "Assigned products",
 };
 
+const DETAIL_ORDER = Object.keys(DETAIL_LABELS);
+const detailRank = (key: string) => {
+  const rank = DETAIL_ORDER.indexOf(key);
+  return rank === -1 ? DETAIL_ORDER.length : rank;
+};
+
+/** Per-plan user counts, e.g. topDisabledPlans on service_plans_disabled. */
+type PlanCount = { name: string; users: number };
+const isPlanCounts = (value: unknown): value is PlanCount[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(
+    (item) =>
+      item !== null &&
+      typeof item === "object" &&
+      typeof (item as PlanCount).name === "string" &&
+      typeof (item as PlanCount).users === "number",
+  );
+
 const TECHNICAL_DETAIL_KEYS = new Set([
   "aggregate",
   "skuId",
   "skuPartNumber",
   "redundantSkuIds",
+  // Set by the retention job once names and UPNs were removed.
+  "pseudonymised",
 ]);
 
 const formatDetailValue = (key: string, value: unknown) => {
   if (typeof value === "number") {
-    return key.endsWith("Days") ? `${value} days` : String(value);
+    return key.endsWith("Days") ||
+      key === "inactiveThreshold" ||
+      key === "daysSinceAssignment"
+      ? `${value} days`
+      : String(value);
   }
   if (typeof value === "string") {
-    if (key.toLowerCase().includes("activity")) return fmtDate(value);
+    if (
+      key === "assignedAt" ||
+      key === "lastActiveAt" ||
+      key.toLowerCase().includes("activity")
+    )
+      return fmtDate(value);
     return value;
   }
+  if (key === "noRecordedActivity" && value === true) return "Yes";
   if (Array.isArray(value)) {
     return value
       .map((item) => {
@@ -101,10 +143,27 @@ export default async function FindingDetailPage({
     (member) => member.id === finding.assigneeMembershipId,
   );
   const canEdit = hasRole(ctx, "admin") && !ctx.tenant.isDemo;
-  const allDetails = Object.entries(finding.detail).filter(
+  const { idleDays, ...detail } = finding.detail;
+  // Older assignment-based findings stored the assignment age as idleDays.
+  const displayedDetail =
+    detail.noRecordedActivity === true && typeof idleDays === "number"
+      ? {
+          ...detail,
+          daysSinceAssignment: detail.daysSinceAssignment ?? idleDays,
+        }
+      : finding.detail;
+  const allDetails = Object.entries(displayedDetail).filter(
     ([, value]) => value !== null && value !== undefined && value !== "",
   );
-  const details = allDetails.filter(([key]) => !TECHNICAL_DETAIL_KEYS.has(key));
+  // Stored detail is jsonb, whose key order is not the engine's: show the
+  // labelled facts in a fixed order and the recommendation as a callout.
+  const details = allDetails
+    .filter(([key]) => !TECHNICAL_DETAIL_KEYS.has(key) && key !== "hint")
+    .sort(([a], [b]) => detailRank(a) - detailRank(b));
+  const hint =
+    typeof finding.detail.hint === "string" && finding.detail.hint !== ""
+      ? finding.detail.hint
+      : null;
   const technicalDetails = allDetails.filter(([key]) =>
     TECHNICAL_DETAIL_KEYS.has(key),
   );
@@ -200,10 +259,35 @@ export default async function FindingDetailPage({
                 {DETAIL_LABELS[key] ?? key.replaceAll("_", " ")}
               </dt>
               <dd className="mt-1 text-sm break-words">
-                {formatDetailValue(key, value)}
+                {isPlanCounts(value) ? (
+                  <ul className="flex flex-col gap-1">
+                    {value.map((plan) => (
+                      <li
+                        key={plan.name}
+                        className="flex items-baseline justify-between gap-3"
+                      >
+                        <span className="min-w-0">{plan.name}</span>
+                        <span className="tnum text-ink-faint shrink-0 text-xs">
+                          {plan.users} {plan.users === 1 ? "user" : "users"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  formatDetailValue(key, value)
+                )}
               </dd>
             </div>
           ))}
+          {hint && (
+            <div className="border-brand/15 bg-brand-soft/60 rounded-xl border px-4 py-3.5 sm:col-span-2">
+              <dt className="text-brand-deep flex items-center gap-2 text-xs font-medium">
+                <Lightbulb aria-hidden="true" className="size-4 shrink-0" />
+                {DETAIL_LABELS.hint}
+              </dt>
+              <dd className="text-ink mt-1.5 text-sm break-words">{hint}</dd>
+            </div>
+          )}
         </dl>
         {technicalDetails.length > 0 && (
           <details className="border-line mt-5 border-t pt-3">

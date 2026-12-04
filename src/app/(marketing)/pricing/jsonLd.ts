@@ -1,4 +1,4 @@
-import { marketplaceOfferUrl } from "~/env";
+import { marketplaceOfferUrl, reverseTrialEnabled } from "~/env";
 import {
   pricingContent,
   PRICING_PATHS,
@@ -13,6 +13,7 @@ import {
 export const pricingJsonLd = (lang: PricingLang, base: string): string => {
   const c = pricingContent(lang, {
     marketplace: marketplaceOfferUrl() !== null,
+    reverseTrial: reverseTrialEnabled(),
   });
   return JSON.stringify({
     "@context": "https://schema.org",

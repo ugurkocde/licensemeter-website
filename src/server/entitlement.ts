@@ -1,3 +1,4 @@
+import { trialRunning, type TrialRecord } from "~/server/trial";
 import type {
   EntitlementSource,
   EntitlementStatus,
@@ -10,6 +11,10 @@ export type Plan = "free" | PaidPlan;
 export const FEATURES = [
   "signedDpa",
   "history24",
+  "savingsLedger",
+  "renewalPlans",
+  "execReport",
+  "reclaim",
   "mcp",
   "metering",
   "whiteLabel",
@@ -23,6 +28,10 @@ export type Feature = (typeof FEATURES)[number];
 const PRO_FEATURES: readonly Feature[] = [
   "signedDpa",
   "history24",
+  "savingsLedger",
+  "renewalPlans",
+  "execReport",
+  "reclaim",
   "mcp",
   "metering",
   "whiteLabel",
@@ -48,6 +57,8 @@ export type EntitlementState =
   | "pastDue"
   | "canceling"
   | "comped"
+  /** The reverse trial: Pro without a card, no provider behind it. */
+  | "reverseTrial"
   /** An MSP plan exists, but this workspace is beyond its covered quantity. */
   | "overQuantity";
 
@@ -77,6 +88,8 @@ export type EntitlementInput = {
   record: EntitlementRecord | null;
   /** False when the row is an MSP plan and this workspace is beyond quantity. */
   covered: boolean;
+  /** The reverse trial of the workspace's Microsoft tenant, if it ever had one. */
+  trial?: TrialRecord | null;
   billingEnabled: boolean;
   now: Date;
 };
@@ -142,15 +155,31 @@ const paidState = (
  * here ever locks a workspace or deletes data.
  */
 export function entitlementOf(input: EntitlementInput): Entitlement {
-  const { tenant, record, covered, billingEnabled, now } = input;
+  const { tenant, record, covered, billingEnabled, now, trial = null } = input;
   if (!billingEnabled) return resolved("msp", "selfHosted");
   if (tenant.isDemo) return resolved("msp", "demo");
-  if (!record) return resolved("free", "free");
-  const state = paidState(record, now);
-  if (!state) return resolved("free", "free");
-  if (!covered) return resolved("free", "overQuantity", record);
-  return resolved(record.plan, state, record);
+  const state = record ? paidState(record, now) : null;
+  // A paid plan that covers the workspace always wins over the trial.
+  if (record && state && covered) return resolved(record.plan, state, record);
+  if (trialRunning(trial, now))
+    return {
+      plan: "pro",
+      state: "reverseTrial",
+      source: null,
+      features: featuresOf("pro"),
+      currentPeriodEnd: trial!.endsAt,
+    };
+  if (!record || !state) return resolved("free", "free");
+  return resolved("free", "overQuantity", record);
 }
+
+/**
+ * The plan the workspace pays for or was given. A reverse trial gives Pro's
+ * features but pays for nothing, so it never blocks buying a plan.
+ */
+export const paidPlan = (
+  entitlement: Pick<Entitlement, "plan" | "state">,
+): Plan => (entitlement.state === "reverseTrial" ? "free" : entitlement.plan);
 
 export const hasFeature = (entitlement: Entitlement, feature: Feature) =>
   entitlement.features[feature];

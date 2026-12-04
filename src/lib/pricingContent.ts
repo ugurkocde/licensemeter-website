@@ -5,6 +5,12 @@ import {
   TRIAL_DAYS,
   type BillingInterval,
 } from "~/lib/pricing";
+import { SLA_PATH, SLA_TERMS, formatPct } from "~/lib/sla";
+import { REVERSE_TRIAL_COPY } from "~/lib/reverseTrialCopy";
+
+/** The SLA's availability target, so pricing and the SLA cannot drift. */
+const UPTIME_EN = formatPct(SLA_TERMS.availabilityTargetPct, "en");
+const UPTIME_DE = formatPct(SLA_TERMS.availabilityTargetPct, "de");
 
 /**
  * Bilingual content for /pricing and /de/pricing, following the single-source
@@ -40,7 +46,8 @@ export const formatEuro = (amount: number, lang: PricingLang): string => {
 type TextKey =
   | "history12"
   | "history24"
-  | "oneTenant"
+  | "selfServe"
+  | "oneWorkspace"
   | "tenTenantsPlus"
   | "noSupport"
   | "email"
@@ -86,8 +93,12 @@ const COMPARISON_GROUPS = [
       { id: "reports", cells: ALL },
       { id: "whiteLabel", cells: PAID },
       { id: "scripts", cells: ALL },
+      { id: "savingsLedger", cells: PAID },
       { id: "mcp", cells: PAID },
       { id: "metering", cells: PAID, isNew: true },
+      { id: "renewalPlan", cells: PAID, isNew: true },
+      { id: "execReport", cells: PAID, isNew: true },
+      { id: "reclaim", cells: PAID, isNew: true },
     ],
   },
   {
@@ -96,7 +107,11 @@ const COMPARISON_GROUPS = [
       { id: "portfolio", cells: ALL },
       {
         id: "tenantsCovered",
-        cells: ["no", { text: "oneTenant" }, { text: "tenTenantsPlus" }],
+        cells: [
+          { text: "selfServe" },
+          { text: "oneWorkspace" },
+          { text: "tenTenantsPlus" },
+        ],
       },
     ],
   },
@@ -204,7 +219,13 @@ export type PricingContent = {
   planDetails: string;
   soonTitle: string;
   newBadge: string;
-  cta: { free: string; marketplace: string; card: string; talk: string };
+  cta: {
+    free: string;
+    marketplace: string;
+    card: string;
+    talk: string;
+    demo: string;
+  };
   plans: Record<PlanId, PlanCopy>;
   /** The Software Metering spotlight under the plan cards. */
   metering: {
@@ -250,6 +271,8 @@ export type PricingContent = {
     items: { q: string; a: string; channel?: "marketplace" }[];
   };
   closing: { h2: string; body: string };
+  /** The free Pro trial band and tag; present only while trials are on. */
+  trialBand?: { title: string; body: string; proTag: string };
 };
 
 const pro = PLAN_PRICES.pro;
@@ -258,14 +281,14 @@ const msp = PLAN_PRICES.msp;
 const en: PricingContent = {
   meta: {
     title: "Pricing",
-    description: `LicenseMeter pricing: the Free plan finds and prices Microsoft 365 license waste at no cost. Pro (${formatEuro(pro.month, "en")} per month) adds Windows Software Metering through Intune, support by email, a 99.9% uptime target, a signed DPA (AVV), an MCP server, white-label PDF reports and 24 months of history. MSP (${formatEuro(msp.month, "en")} per month) covers ${MSP_INCLUDED_TENANTS} client tenants with everything in Pro.`,
+    description: `LicenseMeter pricing: the Free plan finds and prices Microsoft 365 license waste at no cost. Pro (${formatEuro(pro.month, "en")} per month) adds a savings ledger that proves realized savings, Windows Software Metering through Intune, support by email, a ${UPTIME_EN} uptime target under an SLA, a signed DPA (AVV), an MCP server, white-label PDF reports and 24 months of history. MSP (${formatEuro(msp.month, "en")} per month) covers ${MSP_INCLUDED_TENANTS} client tenants with everything in Pro.`,
   },
   breadcrumb: { home: "Home", page: "Pricing" },
   toggleLabel: "Language",
   hero: {
     eyebrow: "Pricing",
     h1: { pre: "Finding the waste costs", struck: "money", post: "nothing." },
-    lede: "Start free with every scan, finding and report. Pro adds support and Software Metering for your Windows apps. MSP covers your client portfolio.",
+    lede: "Start free with every scan, finding and report. Pro proves the savings with a savings ledger, and adds Software Metering for your Windows apps and support. MSP covers your client portfolio.",
   },
   billing: {
     legend: "Billing period",
@@ -290,6 +313,7 @@ const en: PricingContent = {
     marketplace: "Buy on Microsoft Marketplace",
     card: "Pay by card with Polar",
     talk: "Talk to us",
+    demo: "Book a demo",
   },
   plans: {
     free: {
@@ -301,7 +325,7 @@ const en: PricingContent = {
         "Self-host with Docker",
       ],
       pitch:
-        "The full product. Connect a tenant, see what the unused licenses cost per month, and hand IT the script that fixes it.",
+        "Every scan, finding and report at no cost. Connect a tenant, see what the unused licenses cost per month, and hand IT the script that fixes it.",
       note: {
         month: "No card. No seat or tenant limit.",
         year: "No card. No seat or tenant limit.",
@@ -310,7 +334,7 @@ const en: PricingContent = {
       items: [
         {
           text: "Read-only Microsoft 365 scan",
-          detail: "Admin consent, no write scope",
+          detail: "Admin consent, read-only core connector",
         },
         { text: "Every finding priced in euros per month" },
         { text: "Nightly sync and weekly email digest" },
@@ -325,15 +349,15 @@ const en: PricingContent = {
       ],
     },
     pro: {
-      audience: "For teams that want support",
+      audience: "For teams that need to prove the savings",
       highlights: [
-        "Everything in Free for one tenant",
-        "Email support and a 99.9% uptime target",
-        "Signed DPA and MCP server",
-        "24 months of waste history",
+        "Everything in Free, across your whole tenant",
+        "Savings ledger for confirmed reclaims",
+        `Email support and a ${UPTIME_EN} uptime target`,
+        "Signed DPA, MCP server and 24 months of history",
       ],
       pitch:
-        "Everything in Free for one tenant, with support, Software Metering for your Windows apps, PDF reports under your own brand, a signed data processing agreement and an MCP server for your AI assistant.",
+        "Prove what the cleanup saved and see when it slips back. Pro records reclaimed licenses and reduced seat purchases from your findings in a savings ledger once a sync confirms them, and adds Software Metering for your Windows apps, support, PDF reports under your own brand, a signed data processing agreement and an MCP server for your AI assistant.",
       note: {
         month: "Excluding VAT. Cancel any time.",
         year: "Excluding VAT. Twelve months for the price of ten.",
@@ -346,10 +370,15 @@ const en: PricingContent = {
           detail:
             "Installed versus started for every Windows app you deploy through Intune",
         },
+        {
+          text: "Savings ledger",
+          detail:
+            "Confirmed license removals and seat reductions count as realized savings, and are reversed if the seat is used or bought again",
+        },
         { text: "Support", detail: "By email" },
         {
-          text: "99.9% uptime target",
-          detail: "Tracked on a public status page",
+          text: `${UPTIME_EN} uptime target`,
+          detail: "Backed by the SLA with service credits",
         },
         {
           text: "Signed data processing agreement",
@@ -362,12 +391,30 @@ const en: PricingContent = {
             "Query waste, findings and trends from Claude, Copilot or any MCP client",
         },
         {
+          text: "Renewal savings plan",
+          detail:
+            "Seats to renew and cut before each renewal, with the yearly savings, reminder emails and a calendar export",
+        },
+        {
+          text: "Executive savings report",
+          detail:
+            "A one-page PDF of spend, open waste, realized savings and the renewal actions due in the next 90 days, with read-only CFO share links and a monthly email to finance",
+        },
+        {
+          text: "One-click reclaim",
+          detail:
+            "Remove unused Microsoft 365 licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in app. The connector stays read-only",
+        },
+        {
           text: "White-label PDF reports",
           detail: "Your logo, name and colour on every report",
         },
         { text: "24 months of waste history" },
         { text: "Buy on your Microsoft invoice" },
-        { text: "Covers one tenant" },
+        {
+          text: "Your whole tenant, unlimited users and devices",
+          detail: "One workspace. MSP covers a client portfolio",
+        },
       ],
     },
     msp: {
@@ -469,11 +516,17 @@ const en: PricingContent = {
       history: "Waste history",
       reports: "PDF report and CSV export",
       scripts: "Generated PowerShell scripts",
+      savingsLedger: "Savings ledger of realized savings",
       mcp: "MCP server for AI assistants",
       metering: "Windows software metering through Intune",
+      renewalPlan: "Renewal savings plan with reminders and calendar export",
+      execReport:
+        "One-page executive savings report (PDF), CFO share links and monthly email to finance",
+      reclaim:
+        "One-click reclaim of unused Microsoft 365 licenses, with approval and 14-day undo",
       portfolio: "Portfolio across client tenants",
       whiteLabel: "White-label PDF reports",
-      tenantsCovered: "Client tenants covered",
+      tenantsCovered: "Managed client tenants",
       support: "Support",
       uptime: "Uptime target",
       onboarding: "Onboarding call",
@@ -490,26 +543,33 @@ const en: PricingContent = {
     text: {
       history12: "12 months",
       history24: "24 months",
-      oneTenant: "1",
+      selfServe: "Self-serve",
+      oneWorkspace: "1 workspace",
       tenTenantsPlus: `${MSP_INCLUDED_TENANTS}+`,
       noSupport: "No support",
       email: "Email",
-      uptime: "99.9%",
+      uptime: UPTIME_EN,
       planned: "Planned",
     },
   },
   facts: {
     eyebrow: "What Pro and MSP add",
-    h2: "A target we publish, not a promise we cannot keep.",
+    h2: "A target we publish and back with service credits.",
     sub: [
-      "The uptime target covers the hosted service at licensemeter.com and is tracked on the public ",
+      "The uptime target covers the hosted service at licensemeter.com and is set out, with service credits, support hours and response times, in our ",
+      { text: "Service Level Agreement", href: SLA_PATH.en },
+      ". Current status is on the public ",
       { text: "status page", href: "/status" },
-      ". It is a target, not a contractual guarantee. The ",
+      ". The ",
       { text: "data processing agreement", href: "/dpa" },
       " is public, so you can read it before you connect anything.",
     ],
     items: [
-      { label: "Uptime target", value: "99.9%", detail: "Measured monthly" },
+      {
+        label: "Uptime target",
+        value: UPTIME_EN,
+        detail: "Monthly, under the SLA",
+      },
       {
         label: "Status",
         value: "Public",
@@ -537,11 +597,15 @@ const en: PricingContent = {
       },
       {
         q: "Is there support on Free?",
-        a: "No. Free is the full product without support. Support by email comes with Pro and MSP.",
+        a: "No. Free includes every scan, finding and report, without support. Support by email comes with Pro and MSP.",
       },
       {
         q: "Can we sign a data processing agreement?",
         a: "Every plan includes our standard data processing agreement, accepted online with the terms. With Pro and MSP, LicenseMeter, which is operated from Germany, also signs a data processing agreement (Auftragsverarbeitungsvertrag) under GDPR Art. 28 with your company, in German or English. Data is stored in the EU. On MSP the agreement also covers your client tenants, with LicenseMeter as your sub-processor.",
+      },
+      {
+        q: "What does the savings ledger count?",
+        a: "Pro and MSP keep a savings ledger. When a finding is resolved because a license was removed or a purchased seat count was reduced, and a sync confirms it, the monthly value is recorded as realized savings. If the seat is assigned again, bought back or the source is disconnected, that entry is reversed, so the run-rate only shows savings that still hold. Exclusions, changed inactivity thresholds and accounts that become active again never count as savings.",
       },
       {
         q: "What does the MCP server give me?",
@@ -558,7 +622,7 @@ const en: PricingContent = {
       },
       {
         q: "I run an MSP. Which plan do I need?",
-        a: `You can connect as many client tenants as you like on Free. Pro covers a single tenant, with white-label PDF reports under your own brand. MSP covers ${MSP_INCLUDED_TENANTS} client tenants with everything in Pro, one brand across every client report, plus an onboarding call. Further tenants cost ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "en")} each per month.`,
+        a: `You can connect as many client tenants as you like on Free and manage them yourself. Pro covers one workspace, your own tenant, with white-label PDF reports under your own brand. MSP covers ${MSP_INCLUDED_TENANTS} client tenants with everything in Pro, one brand across every client report, plus an onboarding call. Further tenants cost ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "en")} each per month.`,
       },
       {
         q: "Do I need a plan if I self-host?",
@@ -579,7 +643,7 @@ const en: PricingContent = {
 const de: PricingContent = {
   meta: {
     title: "Preise",
-    description: `Preise von LicenseMeter: Der Free-Tarif findet und beziffert Lizenzverschwendung in Microsoft 365 kostenlos. Pro (${formatEuro(pro.month, "de")} pro Monat) ergänzt Windows Software Metering über Intune, Support per E-Mail, ein Verfügbarkeitsziel von 99,9 %, einen unterzeichneten Auftragsverarbeitungsvertrag (AVV), einen MCP-Server, White-Label-PDF-Berichte und 24 Monate Verlauf. MSP (${formatEuro(msp.month, "de")} pro Monat) deckt ${MSP_INCLUDED_TENANTS} Kunden-Tenants mit allem aus Pro ab.`,
+    description: `Preise von LicenseMeter: Der Free-Tarif findet und beziffert Lizenzverschwendung in Microsoft 365 kostenlos. Pro (${formatEuro(pro.month, "de")} pro Monat) ergänzt einen Einsparungsnachweis für realisierte Einsparungen, Windows Software Metering über Intune, Support per E-Mail, ein Verfügbarkeitsziel von ${UPTIME_DE} gemäß SLA, einen unterzeichneten Auftragsverarbeitungsvertrag (AVV), einen MCP-Server, White-Label-PDF-Berichte und 24 Monate Verlauf. MSP (${formatEuro(msp.month, "de")} pro Monat) deckt ${MSP_INCLUDED_TENANTS} Kunden-Tenants mit allem aus Pro ab.`,
   },
   breadcrumb: { home: "Startseite", page: "Preise" },
   toggleLabel: "Sprache",
@@ -590,7 +654,7 @@ const de: PricingContent = {
       struck: "Geld",
       post: "nichts.",
     },
-    lede: "Starten Sie kostenlos mit allen Scans, Ergebnissen und Berichten. Pro ergänzt Support und Software Metering für Ihre Windows-Apps. MSP deckt Ihr Kundenportfolio ab.",
+    lede: "Starten Sie kostenlos mit allen Scans, Ergebnissen und Berichten. Pro dokumentiert realisierte Einsparungen in einem Einsparungsnachweis und ergänzt Software Metering für Ihre Windows-Apps sowie Support. MSP deckt Ihr Kundenportfolio ab.",
   },
   billing: {
     legend: "Abrechnungszeitraum",
@@ -615,6 +679,7 @@ const de: PricingContent = {
     marketplace: "Im Microsoft Marketplace kaufen",
     card: "Per Karte über Polar zahlen",
     talk: "Sprechen Sie mit uns",
+    demo: "Demo buchen",
   },
   plans: {
     free: {
@@ -626,7 +691,7 @@ const de: PricingContent = {
         "Selbst hosten mit Docker",
       ],
       pitch:
-        "Das vollständige Produkt. Verbinden Sie einen Tenant, sehen Sie, was ungenutzte Lizenzen pro Monat kosten, und geben Sie der IT das Skript, das es behebt.",
+        "Alle Scans, Ergebnisse und Berichte, dauerhaft kostenlos. Verbinden Sie einen Tenant, sehen Sie, was ungenutzte Lizenzen pro Monat kosten, und geben Sie der IT das Skript, das es behebt.",
       note: {
         month: "Keine Kreditkarte. Kein Limit für Nutzer oder Tenants.",
         year: "Keine Kreditkarte. Kein Limit für Nutzer oder Tenants.",
@@ -635,7 +700,7 @@ const de: PricingContent = {
       items: [
         {
           text: "Nur lesender Microsoft-365-Scan",
-          detail: "Administrator-Einwilligung, keine Schreibberechtigung",
+          detail: "Administrator-Einwilligung, nur lesender Kern-Connector",
         },
         { text: "Jedes Ergebnis in Euro pro Monat beziffert" },
         {
@@ -652,15 +717,15 @@ const de: PricingContent = {
       ],
     },
     pro: {
-      audience: "Für Teams, die Support brauchen",
+      audience: "Für Teams, die Einsparungen belegen müssen",
       highlights: [
-        "Alles aus Free für einen Tenant",
-        "E-Mail-Support und 99,9 % Verfügbarkeitsziel",
-        "Unterzeichneter AVV und MCP-Server",
-        "24 Monate Verlaufsdaten",
+        "Alles aus Free, für Ihren gesamten Tenant",
+        "Einsparungsnachweis für bestätigte Rückgewinnungen",
+        `E-Mail-Support und ${UPTIME_DE} Verfügbarkeitsziel`,
+        "Unterzeichneter AVV, MCP-Server und 24 Monate Verlauf",
       ],
       pitch:
-        "Alles aus Free für einen Tenant, dazu Support, Software Metering für Ihre Windows-Apps, PDF-Berichte unter Ihrer eigenen Marke, ein unterzeichneter Auftragsverarbeitungsvertrag und ein MCP-Server für Ihren KI-Assistenten.",
+        "Belegen Sie, was die Bereinigung gespart hat, und sehen Sie, wenn Einsparungen verloren gehen. Pro erfasst entfernte Lizenzen und reduzierte gekaufte Lizenzmengen aus Ihren Ergebnissen in einem Einsparungsnachweis, sobald eine Synchronisierung sie bestätigt, und ergänzt Software Metering für Ihre Windows-Apps, Support, PDF-Berichte unter Ihrer eigenen Marke, einen unterzeichneten Auftragsverarbeitungsvertrag und einen MCP-Server für Ihren KI-Assistenten.",
       note: {
         month: "Zzgl. USt. Jederzeit kündbar.",
         year: "Zzgl. USt. Zwölf Monate zum Preis von zehn.",
@@ -673,10 +738,15 @@ const de: PricingContent = {
           detail:
             "Installiert und gestartet, für jede Windows-App, die Sie über Intune verteilen",
         },
+        {
+          text: "Einsparungsnachweis",
+          detail:
+            "Bestätigt entfernte Lizenzen und reduzierte gekaufte Lizenzmengen zählen als realisierte Einsparung und werden zurückgenommen, wenn die Lizenz wieder genutzt oder zugekauft wird",
+        },
         { text: "Support", detail: "Per E-Mail" },
         {
-          text: "Verfügbarkeitsziel von 99,9 %",
-          detail: "Nachvollziehbar auf einer öffentlichen Statusseite",
+          text: `Verfügbarkeitsziel von ${UPTIME_DE}`,
+          detail: "Im SLA mit Servicegutschriften abgesichert",
         },
         {
           text: "Unterzeichneter Auftragsverarbeitungsvertrag",
@@ -689,12 +759,30 @@ const de: PricingContent = {
             "Verschwendung, Ergebnisse und Trends aus Claude, Copilot oder jedem MCP-Client abfragen",
         },
         {
+          text: "Sparplan für Verlängerungen",
+          detail:
+            "Zu verlängernde und zu kündigende Lizenzen vor jeder Verlängerung, mit der jährlichen Einsparung, Erinnerungs-E-Mails und einem Kalenderexport",
+        },
+        {
+          text: "Management-Bericht zu Einsparungen",
+          detail:
+            "Ein einseitiges PDF mit Ausgaben, offener Verschwendung, realisierten Einsparungen und den Verlängerungsaktionen der nächsten 90 Tage, mit Freigabelinks für Ihre Finanzleitung und monatlichem Versand an die Finanzabteilung",
+        },
+        {
+          text: "Lizenzen mit einem Klick zurückholen",
+          detail:
+            "Ungenutzte Microsoft-365-Lizenzen direkt in LicenseMeter entfernen, mit Freigabe und 14 Tagen zum Rückgängigmachen, über eine eigene, optionale App. Der Connector bleibt rein lesend",
+        },
+        {
           text: "White-Label-PDF-Berichte",
           detail: "Ihr Logo, Name und Ihre Farbe auf jedem Bericht",
         },
         { text: "24 Monate Verlaufsdaten" },
         { text: "Kauf über Ihre Microsoft-Rechnung" },
-        { text: "Gilt für einen Tenant" },
+        {
+          text: "Ihr gesamter Tenant, unbegrenzte Nutzer und Geräte",
+          detail: "Ein Workspace. MSP deckt ein Kundenportfolio ab",
+        },
       ],
     },
     msp: {
@@ -799,11 +887,18 @@ const de: PricingContent = {
       history: "Verlaufsdaten",
       reports: "PDF-Bericht und CSV-Export",
       scripts: "Generierte PowerShell-Skripte",
+      savingsLedger: "Einsparungsnachweis",
       mcp: "MCP-Server für KI-Assistenten",
       metering: "Windows Software Metering über Intune",
+      renewalPlan:
+        "Sparplan für Verlängerungen mit Erinnerungen und Kalenderexport",
+      execReport:
+        "Einseitiger Management-Bericht zu Einsparungen (PDF), Freigabelinks für die Finanzleitung und monatlicher Versand an die Finanzabteilung",
+      reclaim:
+        "Ungenutzte Microsoft-365-Lizenzen mit einem Klick zurückholen, mit Freigabe und 14 Tagen Rückgängig",
       portfolio: "Portfolio über alle Kunden-Tenants",
       whiteLabel: "White-Label-PDF-Berichte",
-      tenantsCovered: "Abgedeckte Kunden-Tenants",
+      tenantsCovered: "Verwaltete Kunden-Tenants",
       support: "Support",
       uptime: "Verfügbarkeitsziel",
       onboarding: "Onboarding-Gespräch",
@@ -821,29 +916,32 @@ const de: PricingContent = {
     text: {
       history12: "12 Monate",
       history24: "24 Monate",
-      oneTenant: "1",
+      selfServe: "Selbst verwaltet",
+      oneWorkspace: "1 Workspace",
       tenTenantsPlus: `${MSP_INCLUDED_TENANTS}+`,
       noSupport: "Kein Support",
       email: "E-Mail",
-      uptime: "99,9 %",
+      uptime: UPTIME_DE,
       planned: "Geplant",
     },
   },
   facts: {
     eyebrow: "Was Pro und MSP ergänzen",
-    h2: "Ein Ziel, das wir veröffentlichen, statt eines Versprechens, das wir nicht halten können.",
+    h2: "Ein Ziel, das wir veröffentlichen und mit Servicegutschriften absichern.",
     sub: [
-      "Das Verfügbarkeitsziel gilt für den gehosteten Dienst unter licensemeter.com und ist auf der öffentlichen ",
+      "Das Verfügbarkeitsziel gilt für den gehosteten Dienst unter licensemeter.com und ist zusammen mit Servicegutschriften, Supportzeiten und Reaktionszeiten in unserem ",
+      { text: "Service Level Agreement", href: SLA_PATH.de },
+      " geregelt. Den aktuellen Status zeigt die öffentliche ",
       { text: "Statusseite (EN)", href: "/status" },
-      " nachvollziehbar. Es ist ein Ziel, keine vertragliche Garantie. Der ",
+      ". Der ",
       { text: "Auftragsverarbeitungsvertrag (AVV)", href: "/de/dpa" },
       " ist öffentlich einsehbar, bevor Sie etwas verbinden.",
     ],
     items: [
       {
         label: "Verfügbarkeitsziel",
-        value: "99,9 %",
-        detail: "Monatlich gemessen",
+        value: UPTIME_DE,
+        detail: "Monatlich, gemäß SLA",
       },
       {
         label: "Status",
@@ -872,11 +970,15 @@ const de: PricingContent = {
       },
       {
         q: "Gibt es Support im Free-Tarif?",
-        a: "Nein. Free ist das vollständige Produkt ohne Support. Support per E-Mail ist in Pro und MSP enthalten.",
+        a: "Nein. Free enthält alle Scans, Ergebnisse und Berichte, aber keinen Support. Support per E-Mail ist in Pro und MSP enthalten.",
       },
       {
         q: "Können wir einen Auftragsverarbeitungsvertrag abschließen?",
         a: "Jeder Tarif enthält unseren Standard-Auftragsverarbeitungsvertrag (AVV), der online zusammen mit den Nutzungsbedingungen akzeptiert wird. In Pro und MSP unterzeichnet LicenseMeter, betrieben aus Deutschland, zusätzlich einen AVV nach Art. 28 DSGVO mit Ihrem Unternehmen, auf Deutsch oder Englisch. Die Daten werden in der EU gespeichert. Im MSP-Tarif deckt der Vertrag auch Ihre Kunden-Tenants ab, mit LicenseMeter als Ihrem Unterauftragsverarbeiter.",
+      },
+      {
+        q: "Was zählt der Einsparungsnachweis?",
+        a: "Pro und MSP führen einen Einsparungsnachweis. Wird ein Ergebnis behoben, weil eine Lizenz entfernt oder eine gekaufte Lizenzmenge reduziert wurde, und durch eine Synchronisierung bestätigt, wird der Monatswert als realisierte Einsparung erfasst. Wird die Lizenz erneut zugewiesen, wieder zugekauft oder die Quelle getrennt, wird dieser Eintrag zurückgenommen, sodass der laufende Monatswert nur Einsparungen zeigt, die weiterhin bestehen. Ausnahmen, geänderte Inaktivitätsschwellen und wieder aktive Konten zählen nie als Einsparung.",
       },
       {
         q: "Was bringt mir der MCP-Server?",
@@ -893,7 +995,7 @@ const de: PricingContent = {
       },
       {
         q: "Ich betreibe einen MSP. Welchen Tarif brauche ich?",
-        a: `Im Free-Tarif können Sie beliebig viele Kunden-Tenants verbinden. Pro deckt einen einzelnen Tenant ab, mit White-Label-PDF-Berichten unter Ihrer eigenen Marke. MSP deckt ${MSP_INCLUDED_TENANTS} Kunden-Tenants mit allem aus Pro ab, mit einer Marke auf jedem Kundenbericht und einem Onboarding-Gespräch. Jeder weitere Tenant kostet ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "de")} pro Monat.`,
+        a: `Im Free-Tarif können Sie beliebig viele Kunden-Tenants verbinden und selbst verwalten. Pro deckt einen Workspace ab, Ihren eigenen Tenant, mit White-Label-PDF-Berichten unter Ihrer eigenen Marke. MSP deckt ${MSP_INCLUDED_TENANTS} Kunden-Tenants mit allem aus Pro ab, mit einer Marke auf jedem Kundenbericht und einem Onboarding-Gespräch. Jeder weitere Tenant kostet ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "de")} pro Monat.`,
       },
       {
         q: "Brauche ich einen Tarif, wenn ich selbst hoste?",
@@ -914,7 +1016,11 @@ const de: PricingContent = {
 export const PRICING_CONTENT: Record<PricingLang, PricingContent> = { en, de };
 
 /** Which purchase channels can complete a purchase right now. */
-export type PricingChannels = { marketplace: boolean };
+export type PricingChannels = {
+  marketplace: boolean;
+  /** REVERSE_TRIAL_ENABLED: adds the free Pro trial band, tag and FAQ. */
+  reverseTrial?: boolean;
+};
 
 /**
  * The page content for one language. A channel that cannot take an order yet
@@ -924,7 +1030,15 @@ export const pricingContent = (
   lang: PricingLang,
   channels: PricingChannels,
 ): PricingContent => {
-  const c = PRICING_CONTENT[lang];
+  const base = PRICING_CONTENT[lang];
+  const trial = channels.reverseTrial ? REVERSE_TRIAL_COPY[lang] : null;
+  const c: PricingContent = trial
+    ? {
+        ...base,
+        trialBand: { ...trial.band, proTag: trial.proTag },
+        faq: { ...base.faq, items: [...trial.faq, ...base.faq.items] },
+      }
+    : base;
   if (channels.marketplace) return c;
   const open = (item: { channel?: "marketplace" }) => !item.channel;
   return {

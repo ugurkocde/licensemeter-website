@@ -7,7 +7,7 @@ import {
   type GraphUser,
 } from "~/server/graph/types";
 import { analyzeWaste } from "~/server/waste/engine";
-import { entraIdentitiesOf, joinSignals } from "./join";
+import { directoryIdentitiesOf, joinSignals, mailAliasesOf } from "./join";
 
 const NOW = new Date("2026-06-11T00:00:00Z");
 const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965";
@@ -25,8 +25,34 @@ const graphUser = (overrides: Partial<GraphUser>): GraphUser => ({
   ...overrides,
 });
 
-describe("entraIdentitiesOf", () => {
-  it("lists the UPN, mail and every smtp proxy address, lowercased, first writer wins", () => {
+/** Identities exactly as a sync builds them, from the joined users. */
+const entraIdentitiesOf = (graphUsers: GraphUser[]) =>
+  directoryIdentitiesOf(
+    joinSignals({ graphUsers, usageRows: [], copilotRows: [], hasP1: true })
+      .users,
+  );
+
+describe("mailAliasesOf", () => {
+  it("keeps mail and smtp proxies, lowercased and deduped, without the UPN", () => {
+    expect(
+      mailAliasesOf(
+        graphUser({
+          mail: "Jane@Contoso.com",
+          proxyAddresses: [
+            "SMTP:jane@contoso.com",
+            "smtp:JANE.DOE@contoso.example",
+            "smtp:j.doe@contoso.example",
+            "x500:/o=Exchange/ou=Group",
+            "smtp:  ",
+          ],
+        }),
+      ),
+    ).toEqual(["jane@contoso.com", "j.doe@contoso.example"]);
+  });
+});
+
+describe("directoryIdentitiesOf", () => {
+  it("lists the UPN, mail and every smtp proxy address, lowercased, sorted by address", () => {
     const identities = entraIdentitiesOf([
       graphUser({
         id: "g-1",
@@ -48,15 +74,73 @@ describe("entraIdentitiesOf", () => {
       }),
     ]);
     expect(identities.map((i) => [i.upn, i.graphId])).toEqual([
+      ["j.doe@contoso.example", "g-1"],
       ["jane.doe@contoso.example", "g-1"],
       ["jane@contoso.com", "g-1"],
-      ["j.doe@contoso.example", "g-1"],
       ["second@contoso.example", "g-2"],
     ]);
-    expect(identities[1]).toMatchObject({
+    expect(identities[2]).toMatchObject({
       displayName: "Jane Doe",
       accountEnabled: true,
     });
+  });
+
+  it("correlates stored rows exactly like the sync that wrote them", () => {
+    const users = [
+      graphUser({
+        mail: "jane@contoso.com",
+        proxyAddresses: ["smtp:j.doe@contoso.example"],
+      }),
+    ];
+    const stored = joinSignals({
+      graphUsers: users,
+      usageRows: [],
+      copilotRows: [],
+      hasP1: true,
+    }).users.map(
+      ({ graphId, upn, displayName, accountEnabled, mailAliases }) => ({
+        graphId,
+        upn,
+        displayName,
+        accountEnabled,
+        mailAliases,
+      }),
+    );
+    expect(directoryIdentitiesOf(stored)).toEqual(entraIdentitiesOf(users));
+  });
+
+  const row = (graphId: string, upn: string, mailAliases: string[] = []) => ({
+    graphId,
+    upn,
+    displayName: graphId,
+    accountEnabled: true,
+    mailAliases,
+  });
+
+  it("gives an address to its UPN owner over anyone listing it as an alias", () => {
+    const rows = [
+      row("u-a", "svc-a@contoso.com", ["b@contoso.com"]),
+      row("u-b", "B@contoso.com"),
+    ];
+    for (const order of [rows, [...rows].reverse()]) {
+      const owner = directoryIdentitiesOf(order).find(
+        (i) => i.upn === "b@contoso.com",
+      );
+      expect(owner?.graphId).toBe("u-b");
+    }
+  });
+
+  it("resolves a shared alias to the lowest graphId in any row order", () => {
+    const rows = [
+      row("u-2", "two@contoso.com", ["team@contoso.com"]),
+      row("u-1", "one@contoso.com", ["team@contoso.com"]),
+      row("u-3", "three@contoso.com", ["team@contoso.com"]),
+    ];
+    const forward = directoryIdentitiesOf(rows);
+    expect(directoryIdentitiesOf([...rows].reverse())).toEqual(forward);
+    expect(forward.find((i) => i.upn === "team@contoso.com")?.graphId).toBe(
+      "u-1",
+    );
   });
 
   it("falls back to the UPN alone when mail and proxy addresses are absent", () => {
@@ -145,17 +229,64 @@ describe("joinSignals", () => {
     );
   });
 
-  it("degrades to no activity signal without P1 and without usage rows (role-denied delegated scan)", () => {
+  it("degrades to no activity signal without P1 and without usage rows or stored activity", () => {
+    const input = {
+      hasP1: false,
+      graphUsers: [graphUser({})],
+      usageRows: [],
+      copilotRows: [],
+    };
+    const result = joinSignals(input);
+    // "full" here would flag every user as never active despite zero data.
+    expect(result.activitySignal).toBe("none");
+    expect(result.copilotSignal).toBe("none");
+    expect(result.usageAggregate).toBeUndefined();
+    expect(
+      joinSignals({ ...input, previousActivity: new Map() }).activitySignal,
+    ).toBe("none");
+  });
+
+  it("uses unknown coverage when the report is unavailable even without stored users", () => {
     const result = joinSignals({
       hasP1: false,
       graphUsers: [graphUser({})],
       usageRows: [],
       copilotRows: [],
+      previousActivity: new Map(),
+      reportUnavailable: true,
     });
-    // "full" here would flag every user as never active despite zero data.
-    expect(result.activitySignal).toBe("none");
-    expect(result.copilotSignal).toBe("none");
-    expect(result.usageAggregate).toBeUndefined();
+    expect(result.activitySignal).toBe("unknown");
+  });
+
+  it("uses unknown coverage and preserves the Copilot date during an outage without P1", () => {
+    const previousCopilot = "2026-05-01";
+    const result = joinSignals({
+      hasP1: false,
+      graphUsers: [graphUser({})],
+      usageRows: [],
+      copilotRows: [],
+      reportUnavailable: true,
+      previousActivity: new Map([
+        [
+          "g-1",
+          {
+            lastActivity: new Date(previousCopilot),
+            workloadActivity: {
+              exchange: null,
+              oneDrive: null,
+              sharePoint: null,
+              teams: null,
+              copilot: previousCopilot,
+            },
+          },
+        ],
+      ]),
+    });
+    expect(result.activitySignal).toBe("unknown");
+    expect(result.users[0]?.workloadActivity.copilot).toBe(previousCopilot);
+    expect(result.users[0]?.copilotLastActivity).toEqual(
+      new Date(previousCopilot),
+    );
   });
 
   it("keeps the full signal without P1 when joinable usage rows exist", () => {
@@ -235,6 +366,7 @@ describe("joinSignals", () => {
       {
         skuId: E3,
         assignedByGroup: "group-1",
+        assignedVia: ["group-1"],
         disabledPlans: [],
         state: "Active",
       },
@@ -245,7 +377,7 @@ describe("joinSignals", () => {
 describe("demo tenant end-to-end analysis", () => {
   const runDemo = async () => {
     const client = new DemoGraphClient({ now: NOW });
-    const [skus, graphUsers, usageRows, copilotRows] = await Promise.all([
+    const [skus, graphUsers, usageReport, copilotRows] = await Promise.all([
       client.getSubscribedSkus(),
       client.listUsers({ includeSignInActivity: true }),
       client.getActiveUserDetail("D90"),
@@ -253,7 +385,7 @@ describe("demo tenant end-to-end analysis", () => {
     ]);
     const joined = joinSignals({
       graphUsers,
-      usageRows,
+      usageRows: usageReport.rows,
       copilotRows,
       hasP1: true,
     });
@@ -301,4 +433,28 @@ describe("demo tenant end-to-end analysis", () => {
       client.listUsers({ includeSignInActivity: false }),
     ).resolves.toHaveLength(155);
   });
+});
+
+it.each([
+  [null, "group-a"],
+  ["group-a", "group-b"],
+])("combines assignment paths %s and %s for the same SKU", (first, second) => {
+  const joined = joinSignals({
+    graphUsers: [
+      graphUser({
+        licenseAssignmentStates: [first, second].map((assignedByGroup) => ({
+          skuId: E3,
+          assignedByGroup,
+          disabledPlans: [],
+          state: "Active",
+        })),
+      }),
+    ],
+    usageRows: [],
+    copilotRows: [],
+    hasP1: true,
+  });
+  expect(joined.users[0]?.licenses).toEqual([
+    expect.objectContaining({ skuId: E3, assignedVia: [first, second] }),
+  ]);
 });

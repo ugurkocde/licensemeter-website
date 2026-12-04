@@ -26,16 +26,14 @@ export default function CookiesPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Cookie Policy</h1>
-      <p className="text-ink-faint mt-3 text-xs">
-        Last updated: September 2026
-      </p>
+      <p className="text-ink-faint mt-3 text-xs">Last updated: December 2026</p>
 
       <Section title="In short">
         <p>
-          LicenseMeter uses cookies for sign-in, workspace selection and support
-          chat. Crisp keeps your support conversation available as you move
-          between pages. We use cookieless Vercel Web Analytics for reach
-          measurement and do not embed advertising pixels.
+          LicenseMeter uses cookies only for sign-in and workspace selection. We
+          use cookieless Vercel Web Analytics for reach measurement and do not
+          embed advertising pixels. If you open the Book a demo calendar,
+          Cal.com sets one short-lived security cookie (see section 3a).
         </p>
       </Section>
 
@@ -45,8 +43,9 @@ export default function CookiesPage() {
           website. Among other things, they let an authenticated session persist
           across page loads. Cookies set by the website you are visiting are
           first-party cookies; cookies from other providers are third-party
-          cookies. Our support provider Crisp also uses cookies to maintain chat
-          sessions.
+          cookies. LicenseMeter sets first-party cookies only. The only
+          third-party cookie is set by the Cal.com demo calendar, and only after
+          you open it (section 3a).
         </p>
       </Section>
 
@@ -111,31 +110,77 @@ export default function CookiesPage() {
 
       <Section title="3. Functionality cookies">
         <p>
-          Crisp uses a session cookie (whose name starts with{" "}
-          <code>crisp-client/session/</code>) to restore your conversation when
-          you navigate between pages or return later. Crisp documents a default
-          session-cookie lifetime of six months. See{" "}
-          <a
-            href="https://help.crisp.chat/en/article/crisp-cookie-policy-1147xor/"
-            className="underline underline-offset-4"
-          >
-            Crisp’s cookie policy
-          </a>{" "}
-          for its cookie names and purposes.
+          We set no functionality cookies. Where additional spam verification is
+          enabled, Cloudflare Turnstile also processes browser information to
+          verify that submissions are legitimate.
+        </p>
+      </Section>
+
+      <Section title="3a. Demo booking calendar (Cal.com)">
+        <p>
+          The Book a demo buttons open a calendar from Cal.com, Inc. in a
+          dialog. The calendar loads only after you click, so before that
+          Cal.com sets no cookies and receives no data. When the calendar loads,
+          this cookie is set on the cal.com domain. In our test, Cal.com stored
+          nothing else in the browser. We treat the cookie as strictly necessary
+          to show the calendar you asked for (Section 25(2) no. 2 TDDDG).
         </p>
         <p>
-          Where additional spam verification is enabled, Cloudflare Turnstile
-          also processes browser information to verify that submissions are
-          legitimate.
+          For more information, see{" "}
+          <a
+            href="https://cal.com/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-ink underline underline-offset-4"
+          >
+            Cal.com&apos;s privacy policy
+          </a>{" "}
+          and section 6a of our{" "}
+          <a
+            href="/privacy"
+            className="hover:text-ink underline underline-offset-4"
+          >
+            Privacy Policy
+          </a>
+          .
         </p>
+        <div className="border-line bg-card mt-2 overflow-hidden border">
+          <table className="w-full text-left text-xs">
+            <thead className="text-ink-faint">
+              <tr className="border-line border-b">
+                <th scope="col" className="px-4 py-2 font-medium">
+                  Cookie
+                </th>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  Purpose
+                </th>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  Retention
+                </th>
+              </tr>
+            </thead>
+            <tbody className="text-ink-soft">
+              <tr>
+                <td className="text-ink px-4 py-2 font-mono">__cf_bm</td>
+                <td className="px-4 py-2">
+                  Set on the cal.com domain by Cloudflare, which Cal.com uses,
+                  to tell people from bots. HTTP-only.
+                </td>
+                <td className="px-4 py-2">30 minutes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section title="4. Analytics / performance cookies">
         <p>
           We set no analytics cookies. For reach measurement we use Vercel Web
-          Analytics, a cookieless method that records only aggregated,
-          anonymized page views (Art. 6(1)(f) GDPR). No cookies are set, no IP
-          addresses are stored, and no cross-device profiles are built.
+          Analytics, a cookieless method that records anonymized page views and
+          clicks on Book a demo buttons, including the clicked button’s
+          placement on the site, for aggregated statistics (Art. 6(1)(f) GDPR).
+          No cookies are set, no IP addresses are stored, and no cross-device
+          profiles are built.
         </p>
       </Section>
 
@@ -150,8 +195,7 @@ export default function CookiesPage() {
         <p>
           You can view, restrict or delete cookies at any time in your browser
           settings. Deleting the necessary cookies means you will have to sign
-          in again and your workspace selection is reset. Deleting Crisp cookies
-          can prevent the chat from restoring a previous conversation.
+          in again and your workspace selection is reset.
         </p>
       </Section>
 

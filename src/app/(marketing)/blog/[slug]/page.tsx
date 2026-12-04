@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PostBody } from "~/components/blog/PostBody";
-import { siteUrl } from "~/env";
+import { publicSiteUrl } from "~/env";
 import {
   BLOG_POSTS,
   blogPost,
   formatPostDate,
   readingMinutes,
 } from "~/lib/blog";
+import { socialMetadata } from "~/lib/socialMetadata";
 
 type Params = { slug: string };
 
@@ -25,23 +26,22 @@ export const generateMetadata = async ({
 }): Promise<Metadata> => {
   const post = blogPost((await params).slug);
   if (!post) return {};
+  const path = `/blog/${post.slug}`;
   return {
     title: post.title,
     description: post.description,
-    alternates: { canonical: `/blog/${post.slug}` },
+    alternates: { canonical: path },
     authors: [{ name: post.author.name, url: post.author.url }],
-    openGraph: {
+    ...socialMetadata(post.title, post.description, path, {
       type: "article",
-      title: post.title,
-      description: post.description,
       publishedTime: post.publishedOn,
+      modifiedTime: post.updatedOn,
       authors: [post.author.url],
-    },
-    twitter: { title: post.title, description: post.description },
+    }),
   };
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 export default async function BlogPostPage({
   params,
@@ -66,7 +66,7 @@ export default async function BlogPostPage({
         url,
         mainEntityOfPage: url,
         datePublished: post.publishedOn,
-        dateModified: post.publishedOn,
+        dateModified: post.updatedOn ?? post.publishedOn,
         inLanguage: "en",
         author: {
           "@type": "Person",

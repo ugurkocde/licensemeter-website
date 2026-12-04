@@ -12,6 +12,17 @@ export type GraphSubscribedSku = {
   };
 };
 
+/** One commerce subscription from /directory/subscriptions (several per SKU are common). */
+export type GraphSubscription = {
+  skuId: string;
+  skuPartNumber: string;
+  status: "Enabled" | "Warning" | "Suspended" | "Deleted" | "LockedOut";
+  isTrial: boolean;
+  totalLicenses: number;
+  /** Renewal or expiry of the current term; null for free/viral SKUs. */
+  nextLifecycleDateTime: string | null;
+};
+
 export type GraphLicenseAssignmentState = {
   skuId: string;
   assignedByGroup: string | null;
@@ -45,6 +56,14 @@ export type UsageReportRow = {
   oneDriveLastActivityDate: string | null;
   sharePointLastActivityDate: string | null;
   teamsLastActivityDate: string | null;
+};
+
+export type ActiveUserDetailReport = {
+  rows: UsageReportRow[];
+  hasHeader: boolean;
+  dataRowCount: number;
+  reportRefreshDate: string | null;
+  bodyBytes?: number;
 };
 
 /** One row of the Microsoft 365 Copilot usage user detail report. */
@@ -83,11 +102,18 @@ export interface GraphClient {
   /** Organization display name from /organization; null when unreadable. */
   getOrganizationName(): Promise<string | null>;
   getSubscribedSkus(): Promise<GraphSubscribedSku[]>;
+  /**
+   * Commerce subscriptions (trial flags, renewal dates). Optional: clients
+   * that cannot read them omit it and the sync records the step as skipped.
+   * `deadline` bounds this call (every retry and wait) below the client's
+   * own request deadline.
+   */
+  getSubscriptions?(deadline: number): Promise<GraphSubscription[]>;
   /** displayConcealedNames from /admin/reportSettings; null when unreadable. */
   getReportConcealment(): Promise<boolean | null>;
   /** Throws PremiumLicenseRequiredError when includeSignInActivity is true on a non-P1 tenant. */
   listUsers(opts: { includeSignInActivity: boolean }): Promise<GraphUser[]>;
-  getActiveUserDetail(period: "D90"): Promise<UsageReportRow[]>;
+  getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport>;
   getCopilotUsage(period: "D90"): Promise<CopilotUsageRow[]>;
 }
 

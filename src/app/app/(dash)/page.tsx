@@ -1,3 +1,4 @@
+import { wasteShareLabel } from "./wasteShare";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AccessRequestCards } from "~/components/workspace/AccessRequestCards";
@@ -15,7 +16,14 @@ import {
 } from "~/components/workspace/MetricCards";
 import { OnboardingEmptyState } from "~/components/workspace/OnboardingEmptyState";
 import { PriceAccuracyCard } from "~/components/workspace/PriceAccuracyCard";
+import { NextRenewalAction } from "~/components/workspace/RenewalPlanView";
+import { UnpricedNotice } from "~/components/workspace/UnpricedNotice";
 import { SyncNowButton } from "~/components/workspace/SyncNowButton";
+import {
+  SyncStatusPanel,
+  SyncStatusProvider,
+  SyncStatusText,
+} from "~/components/workspace/SyncStatus";
 import { TrendChart } from "~/components/workspace/TrendChart";
 import { Tour } from "~/components/workspace/Tour";
 import {
@@ -23,11 +31,35 @@ import {
   welcomeTourSteps,
 } from "~/components/workspace/tourSteps";
 import { fmtAgo, fmtDate, fmtMoney, fmtNumber } from "~/lib/format";
+import { sameRenewalVendor } from "~/lib/renewalVendor";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
+import { syncStatusRun } from "~/lib/syncStatusRun";
 import { ALL_RULES, RULE_META } from "~/lib/rules";
 import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
-import { requireAccess, hasRole } from "~/server/access";
+import { requireAccess, hasRole, type AccessContext } from "~/server/access";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { reverseTrialEnabled } from "~/env";
+import {
+  TrialEndedCard,
+  TrialStartCard,
+} from "~/components/billing/TrialCards";
+import {
+  trialCardCookie,
+  TRIAL_START_CARD_DAYS,
+  trialCardKey,
+} from "~/lib/trialCard";
+import { canExtendTrial, EXTEND_CLOSES_DAYS_AFTER_END } from "~/server/trial";
+import { tenantHasPaid } from "~/server/trialDigest";
+import {
+  hadReverseTrial,
+  loadTrial,
+  startTrialOnVisit,
+} from "~/server/trialStore";
+import { hasFeature } from "~/server/entitlement";
+import { loadRenewalPlan } from "~/server/renewals/loadPlan";
+import { nextRenewalAction } from "~/server/renewals/plan";
 import { auth } from "~/server/auth";
 import { db } from "~/server/db";
 import {
@@ -38,22 +70,38 @@ import {
 import { workspaceHasConnectorOrData } from "~/server/workspaceState";
 import { daysUntilDate } from "~/server/digestDelta";
 import { loadWasteHistory } from "~/server/historyStore";
-import { isShelfwareExempt } from "~/server/waste/engine";
+import {
+  billedSeatsOf,
+  isShelfwareExempt,
+  paidSeatsOf,
+  unpricedSkuCount,
+} from "~/server/waste/engine";
 import {
   findings,
-  priceBook,
   syncRuns,
-  tenantSkus,
   tenantUsers,
   vendorRenewals,
 } from "~/server/db/schema";
+
+import { loadRecentSavings } from "~/server/savings/ledger";
+import {
+  comparableWaste,
+  findingSource,
+  vendorLabel,
+} from "~/server/waste/spend";
+import { loadLicenseSpend } from "~/server/waste/spendStore";
+import { overviewPriceConfidence } from "~/server/savings/pageData";
+import {
+  PriceConfidenceBadge,
+  PriceConfidenceLocked,
+} from "~/components/workspace/PriceConfidence";
 
 export const metadata: Metadata = { title: "Overview" };
 
 export default async function OverviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ accessRequest?: string }>;
+  searchParams: Promise<{ accessRequest?: string; csvAnalysis?: string }>;
 }) {
   const ctx = await requireAccess("viewer");
   const tenantId = ctx.tenant.id;
@@ -131,8 +179,7 @@ export default async function OverviewPage({
   );
 
   const [
-    skus,
-    prices,
+    { skus, prices, spend },
     topFindings,
     ruleAgg,
     lastRun,
@@ -141,8 +188,7 @@ export default async function OverviewPage({
     resolvedSavings,
     upcomingRenewals,
   ] = await Promise.all([
-    db.query.tenantSkus.findMany({ where: eq(tenantSkus.tenantId, tenantId) }),
-    db.query.priceBook.findMany({ where: eq(priceBook.tenantId, tenantId) }),
+    loadLicenseSpend(tenantId),
     // Only the rows the dashboard actually renders ("Largest open findings").
     // Headline figures come from the grouped aggregate below, so a large
     // tenant never streams every finding row into the page.
@@ -156,12 +202,13 @@ export default async function OverviewPage({
     db
       .select({
         rule: findings.rule,
+        provider: sql<string | null>`${findings.detail}->>'provider'`,
         count: sql<number>`count(*)::int`,
         cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
       })
       .from(findings)
       .where(openFindingsWhere)
-      .groupBy(findings.rule),
+      .groupBy(findings.rule, sql`${findings.detail}->>'provider'`),
     db.query.syncRuns.findFirst({
       where: eq(syncRuns.tenantId, tenantId),
       orderBy: desc(syncRuns.startedAt),
@@ -175,20 +222,7 @@ export default async function OverviewPage({
     // Every day inside the plan's history window, newest first, reversed
     // below into ascending order for the chart.
     loadWasteHistory(tenantId, ctx.entitlement),
-    db
-      .select({
-        count: sql<number>`count(*)::int`,
-        cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-      })
-      .from(findings)
-      .where(
-        and(
-          eq(findings.tenantId, tenantId),
-          eq(findings.status, "resolved"),
-          gte(findings.resolvedAt, new Date(Date.now() - 30 * 86_400_000)),
-        ),
-      )
-      .then((rows) => rows[0] ?? { count: 0, cents: 0 }),
+    loadRecentSavings(tenantId, currency),
     db.query.vendorRenewals.findMany({
       where: and(
         eq(vendorRenewals.tenantId, tenantId),
@@ -200,6 +234,9 @@ export default async function OverviewPage({
   ]);
 
   const history = [...wasteHistory.rows].reverse();
+  const renewalAction = nextRenewalAction(
+    await loadRenewalPlan(ctx.tenant, new Date(), { skus, prices, spend }),
+  );
 
   const priceBySku = new Map(prices.map((p) => [p.skuId, p.monthlyPriceCents]));
 
@@ -210,15 +247,28 @@ export default async function OverviewPage({
   // the spend total, the assigned-seat count and the inventory table all
   // reconciled to one set of SKUs.
   const realSkus = skus.filter(
-    (s) => !isShelfwareExempt(s.skuPartNumber, s.prepaidEnabled),
+    (s) => !isShelfwareExempt(s.skuPartNumber, s.skuId),
   );
 
-  const monthlySpend = realSkus.reduce(
-    (sum, s) => sum + s.consumedUnits * (priceBySku.get(s.skuId) ?? 0),
-    0,
+  const spendBySku = new Map(spend.rows.map((row) => [row.skuId, row.cents]));
+  const monthlySpend = spend.totalCents;
+  const microsoftSpend = spend.rows
+    .filter((row) => row.vendor === "microsoft")
+    .reduce((sum, row) => sum + row.cents, 0);
+  const hasOtherConnectorSpend = spend.rows.some(
+    (row) => row.vendor !== "microsoft" && row.cents > 0,
   );
-  const monthlyWaste = ruleAgg.reduce((sum, r) => sum + r.cents, 0);
-  const wasteShare = monthlySpend > 0 ? (monthlyWaste / monthlySpend) * 100 : 0;
+  const hasOtherConnectorSeats = spend.rows.some(
+    (row) => row.vendor !== "microsoft" && row.seats > 0,
+  );
+  const uncappedWaste = ruleAgg.reduce((sum, r) => sum + r.cents, 0);
+  const monthlyWaste = comparableWaste(uncappedWaste, monthlySpend);
+  const capAdjustment = monthlyWaste - uncappedWaste;
+  const confidence = overviewPriceConfidence(
+    ctx.entitlement,
+    spend,
+    ctx.tenant.currencyRatePpm,
+  );
 
   // Inventory rows for the dashboard table, sorted client-side (default: spend
   // descending). Pre-shaped here so the client component stays serializable.
@@ -226,9 +276,9 @@ export default async function OverviewPage({
     skuId: s.skuId,
     name: s.displayName ?? s.skuPartNumber,
     partNumber: s.skuPartNumber,
-    purchased: s.prepaidEnabled,
+    purchased: paidSeatsOf(s),
     assigned: s.consumedUnits,
-    spendCents: s.consumedUnits * (priceBySku.get(s.skuId) ?? 0),
+    spendCents: spendBySku.get(s.skuId) ?? 0,
   }));
 
   const priceRowsBySku = new Map(prices.map((p) => [p.skuId, p]));
@@ -236,11 +286,15 @@ export default async function OverviewPage({
     realSkus.map((s) => {
       const price = priceRowsBySku.get(s.skuId);
       return {
-        seats: s.consumedUnits,
+        seats: billedSeatsOf(s),
         priceCents: price?.monthlyPriceCents ?? 0,
         source: price?.source,
       };
     }),
+  );
+  const unpricedSkus = unpricedSkuCount(
+    realSkus,
+    (skuId) => priceBySku.get(skuId) ?? 0,
   );
 
   const nextRenewal = upcomingRenewals[0] ?? null;
@@ -250,6 +304,12 @@ export default async function OverviewPage({
   );
   const noticeDaysUntil =
     renewalDays === null ? null : renewalDays - (nextRenewal?.noticeDays ?? 0);
+  const renewalRules = ruleAgg.filter(({ rule, provider }) => {
+    const vendor = vendorLabel(findingSource({ rule, detail: { provider } }));
+    return nextRenewal && sameRenewalVendor(vendor, nextRenewal.vendor);
+  });
+  const renewalCount = renewalRules.reduce((sum, row) => sum + row.count, 0);
+  const renewalWaste = renewalRules.reduce((sum, row) => sum + row.cents, 0);
   const openCount = ruleAgg.reduce((sum, r) => sum + r.count, 0);
 
   // A partial sync finished but some steps degraded to warnings/failures (e.g.
@@ -268,32 +328,32 @@ export default async function OverviewPage({
   // Drill-down rows for each metric card. Each breakdown is derived from the
   // exact same inputs as the headline figure, so the rows always sum to the
   // number on the card.
-  const assignedSeats = realSkus.reduce((s, x) => s + x.consumedUnits, 0);
+  const billedSeats = spend.rows.reduce((sum, row) => sum + row.seats, 0);
 
   // Spend by product: zero-cost SKUs (free/viral sentinels) drop out, leaving
   // only rows that actually contribute to monthly spend.
-  const spendRows: BreakdownRow[] = realSkus
-    .map((s) => ({
-      sku: s,
-      price: priceBySku.get(s.skuId) ?? 0,
-      cents: s.consumedUnits * (priceBySku.get(s.skuId) ?? 0),
-    }))
-    .filter((r) => r.cents > 0)
+  const spendRows: BreakdownRow[] = spend.rows
+    .filter((row) => row.cents > 0)
     .sort((a, b) => b.cents - a.cents)
-    .map((r) => ({
-      label: r.sku.displayName ?? r.sku.skuPartNumber,
-      sub: `${fmtNumber(r.sku.consumedUnits, currency)} × ${fmtMoney(
-        r.price,
-        currency,
-      )}`,
-      value: fmtMoney(r.cents, currency),
+    .map((row) => ({
+      label:
+        row.vendor === "microsoft"
+          ? (realSkus.find((sku) => sku.skuId === row.skuId)?.displayName ??
+            row.name)
+          : `${vendorLabel(row.vendor)} · ${row.name}`,
+      sub: `${fmtNumber(row.seats, currency)} × ${fmtMoney(row.priceCents, currency)}`,
+      value: fmtMoney(row.cents, currency),
     }));
 
   // Findings grouped by rule, the shared basis for the waste, annualized-waste
   // and open-findings breakdowns.
   const byRule = new Map<WasteRuleId, { count: number; cents: number }>();
   for (const r of ruleAgg) {
-    byRule.set(r.rule, { count: r.count, cents: r.cents });
+    const previous = byRule.get(r.rule);
+    byRule.set(r.rule, {
+      count: (previous?.count ?? 0) + r.count,
+      cents: (previous?.cents ?? 0) + r.cents,
+    });
   }
   const ruleEntries = [...byRule.entries()].sort(
     (a, b) => b[1].cents - a[1].cents || b[1].count - a[1].count,
@@ -312,6 +372,15 @@ export default async function OverviewPage({
     value: fmtMoney(agg.cents * 12, currency),
     tone: agg.cents > 0 ? "waste" : "ink",
   }));
+  if (capAdjustment < 0) {
+    const label = "Capped at comparable spend";
+    wasteRows.push({ label, value: fmtMoney(capAdjustment, currency) });
+    annualRows.push({
+      label,
+      sub: `${fmtMoney(capAdjustment, currency)}/mo × 12`,
+      value: fmtMoney(capAdjustment * 12, currency),
+    });
+  }
   const findingRows: BreakdownRow[] = ruleEntries.map(([rule, agg]) => ({
     label: ruleLabel(rule),
     sub: agg.cents > 0 ? `${fmtMoney(agg.cents, currency)}/mo` : undefined,
@@ -327,15 +396,22 @@ export default async function OverviewPage({
       key: "spend",
       label: "Monthly license spend",
       value: fmtMoney(monthlySpend, currency),
-      sub: `${fmtNumber(assignedSeats, currency)} assigned seats`,
+      sub: `${fmtNumber(billedSeats, currency)} ${hasOtherConnectorSeats ? "billed or active seats" : "billed seats"}`,
+      note: confidence ? (
+        <PriceConfidenceBadge confidence={confidence} />
+      ) : (
+        <PriceConfidenceLocked
+          hadReverseTrial={await hadReverseTrial(ctx.tenant)}
+        />
+      ),
       tone: "ink",
       explainer:
-        "Assigned seats × the monthly price of each product, summed across your license inventory.",
+        "Billed Microsoft seats and active seats at other vendors × their monthly prices. Trial seats are free.",
       detail: {
         formula:
-          "For every product we multiply the seats assigned to people by that product's monthly price, then add them up.",
+          "For each Microsoft product, we multiply its billed seats (unused paid seats and any extra paid assignments, excluding trials and free products) by its monthly price. Other vendors use active entitlements where purchased totals are unavailable. API usage charges are separate.",
         source:
-          "Seat counts come from your latest sync; prices come from your price book (your custom price, or the Microsoft list price as a fallback).",
+          "Seat counts come from your latest sync or import. Prices come from your price book.",
         columns: ["Product (seats × price)", "Spend / mo"],
         rows: spendRows,
         totalLabel: "Total monthly spend",
@@ -347,11 +423,11 @@ export default async function OverviewPage({
       key: "waste",
       label: "Monthly waste",
       value: fmtMoney(monthlyWaste, currency),
-      sub: `${wasteShare.toFixed(1)}% of spend`,
+      sub: wasteShareLabel(microsoftSpend, ruleAgg, hasOtherConnectorSpend),
       tone: "waste",
       note: !priceCoverage.complete ? (
         <>
-          Estimated at list prices.{" "}
+          Includes list estimates or unpriced seats.{" "}
           <Link
             href="/app/licenses"
             className="hover:text-ink underline underline-offset-4"
@@ -361,12 +437,12 @@ export default async function OverviewPage({
         </>
       ) : null,
       explainer:
-        "The monthly cost of every open finding added together. This is the spend you could reclaim.",
+        "Monthly waste includes open findings across all connectors, capped at monthly spend. The percentage compares Microsoft waste with recorded Microsoft spend.",
       detail: {
         formula:
-          "Each open or acknowledged finding carries the monthly cost of the wasted seat. Monthly waste is the sum of those costs, grouped here by the rule that flagged them.",
+          "Monthly waste adds the cost of open and acknowledged findings and caps the total at monthly spend.",
         source:
-          "Findings are raised during sync by the detection rules; resolved findings are excluded. Costs reuse the same prices as monthly spend.",
+          "Findings are raised during sync by the detection rules; resolved findings are excluded. The percentage compares Microsoft findings with recorded Microsoft spend.",
         columns: ["Rule", "Impact / mo"],
         rows: wasteRows,
         totalLabel: "Total monthly waste",
@@ -417,35 +493,56 @@ export default async function OverviewPage({
     },
     {
       key: "savings",
-      label: "Verified savings (30d)",
+      label: "Realized savings (30d)",
       value: fmtMoney(resolvedSavings.cents, currency),
-      sub: `${fmtNumber(resolvedSavings.count, currency)} confirmed ${resolvedSavings.count === 1 ? "resolution" : "resolutions"}`,
+      sub: `${fmtNumber(resolvedSavings.reclaimed, currency)} reclaimed, ${fmtNumber(resolvedSavings.noLongerFlagged, currency)} no longer flagged`,
       tone: "ink",
+      note: (
+        <Link className="underline underline-offset-4" href="/app/savings">
+          Savings ledger
+        </Link>
+      ),
       explainer:
-        "Monthly recurring waste that disappeared after a later sync confirmed the affected license was reclaimed.",
+        "Monthly value of licenses removed and purchased seats reduced in the last 30 days, while the savings are still active.",
       detail: {
         formula:
-          "Monthly impact from findings automatically resolved during the last 30 days.",
+          "Adds the monthly value of licenses removed and purchased seats reduced in the last 30 days. Savings stop contributing when the underlying change can no longer be verified.",
         source:
-          "A later sync must confirm the waste condition no longer exists; acknowledging a finding does not count as savings.",
+          "A sync or a fresh seat import must confirm the change. Removing a license frees a seat for reuse. Reducing purchases lowers seat commitments. Other resolutions are counted separately.",
         columns: ["Measure", "Value"],
         rows: [
           {
-            label: "Annualized recurring savings",
-            sub: `${fmtMoney(resolvedSavings.cents, currency)}/mo × 12`,
-            value: fmtMoney(resolvedSavings.cents * 12, currency),
+            label: "Reclaimed ledger entries",
+            value: fmtNumber(resolvedSavings.reclaimed, currency),
+          },
+          {
+            label: "No longer flagged",
+            value: fmtNumber(resolvedSavings.noLongerFlagged, currency),
+            sub:
+              resolvedSavings.reasonNotRecorded > 0
+                ? `Reason not recorded (${fmtNumber(resolvedSavings.reasonNotRecorded, currency)})`
+                : undefined,
           },
         ],
-        totalLabel: "Verified monthly savings",
+        totalLabel: "Realized monthly value",
         totalValue: fmtMoney(resolvedSavings.cents, currency),
-        emptyText: "No findings were confirmed resolved in the last 30 days.",
       },
     },
   ];
 
+  const trialCard = await trialCardFor(ctx, params);
+
   return (
     <div className="mx-auto max-w-5xl">
       {confirmation}
+      {trialCard}
+      {params.csvAnalysis === "pending" && !ctx.tenant.consentedAt && (
+        <p role="status" className="text-gold-text mb-4 text-sm">
+          Your CSV import was saved. Findings will refresh the next time
+          analysis runs. You can retry the upload after the current workspace
+          update finishes.
+        </p>
+      )}
       {ctx.membership.dataTourAt === null && (
         <Tour
           phase="data"
@@ -454,38 +551,49 @@ export default async function OverviewPage({
           finalButtonLabel="Done"
         />
       )}
-      <header className="rise rise-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl tracking-tight">Overview</h1>
-          <p className="text-ink-soft mt-1 text-sm">
-            {lastRun?.status === "running"
-              ? "Sync running…"
-              : isImported
-                ? `Imported ${fmtDate(importedUser?.syncedAt ?? null)}`
-                : `Last synced ${fmtAgo(lastRun?.finishedAt ?? null)}`}
-            {lastRun?.status === "failed" && (
-              <span className="text-danger-text ml-2">(last sync failed)</span>
-            )}
-            {lastRun?.status === "partial" && (
-              <span className="text-gold-text ml-2">
-                (completed with warnings
-                {degradedSteps > 0
-                  ? ` · ${fmtNumber(degradedSteps, currency)} ${
-                      degradedSteps === 1 ? "step" : "steps"
-                    } degraded`
-                  : ""}
-                )
-              </span>
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ButtonAnchor href="/api/export/report">PDF report</ButtonAnchor>
-          {/* Imported workspaces (consentedAt null) have no Graph access: a
+      {/* The sync status covers the header line, Sync now and the slot below
+          the header: live progress, then a confirmation or the problem. */}
+      <SyncStatusProvider initialRun={syncStatusRun(lastRun)}>
+        <header className="rise rise-1 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl tracking-tight">Overview</h1>
+            <p className="text-ink-soft mt-1 text-sm">
+              <SyncStatusText>
+                {lastRun?.status === "running"
+                  ? "Sync running…"
+                  : isImported
+                    ? `Imported ${fmtDate(importedUser?.syncedAt ?? null)}`
+                    : `Last synced ${fmtAgo(lastRun?.finishedAt ?? null)}`}
+                {lastRun?.status === "failed" && (
+                  <span className="text-danger-text ml-2">
+                    (last sync failed)
+                  </span>
+                )}
+                {lastRun?.status === "partial" && (
+                  <span className="text-gold-text ml-2">
+                    (completed with warnings
+                    {degradedSteps > 0
+                      ? ` · ${fmtNumber(degradedSteps, currency)} ${
+                          degradedSteps === 1 ? "step" : "steps"
+                        } degraded`
+                      : ""}
+                    )
+                  </span>
+                )}
+              </SyncStatusText>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonAnchor href="/api/export/report">PDF report</ButtonAnchor>
+            {/* Imported workspaces (consentedAt null) have no Graph access: a
                   manual sync could only fail. Demo tenants have consentedAt set. */}
-          {hasRole(ctx, "admin") && ctx.tenant.consentedAt && <SyncNowButton />}
-        </div>
-      </header>
+            {hasRole(ctx, "admin") && ctx.tenant.consentedAt && (
+              <SyncNowButton />
+            )}
+          </div>
+        </header>
+        <SyncStatusPanel className="rise mt-5" />
+      </SyncStatusProvider>
 
       {!ctx.tenant.consentedAt && !ctx.tenant.isDemo && (
         <section className="rise rise-2 mt-8">
@@ -538,12 +646,16 @@ export default async function OverviewPage({
                   </div>
                   <p className="text-ink-soft mt-1 text-sm">
                     {nextRenewal?.contractName}.{" "}
-                    {fmtNumber(openCount, currency)} open{" "}
-                    {openCount === 1 ? "finding" : "findings"} worth{" "}
+                    {fmtNumber(renewalCount, currency)} open{" "}
+                    {renewalCount === 1 ? "finding" : "findings"} for this
+                    vendor worth{" "}
                     <span className="text-waste-text font-medium">
-                      {fmtMoney(monthlyWaste, currency)}/mo
+                      {fmtMoney(renewalWaste, currency)}/mo
                     </span>
-                    . Reclaim these seats before you re-commit.
+                    .{" "}
+                    {renewalCount > 0
+                      ? "Review these seats before renewing."
+                      : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -555,7 +667,21 @@ export default async function OverviewPage({
           </section>
         )}
 
+      {renewalAction && (
+        <NextRenewalAction
+          item={renewalAction}
+          teaser={!hasFeature(ctx.entitlement, "renewalPlans")}
+          currency={currency}
+        />
+      )}
+
       <MetricCards cards={metricCards} />
+
+      {unpricedSkus > 0 && (
+        <section className="rise rise-2 mt-6">
+          <UnpricedNotice count={unpricedSkus} />
+        </section>
+      )}
 
       {!priceCoverage.complete && priceCoverage.totalProducts > 0 && (
         <section className="rise rise-2 mt-6">
@@ -618,7 +744,10 @@ export default async function OverviewPage({
         points={history.map((s) => ({
           day: s.day,
           spendCents: s.totalMonthlySpendCents,
-          wasteCents: s.totalMonthlyWasteCents,
+          wasteCents: comparableWaste(
+            s.totalMonthlyWasteCents,
+            s.totalMonthlySpendCents,
+          ),
         }))}
       />
 
@@ -628,5 +757,81 @@ export default async function OverviewPage({
         emptyText={emptyInventory}
       />
     </div>
+  );
+}
+
+/**
+ * The reverse trial's card at the top of the overview: the start card in its
+ * first days, the end card while the trial can still be extended. Each one
+ * stays hidden for this trial once dismissed.
+ */
+async function trialCardFor(
+  ctx: AccessContext,
+  params: Record<string, string | undefined>,
+) {
+  if (ctx.tenant.isDemo || ctx.user.isDemo) return null;
+  const trial = await loadTrial(ctx.tenant);
+  // An owner or admin with a session from before the trial existed starts it
+  // by opening the app, as a fresh sign-in would. The reload picks up Pro.
+  if (
+    !trial &&
+    hasRole(ctx, "admin") &&
+    ctx.entitlement.state === "free" &&
+    (await startTrialOnVisit(ctx.tenant))
+  ) {
+    // Keep the one-time banners the query string carries.
+    const query = new URLSearchParams(
+      Object.entries(params).filter(
+        (e): e is [string, string] => typeof e[1] === "string",
+      ),
+    ).toString();
+    redirect(query ? `/app?${query}` : "/app");
+  }
+  if (!trial) return null;
+  const now = new Date();
+  const dismissed = (await cookies()).get(
+    trialCardCookie(ctx.tenant.id),
+  )?.value;
+  const day = 86_400_000;
+  if (ctx.entitlement.state === "reverseTrial") {
+    const key = trialCardKey(trial.startedAt, "start");
+    if (
+      dismissed === key ||
+      now.getTime() - trial.startedAt.getTime() > TRIAL_START_CARD_DAYS * day
+    )
+      return null;
+    return (
+      <TrialStartCard
+        endsOn={fmtDate(trial.endsAt)}
+        daysLeft={Math.max(
+          1,
+          Math.ceil((trial.endsAt.getTime() - now.getTime()) / day),
+        )}
+        cardKey={key}
+      />
+    );
+  }
+  const key = trialCardKey(trial.startedAt, "ended");
+  const since = now.getTime() - trial.endsAt.getTime();
+  // Only while the one extension is still on offer, and never for a
+  // workspace that has paid since: those see the regular plan prompts.
+  if (
+    ctx.entitlement.state !== "free" ||
+    trial.endedEarlyAt !== null ||
+    dismissed === key ||
+    since < 0 ||
+    since > EXTEND_CLOSES_DAYS_AFTER_END * day ||
+    !reverseTrialEnabled() ||
+    !canExtendTrial(trial, now) ||
+    (await tenantHasPaid(ctx.tenant))
+  )
+    return null;
+  return (
+    <TrialEndedCard
+      endedOn={fmtDate(trial.endsAt)}
+      canExtend
+      canAct={hasRole(ctx, "owner")}
+      cardKey={key}
+    />
   );
 }

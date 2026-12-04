@@ -7,7 +7,7 @@ import {
   planCardLines,
   type PlanCardLine,
 } from "~/components/billing/billingView";
-import { ButtonAnchor, Pill } from "~/components/ui";
+import { Button, ButtonAnchor, Pill } from "~/components/ui";
 import { planName } from "~/lib/planLabel";
 import {
   BILLING_INTERVALS,
@@ -94,7 +94,7 @@ export const PlanCard = ({
   canBuy,
   marketplaceUrl,
   cardCheckout,
-  note,
+  checkoutBlockedReason,
 }: {
   plan: PricedPlan;
   interval: BillingInterval;
@@ -105,11 +105,13 @@ export const PlanCard = ({
   marketplaceUrl: string | null;
   /** Whether card checkout through Polar is offered. */
   cardCheckout: boolean;
-  note?: string;
+  checkoutBlockedReason?: string;
 }) => {
   const headingId = `plan-${plan}`;
   const name = planName(plan);
   const showActions = canBuy && status === "available";
+  const showBlocked = showActions && Boolean(checkoutBlockedReason);
+  const showCardCheckout = cardCheckout && !showBlocked;
   return (
     <section
       aria-labelledby={headingId}
@@ -142,36 +144,50 @@ export const PlanCard = ({
         ))}
       </ul>
 
-      {showActions && (marketplaceUrl ?? cardCheckout) && (
-        <div className="mt-6 flex flex-col gap-2.5">
-          {marketplaceUrl && (
-            <ButtonAnchor
-              href={marketplaceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant={cardCheckout ? "secondary" : "primary"}
-              className="w-full text-center"
-            >
-              Buy on Microsoft Marketplace
-              <span className="sr-only">: {name} plan, opens in a new tab</span>
-            </ButtonAnchor>
-          )}
-          {cardCheckout && (
-            <BillingRedirectButton
-              target={{ kind: "checkout", plan, interval }}
-              label="Pay by card"
-              srDetail={`${name} plan`}
-            />
-          )}
-        </div>
-      )}
-      {showActions && !marketplaceUrl && !cardCheckout && (
+      {showActions &&
+        (marketplaceUrl !== null || showCardCheckout || showBlocked) && (
+          <div className="mt-6 flex flex-col gap-2.5">
+            {marketplaceUrl && (
+              <ButtonAnchor
+                href={marketplaceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant={showCardCheckout ? "secondary" : "primary"}
+                className="w-full text-center"
+              >
+                Buy on Microsoft Marketplace
+                <span className="sr-only">
+                  : {name} plan, opens in a new tab
+                </span>
+              </ButtonAnchor>
+            )}
+            {showCardCheckout && (
+              <BillingRedirectButton
+                target={{ kind: "checkout", plan, interval }}
+                label="Pay by card"
+                srDetail={`${name} plan`}
+              />
+            )}
+            {showBlocked && (
+              <>
+                {(!marketplaceUrl || cardCheckout) && (
+                  <Button variant="secondary" disabled>
+                    Card checkout unavailable
+                  </Button>
+                )}
+                <p className="text-ink-soft text-[13px] text-pretty">
+                  {checkoutBlockedReason}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+      {showActions && !marketplaceUrl && !cardCheckout && !showBlocked && (
         <p className="text-ink-soft mt-6 text-sm">
           Buying is not open yet. Nothing changes for your workspace until it
           is.
         </p>
       )}
-      {note && <p className="text-ink-soft mt-4 text-xs">{note}</p>}
     </section>
   );
 };

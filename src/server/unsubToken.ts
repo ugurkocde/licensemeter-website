@@ -25,10 +25,10 @@ export const verifyUnsubToken = (
 };
 
 /** Scheduled email a membership can opt out of. */
-export type UnsubJob = "digest" | "report";
+export type UnsubJob = "digest" | "report" | "renewal" | "trial";
 
 export const isUnsubJob = (v: unknown): v is UnsubJob =>
-  v === "digest" || v === "report";
+  v === "digest" || v === "report" || v === "renewal" || v === "trial";
 
 /**
  * Membership-scoped token for the digest and report emails: HMAC over
@@ -36,7 +36,7 @@ export const isUnsubJob = (v: unknown): v is UnsubJob =>
  * message space disjoint from the email tokens above (an email always
  * contains "@", a membership id never does), so neither kind can stand in
  * for the other, and the job is signed so a digest link cannot switch off
- * the report.
+ * the report or the renewal reminders.
  */
 export const makeMembershipUnsubToken = (
   membershipId: string,
@@ -84,6 +84,47 @@ export const verifySharedUnsubToken = (
   secret: string,
 ): boolean => {
   const expected = Buffer.from(makeSharedUnsubToken(tenantId, job, secret));
+  const given = Buffer.from(token);
+  return expected.length === given.length && timingSafeEqual(expected, given);
+};
+
+/**
+ * Report recipients (people outside the workspace, such as finance) have no
+ * membership and no shared-address row, so their links get a token domain of
+ * their own: a separately derived key (its own HKDF context) over
+ * "recipient:<id>:<kind>". A recipient link can therefore never verify as a
+ * membership, shared-address or welcome-email link, and none of those can
+ * stand in for a recipient link. The unsubscribe route only ever lets this
+ * token set unsubscribed_at on that one report_recipients row.
+ */
+const recipientKey = (secret: string): Buffer =>
+  Buffer.from(
+    hkdfSync("sha256", secret, "licensemeter-unsub", "report-recipient-v1", 32),
+  );
+
+export type RecipientUnsubKind = "finance" | "client";
+
+export const isRecipientUnsubKind = (v: unknown): v is RecipientUnsubKind =>
+  v === "finance" || v === "client";
+
+export const makeRecipientUnsubToken = (
+  recipientId: string,
+  kind: RecipientUnsubKind,
+  secret: string,
+): string =>
+  createHmac("sha256", recipientKey(secret))
+    .update(`recipient:${recipientId.trim().toLowerCase()}:${kind}`)
+    .digest("base64url");
+
+export const verifyRecipientUnsubToken = (
+  recipientId: string,
+  kind: RecipientUnsubKind,
+  token: string,
+  secret: string,
+): boolean => {
+  const expected = Buffer.from(
+    makeRecipientUnsubToken(recipientId, kind, secret),
+  );
   const given = Buffer.from(token);
   return expected.length === given.length && timingSafeEqual(expected, given);
 };

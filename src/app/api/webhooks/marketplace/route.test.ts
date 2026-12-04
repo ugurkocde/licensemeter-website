@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as EntitlementWrites from "~/server/billing/entitlementWrites";
+import type * as Marketplace from "~/server/billing/marketplace";
+
 let enabled = true;
 vi.mock("~/env", () => ({
   env: {
@@ -14,12 +17,20 @@ vi.mock("~/env", () => ({
 
 /** Any use of the database binding counts as a touch. */
 let dbTouches = 0;
+let linkedOwner: { tenantId: string } | { mspAccountId: string } | null = null;
 vi.mock("~/server/db", () => ({
   db: new Proxy(
     {},
     {
-      get: () => {
+      get: (_target, method) => {
         dbTouches += 1;
+        if (method === "select" && linkedOwner) {
+          return () => ({
+            from: () => ({
+              where: () => ({ limit: async () => [linkedOwner] }),
+            }),
+          });
+        }
         throw new Error("the database must not be reached");
       },
     },
@@ -27,11 +38,22 @@ vi.mock("~/server/db", () => ({
 }));
 
 const applyEntitlementEvent = vi.fn();
-vi.mock("~/server/billing/entitlementWrites", () => ({
+vi.mock("~/server/billing/entitlementWrites", async (importOriginal) => ({
+  ...(await importOriginal<typeof EntitlementWrites>()),
   applyEntitlementEvent,
+}));
+vi.mock("~/server/billing/marketplace", async (importOriginal) => ({
+  ...(await importOriginal<typeof Marketplace>()),
+  acknowledgeOperation: vi.fn(),
+  getOperation: vi.fn(),
+  getSubscription: vi.fn(),
+  verifyConfiguredWebhookToken: vi.fn(),
 }));
 vi.mock("~/server/ops", () => ({ notifyOps: vi.fn() }));
 
+const fulfillment = await import("~/server/billing/marketplace");
+const { notifyOps } = await import("~/server/ops");
+const verify = vi.mocked(fulfillment.verifyConfiguredWebhookToken);
 const { POST } = await import("./route");
 
 const fetchMock = vi.fn();
@@ -69,6 +91,14 @@ const FORGED = [
 beforeEach(() => {
   enabled = true;
   dbTouches = 0;
+  linkedOwner = null;
+  verify.mockReset();
+  verify.mockImplementation(async (token) =>
+    (
+      await vi.importActual<typeof fulfillment>("~/server/billing/marketplace")
+    ).verifyConfiguredWebhookToken(token),
+  );
+  vi.mocked(notifyOps).mockClear();
   applyEntitlementEvent.mockReset();
   fetchMock.mockReset();
   // The signing keys cannot be fetched, as in an offline test run.
@@ -128,4 +158,87 @@ describe("POST /api/webhooks/marketplace", () => {
     expect(res.status).toBe(413);
     expect(dbTouches).toBe(0);
   });
+});
+
+describe("Marketplace changes that do not fit their owner", () => {
+  const cases = [
+    {
+      plan: "pro",
+      requested: "msp",
+      action: "ChangePlan",
+      owner: { tenantId: "tenant-1" },
+      status: 200,
+    },
+    {
+      plan: "msp",
+      requested: "pro",
+      action: "ChangePlan",
+      owner: { mspAccountId: "msp-1" },
+      status: 200,
+    },
+    {
+      plan: "pro",
+      requested: "msp",
+      action: "ChangePlan",
+      owner: { tenantId: "tenant-1" },
+      status: 502,
+    },
+    {
+      plan: "pro",
+      requested: "pro",
+      action: "ChangeQuantity",
+      owner: { tenantId: "tenant-1" },
+      status: 200,
+    },
+    {
+      plan: "msp",
+      requested: "msp",
+      action: "Renew",
+      owner: { tenantId: "tenant-1" },
+      status: 200,
+    },
+  ] as const;
+
+  it.each(cases)(
+    "$action from $plan to $requested returns $status",
+    async ({ plan, requested, action, owner, status }) => {
+      const { id, subscriptionId } = JSON.parse(PAYLOAD) as {
+        id: string;
+        subscriptionId: string;
+      };
+      linkedOwner = owner;
+      verify.mockResolvedValue({ ok: true });
+      vi.mocked(fulfillment.getOperation).mockResolvedValue(
+        action === "Renew" ? null : { action, planId: requested, quantity: 3 },
+      );
+      vi.mocked(fulfillment.getSubscription).mockResolvedValue({
+        id: subscriptionId,
+        planId: plan,
+        saasSubscriptionStatus: "Subscribed",
+      });
+      const ack = vi.mocked(fulfillment.acknowledgeOperation);
+      ack.mockReset();
+      if (status === 502) ack.mockRejectedValue(new Error("offline"));
+
+      const res = await POST(
+        request(
+          { authorization: `Bearer ${FORGED}` },
+          JSON.stringify({ id, subscriptionId, action }),
+        ),
+      );
+
+      expect(res.status).toBe(status);
+      if (status === 200)
+        expect(await res.json()).toEqual({ received: true, applied: false });
+      if (action === "Renew") expect(ack).not.toHaveBeenCalled();
+      else
+        expect(ack).toHaveBeenCalledExactlyOnceWith(
+          subscriptionId,
+          id,
+          "Failure",
+        );
+      expect(notifyOps).toHaveBeenCalledOnce();
+      expect(applyEntitlementEvent).not.toHaveBeenCalled();
+    },
+  );
 });

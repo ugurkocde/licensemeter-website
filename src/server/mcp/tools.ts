@@ -13,9 +13,16 @@ import {
 } from "~/server/db/schema";
 import type { Entitlement } from "~/server/entitlement";
 import { historyStartDay } from "~/server/history";
+import { comparableWaste } from "~/server/waste/spend";
+import { loadLicenseSpend } from "~/server/waste/spendStore";
 import { loadWasteHistory } from "~/server/historyStore";
 import type { FindingStatus, WasteRuleId } from "~/server/types";
-import { isShelfwareExempt } from "~/server/waste/engine";
+import {
+  billedSeatsOf,
+  idleSeatsOf,
+  isShelfwareExempt,
+  paidSeatsOf,
+} from "~/server/waste/engine";
 
 /**
  * The read-only tools of the MCP endpoint. Every handler reads the workspace
@@ -78,7 +85,7 @@ const getWasteSummary: Tool = {
     name: "get_waste_summary",
     title: "Waste summary",
     description:
-      "Current monthly license waste of this workspace: the total, the split by category, the number of open findings, the currency and when data was last synced. Matches the Overview page.",
+      "Current purchased-seat spend and monthly license waste across providers. by_category contains raw finding impact; add cap_adjustment to uncapped_monthly_waste to get monthly_waste. Includes open findings, currency and data freshness.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -93,7 +100,7 @@ const getWasteSummary: Tool = {
     // Imports never get syncRuns rows; their freshness is the import time.
     const isImported = !ctx.tenant.consentedAt && !ctx.tenant.isDemo;
 
-    const [ruleAgg, lastRun, importedUser] = await Promise.all([
+    const [ruleAgg, lastRun, importedUser, { spend }] = await Promise.all([
       db
         .select({
           rule: findings.rule,
@@ -120,9 +127,14 @@ const getWasteSummary: Tool = {
             columns: { syncedAt: true },
           })
         : Promise.resolve(undefined),
+      loadLicenseSpend(tenantId),
     ]);
 
-    const monthlyWasteCents = ruleAgg.reduce((sum, r) => sum + r.cents, 0);
+    const uncappedWasteCents = ruleAgg.reduce((sum, r) => sum + r.cents, 0);
+    const monthlyWasteCents = comparableWaste(
+      uncappedWasteCents,
+      spend.totalCents,
+    );
     const lastSync = isImported
       ? (importedUser?.syncedAt ?? null)
       : (lastRun?.finishedAt ?? null);
@@ -131,7 +143,10 @@ const getWasteSummary: Tool = {
       ok: true,
       data: {
         currency: ctx.tenant.currency,
+        monthly_spend: amount(spend.totalCents),
         monthly_waste: amount(monthlyWasteCents),
+        uncapped_monthly_waste: amount(uncappedWasteCents),
+        cap_adjustment: amount(monthlyWasteCents - uncappedWasteCents),
         annualized_waste: amount(monthlyWasteCents * 12),
         open_findings: ruleAgg.reduce((sum, r) => sum + r.count, 0),
         by_category: [...ruleAgg]
@@ -270,6 +285,9 @@ const listFindings: Tool = {
             monthly_amount: amount(f.monthlyImpactCents),
             affected_count: affectedCount(f),
             status: f.status,
+            ...(f.status === "resolved"
+              ? { resolution_reason: f.resolutionReason }
+              : {}),
             first_seen: f.firstSeenAt.toISOString().slice(0, 10),
             last_seen: f.lastSeenAt.toISOString().slice(0, 10),
             ...(includeUsers && !aggregate && typeof upn === "string"
@@ -394,11 +412,11 @@ const listLicenses: Tool = {
     // The same exemption as Overview and the CSV export: free, viral and
     // capacity sentinel SKUs are not part of the inventory.
     const rows = skus
-      .filter((s) => !isShelfwareExempt(s.skuPartNumber, s.prepaidEnabled))
+      .filter((s) => !isShelfwareExempt(s.skuPartNumber, s.skuId))
       .map((s) => {
         const price = priceBySku.get(s.skuId) ?? 0;
-        // Over-assigned SKUs have no spare seats; clamp to 0 like the table.
-        const unused = Math.max(0, s.prepaidEnabled - s.consumedUnits);
+        // Paid seats only; over-assigned SKUs clamp to 0 like the table.
+        const unused = idleSeatsOf(s);
         return { sku: s, price, unused, unusedCents: unused * price };
       })
       .sort(
@@ -419,11 +437,11 @@ const listLicenses: Tool = {
         licenses: rows.map(({ sku, price, unused, unusedCents }) => ({
           name: sku.displayName ?? sku.skuPartNumber,
           part_number: sku.skuPartNumber,
-          purchased: sku.prepaidEnabled,
+          purchased: paidSeatsOf(sku),
           assigned: sku.consumedUnits,
           unused,
           monthly_price: amount(price),
-          monthly_spend: amount(sku.consumedUnits * price),
+          monthly_spend: amount(billedSeatsOf(sku) * price),
           monthly_cost_of_unused: amount(unusedCents),
         })),
       },

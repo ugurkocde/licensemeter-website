@@ -44,7 +44,7 @@ export const WASTE_EXPLAINERS: WasteExplainer[] = [
     name: "Disabled account still licensed",
     metaTitle: "Disabled Microsoft 365 accounts that still hold licenses",
     metaDescription:
-      "Why disabled Entra ID accounts keep their Microsoft 365 licenses after offboarding, how to find them with Get-MgUser, and how LicenseMeter flags and prices every one automatically.",
+      "Why disabled Entra ID accounts keep Microsoft 365 licenses, how to find them with Get-MgUser, and how LicenseMeter flags and prices them.",
     h1: "Disabled accounts that still hold Microsoft 365 licenses",
     intro:
       "The classic offboarding leak: someone leaves, IT disables the Entra ID account, and the Microsoft 365 licenses stay assigned. The person can no longer sign in, but the seat keeps billing every month until someone notices.",
@@ -95,7 +95,7 @@ Get-MgUser @p | Select-Object DisplayName, UserPrincipalName`,
     name: "Licensed but never active",
     metaTitle: "Microsoft 365 licenses assigned to users who were never active",
     metaDescription:
-      "How Microsoft 365 seats end up licensed but never used, how to spot empty signInActivity with Graph PowerShell, and how LicenseMeter flags never-active users after a 30-day grace period.",
+      "How Microsoft 365 seats go unused, how to spot empty signInActivity, and how LicenseMeter flags never-active users after a 30-day grace period.",
     h1: "Licensed users who were never active",
     intro:
       "A seat that never started: the license was assigned, the invoice arrived, and the user never signed in and never touched a workload. These accounts look perfectly healthy in the admin center because there is nothing wrong with them, except that nobody is behind them.",
@@ -144,7 +144,7 @@ Get-MgUser -All -Property 'displayName,userPrincipalName,createdDateTime,signInA
     name: "Inactive seat",
     metaTitle: "Inactive Microsoft 365 users who still hold licenses",
     metaDescription:
-      "How to find Microsoft 365 users with no sign-in or workload activity for 90+ days using the Graph signInActivity filter, and how LicenseMeter joins sign-ins with usage reports to price every idle seat.",
+      "Find Microsoft 365 users with no sign-in or workload activity for 90+ days. See how LicenseMeter uses sign-ins and usage reports to price idle seats.",
     h1: "Inactive users still holding Microsoft 365 licenses",
     intro:
       "Seats that went quiet: the user was real and active once, then changed roles, went on leave or moved to another tool, and the licensed account stopped signing in to Exchange, OneDrive, SharePoint and Teams. Without a last-activity check across those workloads, the seat looks fine in the admin center.",
@@ -191,44 +191,44 @@ Get-MgUser -All -Filter "signInActivity/lastSignInDateTime le $cutoff" -Property
     name: "Unassigned paid seats",
     metaTitle: "Unassigned Microsoft 365 licenses (shelfware)",
     metaDescription:
-      "How purchased Microsoft 365 seats end up assigned to nobody, how to compare prepaidUnits against consumedUnits with Get-MgSubscribedSku, and how LicenseMeter prices shelfware per SKU.",
-    h1: "Unassigned Microsoft 365 licenses, the shelfware problem",
+      "Compare enabled and assigned Microsoft 365 seats by SKU, review idle accounts, and check which paid licenses you can reassign or remove from billing.",
+    h1: "How to find and reclaim unused Microsoft 365 licenses",
     intro:
-      "Shelfware is waste at the subscription level rather than the user level: seats you purchased that are assigned to nobody at all. No user is involved, so no user-centric report will ever surface it. The gap only shows when purchased and assigned counts are compared per SKU.",
+      "To find unused Microsoft 365 licenses, use Get-MgSubscribedSku to compare prepaidUnits.enabled with consumedUnits for each SKU, then use the related explainers to check licenses still assigned to disabled, inactive, or never-active accounts. Exclude free and trial seats from the paid count. You can reassign available paid seats right away. Check billing terms before reducing your subscription count, and review group assignments and data retention before unassigning a user.",
     summary:
-      "Purchased seats assigned to nobody: prepaid units minus consumed units, per SKU.",
+      "Paid seats without an assignment and how to check whether you can reuse them or reduce your subscription count.",
     what: {
-      heading: "Where shelfware comes from",
+      heading: "Which unused seats can you reclaim?",
       paragraphs: [
-        "Renewals get sized for headroom that never materializes, a hiring plan slips after the true-up, a project ends and its seats are unassigned but not cancelled, or a bundle purchase brings more seats of a SKU than the team that needed it. The unassigned seats sit on the subscription, invisible in any per-user view, and bill in full.",
-        "The raw purchased-minus-assigned arithmetic is also misleading if taken naively. Microsoft auto-provisions free and viral SKUs into every tenant, such as WINDOWS_STORE with a million prepaid units or FLOW_FREE, and capacity-style allotments of thousands of units are licensing plumbing rather than purchases. A useful shelfware number has to exclude those.",
+        "Subtract consumedUnits from prepaidUnits.enabled per SKU to find spare enabled seats, then exclude free and viral SKUs and subtract enabled trial units before counting paid seats. Licenses still assigned to disabled, inactive, or never-active accounts need a separate account review. See Related waste patterns below for those checks.",
+        "Reassign an available seat now if someone needs it. To lower what you pay, reduce the purchased quantity in the Microsoft 365 admin center. For a Microsoft Customer Agreement (MCA) billing account, recurring billing must be on. You can reduce the quantity within 7 days of purchase or renewal. After that window, the reduction takes effect at the next renewal.",
       ],
     },
     manual: {
       heading: "Detect it manually",
       intro:
-        "Get-MgSubscribedSku returns purchased and assigned counts per SKU; the difference is your unassigned seat count:",
+        "Use Get-MgSubscribedSku to compare enabled and assigned units for each SKU. Add -All to follow all pages. The Purchased column below shows enabled units before you screen for free and trial seats.",
       snippet: `Connect-MgGraph -Scopes 'Organization.Read.All'
 Get-MgSubscribedSku | Select-Object SkuPartNumber,
   @{ n = 'Purchased'; e = { $_.PrepaidUnits.Enabled } },
   ConsumedUnits,
   @{ n = 'Unassigned'; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } }`,
       notes: [
-        "Ignore the free and viral rows before drawing conclusions: WINDOWS_STORE, FLOW_FREE, POWERAPPS_VIRAL, TEAMS_EXPLORATORY and similar SKUs show huge prepaid counts that represent no purchase and carry no cost.",
-        "The output speaks in SKU part numbers, not prices. Turning the unassigned counts into a monthly euro figure means mapping every SKU to your contract price by hand, and repeating that every run.",
+        "Check the four counts in PrepaidUnits. Use Enabled for the active seat count and review Warning, Suspended, and LockedOut separately. Exclude free and viral SKUs such as WINDOWS_STORE, FLOW_FREE, POWERAPPS_VIRAL, and TEAMS_EXPLORATORY. Check the subscription for trial units and exclude them from the paid count.",
+        "Use the related explainers to find licensed accounts that are disabled, inactive, or never active. Before unassigning a seat, check whether it comes from a group and remove any inherited assignment through that group. Confirm mailbox and OneDrive retention needs and whether to convert the mailbox to a shared mailbox first.",
       ],
     },
     automatic: {
       heading: "How LicenseMeter detects it",
       paragraphs: [
-        "The sync reads subscribed SKUs through the read-only LicenseAssignment.Read.All permission and computes prepaidUnits.enabled minus consumedUnits per SKU. Free, viral and capacity-style SKUs are excluded by a curated exemption list plus a 5,000-unit capacity threshold, a guard added after the first live tenant sync showed how much noise Microsoft's auto-provisioned allotments create.",
-        "Because the signal is pure subscription data, shelfware detection works in every tenant: it needs no Entra ID P1 and is unaffected by concealed report names. Findings persist across nightly syncs, so a count that keeps growing is visible as a trend rather than a one-off snapshot.",
+        "LicenseMeter skips SKUs marked free in its catalog. For each remaining SKU, it subtracts enabled trial units from enabled prepaid units, then subtracts assigned units. It flags the SKU when unassigned paid seats remain.",
+        "This check uses subscription inventory and works without Entra ID P1 or identifiable usage reports.",
       ],
     },
     cost: {
       heading: "What it costs",
       paragraphs: [
-        "A shelfware finding is priced as the unassigned seat count times the SKU's monthly price from the per-tenant price book, prefilled with list-price estimates because Microsoft offers no API for your negotiated pricing, and editable to your actual rates.",
+        "LicenseMeter estimates the monthly cost by multiplying unassigned paid seats by the SKU's monthly price. Use your contract rate for a tenant-specific estimate.",
         `In the ${DEMO_FIGURES.users}-person sample tenant, unassigned paid seats waste € ${demoEuros(DEMO_FIGURES.byCategory.shelfware)} a month, the largest single category in the demo workspace.`,
       ],
     },
@@ -239,7 +239,7 @@ Get-MgSubscribedSku | Select-Object SkuPartNumber,
     name: "Copilot seat unused",
     metaTitle: "Unused Microsoft 365 Copilot licenses",
     metaDescription:
-      "How to find assigned Microsoft 365 Copilot seats with no Copilot activity using the Graph usage report, and how LicenseMeter flags Copilot licenses idle for more than 60 days.",
+      "Find Microsoft 365 Copilot seats with no Copilot activity. See how LicenseMeter flags Copilot licenses idle for more than 60 days.",
     h1: "Unused Microsoft 365 Copilot licenses",
     intro:
       "Copilot is one of the most expensive per-seat add-ons in Microsoft 365, and it was often bought in batches for pilots and rollouts. A Copilot seat whose user stopped prompting months ago costs the full add-on price every month, on top of the base license that is actually being used.",
@@ -268,7 +268,7 @@ Invoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath copilot-usage.csv`,
       heading: "How LicenseMeter detects it",
       paragraphs: [
         "The sync reads the Copilot usage report through the read-only Reports.Read.All permission and joins it against license assignments. The rule fires for any user holding the Copilot SKU whose last Copilot activity is more than 60 days old, or who never used Copilot at all.",
-        "If the tenant conceals report names, the per-user join is impossible, so the engine degrades to an aggregate finding instead: how many of the tenant's Copilot seats show no usage, priced as that count times the Copilot seat price. The settings page explains how to enable identifiable report names to get back to per-user findings.",
+        "If the tenant conceals report names, LicenseMeter reports the total number of Copilot seats with no usage. It prices only the portion that could not already be counted in per-user findings. The settings page explains how to enable identifiable report names to get back to per-user findings.",
       ],
     },
     cost: {
@@ -285,7 +285,7 @@ Invoke-MgGraphRequest -Method GET -Uri $uri -OutputFilePath copilot-usage.csv`,
     name: "Licensed guest account",
     metaTitle: "Guest accounts holding paid Microsoft 365 licenses",
     metaDescription:
-      "Why external guest accounts sometimes end up with paid Microsoft 365 licenses, how to list them with a Get-MgUser advanced query, and how LicenseMeter flags every licensed guest.",
+      "Why guest accounts end up with paid Microsoft 365 licenses, how to list them with Get-MgUser, and how LicenseMeter flags licensed guests.",
     h1: "Guest accounts holding paid Microsoft 365 licenses",
     intro:
       "Guest accounts exist so external people can collaborate in Teams and SharePoint without a seat in your tenant. When a guest ends up holding a paid license anyway, you are paying for an external user who usually should not consume one, and often for a collaboration that ended long ago.",

@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -24,9 +25,18 @@ import type {
   EntitlementSource,
   EntitlementStatus,
   FindingStatus,
+  ResolutionReason,
+  SavingsReason,
   JoinRequestStatus,
   MembershipRole,
+  ReclaimActionStatus,
+  ReclaimBatchStatus,
+  ReclaimLicense,
+  RemovedLicense,
   RemediationStatus,
+  RenewalTerm,
+  ReportRecipientKind,
+  ShareLinkMode,
   PaidPlan,
   PlanInterval,
   SaasProvider,
@@ -36,6 +46,7 @@ import type {
   UserLicense,
   WasteRuleId,
   WorkloadActivity,
+  ActivitySignal,
 } from "~/server/types";
 
 /** Historical MSP billing records retained for database compatibility. Unused by the free service. */
@@ -141,6 +152,14 @@ export const tenants = pgTable(
     /** Per-workspace inactivity threshold for the inactive-users rule. */
     inactiveDays: integer("inactive_days").notNull().default(90),
     /**
+     * Admin globs (`*` wildcard, matched against UPN or display name) for
+     * accounts kept out of per-user findings, such as service or room accounts.
+     */
+    findingExclusions: text("finding_exclusions")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /**
      * Deprecated compatibility field. New code reads vendorRenewals. Keep for
      * one deploy after the multi-vendor cutover, then drop in a contract
      * migration once no running application version selects it.
@@ -150,11 +169,28 @@ export const tenants = pgTable(
     leakAlerts: boolean("leak_alerts").notNull().default(true),
     /** Monthly PDF waste report to owners/admins (QBR deliverable). */
     monthlyReport: boolean("monthly_report").notNull().default(false),
+    /**
+     * Workspace switch for renewal reminders. Which SKUs a reminder may cover
+     * is decided per SKU by renewalSkuTerms (see renewalAlertsApply).
+     */
+    renewalAlerts: boolean("renewal_alerts").notNull().default(true),
+    /**
+     * When the weekly digest announced the reverse trial to this workspace.
+     * The announcement goes out once; null until then.
+     */
+    trialAnnouncedAt: timestamp("trial_announced_at", { withTimezone: true }),
+    /**
+     * Headroom kept on top of active seats when the renewal savings plan
+     * recommends a seat count, in percent.
+     */
+    renewalBufferPct: integer("renewal_buffer_pct").notNull().default(5),
     /** Signal quality from the last sync; lets price edits re-run analysis offline. */
-    activitySignal: text("activity_signal").$type<"full" | "none">(),
+    activitySignal: text("activity_signal").$type<ActivitySignal>(),
     copilotSignal: text("copilot_signal").$type<
       "per-user" | "aggregate" | "none"
     >(),
+    /** A fetch failed or a previously populated report had no usable rows. */
+    usageReportUnavailable: boolean("usage_report_unavailable"),
     usageAggregate: jsonb("usage_aggregate").$type<AggregateUsage>(),
     copilotAggregate: jsonb("copilot_aggregate").$type<AggregateUsage>(),
     isDemo: boolean("is_demo").notNull().default(false),
@@ -216,6 +252,10 @@ export const tenants = pgTable(
       sql`${t.currency} in ('EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD', 'DKK', 'NOK', 'SEK', 'PLN', 'CZK')`,
     ),
     check("tenants_currency_rate_positive", sql`${t.currencyRatePpm} > 0`),
+    check(
+      "tenants_renewal_buffer_pct_range",
+      sql`${t.renewalBufferPct} between 0 and 50`,
+    ),
     check(
       "tenants_domain_join_mode_check",
       sql`${t.domainJoinMode} in ('off', 'approval', 'auto')`,
@@ -334,26 +374,207 @@ export const meteringConnections = pgTable(
   ],
 ).enableRLS();
 
-export const meteringConsentStates = pgTable(
-  "metering_consent_states",
+export const meteringConsentStates = pgTable("metering_consent_states", {
+  state: uuid("state").primaryKey(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id")
+    .notNull()
+    .references(() => meteringConnections.id, { onDelete: "cascade" }),
+  oid: text("oid").notNull(),
+  tid: text("tid").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}).enableRLS();
+
+/**
+ * Separate opt-in write access for one-click reclaim (Pro). The base Microsoft
+ * connector stays read-only; only this app holds the license write permission.
+ *
+ *  - mode='managed': admin consent to LicenseMeter's reclaim app
+ *    (RECLAIM_CLIENT_ID). No credential is stored.
+ *  - mode='byo': the customer's own Entra app with only the license write
+ *    permission. The client secret or certificate private key is stored
+ *    AES-256-GCM encrypted, like the BYO connector credential.
+ *
+ * consentedAt is set only after a token for this tenant proved the permission.
+ */
+export const reclaimConnections = pgTable(
+  "reclaim_connections",
   {
-    state: uuid("state").primaryKey(),
     tenantId: uuid("tenant_id")
-      .notNull()
+      .primaryKey()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    connectionId: uuid("connection_id")
-      .notNull()
-      .references(() => meteringConnections.id, { onDelete: "cascade" }),
-    oid: text("oid").notNull(),
+    /** Changes on every reconnect, so an old consent callback cannot bind. */
+    id: uuid("id").notNull().defaultRandom().unique(),
+    mode: text("mode").$type<"managed" | "byo">().notNull(),
     tid: text("tid").notNull(),
+    appClientId: text("app_client_id"),
+    credType: text("cred_type").$type<"secret" | "cert">(),
+    secretEnc: text("secret_enc"),
+    certThumbprint: text("cert_thumbprint"),
+    secretExpiresAt: timestamp("secret_expires_at", { withTimezone: true }),
+    /** Who must sign off a reclaim request before it runs. */
+    approvalMode: text("approval_mode")
+      .$type<"two_person" | "single_admin">()
+      .notNull()
+      .default("two_person"),
+    consentedAt: timestamp("consented_at", { withTimezone: true }),
+    lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+    lastVerifyError: text("last_verify_error"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
-    // Cover both cascade foreign keys, as db-audit-posture.sql requires.
-    index("metering_consent_states_tenant_idx").on(t.tenantId),
-    index("metering_consent_states_connection_idx").on(t.connectionId),
+    check(
+      "reclaim_connections_mode_check",
+      sql`${t.mode} in ('managed', 'byo')`,
+    ),
+    check(
+      "reclaim_connections_approval_mode_check",
+      sql`${t.approvalMode} in ('two_person', 'single_admin')`,
+    ),
+    check(
+      "reclaim_connections_mode_columns_check",
+      sql`(${t.mode} = 'byo' and ${t.appClientId} is not null and ${t.credType} is not null and ${t.secretEnc} is not null) or (${t.mode} = 'managed' and ${t.appClientId} is null and ${t.credType} is null and ${t.secretEnc} is null and ${t.certThumbprint} is null)`,
+    ),
+  ],
+).enableRLS();
+
+export const reclaimConsentStates = pgTable("reclaim_consent_states", {
+  state: uuid("state").primaryKey(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id")
+    .notNull()
+    .references(() => reclaimConnections.id, { onDelete: "cascade" }),
+  oid: text("oid").notNull(),
+  tid: text("tid").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}).enableRLS();
+
+/**
+ * One reclaim request: a set of users whose directly assigned licenses an
+ * admin asked to remove. It stores no names or free text. Under 'two_person' a different admin or owner must
+ * approve it; the check below makes that a database rule, not only an app
+ * rule. The execution and undo columns of reclaim_actions are filled by the
+ * removal and undo steps.
+ */
+export const reclaimBatches = pgTable(
+  "reclaim_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    status: text("status")
+      .$type<ReclaimBatchStatus>()
+      .notNull()
+      .default("pending_approval"),
+    /** The rule in force when the request was made; later changes do not apply. */
+    approvalMode: text("approval_mode")
+      .$type<"two_person" | "single_admin">()
+      .notNull(),
+    /**
+     * Entra object ids of the members who asked and decided; names are
+     * looked up from the member list when shown, never stored here.
+     * A cancellation by the system (expiry, disconnect) has no decider.
+     */
+    requestedByOid: text("requested_by_oid").notNull(),
+    decidedByOid: text("decided_by_oid"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    seats: integer("seats").notNull(),
+    monthlyCents: integer("monthly_cents").notNull(),
+    currency: text("currency").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("reclaim_batches_tenant_idx").on(t.tenantId, t.createdAt),
+    check(
+      "reclaim_batches_status_check",
+      sql`${t.status} in ('pending_approval', 'approved', 'rejected', 'cancelled', 'running', 'done')`,
+    ),
+    check(
+      "reclaim_batches_approval_mode_check",
+      sql`${t.approvalMode} in ('two_person', 'single_admin')`,
+    ),
+    check("reclaim_batches_seats_positive", sql`${t.seats} > 0`),
+    check("reclaim_batches_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
+    // Anything past approval names who approved it; under two_person that is
+    // never the requester.
+    check(
+      "reclaim_batches_approver_check",
+      sql`${t.status} in ('pending_approval', 'rejected', 'cancelled') or (${t.decidedByOid} is not null and (${t.approvalMode} = 'single_admin' or ${t.decidedByOid} <> ${t.requestedByOid}))`,
+    ),
+  ],
+).enableRLS();
+
+/** One user in a reclaim request, and what happened to their licenses. */
+export const reclaimActions = pgTable(
+  "reclaim_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => reclaimBatches.id, { onDelete: "cascade" }),
+    findingId: uuid("finding_id").references(() => findings.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * The user's Entra object id, the only identity stored: the name is
+     * looked up from the synced directory when shown. Retention replaces it
+     * with a one-way hash once the action is settled and its undo window
+     * has closed.
+     */
+    graphUserId: text("graph_user_id").notNull(),
+    /** The directly assigned licenses to remove, priced when requested. */
+    licenses: jsonb("licenses").$type<ReclaimLicense[]>().notNull(),
+    monthlyCents: integer("monthly_cents").notNull(),
+    status: text("status")
+      .$type<ReclaimActionStatus>()
+      .notNull()
+      .default("queued"),
+    /** Short, redacted reason for a skip or failure; never a raw Graph body. */
+    error: text("error"),
+    /** What Microsoft had right before removal, so undo restores it exactly. */
+    removed: jsonb("removed").$type<RemovedLicense[]>(),
+    ledgerEntryIds: uuid("ledger_entry_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    undoUntil: timestamp("undo_until", { withTimezone: true }),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    undoneByOid: text("undone_by_oid"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("reclaim_actions_batch_idx").on(t.batchId),
+    index("reclaim_actions_tenant_status_idx").on(t.tenantId, t.status),
+    // A user is in at most one open request at a time.
+    uniqueIndex("reclaim_actions_open_user_idx")
+      .on(t.tenantId, t.graphUserId)
+      .where(sql`${t.status} in ('queued', 'removing', 'restoring')`),
+    check(
+      "reclaim_actions_status_check",
+      sql`${t.status} in ('queued', 'removing', 'removed', 'failed', 'skipped', 'cancelled', 'restoring', 'restored', 'restore_failed')`,
+    ),
+    check("reclaim_actions_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
   ],
 ).enableRLS();
 
@@ -379,6 +600,10 @@ export const memberships = pgTable(
      */
     digestOptOut: boolean("digest_opt_out").notNull().default(false),
     reportOptOut: boolean("report_opt_out").notNull().default(false),
+    /** Personal opt-out for the 90, 60 and 30 day renewal reminders. */
+    renewalOptOut: boolean("renewal_opt_out").notNull().default(false),
+    /** Personal opt-out for the reverse trial emails (start, ending, ended). */
+    trialOptOut: boolean("trial_opt_out").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -434,8 +659,6 @@ export const joinRequests = pgTable(
       .where(sql`${t.oid} is not null`),
     index("join_requests_tenant_status_idx").on(t.tenantId, t.status),
     index("join_requests_oid_idx").on(t.oid),
-    // Covers the decided-by foreign key, as db-audit-posture.sql requires.
-    index("join_requests_decided_by_idx").on(t.decidedByMembershipId),
     check(
       "join_requests_status_check",
       sql`${t.status} in ('pending', 'approved', 'declined')`,
@@ -451,10 +674,11 @@ export const joinRequests = pgTable(
 export const consentStates = pgTable(
   "consent_states",
   {
+    kind: text("kind").$type<"self" | "handoff">().notNull().default("self"),
     state: text("state").primaryKey(),
     /** Entra object id of the initiator. */
     oid: text("oid"),
-    /** Initiator's Entra home tenant; not read on callback. */
+    /** Initiator's Entra home tenant; required for approval handoffs. */
     tid: text("tid"),
     /** Workspace the consent was started from; checked on callback. */
     tenantId: uuid("tenant_id").references(() => tenants.id, {
@@ -468,8 +692,7 @@ export const consentStates = pgTable(
     usedAt: timestamp("used_at", { withTimezone: true }),
   },
   (t) => [
-    // Covers the cascade foreign key, as db-audit-posture.sql requires.
-    index("consent_states_tenant_idx").on(t.tenantId),
+    check("consent_states_kind_check", sql`${t.kind} in ('self', 'handoff')`),
   ],
 );
 
@@ -487,6 +710,10 @@ export const tenantSkus = pgTable(
     prepaidSuspended: integer("prepaid_suspended").notNull().default(0),
     prepaidWarning: integer("prepaid_warning").notNull().default(0),
     consumedUnits: integer("consumed_units").notNull().default(0),
+    /** Enabled trial seats (from /directory/subscriptions) inside prepaidEnabled. */
+    trialUnits: integer("trial_units").notNull().default(0),
+    /** Renewal of the paid seats, or the trial end for a SKU only on trial. */
+    nextLifecycleAt: timestamp("next_lifecycle_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -503,6 +730,15 @@ export const tenantUsers = pgTable(
       .references(() => tenants.id, { onDelete: "cascade" }),
     graphId: text("graph_id").notNull(),
     upn: text("upn").notNull(),
+    /**
+     * Primary mail and smtp proxy addresses besides the UPN, lowercased, so
+     * connector seats on an alias correlate in every analysis, not only in
+     * the sync that pulled them. Empty for CSV-imported directories.
+     */
+    mailAliases: text("mail_aliases")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     displayName: text("display_name"),
     accountEnabled: boolean("account_enabled").notNull().default(true),
     userType: text("user_type"),
@@ -591,6 +827,7 @@ export const findings = pgTable(
       .notNull()
       .defaultNow(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolutionReason: text("resolution_reason").$type<ResolutionReason>(),
   },
   (t) => [
     uniqueIndex("findings_tenant_dedupe_idx").on(t.tenantId, t.dedupeKey),
@@ -602,6 +839,11 @@ export const findings = pgTable(
     index("findings_assignee_idx").on(t.assigneeMembershipId),
     // Backs the user-detail page, which lists findings for one user.
     index("findings_tenant_user_idx").on(t.tenantId, t.graphUserId),
+    index("findings_tenant_resolved_at_idx").on(t.tenantId, t.resolvedAt),
+    check(
+      "findings_resolution_reason_check",
+      sql`${t.resolutionReason} in ('license_removed', 'seats_reduced', 'excluded', 'threshold_changed', 'activity_resumed', 'seats_assigned', 'source_removed', 'price_changed', 'other')`,
+    ),
     check("findings_monthly_impact_nonneg", sql`${t.monthlyImpactCents} >= 0`),
     check(
       "findings_remediation_status_check",
@@ -609,6 +851,54 @@ export const findings = pgTable(
     ),
   ],
 );
+
+/** Financial history without raw person identifiers, retained for the workspace lifetime. */
+export const savingsLedger = pgTable(
+  "savings_ledger",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    findingId: uuid("finding_id").references(() => findings.id, {
+      onDelete: "set null",
+    }),
+    rule: text("rule").$type<WasteRuleId>().notNull(),
+    vendor: text("vendor").notNull(),
+    skuId: text("sku_id"),
+    product: text("product"),
+    seats: integer("seats").notNull(),
+    subjectKey: text("subject_key"),
+    replacesEntryId: uuid("replaces_entry_id"),
+    reason: text("reason").$type<SavingsReason>().notNull(),
+    monthlyCents: integer("monthly_cents").notNull(),
+    currency: text("currency").notNull(),
+    realizedAt: timestamp("realized_at", { withTimezone: true }).notNull(),
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.replacesEntryId],
+      foreignColumns: [t.id],
+      name: "savings_ledger_replaces_entry_id_savings_ledger_id_fk",
+    }).onDelete("set null"),
+    index("savings_ledger_tenant_realized_idx").on(t.tenantId, t.realizedAt),
+    index("savings_ledger_finding_idx").on(t.findingId),
+    check("savings_ledger_seats_positive", sql`${t.seats} > 0`),
+    check("savings_ledger_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
+    check(
+      "savings_ledger_reason_check",
+      sql`${t.reason} in ('license_removed', 'seats_reduced')`,
+    ),
+    check(
+      "savings_ledger_reversal_check",
+      sql`${t.reversedAt} >= ${t.realizedAt}`,
+    ),
+  ],
+).enableRLS();
 
 /** Contract and notice-period calendar across Microsoft and SaaS vendors. */
 export const vendorRenewals = pgTable(
@@ -628,6 +918,16 @@ export const vendorRenewals = pgTable(
       { onDelete: "set null" },
     ),
     notes: text("notes"),
+    /**
+     * Microsoft SKUs this contract covers. The renewal savings plan shows them
+     * under the contract instead of as separate subscription rows.
+     */
+    skuIds: text("sku_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Seat count the admin plans to renew at; overrides the recommendation. */
+    targetSeats: integer("target_seats"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -646,8 +946,41 @@ export const vendorRenewals = pgTable(
       "vendor_renewals_annual_value_nonneg",
       sql`${t.annualValueCents} >= 0`,
     ),
+    check(
+      "vendor_renewals_target_seats_nonneg",
+      sql`${t.targetSeats} is null or ${t.targetSeats} >= 0`,
+    ),
   ],
 );
+
+/**
+ * Billing term per Microsoft SKU, as the admin set it. No row means an annual
+ * or multi-year term, which renewal reminders cover by default. A monthly
+ * (NCE) term renews every month, so reminders cover it only when
+ * monthlyAlerts is on. renewalAlertsApply in src/lib/renewalTerm.ts is the
+ * one rule every reader uses.
+ */
+export const renewalSkuTerms = pgTable(
+  "renewal_sku_terms",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    skuId: text("sku_id").notNull(),
+    term: text("term").$type<RenewalTerm>().notNull(),
+    monthlyAlerts: boolean("monthly_alerts").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.skuId] }),
+    check(
+      "renewal_sku_terms_term_check",
+      sql`${t.term} in ('annual', 'monthly')`,
+    ),
+  ],
+).enableRLS();
 
 export const syncRuns = pgTable(
   "sync_runs",
@@ -744,6 +1077,7 @@ export const saasSeats = pgTable(
     status: text("status").notNull().default("active"),
     products: jsonb("products").$type<string[]>().notNull().default([]),
     lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }),
     syncedAt: timestamp("synced_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -830,6 +1164,8 @@ export const seenSignins = pgTable("seen_signins", {
     .notNull()
     .defaultNow(),
   signinCount: integer("signin_count").notNull().default(1),
+  /** Public page the first sign-in started from (validateSignupSource). */
+  signupSource: text("signup_source"),
 });
 
 /** Launch-update / security-one-pager requests from the landing page. */
@@ -964,7 +1300,61 @@ export const entitlements = pgTable(
   ],
 ).enableRLS();
 
+/** Hosted Polar checkout sessions reusable by the same billing owner. */
+export const pendingCheckouts = pgTable(
+  "pending_checkouts",
+  {
+    ownerRef: text("owner_ref").notNull(),
+    plan: text("plan").$type<PaidPlan>().notNull(),
+    interval: text("interval").$type<PlanInterval>().notNull(),
+    providerCheckoutId: text("provider_checkout_id").notNull(),
+    url: text("url").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerRef, t.plan, t.interval] })],
+).enableRLS();
+
 export type EntitlementRow = typeof entitlements.$inferSelect;
+
+/**
+ * The reverse trial: 14 days of Pro without a card, one per Microsoft Entra
+ * tenant (src/server/trial.ts). Keyed by an HMAC of the tenant ID, with no
+ * link to a workspace row, so deleting and recreating a workspace does not
+ * start a second trial. Read by loadEntitlement after any paid plan, which
+ * always wins; billing reconciliation never touches it.
+ */
+export const workspaceTrials = pgTable(
+  "workspace_trials",
+  {
+    tenantHash: text("tenant_hash").primaryKey(),
+    /** first_sync: a new workspace's first successful sync; sign_in: an existing one's next owner or admin sign-in. */
+    source: text("source").$type<"first_sync" | "sign_in">().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Set by the one self-service extension. */
+    extendedAt: timestamp("extended_at", { withTimezone: true }),
+    /** Set by "Use Free instead"; the trial then counts as used. */
+    endedEarlyAt: timestamp("ended_early_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "workspace_trials_source_valid",
+      sql`${t.source} in ('first_sync', 'sign_in')`,
+    ),
+    check(
+      "workspace_trials_ends_after_start",
+      sql`${t.endsAt} > ${t.startedAt}`,
+    ),
+  ],
+).enableRLS();
+
+export type WorkspaceTrialRow = typeof workspaceTrials.$inferSelect;
 
 /**
  * Idempotency ledger for payment-provider webhooks. Insert-on-receipt inside
@@ -986,9 +1376,10 @@ export const billingEvents = pgTable(
 ).enableRLS();
 
 /**
- * Online acceptance of the standard data processing agreement (AVV). Every
- * hosted workspace needs one per document version, Free included, because the
- * hosted service is a processor under GDPR Art. 28 for all of them.
+ * Online acceptance of the standard data processing agreement (AVV), one row
+ * per accepted document version. Every hosted workspace can record one, Free
+ * included, because the hosted service is a processor under GDPR Art. 28 for
+ * all of them. An acceptance carries over to later versions.
  */
 export const dpaAcceptances = pgTable(
   "dpa_acceptances",
@@ -1074,6 +1465,15 @@ export const apiTokens = pgTable(
       .defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /**
+     * After this moment the token no longer verifies. The app sets it at
+     * creation (TOKEN_TTL_DAYS); the default gives rows that existed when the
+     * column was added the same lifetime from that moment, not an immediate
+     * expiry.
+     */
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '90 days'`),
   },
   (t) => [
     uniqueIndex("api_tokens_hash_idx").on(t.tokenHash),
@@ -1082,8 +1482,8 @@ export const apiTokens = pgTable(
 ).enableRLS();
 
 /**
- * Delivery ledger for the scheduled emails (weekly digest, monthly report) and
- * the immediate leak alerts. One row per (tenant, job, period, recipient): the
+ * Delivery ledger for the scheduled emails (weekly digest, monthly report,
+ * renewal reminders, executive report to finance) and the immediate leak alerts. One row per (tenant, job, period, recipient): the
  * row is claimed before the send and marked sent afterwards, so a repeated
  * cron run, a scheduler restart or a run cut off by the function time limit
  * never sends the same email twice. Claim rules live in ~/server/emailLedger.
@@ -1095,10 +1495,17 @@ export const emailDeliveries = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    job: text("job").$type<"digest" | "report" | "leak">().notNull(),
+    job: text("job")
+      .$type<
+        "digest" | "report" | "leak" | "renewal" | "exec_report" | "trial"
+      >()
+      .notNull(),
     /**
      * Digest: ISO week in UTC ("2026-W38"). Report: reported month ("2026-08").
      * Leak: ISO timestamp of the alert, so every alert is its own delivery.
+     * Renewal: "<plan item key>:<renewal date>:<threshold days>", so each
+     * renewal gets each of its 90, 60 and 30 day reminders once.
+     * Exec report: reported month ("2026-08"), like the report.
      */
     periodKey: text("period_key").notNull(),
     /** Lowercased email address. */
@@ -1135,7 +1542,7 @@ export const emailDeliveries = pgTable(
     uniqueIndex("email_deliveries_provider_id_idx").on(t.providerId),
     check(
       "email_deliveries_job_check",
-      sql`${t.job} in ('digest', 'report', 'leak')`,
+      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial')`,
     ),
     check(
       "email_deliveries_status_check",
@@ -1199,6 +1606,8 @@ export const notificationAddresses = pgTable("notification_addresses", {
   digest: boolean("digest").notNull().default(true),
   report: boolean("report").notNull().default(true),
   leakAlerts: boolean("leak_alerts").notNull().default(true),
+  /** The 90, 60 and 30 day renewal reminders. */
+  renewalAlerts: boolean("renewal_alerts").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -1226,3 +1635,103 @@ export const sessionRevocations = pgTable("session_revocations", {
 });
 
 export type SessionRevocationRow = typeof sessionRevocations.$inferSelect;
+
+/**
+ * Read-only links to a workspace's executive savings report, for finance and
+ * leadership who have no LicenseMeter account. Only the sha256 of the 256-bit
+ * token is stored; the link is shown once at creation. A live link renders
+ * current data and needs the execReport feature at view time. A snapshot link
+ * carries the report as it was at creation in snapshotPayload, so it keeps
+ * working after a downgrade until it expires or is revoked. The payload is
+ * the executive summary, which holds no user identifiers by construction.
+ */
+export const reportShareLinks = pgTable(
+  "report_share_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    /** First characters of the token, so admins can tell links apart. */
+    tokenPrefix: text("token_prefix").notNull(),
+    label: text("label").notNull(),
+    mode: text("mode").$type<ShareLinkMode>().notNull(),
+    /** Month the link was created in (yyyy-mm); a snapshot's report month. */
+    periodKey: text("period_key").notNull(),
+    snapshotPayload: jsonb("snapshot_payload"),
+    createdByKey: text("created_by_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    viewCount: integer("view_count").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("report_share_links_token_hash_idx").on(t.tokenHash),
+    index("report_share_links_tenant_idx").on(t.tenantId, t.createdAt),
+    check(
+      "report_share_links_mode_check",
+      sql`${t.mode} in ('live', 'snapshot')`,
+    ),
+    // A live link never carries a payload; a snapshot carries one until it
+    // is revoked, when the copy is dropped.
+    check(
+      "report_share_links_payload_check",
+      sql`(${t.mode} = 'live' and ${t.snapshotPayload} is null) or (${t.mode} = 'snapshot' and (${t.snapshotPayload} is not null or ${t.revokedAt} is not null))`,
+    ),
+    check(
+      "report_share_links_expiry_check",
+      sql`${t.expiresAt} > ${t.createdAt}`,
+    ),
+    check("report_share_links_view_count_nonneg", sql`${t.viewCount} >= 0`),
+  ],
+).enableRLS();
+
+export type ReportShareLinkRow = typeof reportShareLinks.$inferSelect;
+
+/**
+ * People outside the workspace who receive a scheduled report by email, at
+ * most five per workspace and kind. An address receives nothing until
+ * somebody reading it confirms the emailed link (only the sha256 of that
+ * token is stored), and its own one-click unsubscribe sets unsubscribedAt.
+ * "finance" gets the monthly executive report; "client" is reserved.
+ */
+export const reportRecipients = pgTable(
+  "report_recipients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ReportRecipientKind>().notNull(),
+    /** Lowercased email address. */
+    email: text("email").notNull(),
+    name: text("name"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifyTokenHash: text("verify_token_hash"),
+    verifyExpiresAt: timestamp("verify_expires_at", { withTimezone: true }),
+    unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("report_recipients_tenant_kind_email_idx").on(
+      t.tenantId,
+      t.kind,
+      t.email,
+    ),
+    check(
+      "report_recipients_kind_check",
+      sql`${t.kind} in ('finance', 'client')`,
+    ),
+  ],
+).enableRLS();
+
+export type ReportRecipientRow = typeof reportRecipients.$inferSelect;

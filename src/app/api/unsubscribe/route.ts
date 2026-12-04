@@ -12,20 +12,32 @@ import {
   tenants,
 } from "~/server/db/schema";
 import {
+  recipientWorkspaceName,
+  unsubscribeRecipient,
+} from "~/server/report/recipients";
+import {
+  isRecipientUnsubKind,
   isUnsubJob,
   verifyMembershipUnsubToken,
+  verifyRecipientUnsubToken,
   verifySharedUnsubToken,
   verifyUnsubToken,
+  type RecipientUnsubKind,
   type UnsubJob,
 } from "~/server/unsubToken";
 
 /**
  * Unsubscribe endpoint. Three link kinds share it:
  *  - ?e=&t=  the welcome email, keyed by address;
- *  - ?m=&j=&t=  the weekly digest and monthly report, keyed by membership and
- *    email type, which sets that person's opt-out for that one workspace;
- *  - ?w=&j=&t=  the same two emails to a workspace's shared notification
- *    address, which has no membership, so the switch sits on the workspace.
+ *  - ?m=&j=&t=  the weekly digest, monthly report and renewal reminders,
+ *    keyed by membership and email type, which sets that person's opt-out
+ *    for that one workspace;
+ *  - ?w=&j=&t=  the same three emails to a workspace's shared notification
+ *    address, which has no membership, so the switch sits on the workspace;
+ *  - ?r=&k=&t=  the monthly executive report to a finance recipient outside
+ *    the workspace, which only ever sets that recipient's unsubscribed_at.
+ *    Its token comes from a key of its own, so none of the other links can
+ *    switch it off and it can switch off none of them.
  * GET only renders a confirm page: mail scanners and link prefetchers
  * (Outlook SafeLinks, Gmail) follow GETs, so the state change happens
  * exclusively on POST. The same POST URL serves RFC 8058 one-click
@@ -60,24 +72,50 @@ const page = (title: string, body: string): Response =>
     ${body}
   </div>
   <p style="font-size:12px;margin:22px 0 0 8px">
-    <a href="/" style="color:#67717e">licensemeter.com</a>
+    <a href="/" rel="noreferrer" style="color:#67717e">licensemeter.com</a>
   </p>
 </div>
 </body>
 </html>`,
-    { headers: { "Content-Type": "text/html; charset=utf-8" } },
+    {
+      // The link carries a token that never expires: keep it out of caches,
+      // indexes and the Referer of the link back to the homepage.
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Content-Security-Policy":
+          "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+      },
+    },
   );
 
 type Parsed =
   | { kind: "email"; email: string }
   | { kind: "membership"; membershipId: string; job: UnsubJob }
-  | { kind: "shared"; tenantId: string; job: UnsubJob };
+  | { kind: "shared"; tenantId: string; job: UnsubJob }
+  | {
+      kind: "recipient";
+      recipientId: string;
+      recipientKind: RecipientUnsubKind;
+    };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const JOB_LABEL: Record<UnsubJob, string> = {
   digest: "weekly digest",
   report: "monthly report",
+  renewal: "renewal reminder",
+  trial: "Pro trial",
+};
+
+/** The same emails as a plural noun, for the page titles. */
+const JOB_TITLE: Record<UnsubJob, string> = {
+  digest: "weekly digest",
+  report: "monthly report",
+  renewal: "renewal reminders",
+  trial: "Pro trial emails",
 };
 
 const parse = (req: NextRequest): Parsed | null => {
@@ -92,10 +130,23 @@ const parse = (req: NextRequest): Parsed | null => {
       return null;
     return { kind: "membership", membershipId: m.toLowerCase(), job: j };
   }
+  const r = sp.get("r");
+  if (r !== null) {
+    const k = sp.get("k");
+    if (!UUID.test(r) || !isRecipientUnsubKind(k)) return null;
+    if (!verifyRecipientUnsubToken(r, k, sp.get("t") ?? "", env.AUTH_SECRET))
+      return null;
+    return {
+      kind: "recipient",
+      recipientId: r.toLowerCase(),
+      recipientKind: k,
+    };
+  }
   const w = sp.get("w");
   if (w !== null) {
     const j = sp.get("j");
-    if (!UUID.test(w) || !isUnsubJob(j)) return null;
+    // Trial emails go to owners and admins only, never a shared address.
+    if (!UUID.test(w) || !isUnsubJob(j) || j === "trial") return null;
     if (!verifySharedUnsubToken(w, j, sp.get("t") ?? "", env.AUTH_SECRET))
       return null;
     return { kind: "shared", tenantId: w.toLowerCase(), job: j };
@@ -154,10 +205,22 @@ const unsubscribeForm = `<form method="post" style="margin-top:20px">
 export const GET = async (req: NextRequest): Promise<Response> => {
   const parsed = parse(req);
   if (!parsed) return invalid();
+  if (parsed.kind === "recipient") {
+    const workspace = await recipientWorkspaceName(parsed.recipientId);
+    return page(
+      "Unsubscribe from the executive report",
+      `<p style="${TEXT}">
+      No more monthly executive reports from
+      <strong style="color:#171b23;font-weight:600">${escapeHtml(workspace)}</strong>
+      to this address. Confirm below.
+    </p>
+    ${unsubscribeForm}`,
+    );
+  }
   if (parsed.kind === "membership") {
     const workspace = await workspaceNameFor(parsed.membershipId);
     return page(
-      `Unsubscribe from the ${JOB_LABEL[parsed.job]}`,
+      `Unsubscribe from the ${JOB_TITLE[parsed.job]}`,
       `<p style="${TEXT}">
       No more ${JOB_LABEL[parsed.job]} emails for
       <strong style="color:#171b23;font-weight:600">${escapeHtml(workspace)}</strong>.
@@ -169,7 +232,7 @@ export const GET = async (req: NextRequest): Promise<Response> => {
   if (parsed.kind === "shared") {
     const workspace = await tenantNameFor(parsed.tenantId);
     return page(
-      `Unsubscribe from the ${JOB_LABEL[parsed.job]}`,
+      `Unsubscribe from the ${JOB_TITLE[parsed.job]}`,
       `<p style="${TEXT}">
       No more ${JOB_LABEL[parsed.job]} emails to this shared address for
       <strong style="color:#171b23;font-weight:600">${escapeHtml(workspace)}</strong>.
@@ -191,6 +254,19 @@ export const GET = async (req: NextRequest): Promise<Response> => {
 export const POST = async (req: NextRequest): Promise<Response> => {
   const parsed = parse(req);
   if (!parsed) return invalid();
+  if (parsed.kind === "recipient") {
+    const workspace = await recipientWorkspaceName(parsed.recipientId);
+    // Zero rows for a recipient that was removed meanwhile: same response.
+    await unsubscribeRecipient(parsed.recipientId, parsed.recipientKind);
+    return page(
+      "You are unsubscribed",
+      `<p style="${TEXT}">
+      This address gets no further executive reports from
+      ${escapeHtml(workspace)}. An administrator of the workspace can send a
+      new confirmation email if you want them again.
+    </p>`,
+    );
+  }
   if (parsed.kind === "membership") {
     const workspace = await workspaceNameFor(parsed.membershipId);
     // Zero rows for a membership that was removed meanwhile: same response.
@@ -199,7 +275,11 @@ export const POST = async (req: NextRequest): Promise<Response> => {
       .set(
         parsed.job === "digest"
           ? { digestOptOut: true }
-          : { reportOptOut: true },
+          : parsed.job === "report"
+            ? { reportOptOut: true }
+            : parsed.job === "trial"
+              ? { trialOptOut: true }
+              : { renewalOptOut: true },
       )
       .where(eq(memberships.id, parsed.membershipId));
     return page(
@@ -214,10 +294,16 @@ export const POST = async (req: NextRequest): Promise<Response> => {
   if (parsed.kind === "shared") {
     const workspace = await tenantNameFor(parsed.tenantId);
     // Zero rows for a workspace that removed the address meanwhile: same
-    // response, and the other two switches stay as they are.
+    // response, and the other switches stay as they are.
     await db
       .update(notificationAddresses)
-      .set(parsed.job === "digest" ? { digest: false } : { report: false })
+      .set(
+        parsed.job === "digest"
+          ? { digest: false }
+          : parsed.job === "report"
+            ? { report: false }
+            : { renewalAlerts: false },
+      )
       .where(eq(notificationAddresses.tenantId, parsed.tenantId));
     return page(
       "You are unsubscribed",

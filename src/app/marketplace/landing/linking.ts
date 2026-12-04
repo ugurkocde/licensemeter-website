@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
+import { paidPlan } from "~/server/entitlement";
 import type { AccessContext, WorkspaceSummary } from "~/server/access";
 import type { EntitlementOwner } from "~/server/billing/entitlementWrites";
 import { getMspAccount } from "~/server/billing/mspAccount";
@@ -22,6 +23,8 @@ export const LANDING_ERRORS = {
     "We couldn't identify this purchase. Reopen this SaaS subscription in the Azure portal or in Microsoft 365 Admin Center and select Configure Account or Manage Account again.",
   unavailable:
     "Microsoft Marketplace did not answer just now. Nothing was changed and you have not been charged. Please try again in a few minutes.",
+  planOwnerMismatch:
+    "This plan does not match the billing account linked to the subscription. Contact support for help.",
   unknownPlan:
     "This purchase is for a plan LicenseMeter does not recognise. Please contact us and mention the plan name shown in your Microsoft order.",
   ended:
@@ -133,7 +136,7 @@ export const ownerConflict = async (
     });
     if (tenant) {
       const resolved = await loadEntitlement(tenant, now);
-      if (resolved.plan !== "free") {
+      if (paidPlan(resolved) !== "free") {
         const [own] = await db
           .select()
           .from(entitlements)

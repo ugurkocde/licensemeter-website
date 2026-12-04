@@ -1,0 +1,8 @@
+{
+  "title": "Correction: the Pro and MSP uptime target is 99.5% monthly availability, not 99.9%",
+  "summary": "Our announcement of the Pro and MSP plans on 19 September 2026 listed a 99.9% uptime target for Pro. The uptime target for Pro and MSP is 99.5% monthly availability of the LicenseMeter web application and API, as defined in the Service Level Agreement, effective 13 November 2026. If monthly availability falls below target, customers can request a credit on the affected month's fee: 5% below 99.5%, 10% below 99.0% and 25% below 95.0%. Requests go through the support address within 30 days after the end of the month, and credits are applied to the next billing period. The SLA also sets out the exclusions from the calculation, support hours and response times, and the pricing page shows the same 99.5% figure.",
+  "type": "fixed",
+  "publishedOn": "2026-12-02",
+  "idempotencyKey": "licensemeter:2026-12-02-uptime-correction",
+  "sourceUrl": "https://www.licensemeter.com/sla"
+}

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isRecipientUnsubKind,
   isUnsubJob,
   makeMembershipUnsubToken,
+  makeRecipientUnsubToken,
   makeSharedUnsubToken,
   makeUnsubToken,
   verifyMembershipUnsubToken,
+  verifyRecipientUnsubToken,
   verifySharedUnsubToken,
   verifyUnsubToken,
 } from "~/server/unsubToken";
@@ -103,9 +106,27 @@ describe("membership unsubscribe tokens", () => {
     expect(verifyUnsubToken(" USER@example.com", pinned, SECRET)).toBe(true);
   });
 
-  it("recognizes only the two jobs", () => {
+  it("does not let a renewal reminder link switch off another email", () => {
+    const token = makeMembershipUnsubToken(MEMBERSHIP, "renewal", SECRET);
+    expect(
+      verifyMembershipUnsubToken(MEMBERSHIP, "renewal", token, SECRET),
+    ).toBe(true);
+    for (const job of ["digest", "report"] as const) {
+      expect(verifyMembershipUnsubToken(MEMBERSHIP, job, token, SECRET)).toBe(
+        false,
+      );
+      const other = makeMembershipUnsubToken(MEMBERSHIP, job, SECRET);
+      expect(
+        verifyMembershipUnsubToken(MEMBERSHIP, "renewal", other, SECRET),
+      ).toBe(false);
+    }
+  });
+
+  it("recognizes only the three jobs", () => {
     expect(isUnsubJob("digest")).toBe(true);
     expect(isUnsubJob("report")).toBe(true);
+    expect(isUnsubJob("renewal")).toBe(true);
+    expect(isUnsubJob("leak")).toBe(false);
     expect(isUnsubJob("welcome")).toBe(false);
     expect(isUnsubJob(null)).toBe(false);
   });
@@ -135,6 +156,25 @@ describe("shared address unsubscribe tokens", () => {
     expect(verifySharedUnsubToken(TENANT, "digest", "", SECRET)).toBe(false);
   });
 
+  it("keeps a renewal reminder link to the renewal switch", () => {
+    const token = makeSharedUnsubToken(TENANT, "renewal", SECRET);
+    expect(verifySharedUnsubToken(TENANT, "renewal", token, SECRET)).toBe(true);
+    for (const job of ["digest", "report"] as const) {
+      expect(verifySharedUnsubToken(TENANT, job, token, SECRET)).toBe(false);
+      expect(
+        verifySharedUnsubToken(
+          TENANT,
+          "renewal",
+          makeSharedUnsubToken(TENANT, job, SECRET),
+          SECRET,
+        ),
+      ).toBe(false);
+    }
+    expect(verifyMembershipUnsubToken(TENANT, "renewal", token, SECRET)).toBe(
+      false,
+    );
+  });
+
   it("is a different token kind than the membership and email tokens", () => {
     const shared = makeSharedUnsubToken(TENANT, "digest", SECRET);
     expect(verifyMembershipUnsubToken(TENANT, "digest", shared, SECRET)).toBe(
@@ -145,5 +185,74 @@ describe("shared address unsubscribe tokens", () => {
     expect(verifySharedUnsubToken(TENANT, "digest", membership, SECRET)).toBe(
       false,
     );
+  });
+});
+
+describe("report recipient unsubscribe tokens", () => {
+  const RECIPIENT = "44444444-4444-4444-8444-444444444444";
+
+  it("round-trips for the same recipient, kind and secret", () => {
+    const token = makeRecipientUnsubToken(RECIPIENT, "finance", SECRET);
+    expect(verifyRecipientUnsubToken(RECIPIENT, "finance", token, SECRET)).toBe(
+      true,
+    );
+    expect(
+      verifyRecipientUnsubToken(
+        RECIPIENT.toUpperCase(),
+        "finance",
+        token,
+        SECRET,
+      ),
+    ).toBe(true);
+  });
+
+  it("is bound to the recipient, the kind and the secret", () => {
+    const token = makeRecipientUnsubToken(RECIPIENT, "finance", SECRET);
+    const other = "55555555-5555-4555-8555-555555555555";
+    expect(verifyRecipientUnsubToken(other, "finance", token, SECRET)).toBe(
+      false,
+    );
+    expect(verifyRecipientUnsubToken(RECIPIENT, "client", token, SECRET)).toBe(
+      false,
+    );
+    expect(
+      verifyRecipientUnsubToken(
+        RECIPIENT,
+        "finance",
+        token,
+        "another-secret-at-least-32-characters",
+      ),
+    ).toBe(false);
+    expect(verifyRecipientUnsubToken(RECIPIENT, "finance", "", SECRET)).toBe(
+      false,
+    );
+  });
+
+  it("shares no token with the membership, shared-address or email domains", () => {
+    const recipient = makeRecipientUnsubToken(RECIPIENT, "finance", SECRET);
+    for (const job of ["digest", "report", "renewal"] as const) {
+      expect(
+        verifyMembershipUnsubToken(RECIPIENT, job, recipient, SECRET),
+      ).toBe(false);
+      expect(verifySharedUnsubToken(RECIPIENT, job, recipient, SECRET)).toBe(
+        false,
+      );
+      const membership = makeMembershipUnsubToken(RECIPIENT, job, SECRET);
+      const shared = makeSharedUnsubToken(RECIPIENT, job, SECRET);
+      expect(
+        verifyRecipientUnsubToken(RECIPIENT, "finance", membership, SECRET),
+      ).toBe(false);
+      expect(
+        verifyRecipientUnsubToken(RECIPIENT, "finance", shared, SECRET),
+      ).toBe(false);
+    }
+    expect(verifyUnsubToken(RECIPIENT, recipient, SECRET)).toBe(false);
+  });
+
+  it("knows only the two recipient kinds", () => {
+    expect(isRecipientUnsubKind("finance")).toBe(true);
+    expect(isRecipientUnsubKind("client")).toBe(true);
+    expect(isRecipientUnsubKind("digest")).toBe(false);
+    expect(isRecipientUnsubKind(undefined)).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ButtonAnchor, ButtonLink, Card } from "~/components/ui";
+import { PausedNotice } from "~/components/workspace/Downgrade";
 import { FeatureLockPanel } from "~/components/workspace/FeatureLock";
 import { MeteringDisable } from "~/components/workspace/MeteringDisable";
 import { MeteringRefresh } from "~/components/workspace/MeteringRefresh";
@@ -16,12 +17,20 @@ export function MeteringLocked({
 }) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
+      {view.connection && (
+        <PausedNotice>
+          LicenseMeter does not read metering results from Intune while the plan
+          does not include Software Metering. The setup is kept.{" "}
+          {view.connection.consentedAt
+            ? "Reading resumes after an upgrade."
+            : "After an upgrade, an admin still completes Microsoft consent before reading starts."}
+        </PausedNotice>
+      )}
       <FeatureLockPanel feature="metering" overQuantity={overQuantity} />
       {view.connection && view.admin && (
         <Card title="Existing metering setup">
           <p className="text-ink-soft mb-3 text-sm">
-            LicenseMeter does not read metering results while the plan does not
-            include Software Metering. Reading resumes after an upgrade.
+            Turn metering off if you no longer need it.
           </p>
           <MeteringDisable />
         </Card>
@@ -190,7 +199,7 @@ export function SetupProgress({ step }: { step: SetupStep }) {
 export function FinishSetup({ view }: { view: MeteringView }) {
   const text: Record<Exclude<SetupStep, "done" | "unavailable">, string> = {
     connect:
-      "Connect the separate, read-only Software Metering app to your Microsoft tenant.",
+      "Connect the separate Software Metering app to your Microsoft tenant.",
     deploy:
       "Download the collector and add it to Intune as a Remediations script. LicenseMeter finds it automatically.",
     choose:

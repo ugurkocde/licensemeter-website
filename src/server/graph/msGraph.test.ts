@@ -34,11 +34,13 @@ vi.mock("~/env", () => ({
 }));
 
 import {
+  DelegatedGraphClient,
   MsGraphClient,
   parseRetryAfter,
   verifyManagedConsent,
   verifyMsCredential,
 } from "./msGraph";
+import type { GraphClient } from "./types";
 
 const NOW = Date.parse("2026-09-18T12:00:00Z");
 
@@ -48,7 +50,8 @@ const NOW = Date.parse("2026-09-18T12:00:00Z");
  * claim and Graph rejects it with Authorization_IdentityNotFound ("The identity
  * of the calling application could not be established"). The sync waits for the
  * identity, the consent probe waits through a token-endpoint propagation error
- * but accepts an issued token, and a test connection answers immediately.
+ * but accepts an issued token with the required roles, and a test connection
+ * answers immediately.
  */
 
 const b64 = (value: unknown): string =>
@@ -67,6 +70,21 @@ const stubSkusFetch = () =>
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ value: [] })),
+  );
+
+/**
+ * Graph's answer to a token whose roles claim lacks the permission, as
+ * returned by GET /v1.0/subscribedSkus app-only (verified 2026-11-03).
+ */
+const deniedResponse = (): Response =>
+  new Response(
+    JSON.stringify({
+      error: {
+        code: "Authorization_RequestDenied",
+        message: "Insufficient privileges to complete the operation.",
+      },
+    }),
+    { status: 403, headers: { "content-type": "application/json" } },
   );
 
 // Well past the full 15s + 30s + 45s propagation schedule.
@@ -107,6 +125,21 @@ describe("parseRetryAfter", () => {
 });
 
 describe("service principal propagation on the sync path", () => {
+  it("fails on the first token rejection when propagation waits are disabled", async () => {
+    const error = new Error(
+      "AADSTS7000229: missing service principal in the tenant",
+    );
+    mocks.mint.mockRejectedValue(error);
+    const client = new MsGraphClient(
+      managedCred(crypto.randomUUID()),
+      undefined,
+      { waits: [] },
+    );
+
+    await expect(client.getSubscribedSkus()).rejects.toThrow(error.message);
+    expect(mocks.mint).toHaveBeenCalledTimes(1);
+  });
+
   it("discards the identity-less token, mints a fresh one and finishes the sync", async () => {
     vi.useFakeTimers();
     stubSkusFetch();
@@ -212,6 +245,130 @@ describe("service principal propagation on the sync path", () => {
     // The rejected client was not left cached: the next call builds a fresh one.
     await verifyMsCredential(cred);
     expect(mocks.clientsCreated).toBe(4);
+  });
+
+  it("re-mints and retries the SKU read when a fresh consent's roles have not reached the token", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => {
+      if (fetchMock.mock.calls.length === 1) return deniedResponse();
+      return Response.json({ value: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    const client = new MsGraphClient(
+      managedCred("12121212-1212-1212-1212-121212121212"),
+    );
+    const pending = client.getSubscribedSkus();
+    await advancePastPropagation();
+
+    await expect(pending).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The denied token's client was dropped, so the retry minted a new token.
+    expect(mocks.clientsCreated).toBe(2);
+    expect(mocks.mint).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces a persistent denial after the waits without keeping the denied token", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => deniedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    const cred = managedCred("13131313-1313-1313-1313-131313131313");
+    const pending = new MsGraphClient(cred).getSubscribedSkus();
+    const assertion = expect(pending).rejects.toThrow(
+      "Insufficient privileges to complete the operation.",
+    );
+    await advancePastPropagation();
+    await assertion;
+
+    // Initial attempt plus the two Graph waits.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(mocks.clientsCreated).toBe(3);
+
+    // The next sync starts from a fresh client instead of the denied token.
+    await verifyMsCredential(cred);
+    expect(mocks.clientsCreated).toBe(4);
+  });
+
+  it("does not wait on a denial outside the SKU read, but still drops the token", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => deniedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    const cred = managedCred("14141414-1414-1414-1414-141414141414");
+    await expect(
+      new MsGraphClient(cred).listUsers({ includeSignInActivity: false }),
+    ).rejects.toThrow("Insufficient privileges to complete the operation.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    await verifyMsCredential(cred);
+    expect(mocks.clientsCreated).toBe(2);
+  });
+
+  it("does not retry other 403s on the SKU read", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: { code: "Forbidden", message: "Something else" },
+          }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    await expect(
+      new MsGraphClient(
+        managedCred("15151515-1515-1515-1515-151515151515"),
+      ).getSubscribedSkus(),
+    ).rejects.toThrow("Something else");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("settles the SKU read by the deadline when a re-minted token is slow", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => deniedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint
+      .mockResolvedValueOnce({ accessToken: withOid() })
+      // The token after the first wait never arrives.
+      .mockReturnValueOnce(new Promise(() => undefined));
+
+    const client = new MsGraphClient(
+      managedCred("16161616-1616-1616-1616-161616161616"),
+      Date.now() + 20_000,
+    );
+    const pending = client.getSubscribedSkus();
+    const outcome = expect(pending).rejects.toMatchObject({
+      status: 504,
+      code: "deadline_exceeded",
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await outcome;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a token Graph denied on the organization read without waiting", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => deniedResponse()),
+    );
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    const cred = managedCred("17171717-1717-1717-1717-171717171717");
+    await expect(
+      new MsGraphClient(cred).getOrganizationName(),
+    ).resolves.toBeNull();
+
+    await verifyMsCredential(cred);
+    expect(mocks.clientsCreated).toBe(2);
   });
 
   it("does not treat an opaque token as identity-less", async () => {
@@ -332,13 +489,94 @@ describe("immediate paths before the sync", () => {
 });
 
 describe("consent probe", () => {
-  it("succeeds while the service principal propagates", async () => {
-    mocks.mint.mockResolvedValue({ accessToken: withoutOid() });
+  const requiredRoles = ["LicenseAssignment.Read.All", "User.Read.All"];
+
+  it("leaves identity propagation to first sync when both critical roles are present", async () => {
+    mocks.mint.mockResolvedValue({
+      accessToken: appJwt({ roles: requiredRoles }),
+    });
 
     await expect(
       verifyManagedConsent("66666666-6666-6666-6666-666666666666"),
-    ).resolves.toBe(true);
+    ).resolves.toBe("verified");
     expect(mocks.mint).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { roles: ["Directory.Read.All"] },
+    { roles: ["Directory.ReadWrite.All"] },
+    { roles: ["Organization.Read.All", "User.ReadWrite.All"] },
+    { roles: ["Organization.ReadWrite.All", "User.Read.All"] },
+    { roles: ["LicenseAssignment.ReadWrite.All", "User.Read.All"] },
+  ])(
+    "accepts roles covering both critical reads: $roles",
+    async ({ roles }) => {
+      mocks.mint.mockResolvedValue({
+        accessToken: appJwt({ oid: "sp", roles }),
+      });
+
+      await expect(verifyManagedConsent(crypto.randomUUID())).resolves.toBe(
+        "verified",
+      );
+      expect(mocks.mint).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { roles: ["LicenseAssignment.Read.All"] },
+    { roles: ["User.Read.All"] },
+    { roles: ["Reports.Read.All", "AuditLog.Read.All"] },
+    { roles: [] },
+  ])(
+    "returns pending after exhausting retries for $roles",
+    async ({ roles }) => {
+      vi.useFakeTimers();
+      mocks.mint.mockResolvedValue({
+        accessToken: appJwt({ oid: "sp", roles }),
+      });
+
+      const pending = verifyManagedConsent(crypto.randomUUID());
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(mocks.mint).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toBe("pending_roles");
+      expect(mocks.mint).toHaveBeenCalledTimes(3);
+      expect(mocks.clientsCreated).toBe(3);
+    },
+  );
+
+  it("skips a retry that would use the time reserved for binding and first sync", async () => {
+    vi.useFakeTimers();
+    mocks.mint.mockResolvedValue({ accessToken: withoutOid() });
+    const now = Date.now();
+
+    const pending = verifyManagedConsent(crypto.randomUUID(), now + 75_000);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(pending).resolves.toBe("pending_roles");
+    expect(Date.now()).toBe(now);
+    expect(mocks.mint).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("settles at the probe deadline when the retry mint stalls", async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    const stalledMint = new Promise<{ accessToken: string }>(() => {
+      // Leave the token request pending past the deadline.
+    });
+    mocks.mint
+      .mockResolvedValueOnce({ accessToken: withoutOid() })
+      .mockReturnValueOnce(stalledMint);
+
+    const pending = verifyManagedConsent(crypto.randomUUID(), now + 80_000);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await expect(pending).resolves.toBe("pending_roles");
+    expect(Date.now()).toBe(now + 20_000);
+    expect(mocks.mint).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("waits through a token-endpoint propagation error before answering", async () => {
@@ -347,14 +585,136 @@ describe("consent probe", () => {
       .mockRejectedValueOnce(
         new Error("AADSTS7000229: missing service principal in the tenant"),
       )
-      .mockResolvedValueOnce({ accessToken: withOid() });
+      .mockResolvedValueOnce({
+        accessToken: appJwt({ oid: "sp", roles: requiredRoles }),
+      });
 
     const pending = verifyManagedConsent(
       "99999999-9999-9999-9999-999999999999",
     );
     await advancePastPropagation();
 
-    await expect(pending).resolves.toBe(true);
+    await expect(pending).resolves.toBe("verified");
     expect(mocks.mint).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("directory reads", () => {
+  const requestedUrls = (fetchMock: ReturnType<typeof vi.fn>): URL[] =>
+    fetchMock.mock.calls.map((call) => new URL(String(call[0])));
+
+  it("pages users at Graph's maximum of 999 in both clients", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ value: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    await new MsGraphClient(
+      managedCred("88888888-8888-8888-8888-888888888888"),
+    ).listUsers({ includeSignInActivity: true });
+    await new DelegatedGraphClient("delegated-token").listUsers({
+      includeSignInActivity: false,
+    });
+
+    const [appOnly, delegated] = requestedUrls(fetchMock);
+    expect(appOnly?.searchParams.get("$top")).toBe("999");
+    expect(appOnly?.searchParams.get("$select")).toContain("signInActivity");
+    expect(delegated?.searchParams.get("$top")).toBe("999");
+    // Unlicensed users stay in the result: the connector leak rules need them.
+    expect(appOnly?.searchParams.has("$filter")).toBe(false);
+  });
+
+  it("reads trial flags and renewal dates from /directory/subscriptions", async () => {
+    const subscription = {
+      skuId: "sku-1",
+      skuPartNumber: "SPE_E3",
+      status: "Enabled",
+      isTrial: true,
+      totalLicenses: 25,
+      nextLifecycleDateTime: "2026-12-01T00:00:00Z",
+    };
+    const fetchMock = vi.fn(async () =>
+      Response.json({ value: [subscription] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+
+    const rows = await new MsGraphClient(
+      managedCred("99999999-9999-9999-9999-999999999999"),
+    ).getSubscriptions(Date.now() + 20_000);
+
+    expect(rows).toEqual([subscription]);
+    const [url] = requestedUrls(fetchMock);
+    expect(url?.pathname).toBe("/v1.0/directory/subscriptions");
+    expect(url?.searchParams.get("$select")).toBe(
+      "skuId,skuPartNumber,status,isTrial,totalLicenses,nextLifecycleDateTime",
+    );
+  });
+
+  it("gives up on throttled subscriptions within its own budget and leaves the rest of the sync budget intact", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url).includes("/directory/subscriptions")) {
+        return new Response(null, {
+          status: 429,
+          headers: { "retry-after": "5" },
+        });
+      }
+      return Response.json({ value: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.mint.mockResolvedValue({ accessToken: withOid() });
+    const client = new MsGraphClient(
+      managedCred("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+      Date.now() + 240_000,
+    );
+
+    const pending = client.getSubscriptions(Date.now() + 12_000);
+    const outcome = expect(pending).rejects.toMatchObject({
+      status: 429,
+      code: "throttled",
+    });
+    // Settles inside its 12 s budget: two 5 s waits fit, the third does not.
+    await vi.advanceTimersByTimeAsync(12_000);
+    await outcome;
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // The client's own deadline is untouched: the users pull still runs.
+    await expect(
+      client.listUsers({ includeSignInActivity: false }),
+    ).resolves.toEqual([]);
+  });
+
+  it("settles by its deadline while the token is still being acquired", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => Response.json({ value: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    let deliverToken: ((value: { accessToken: string }) => void) | undefined;
+    mocks.mint.mockReturnValue(
+      new Promise((resolve) => {
+        deliverToken = resolve;
+      }),
+    );
+    const client = new MsGraphClient(
+      managedCred("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+      Date.now() + 240_000,
+    );
+
+    const pending = client.getSubscriptions(Date.now() + 50);
+    const outcome = expect(pending).rejects.toMatchObject({
+      status: 504,
+      code: "deadline_exceeded",
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    await outcome;
+
+    // The token arrives late: the abandoned call must not reach Graph.
+    deliverToken!({ accessToken: withOid() });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves subscriptions out of the delegated instant scan", () => {
+    const client: GraphClient = new DelegatedGraphClient("delegated-token");
+    expect("getSubscriptions" in client).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 {
-  "id": "92694885-7722-40b4-8bac-545c62b9dd35",
+  "id": "0caa5164-b314-4db3-8479-9d07c2a59f57",
   "prevId": "4c8fed13-26fa-4ea7-87e2-891d34a4452f",
   "version": "7",
   "dialect": "postgresql",
@@ -530,23 +530,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "consent_states_tenant_idx": {
-          "name": "consent_states_tenant_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "consent_states_tenant_id_tenants_id_fk": {
           "name": "consent_states_tenant_id_tenants_id_fk",
@@ -1740,21 +1724,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "join_requests_decided_by_idx": {
-          "name": "join_requests_decided_by_idx",
-          "columns": [
-            {
-              "expression": "decided_by_membership_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2097,38 +2066,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "metering_consent_states_tenant_idx": {
-          "name": "metering_consent_states_tenant_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "metering_consent_states_connection_idx": {
-          "name": "metering_consent_states_connection_idx",
-          "columns": [
-            {
-              "expression": "connection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "metering_consent_states_tenant_id_tenants_id_fk": {
           "name": "metering_consent_states_tenant_id_tenants_id_fk",
@@ -3188,6 +3126,19 @@
           "notNull": true,
           "default": 0
         },
+        "trial_units": {
+          "name": "trial_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_lifecycle_at": {
+          "name": "next_lifecycle_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -3439,6 +3390,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 90
+        },
+        "finding_exclusions": {
+          "name": "finding_exclusions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "renewal_date": {
           "name": "renewal_date",

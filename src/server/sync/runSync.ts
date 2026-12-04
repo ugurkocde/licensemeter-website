@@ -1,7 +1,24 @@
-import { and, eq, inArray, lt, notInArray, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 
-import { workspaceLabel } from "~/lib/format";
-import { db } from "~/server/db";
+import { startTrialAfterFirstSync } from "~/server/trialStore";
+import { db, type Db } from "~/server/db";
+import {
+  PSEUDONYMISED_KEY_PREFIX,
+  pseudonymisedDedupeKey,
+} from "~/server/retention";
+import { OpsSafeError, opsErrorText } from "~/server/opsError";
 import {
   adobeConnections,
   adobeUsers as adobeUsersTable,
@@ -12,6 +29,7 @@ import {
   saasConnections,
   saasSeats as saasSeatsTable,
   snapshots,
+  savingsLedger,
   syncRuns,
   tenantSkus,
   tenants,
@@ -24,20 +42,26 @@ import {
   buildSaasClient,
   DEMO_SAAS_PRICES,
   demoSaasClient,
+  githubCopilotDefaultPriceCents,
   IMPORT_PROVIDERS,
   SAAS_PROVIDERS,
   type AiSpendClient,
+  type SaasClient,
 } from "~/server/saas/registry";
 import { decryptSecret, secretAad } from "~/server/crypto";
 import type { AdobeUser, SaasProvider, SaasSeat } from "~/server/types";
 import { DemoGraphClient } from "~/server/graph/demoGraph";
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
 import {
+  cleanPartNumber,
   skuDefaultPriceCents,
   skuDisplayName,
 } from "~/server/graph/skuCatalog";
 import {
+  GraphHttpError,
+  isConcealedUpn,
   PremiumLicenseRequiredError,
+  type ActiveUserDetailReport,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
@@ -48,22 +72,56 @@ import { emailEnabled } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
 import { leakAlertMessage } from "~/server/leakAlertMessage";
 import { pickLeakFindings } from "~/server/leakAlerts";
+import {
+  classifyMsAuthError,
+  CONSENT_MISSING_VERIFY_ERROR,
+} from "~/lib/msAuthError";
 import { notifyOps } from "~/server/ops";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
+import { optionalStepDeadline } from "~/server/sync/deadline";
 import { errText } from "~/server/sync/errText";
+import { createStepLog, persistRunSteps } from "~/server/sync/stepProgress";
+import { textSet } from "~/server/sync/textSet";
+import {
+  lockTenantForWorkspaceUpdate,
+  WorkspaceUpdateInProgressError,
+} from "~/server/sync/lockTenant";
 import { mergeAdobeUsers, mergeSaasSeats } from "~/server/sync/mergeByEmail";
 import {
-  entraIdentitiesOf,
-  joinSignals,
-  storedIdentitiesOf,
-} from "~/server/sync/join";
-import type { SyncRunStatus, SyncStep, WasteRuleId } from "~/server/types";
+  subscriptionTermsBySku,
+  type SkuTerms,
+} from "~/server/sync/subscriptionTerms";
+import { connectorSeatExclusion } from "~/server/sync/connectorExclusions";
+import { directoryIdentitiesOf, joinSignals } from "~/server/sync/join";
+import type {
+  ActivitySignal,
+  SyncRunStatus,
+  SyncStep,
+  WasteRuleId,
+} from "~/server/types";
 import {
   analyzeWaste,
+  assignedSeatsOf,
+  isShelfwareExempt,
+  paidSeatsOf,
   purchasedSeatsOf,
   type WasteFinding,
+  type WasteInput,
 } from "~/server/waste/engine";
+
+import { applyReclaimed, reclaimedSince } from "~/server/reclaim/syncView";
+import { reconcileSavings, savingsSubjects } from "~/server/savings/reconcile";
+import { resolutionOf } from "~/server/savings/resolution";
+import {
+  comparableWaste,
+  findingSource,
+  groupSaasSeats,
+  licenseSpend,
+  vendorLabel,
+  type SeatSource,
+} from "~/server/waste/spend";
+import { loadLicenseSpend } from "~/server/waste/spendStore";
 
 const chunk = <T>(arr: T[], size: number): T[][] => {
   const out: T[][] = [];
@@ -71,20 +129,87 @@ const chunk = <T>(arr: T[], size: number): T[][] => {
   return out;
 };
 
+/**
+ * Daily snapshot breakdown of purchased and assigned seats for the same SKUs
+ * included in the totals.
+ */
+const bySkuOf = (
+  skus: readonly {
+    skuId: string;
+    skuPartNumber: string;
+    prepaidEnabled: number;
+    consumedUnits: number;
+    trialUnits?: number;
+  }[],
+): Record<string, { purchased: number; assigned: number }> =>
+  Object.fromEntries(
+    skus
+      .filter((s) => !isShelfwareExempt(s.skuPartNumber, s.skuId))
+      .map((s) => [
+        s.skuId,
+        { purchased: paidSeatsOf(s), assigned: s.consumedUnits },
+      ]),
+  );
+
+const emptyUsageMessage = (report: ActiveUserDetailReport): string => {
+  const reason = !report.hasHeader
+    ? "no CSV header"
+    : report.dataRowCount === 0
+      ? "header only"
+      : report.rows.length === 0
+        ? "no user rows"
+        : "no rows matched a licensed directory user";
+  const details = [reason];
+  if (report.reportRefreshDate)
+    details.push(`report refresh date ${report.reportRefreshDate}`);
+  if (report.bodyBytes !== undefined) details.push(`${report.bodyBytes} bytes`);
+  return `Microsoft returned an empty usage report (${details.join(", ")})`;
+};
+
+const INACTIVITY_RULES: WasteRuleId[] = ["inactive_90d", "never_active"];
+const USAGE_REPORT_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+
+const analyzeWasteWithCoverage = async (
+  tenantId: string,
+  input: WasteInput,
+  database = db,
+) => {
+  if (input.activitySignal !== "unknown") return analyzeWaste(input);
+  const previous = await database.query.findings.findMany({
+    where: and(
+      eq(findings.tenantId, tenantId),
+      inArray(findings.rule, INACTIVITY_RULES),
+      inArray(findings.status, ["open", "acknowledged"]),
+    ),
+  });
+  const previousInactivity = new Map(previous.map((f) => [f.dedupeKey, f]));
+  const current = analyzeWaste({ ...input, previousInactivity });
+  // An empty directory response leaves the stored directory in place.
+  return input.users.length === 0
+    ? current.concat(previous.filter((f) => f.graphUserId !== null))
+    : current;
+};
+
+/** Milliseconds since `start`, recorded on every step to diagnose slow syncs. */
+const since = (start: number): number => Date.now() - start;
+
 /** Steps that need a Graph credential; skipped when Microsoft is not connected. */
 const MICROSOFT_STEPS = [
   "subscribedSkus",
+  "subscriptions",
   "reportSettings",
   "users",
   "usageReports",
   "copilotUsage",
 ] as const satisfies readonly SyncStep["step"][];
 
-export type SyncResult = {
-  runId: string;
-  status: SyncRunStatus;
-  steps: SyncStep[];
-};
+export type SyncResult =
+  | {
+      runId: string;
+      status: SyncRunStatus;
+      steps: SyncStep[];
+    }
+  | { runId: null; status: "running"; steps: [] };
 
 /**
  * Pull daily cost rows for an AI connector and upsert them. The first sync
@@ -99,10 +224,11 @@ const syncAiSpend = async (
   provider: "openai" | "anthropic",
   client: AiSpendClient,
   now: Date,
-  steps: SyncStep[],
+  record: (step: SyncStep) => void,
   deadline?: number,
 ): Promise<void> => {
   const step = `${provider}Spend` as const;
+  const started = Date.now();
   try {
     const ensureWithinDeadline = (): void => {
       if (deadline !== undefined && Date.now() >= deadline) {
@@ -149,9 +275,19 @@ const syncAiSpend = async (
           },
         });
     }
-    steps.push({ step, status: "ok", count: rows.length });
+    record({
+      step,
+      status: "ok",
+      count: rows.length,
+      durationMs: since(started),
+    });
   } catch (err) {
-    steps.push({ step, status: "warning", message: errText(err) });
+    record({
+      step,
+      status: "warning",
+      message: errText(err),
+      durationMs: since(started),
+    });
   }
 };
 
@@ -183,18 +319,29 @@ export const runSync = async (
   // Graph credential: the Microsoft steps are recorded as skipped and the run
   // continues with the connector steps and the analysis. Same condition as
   // resolveMsCredential's "no Microsoft tenant connected" rejection.
+  const connection = tenant.isDemo
+    ? undefined
+    : await db.query.msConnections.findFirst({
+        where: eq(msConnections.tenantId, tenantId),
+        columns: { mode: true, lastVerifyError: true },
+      });
   const hasMicrosoft =
     Boolean(clientOverride) ||
     tenant.isDemo ||
     tenant.tid !== null ||
-    (await db.query.msConnections.findFirst({
-      where: eq(msConnections.tenantId, tenantId),
-    })) !== undefined;
+    Boolean(connection);
+  const consentMissing =
+    connection?.mode === "managed" &&
+    connection.lastVerifyError === CONSENT_MISSING_VERIFY_ERROR;
   const client: GraphClient | null = hasMicrosoft
     ? (clientOverride ??
       (tenant.isDemo
         ? new DemoGraphClient()
-        : await msGraphClientForTenant(tenant, deadline)))
+        : await msGraphClientForTenant(
+            tenant,
+            deadline,
+            consentMissing ? { waits: [] } : undefined,
+          )))
     : null;
 
   // Fail runs stuck in "running" (crashed process) so the lock cannot
@@ -208,41 +355,54 @@ export const runSync = async (
   // before the next nightly cron, and keeps the instant-scan poller from showing
   // "syncing" indefinitely after a hard kill.
   const STALE_RUN_MS = 20 * 60 * 1000;
-  await db
-    .update(syncRuns)
-    .set({ status: "failed", error: "stale run", finishedAt: new Date() })
-    .where(
-      and(
-        eq(syncRuns.tenantId, tenantId),
-        eq(syncRuns.status, "running"),
-        lt(syncRuns.startedAt, new Date(Date.now() - STALE_RUN_MS)),
-      ),
-    );
+  const started = await db
+    .transaction(async (tx) => {
+      // A backfill holds this lock until all repairs for this tenant commit.
+      await lockTenantForWorkspaceUpdate(tx, tenantId);
+      await tx
+        .update(syncRuns)
+        .set({ status: "failed", error: "stale run", finishedAt: new Date() })
+        .where(
+          and(
+            eq(syncRuns.tenantId, tenantId),
+            eq(syncRuns.status, "running"),
+            lt(syncRuns.startedAt, new Date(Date.now() - STALE_RUN_MS)),
+          ),
+        );
 
-  // Concurrency lock via the partial unique index: only one running sync per
-  // tenant. A concurrent caller gets the in-flight run back instead of racing.
-  let runId: string;
-  try {
-    const [run] = await db
-      .insert(syncRuns)
-      .values({ tenantId, status: "running" })
-      .returning({ id: syncRuns.id });
-    runId = run!.id;
-  } catch (err) {
-    // Only a unique violation means "lock held"; anything else (connection
-    // loss, FK failure) must surface instead of masquerading as a running sync.
-    if (!isUniqueViolation(err)) throw err;
-    const inFlight = await db.query.syncRuns.findFirst({
-      where: and(
-        eq(syncRuns.tenantId, tenantId),
-        eq(syncRuns.status, "running"),
-      ),
+      // The partial unique index holds the guard for the rest of the sync.
+      const [run] = await tx
+        .insert(syncRuns)
+        .values({ tenantId, status: "running" })
+        .onConflictDoNothing({
+          target: syncRuns.tenantId,
+          where: sql`${syncRuns.status} = 'running'`,
+        })
+        .returning({ id: syncRuns.id });
+      if (run) return { runId: run.id, inFlight: false };
+
+      const inFlight = await tx.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenantId),
+          eq(syncRuns.status, "running"),
+        ),
+      });
+      if (!inFlight)
+        throw new Error("The concurrent sync already finished. Retry sync.");
+      return { runId: inFlight.id, inFlight: true };
+    })
+    .catch((error: unknown) => {
+      if (error instanceof WorkspaceUpdateInProgressError) return null;
+      throw error;
     });
-    if (!inFlight) throw err;
-    return { runId: inFlight.id, status: "running", steps: [] };
-  }
+  if (!started) return { runId: null, status: "running", steps: [] };
+  const { runId } = started;
+  if (started.inFlight) return { runId, status: "running", steps: [] };
 
-  const steps: SyncStep[] = [];
+  // Each recorded step is also written to the running row, so the status poll
+  // can show progress before the run finishes.
+  const log = createStepLog((soFar) => persistRunSteps(runId, soFar));
+  const { steps, record } = log;
   const now = new Date();
 
   try {
@@ -259,33 +419,58 @@ export const runSync = async (
     // --- Pull phase -----------------------------------------------------
     let orgName: string | null = null;
     let skus: GraphSubscribedSku[] = [];
+    /** Per-SKU trial seats and renewal dates; null keeps the stored values. */
+    let skuTerms: Map<string, SkuTerms> | null = new Map();
     let concealmentSetting: boolean | null = null;
     let graphUsers: GraphUser[] = [];
+    /** When this sync began reading Microsoft, and when the SKU read returned. */
+    const graphReadStart = new Date();
+    let skusReadAt = graphReadStart;
     let hasP1 = true;
     let usageRows: UsageReportRow[] = [];
+    let usageReportUnavailable = false;
+    let previousActivity:
+      | Map<
+          string,
+          Pick<
+            typeof tenantUsers.$inferSelect,
+            "workloadActivity" | "lastActivity"
+          >
+        >
+      | undefined;
     let copilotRows: CopilotUsageRow[] = [];
 
     if (!client) {
       for (const step of MICROSOFT_STEPS) {
-        steps.push({
+        record({
           step,
           status: "skipped",
           message: "Microsoft 365 is not connected",
+          durationMs: 0,
         });
       }
     } else {
+      let started = Date.now();
       try {
-        skus = await client.getSubscribedSkus();
-        steps.push({
+        // Graph returns some part numbers with zero-width characters; the
+        // upsert below rewrites stored rows with the cleaned value.
+        skus = (await client.getSubscribedSkus()).map((s) => ({
+          ...s,
+          skuPartNumber: cleanPartNumber(s.skuPartNumber),
+        }));
+        skusReadAt = new Date();
+        record({
           step: "subscribedSkus",
           status: "ok",
           count: skus.length,
+          durationMs: since(started),
         });
       } catch (err) {
-        steps.push({
+        record({
           step: "subscribedSkus",
           status: "failed",
-          message: errText(err),
+          message: errText(err, { log: false }),
+          durationMs: since(started),
         });
         throw err; // critical: nothing useful without SKUs
       }
@@ -294,32 +479,45 @@ export const runSync = async (
       // lookup cannot consume the propagation budget the SKU retry needs.
       orgName = await client.getOrganizationName();
 
+      started = Date.now();
       try {
         concealmentSetting = await client.getReportConcealment();
-        steps.push({
+        record({
           step: "reportSettings",
           status: concealmentSetting === null ? "warning" : "ok",
           message:
             concealmentSetting === null
               ? "Could not read /admin/reportSettings"
               : `displayConcealedNames=${concealmentSetting}`,
+          durationMs: since(started),
         });
       } catch {
-        steps.push({ step: "reportSettings", status: "warning" });
+        record({
+          step: "reportSettings",
+          status: "warning",
+          durationMs: since(started),
+        });
       }
 
+      started = Date.now();
       try {
+        const signInStarted = Date.now();
         try {
           graphUsers = await client.listUsers({ includeSignInActivity: true });
-          steps.push({ step: "signInActivity", status: "ok" });
+          record({
+            step: "signInActivity",
+            status: "ok",
+            durationMs: since(signInStarted),
+          });
         } catch (err) {
           if (err instanceof PremiumLicenseRequiredError) {
             hasP1 = false;
-            steps.push({
+            record({
               step: "signInActivity",
               status: "skipped",
               message:
                 "Sign-in activity unavailable (no Entra ID P1/P2, or AuditLog.Read.All not granted); falling back to usage reports",
+              durationMs: since(signInStarted),
             });
             graphUsers = await client.listUsers({
               includeSignInActivity: false,
@@ -328,43 +526,170 @@ export const runSync = async (
             throw err;
           }
         }
-        steps.push({ step: "users", status: "ok", count: graphUsers.length });
+        record({
+          step: "users",
+          status: "ok",
+          count: graphUsers.length,
+          durationMs: since(started),
+        });
       } catch (err) {
-        steps.push({
+        record({
           step: "users",
           status: "failed",
-          message: errText(err),
+          message: errText(err, { log: false }),
+          durationMs: since(started),
         });
         throw err; // critical
       }
 
-      try {
-        usageRows = await client.getActiveUserDetail("D90");
-        steps.push({
-          step: "usageReports",
-          status: "ok",
-          count: usageRows.length,
+      // Trial seats and renewal dates, read after the critical directory
+      // pulls on a bounded budget of its own, so throttling here can never
+      // starve them or the reports that follow. Never critical: without the
+      // data the shelfware rule counts every prepaid seat as paid, as before.
+      started = Date.now();
+      const subscriptionsDeadline = optionalStepDeadline(deadline);
+      if (!client.getSubscriptions) {
+        record({
+          step: "subscriptions",
+          status: "skipped",
+          message: "Trial and renewal data is not read by this connection",
+          durationMs: 0,
         });
+      } else if (subscriptionsDeadline === null) {
+        skuTerms = null; // keep the stored values
+        record({
+          step: "subscriptions",
+          status: "skipped",
+          message:
+            "Not enough sync time left; kept the last trial and renewal data",
+          durationMs: 0,
+        });
+      } else {
+        try {
+          const subscriptions = (
+            await client.getSubscriptions(subscriptionsDeadline)
+          ).map((s) => ({
+            ...s,
+            skuPartNumber: cleanPartNumber(s.skuPartNumber),
+          }));
+          skuTerms = subscriptionTermsBySku(subscriptions);
+          record({
+            step: "subscriptions",
+            status: "ok",
+            count: subscriptions.length,
+            durationMs: since(started),
+          });
+        } catch (err) {
+          const denied =
+            err instanceof GraphHttpError &&
+            (err.status === 401 || err.status === 403);
+          // Denied: this tenant does not expose the data, so trial seats are
+          // not adjusted at all. Transient failure or timeout: keep the stored
+          // values so trial seats do not flip into shelfware for one run.
+          if (!denied) skuTerms = null;
+          record({
+            step: "subscriptions",
+            status: denied ? "skipped" : "warning",
+            message: denied
+              ? "Trial and renewal data is not available for this tenant"
+              : errText(err),
+            durationMs: since(started),
+          });
+        }
+      }
+
+      started = Date.now();
+      let report: ActiveUserDetailReport | undefined;
+      try {
+        report = await client.getActiveUserDetail("D90");
       } catch (err) {
-        steps.push({
+        record({
           step: "usageReports",
           status: "warning",
           message: errText(err),
+          durationMs: since(started),
         });
       }
 
+      const licensedUpns = new Set(
+        graphUsers
+          .filter((user) => user.assignedLicenses.length > 0)
+          .map((user) => user.userPrincipalName.toLowerCase()),
+      );
+      // Concealed identities can still supply a usable tenant-wide count.
+      if (
+        report?.rows.some(
+          (row) =>
+            isConcealedUpn(row.userPrincipalName) ||
+            licensedUpns.has(row.userPrincipalName.toLowerCase()),
+        )
+      ) {
+        usageRows = report.rows;
+      } else {
+        const stored = await db.query.tenantUsers.findMany({
+          where: eq(tenantUsers.tenantId, tenantId),
+          columns: {
+            graphId: true,
+            lastActivity: true,
+            workloadActivity: true,
+          },
+        });
+        // Stored dates and counts remain useful even during a long outage.
+        // Recent successful report steps also cover reports with only null
+        // dates. That evidence expires after 30 days without fresh rows.
+        usageReportUnavailable =
+          (tenant.usageAggregate?.totalCount ?? 0) > 0 ||
+          stored.some(({ workloadActivity: w }) =>
+            [w?.exchange, w?.oneDrive, w?.sharePoint, w?.teams].some(Boolean),
+          ) ||
+          Boolean(
+            await db.query.syncRuns.findFirst({
+              where: and(
+                eq(syncRuns.tenantId, tenantId),
+                inArray(syncRuns.status, ["success", "partial"]),
+                gte(
+                  syncRuns.startedAt,
+                  new Date(now.getTime() - USAGE_REPORT_LOOKBACK_MS),
+                ),
+                sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "usageReports" && @.status == "ok" && @.count > 0)')`,
+              ),
+              columns: { id: true },
+            }),
+          );
+        if (usageReportUnavailable) {
+          previousActivity = new Map(
+            stored.map((user) => [user.graphId, user]),
+          );
+        }
+      }
+
+      if (report) {
+        record({
+          step: "usageReports",
+          status: usageReportUnavailable ? "warning" : "ok",
+          message: usageReportUnavailable
+            ? emptyUsageMessage(report)
+            : undefined,
+          count: usageRows.length,
+          durationMs: since(started),
+        });
+      }
+
+      started = Date.now();
       try {
         copilotRows = await client.getCopilotUsage("D90");
-        steps.push({
+        record({
           step: "copilotUsage",
           status: "ok",
           count: copilotRows.length,
+          durationMs: since(started),
         });
       } catch (err) {
-        steps.push({
+        record({
           step: "copilotUsage",
           status: "warning",
           message: errText(err),
+          durationMs: since(started),
         });
       }
     }
@@ -377,6 +702,7 @@ export const runSync = async (
     });
     if (tenant.isDemo || adobeConn) {
       adobeActive = true;
+      const started = Date.now();
       try {
         if (outOfTime()) {
           throw new Error("Sync deadline reached; using stored data");
@@ -392,10 +718,11 @@ export const runSync = async (
               ),
             });
         adobeRows = mergeAdobeUsers(await adobeClient.getUsers());
-        steps.push({
+        record({
           step: "adobeUsers",
           status: "ok",
           count: adobeRows.length,
+          durationMs: since(started),
         });
         if (adobeConn) {
           await db
@@ -409,10 +736,11 @@ export const runSync = async (
         // rather than auto-resolving and reopening (same pattern as the
         // generic SaaS connectors below).
         adobeActive = false;
-        steps.push({
+        record({
           step: "adobeUsers",
           status: "warning",
           message: errText(err),
+          durationMs: since(started),
         });
         const stored = await db.query.adobeUsers.findMany({
           where: eq(adobeUsersTable.tenantId, tenantId),
@@ -431,8 +759,7 @@ export const runSync = async (
       }
     }
 
-    // --- SaaS connectors: Zoom, Atlassian, Salesforce, OpenAI,
-    // Anthropic (the AI pair also syncs daily API spend) -------------------
+    // --- SaaS connector seats and daily API spend ------------------------
     // Seats per provider that produced data this run. On a transient fetch
     // failure the stored snapshot is analyzed instead, so findings survive a
     // flaky provider API rather than auto-resolving and reopening.
@@ -448,6 +775,8 @@ export const runSync = async (
       : saasConns.map((c) => c.provider);
     for (const provider of activeSaas) {
       const conn = saasConns.find((c) => c.provider === provider);
+      const started = Date.now();
+      let live: { client: SaasClient; seats: SaasSeat[] } | undefined;
       try {
         if (outOfTime()) {
           throw new Error("Sync deadline reached; using stored data");
@@ -462,40 +791,16 @@ export const runSync = async (
                 secretAad(conn!.tenantId, conn!.provider, "secretEnc"),
               ),
             });
-        const seats = mergeSaasSeats(await saasClient.getSeats());
-        saasRows.set(provider, seats);
-        saasPersist.add(provider);
-        steps.push({
-          step: `${provider}Seats`,
-          status: "ok",
-          count: seats.length,
-        });
-        if (conn) {
-          await db
-            .update(saasConnections)
-            .set({ lastSyncAt: now, lastSyncStatus: "ok" })
-            .where(
-              and(
-                eq(saasConnections.tenantId, tenantId),
-                eq(saasConnections.provider, provider),
-              ),
-            );
-        }
-        if (provider === "openai" || provider === "anthropic") {
-          await syncAiSpend(
-            tenantId,
-            provider,
-            saasClient as AiSpendClient,
-            now,
-            steps,
-            deadline,
-          );
-        }
+        live = {
+          client: saasClient,
+          seats: mergeSaasSeats(await saasClient.getSeats(deadline)),
+        };
       } catch (err) {
-        steps.push({
+        record({
           step: `${provider}Seats`,
           status: "warning",
           message: errText(err),
+          durationMs: since(started),
         });
         const stored = await db.query.saasSeats.findMany({
           where: and(
@@ -511,19 +816,49 @@ export const runSync = async (
             status: r.status,
             products: r.products,
             lastActiveAt: r.lastActiveAt,
+            assignedAt: r.assignedAt,
           })),
         );
-        if (conn) {
+      }
+      if (live) {
+        saasRows.set(provider, live.seats);
+        saasPersist.add(provider);
+        record({
+          step: `${provider}Seats`,
+          status: "ok",
+          count: live.seats.length,
+          durationMs: since(started),
+        });
+      }
+
+      if (conn) {
+        try {
           await db
             .update(saasConnections)
-            .set({ lastSyncAt: now, lastSyncStatus: "failed" })
+            .set({ lastSyncAt: now, lastSyncStatus: live ? "ok" : "failed" })
             .where(
               and(
                 eq(saasConnections.tenantId, tenantId),
                 eq(saasConnections.provider, provider),
               ),
             );
+        } catch (err) {
+          console.warn(
+            "[sync] connector status write failed",
+            provider,
+            opsErrorText(err),
+          );
         }
+      }
+      if (live && (provider === "openai" || provider === "anthropic")) {
+        await syncAiSpend(
+          tenantId,
+          provider,
+          live.client as AiSpendClient,
+          now,
+          record,
+          deadline,
+        );
       }
     }
 
@@ -534,6 +869,7 @@ export const runSync = async (
     if (!tenant.isDemo) {
       for (const provider of IMPORT_PROVIDERS) {
         if (saasRows.has(provider)) continue;
+        const started = Date.now();
         const stored = await db.query.saasSeats.findMany({
           where: and(
             eq(saasSeatsTable.tenantId, tenantId),
@@ -549,63 +885,121 @@ export const runSync = async (
             status: r.status,
             products: r.products,
             lastActiveAt: r.lastActiveAt,
+            assignedAt: r.assignedAt,
           })),
         );
-        steps.push({
+        record({
           step: `${provider}Seats`,
           status: "ok",
           count: stored.length,
           message: "imported snapshot",
+          durationMs: since(started),
         });
       }
     }
 
-    // --- Join + analyze ---------------------------------------------------
-    const joined = joinSignals({ graphUsers, usageRows, copilotRows, hasP1 });
-
-    // --- Persist phase (upsert + prune; no destructive window) -------------
-    if (skus.length > 0) {
-      await db
-        .insert(tenantSkus)
-        .values(
-          skus.map((s) => ({
-            tenantId,
-            skuId: s.skuId,
-            skuPartNumber: s.skuPartNumber,
-            displayName: skuDisplayName(s.skuId, s.skuPartNumber),
-            prepaidEnabled: s.prepaidUnits.enabled,
-            prepaidSuspended: s.prepaidUnits.suspended,
-            prepaidWarning: s.prepaidUnits.warning,
-            consumedUnits: s.consumedUnits,
-            updatedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [tenantSkus.tenantId, tenantSkus.skuId],
-          set: {
-            skuPartNumber: sql`excluded.sku_part_number`,
-            displayName: sql`excluded.display_name`,
-            prepaidEnabled: sql`excluded.prepaid_enabled`,
-            prepaidSuspended: sql`excluded.prepaid_suspended`,
-            prepaidWarning: sql`excluded.prepaid_warning`,
-            consumedUnits: sql`excluded.consumed_units`,
-            updatedAt: sql`excluded.updated_at`,
-          },
-        });
-    }
-    // Prune only when Graph returned data; an empty result keeps the last
-    // known inventory instead of wiping it (defensive against odd responses).
-    if (skus.length > 0) {
-      await db.delete(tenantSkus).where(
-        and(
-          eq(tenantSkus.tenantId, tenantId),
-          notInArray(
-            tenantSkus.skuId,
-            skus.map((s) => s.skuId),
-          ),
-        ),
+    // A reclaim that removed licenses while this sync was reading Microsoft
+    // is not in the view above yet; apply it so the analysis does not undo it.
+    if (graphUsers.length > 0)
+      applyReclaimed(
+        graphUsers,
+        skus,
+        await reclaimedSince(tenantId, graphReadStart),
+        skusReadAt,
       );
-    }
+
+    // --- Join + analyze ---------------------------------------------------
+    const analysisStarted = Date.now();
+    const joined = joinSignals({
+      graphUsers,
+      usageRows,
+      copilotRows,
+      hasP1,
+      previousActivity,
+      reportUnavailable: usageReportUnavailable,
+    });
+
+    const previousSkus = await db.query.tenantSkus.findMany({
+      where: eq(tenantSkus.tenantId, tenantId),
+      columns: {
+        skuId: true,
+        skuPartNumber: true,
+        prepaidEnabled: true,
+        consumedUnits: true,
+        trialUnits: true,
+        nextLifecycleAt: true,
+      },
+    });
+
+    // A failed subscriptions read keeps the trial seats and renewal dates of
+    // the last successful one.
+    const resolvedSkuTerms =
+      skuTerms ??
+      new Map(
+        previousSkus.map((r) => [
+          r.skuId,
+          { trialUnits: r.trialUnits, nextLifecycleAt: r.nextLifecycleAt },
+        ]),
+      );
+    const termsOf = (skuId: string): SkuTerms =>
+      resolvedSkuTerms.get(skuId) ?? { trialUnits: 0, nextLifecycleAt: null };
+
+    // An empty SKU response is confirmed only when a populated directory
+    // also has no assignments. Otherwise keep the previous inventory.
+    const verifiedMicrosoft = Boolean(
+      client &&
+      graphUsers.length &&
+      (skus.length || joined.users.every((user) => user.licenses.length === 0)),
+    );
+    // Commit the next seat baseline with the findings and savings it proves.
+    const persistInventory = async (tx: SyncTransaction) => {
+      if (!verifiedMicrosoft) return;
+      if (skus.length > 0) {
+        for (const batch of chunk(skus, 250)) {
+          await tx
+            .insert(tenantSkus)
+            .values(
+              batch.map((s) => ({
+                tenantId,
+                skuId: s.skuId,
+                skuPartNumber: s.skuPartNumber,
+                displayName: skuDisplayName(s.skuId, s.skuPartNumber),
+                prepaidEnabled: s.prepaidUnits.enabled,
+                prepaidSuspended: s.prepaidUnits.suspended,
+                prepaidWarning: s.prepaidUnits.warning,
+                consumedUnits: s.consumedUnits,
+                trialUnits: termsOf(s.skuId).trialUnits,
+                nextLifecycleAt: termsOf(s.skuId).nextLifecycleAt,
+                updatedAt: now,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [tenantSkus.tenantId, tenantSkus.skuId],
+              set: {
+                skuPartNumber: sql`excluded.sku_part_number`,
+                displayName: sql`excluded.display_name`,
+                prepaidEnabled: sql`excluded.prepaid_enabled`,
+                prepaidSuspended: sql`excluded.prepaid_suspended`,
+                prepaidWarning: sql`excluded.prepaid_warning`,
+                consumedUnits: sql`excluded.consumed_units`,
+                trialUnits: sql`excluded.trial_units`,
+                nextLifecycleAt: sql`excluded.next_lifecycle_at`,
+                updatedAt: sql`excluded.updated_at`,
+              },
+            });
+        }
+      }
+      await tx
+        .delete(tenantSkus)
+        .where(
+          and(
+            eq(tenantSkus.tenantId, tenantId),
+            skus.length > 0
+              ? notInArray(tenantSkus.skuId, textSet(skus.map((s) => s.skuId)))
+              : undefined,
+          ),
+        );
+    };
 
     for (const batch of chunk(joined.users, 250)) {
       await db
@@ -615,6 +1009,7 @@ export const runSync = async (
             tenantId,
             graphId: u.graphId,
             upn: u.upn,
+            mailAliases: u.mailAliases,
             displayName: u.displayName,
             accountEnabled: u.accountEnabled,
             userType: u.userType,
@@ -631,6 +1026,7 @@ export const runSync = async (
           target: [tenantUsers.tenantId, tenantUsers.graphId],
           set: {
             upn: sql`excluded.upn`,
+            mailAliases: sql`excluded.mail_aliases`,
             displayName: sql`excluded.display_name`,
             accountEnabled: sql`excluded.account_enabled`,
             userType: sql`excluded.user_type`,
@@ -645,192 +1041,259 @@ export const runSync = async (
         });
     }
     if (joined.users.length > 0) {
-      await db.delete(tenantUsers).where(
-        and(
-          eq(tenantUsers.tenantId, tenantId),
-          notInArray(
-            tenantUsers.graphId,
-            joined.users.map((u) => u.graphId),
+      await db
+        .delete(tenantUsers)
+        .where(
+          and(
+            eq(tenantUsers.tenantId, tenantId),
+            notInArray(
+              tenantUsers.graphId,
+              textSet(joined.users.map((u) => u.graphId)),
+            ),
           ),
-        ),
-      );
+        );
     }
 
     // Persist Adobe users (upsert + prune) when the connector is active.
     if (adobeActive) {
-      if (adobeRows.length > 0) {
-        await db
-          .insert(adobeUsersTable)
-          .values(
-            adobeRows.map((u) => ({
-              tenantId,
-              email: u.email.toLowerCase(),
-              status: u.status,
-              products: u.products,
-              syncedAt: now,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [adobeUsersTable.tenantId, adobeUsersTable.email],
-            set: {
-              status: sql`excluded.status`,
-              products: sql`excluded.products`,
-              syncedAt: sql`excluded.synced_at`,
-            },
-          });
-        await db.delete(adobeUsersTable).where(
-          and(
-            eq(adobeUsersTable.tenantId, tenantId),
-            notInArray(
-              adobeUsersTable.email,
-              adobeRows.map((u) => u.email.toLowerCase()),
-            ),
-          ),
-        );
-      } else {
-        await db
-          .delete(adobeUsersTable)
-          .where(eq(adobeUsersTable.tenantId, tenantId));
-      }
+      await db.transaction(async (tx) => {
+        if (adobeRows.length > 0) {
+          for (const batch of chunk(adobeRows, 250)) {
+            await tx
+              .insert(adobeUsersTable)
+              .values(
+                batch.map((u) => ({
+                  tenantId,
+                  email: u.email.toLowerCase(),
+                  status: u.status,
+                  products: u.products,
+                  syncedAt: now,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [adobeUsersTable.tenantId, adobeUsersTable.email],
+                set: {
+                  status: sql`excluded.status`,
+                  products: sql`excluded.products`,
+                  syncedAt: sql`excluded.synced_at`,
+                },
+              });
+          }
+          await tx
+            .delete(adobeUsersTable)
+            .where(
+              and(
+                eq(adobeUsersTable.tenantId, tenantId),
+                notInArray(
+                  adobeUsersTable.email,
+                  textSet(adobeRows.map((u) => u.email.toLowerCase())),
+                ),
+              ),
+            );
+        } else {
+          await tx
+            .delete(adobeUsersTable)
+            .where(eq(adobeUsersTable.tenantId, tenantId));
+        }
+      });
     }
 
     // Persist SaaS seats (upsert + prune) for providers that fetched cleanly.
     for (const provider of saasPersist) {
       const seats = saasRows.get(provider) ?? [];
-      if (seats.length > 0) {
-        await db
-          .insert(saasSeatsTable)
-          .values(
-            seats.map((s) => ({
-              tenantId,
-              provider,
-              email: s.email.toLowerCase(),
-              displayName: s.displayName,
-              status: s.status,
-              products: s.products,
-              lastActiveAt: s.lastActiveAt,
-              syncedAt: now,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [
-              saasSeatsTable.tenantId,
-              saasSeatsTable.provider,
-              saasSeatsTable.email,
-            ],
-            set: {
-              displayName: sql`excluded.display_name`,
-              status: sql`excluded.status`,
-              products: sql`excluded.products`,
-              lastActiveAt: sql`excluded.last_active_at`,
-              syncedAt: sql`excluded.synced_at`,
-            },
-          });
-        await db.delete(saasSeatsTable).where(
-          and(
-            eq(saasSeatsTable.tenantId, tenantId),
-            eq(saasSeatsTable.provider, provider),
-            notInArray(
-              saasSeatsTable.email,
-              seats.map((s) => s.email.toLowerCase()),
-            ),
-          ),
-        );
-      } else {
-        await db
-          .delete(saasSeatsTable)
+      await db.transaction(async (tx) => {
+        if (seats.length > 0) {
+          for (const batch of chunk(seats, 250)) {
+            await tx
+              .insert(saasSeatsTable)
+              .values(
+                batch.map((s) => ({
+                  tenantId,
+                  provider,
+                  email: s.email.toLowerCase(),
+                  displayName: s.displayName,
+                  status: s.status,
+                  products: s.products,
+                  lastActiveAt: s.lastActiveAt,
+                  assignedAt: s.assignedAt ?? null,
+                  syncedAt: now,
+                })),
+              )
+              .onConflictDoUpdate({
+                target: [
+                  saasSeatsTable.tenantId,
+                  saasSeatsTable.provider,
+                  saasSeatsTable.email,
+                ],
+                set: {
+                  displayName: sql`excluded.display_name`,
+                  status: sql`excluded.status`,
+                  products: sql`excluded.products`,
+                  lastActiveAt: sql`excluded.last_active_at`,
+                  assignedAt: sql`excluded.assigned_at`,
+                  syncedAt: sql`excluded.synced_at`,
+                },
+              });
+          }
+          await tx
+            .delete(saasSeatsTable)
+            .where(
+              and(
+                eq(saasSeatsTable.tenantId, tenantId),
+                eq(saasSeatsTable.provider, provider),
+                notInArray(
+                  saasSeatsTable.email,
+                  textSet(seats.map((s) => s.email.toLowerCase())),
+                ),
+              ),
+            );
+        } else {
+          await tx
+            .delete(saasSeatsTable)
+            .where(
+              and(
+                eq(saasSeatsTable.tenantId, tenantId),
+                eq(saasSeatsTable.provider, provider),
+              ),
+            );
+        }
+      });
+    }
+
+    const prices = await db.transaction(async (tx) => {
+      const locked = await lockAnalysisTenant(tx, tenantId, tenant.currency);
+      if (!locked) throw new Error("Workspace removed during sync");
+
+      // Prefill missing price book rows from the static catalog.
+      const existingPrices = await tx.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, tenantId),
+      });
+      const known = new Set(existingPrices.map((p) => p.skuId));
+      // Catalog prices added after a row was prefilled: a row still on the
+      // catalog's old fallback of 0 picks up the new list price. Only rows the
+      // customer never touched (source "default") qualify; any edited price
+      // is "custom" and is never overwritten.
+      const skuIds = new Set(skus.map((s) => s.skuId));
+      for (const p of existingPrices) {
+        if (
+          p.source !== "default" ||
+          p.monthlyPriceCents !== 0 ||
+          !skuIds.has(p.skuId)
+        ) {
+          continue;
+        }
+        const price = skuDefaultPriceCents(p.skuId, tenant.currencyRatePpm);
+        if (price === 0) continue;
+        await tx
+          .update(priceBook)
+          .set({ monthlyPriceCents: price, updatedAt: now })
           .where(
             and(
-              eq(saasSeatsTable.tenantId, tenantId),
-              eq(saasSeatsTable.provider, provider),
+              eq(priceBook.tenantId, tenantId),
+              eq(priceBook.skuId, p.skuId),
+              eq(priceBook.source, "default"),
+              eq(priceBook.monthlyPriceCents, 0),
             ),
           );
       }
-    }
+      const missing = skus.filter((s) => !known.has(s.skuId));
+      if (missing.length > 0) {
+        for (const batch of chunk(missing, 250)) {
+          await tx.insert(priceBook).values(
+            batch.map((s) => ({
+              tenantId,
+              skuId: s.skuId,
+              monthlyPriceCents: skuDefaultPriceCents(
+                s.skuId,
+                tenant.currencyRatePpm,
+              ),
+              source:
+                tenant.isDemo &&
+                s.skuId === "05e9a617-0261-4cee-bb44-138d3ef5d965"
+                  ? ("custom" as const)
+                  : ("default" as const),
+            })),
+          );
+        }
+      }
 
-    // Prefill missing price book rows from the static catalog.
-    const existingPrices = await db.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, tenantId),
-    });
-    const known = new Set(existingPrices.map((p) => p.skuId));
-    const missing = skus.filter((s) => !known.has(s.skuId));
-    if (missing.length > 0) {
-      await db.insert(priceBook).values(
-        missing.map((s) => ({
-          tenantId,
-          skuId: s.skuId,
-          monthlyPriceCents: skuDefaultPriceCents(
-            s.skuId,
-            tenant.currencyRatePpm,
+      // Prefill Adobe product prices (demo gets plausible list estimates).
+      const DEMO_ADOBE_PRICES: Record<string, number> = {
+        "Creative Cloud All Apps": 7100,
+        "Acrobat Pro": 2000,
+        Photoshop: 2400,
+      };
+      const adobeProducts = [...new Set(adobeRows.flatMap((u) => u.products))];
+      const missingAdobe = adobeProducts
+        .map(adobePriceKey)
+        .filter((id) => !known.has(id));
+      if (missingAdobe.length > 0) {
+        for (const batch of chunk(missingAdobe, 250)) {
+          await tx
+            .insert(priceBook)
+            .values(
+              batch.map((id) => ({
+                tenantId,
+                skuId: id,
+                monthlyPriceCents: tenant.isDemo
+                  ? (DEMO_ADOBE_PRICES[id.slice("adobe:".length)] ?? 0)
+                  : 0,
+                source: "default" as const,
+              })),
+            )
+            .onConflictDoNothing();
+        }
+      }
+
+      // Prefill SaaS connector prices (demo gets plausible list estimates).
+      const missingSaas = [...saasRows.entries()]
+        .flatMap(([provider, seats]) =>
+          [...new Set(seats.flatMap((s) => s.products))].map((p) =>
+            saasPriceKey(provider, p),
           ),
-          source: "default" as const,
-        })),
+        )
+        .filter((id) => !known.has(id));
+      if (missingSaas.length > 0) {
+        for (const batch of chunk(missingSaas, 250)) {
+          await tx
+            .insert(priceBook)
+            .values(
+              batch.map((id) => ({
+                tenantId,
+                skuId: id,
+                monthlyPriceCents: tenant.isDemo
+                  ? (DEMO_SAAS_PRICES[id] ?? 0)
+                  : githubCopilotDefaultPriceCents(
+                      id,
+                      tenant.currency,
+                      tenant.currencyRatePpm,
+                    ),
+                source: "default" as const,
+              })),
+            )
+            .onConflictDoNothing();
+        }
+      }
+      const rows = await tx.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, tenantId),
+      });
+      return Object.fromEntries(
+        rows.map((p) => [p.skuId, p.monthlyPriceCents]),
       );
-    }
+    });
 
-    // Prefill Adobe product prices (demo gets plausible list estimates).
-    const DEMO_ADOBE_PRICES: Record<string, number> = {
-      "Creative Cloud All Apps": 7100,
-      "Acrobat Pro": 2000,
-      Photoshop: 2400,
-    };
-    const adobeProducts = [...new Set(adobeRows.flatMap((u) => u.products))];
-    const missingAdobe = adobeProducts
-      .map(adobePriceKey)
-      .filter((id) => !known.has(id));
-    if (missingAdobe.length > 0) {
-      await db
-        .insert(priceBook)
-        .values(
-          missingAdobe.map((id) => ({
-            tenantId,
-            skuId: id,
-            monthlyPriceCents: tenant.isDemo
-              ? (DEMO_ADOBE_PRICES[id.slice("adobe:".length)] ?? 0)
-              : 0,
-            source: "default" as const,
-          })),
-        )
-        .onConflictDoNothing();
-    }
-
-    // Prefill SaaS connector prices (demo gets plausible list estimates).
-    const missingSaas = [...saasRows.entries()]
-      .flatMap(([provider, seats]) =>
-        [...new Set(seats.flatMap((s) => s.products))].map((p) =>
-          saasPriceKey(provider, p),
-        ),
-      )
-      .filter((id) => !known.has(id));
-    if (missingSaas.length > 0) {
-      await db
-        .insert(priceBook)
-        .values(
-          missingSaas.map((id) => ({
-            tenantId,
-            skuId: id,
-            monthlyPriceCents: tenant.isDemo ? (DEMO_SAAS_PRICES[id] ?? 0) : 0,
-            source: "default" as const,
-          })),
-        )
-        .onConflictDoNothing();
-    }
-    const prices = Object.fromEntries(
-      (
-        await db.query.priceBook.findMany({
-          where: eq(priceBook.tenantId, tenantId),
-        })
-      ).map((p) => [p.skuId, p.monthlyPriceCents]),
-    );
-
-    const newFindings = analyzeWaste({
+    const inventory = verifiedMicrosoft
+      ? skus.map((s) => ({
+          skuId: s.skuId,
+          skuPartNumber: s.skuPartNumber,
+          prepaidEnabled: s.prepaidUnits.enabled,
+          consumedUnits: s.consumedUnits,
+          trialUnits: termsOf(s.skuId).trialUnits,
+        }))
+      : previousSkus;
+    const newFindings = await analyzeWasteWithCoverage(tenantId, {
       users: joined.users,
-      skus: skus.map((s) => ({
-        skuId: s.skuId,
-        skuPartNumber: s.skuPartNumber,
-        prepaidEnabled: s.prepaidUnits.enabled,
-        consumedUnits: s.consumedUnits,
-      })),
+      skus: inventory,
       prices,
       now,
       activitySignal: joined.activitySignal,
@@ -838,63 +1301,111 @@ export const runSync = async (
       usageAggregate: joined.usageAggregate,
       copilotAggregate: joined.copilotAggregate,
       inactiveDays: tenant.inactiveDays,
+      exclusions: tenant.findingExclusions,
     });
     // Every sign-in name plus mail alias of each directory user, so connector
-    // seats registered under an alias still match (in-memory only; the
-    // tenant_users table keeps the UPN alone).
+    // seats registered under an alias still match. The aliases are stored on
+    // tenant_users, so runAnalysis builds the very same identities.
     // No Graph pull this run (Microsoft not connected, or an empty result that
     // left the stored inventory alone): correlate against the stored directory
     // instead, which a CSV import fills without any Microsoft connection.
     // Dropping it here would resolve the leak findings runAnalysis creates and
     // recreate them on the next analysis.
-    const entraIdentities =
+    const directory =
       graphUsers.length > 0
-        ? entraIdentitiesOf(graphUsers)
-        : storedIdentitiesOf(
-            await db.query.tenantUsers.findMany({
-              where: eq(tenantUsers.tenantId, tenantId),
-            }),
-          );
-    const adobeFindings = analyzeAdobeWaste(adobeRows, entraIdentities, prices);
-    const saasFindings = [...saasRows.entries()].flatMap(([provider, seats]) =>
-      analyzeSaasWaste(provider, seats, entraIdentities, prices, {
-        inactiveDays: tenant.inactiveDays,
-        now,
-      }),
+        ? joined.users
+        : await db.query.tenantUsers.findMany({
+            where: eq(tenantUsers.tenantId, tenantId),
+          });
+    const entraIdentities = directoryIdentitiesOf(directory);
+    const seatExcluded = connectorSeatExclusion(
+      tenant.findingExclusions,
+      directory,
     );
-    const allFindings = newFindings.concat(adobeFindings, saasFindings);
-    steps.push({
+    const adobeFindings = analyzeAdobeWaste(
+      adobeRows.filter((u) => !seatExcluded(u)),
+      entraIdentities,
+      prices,
+    );
+    const saasFindings = [...saasRows.entries()].flatMap(([provider, seats]) =>
+      analyzeSaasWaste(
+        provider,
+        seats.filter((seat) => !seatExcluded(seat)),
+        entraIdentities,
+        prices,
+        { inactiveDays: tenant.inactiveDays, now },
+      ),
+    );
+    // An unverified Microsoft inventory keeps stored inventory and
+    // inventory-backed findings intact, while still letting the concealed
+    // usage aggregate follow the current directory and outage signal.
+    const microsoftFindings = verifiedMicrosoft
+      ? newFindings
+      : client
+        ? newFindings.filter(isConcealedInactivityAggregate)
+        : [];
+    const allFindings = microsoftFindings.concat(adobeFindings, saasFindings);
+    const verifiedSources = new Set<SeatSource>(saasPersist);
+    if (adobeActive) verifiedSources.add("adobe");
+    if (verifiedMicrosoft) verifiedSources.add("microsoft");
+    const preserveMicrosoft: MicrosoftPreservation = verifiedMicrosoft
+      ? "none"
+      : client
+        ? "inventory"
+        : "all";
+    const inserted = await diffFindings(
+      tenantId,
+      allFindings,
+      now,
+      {
+        users: graphUsers.length
+          ? joined.users
+          : directory.map((user) => ({
+              ...user,
+              copilotLastActivity: null,
+            })),
+        skus: inventory,
+        previousSkus,
+        adobe: adobeRows,
+        saas: saasRows,
+        prices,
+        now,
+        inactiveDays: tenant.inactiveDays,
+        exclusions: tenant.findingExclusions,
+        verifiedSources,
+        analysisCurrency: tenant.currency,
+      },
+      preserveMicrosoft,
+      persistInventory,
+      joined.activitySignal,
+    );
+
+    record({
       step: "wasteAnalysis",
       status: "ok",
       count: allFindings.length,
+      durationMs: since(analysisStarted),
     });
 
-    const inserted = await diffFindings(tenantId, allFindings, now);
     await sendLeakAlert(tenant, inserted, now);
 
     // --- Snapshot + tenant capabilities ------------------------------------
-    const totalMonthlySpendCents = skus.reduce(
-      (sum, s) => sum + s.consumedUnits * (prices[s.skuId] ?? 0),
-      0,
-    );
+    const { spend } = await loadLicenseSpend(tenantId);
+    const totalMonthlySpendCents = spend.totalCents;
     const openRows = await db.query.findings.findMany({
       where: and(
         eq(findings.tenantId, tenantId),
         inArray(findings.status, ["open", "acknowledged"]),
       ),
     });
-    const totalMonthlyWasteCents = openRows.reduce(
-      (sum, f) => sum + f.monthlyImpactCents,
-      0,
+    const totalMonthlyWasteCents = comparableWaste(
+      openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
+      totalMonthlySpendCents,
     );
 
     const day = now.toISOString().slice(0, 10);
-    const purchasedSeats = purchasedSeatsOf(
-      skus.map((s) => ({
-        skuPartNumber: s.skuPartNumber,
-        prepaidEnabled: s.prepaidUnits.enabled,
-      })),
-    );
+    const purchasedSeats = purchasedSeatsOf(inventory);
+    const assignedSeats = assignedSeatsOf(inventory);
     await db
       .insert(snapshots)
       .values({
@@ -903,13 +1414,8 @@ export const runSync = async (
         totalMonthlySpendCents,
         totalMonthlyWasteCents,
         purchasedSeats,
-        assignedSeats: skus.reduce((s, x) => s + x.consumedUnits, 0),
-        bySku: Object.fromEntries(
-          skus.map((s) => [
-            s.skuId,
-            { purchased: s.prepaidUnits.enabled, assigned: s.consumedUnits },
-          ]),
-        ),
+        assignedSeats,
+        bySku: bySkuOf(inventory),
       })
       .onConflictDoUpdate({
         target: [snapshots.tenantId, snapshots.day],
@@ -917,7 +1423,8 @@ export const runSync = async (
           totalMonthlySpendCents,
           totalMonthlyWasteCents,
           purchasedSeats,
-          assignedSeats: skus.reduce((s, x) => s + x.consumedUnits, 0),
+          assignedSeats,
+          bySku: bySkuOf(inventory),
         },
       });
 
@@ -928,10 +1435,19 @@ export const runSync = async (
         .update(tenants)
         .set({
           hasP1,
-          concealedNames: concealmentSetting ?? joined.concealed,
+          concealedNames:
+            concealmentSetting ??
+            (joined.concealed
+              ? true
+              : usageRows.length > 0
+                ? false
+                : tenant.concealedNames),
           activitySignal: joined.activitySignal,
+          usageReportUnavailable,
           copilotSignal: joined.copilotSignal,
-          usageAggregate: joined.usageAggregate ?? null,
+          usageAggregate: usageReportUnavailable
+            ? tenant.usageAggregate
+            : (joined.usageAggregate ?? null),
           copilotAggregate: joined.copilotAggregate ?? null,
           ...(orgName && !tenant.isDemo ? { name: orgName } : {}),
         })
@@ -941,6 +1457,7 @@ export const runSync = async (
     const status: SyncRunStatus = steps.some((s) => s.status === "failed")
       ? "partial"
       : "success";
+    await log.settled();
     await db
       .update(syncRuns)
       .set({ status, steps, finishedAt: new Date() })
@@ -954,14 +1471,60 @@ export const runSync = async (
         .set({ lastVerifiedAt: new Date(), lastVerifyError: null })
         .where(eq(msConnections.tenantId, tenantId));
     }
+    // A new workspace's first successful sync starts its reverse trial. Best
+    // effort: a trial problem never fails the sync.
+    if (!tenant.isDemo && tenant.tid) {
+      try {
+        await startTrialAfterFirstSync(tenant);
+      } catch (err) {
+        console.error(
+          "[sync] reverse trial start failed:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
     return { runId, status, steps };
   } catch (err) {
-    const message = errText(err);
-    // App-only auth failure (expired/revoked BYO secret or certificate, or
-    // managed re-consent needed): record a clean, non-leaking marker on the
-    // connection so the dashboard can prompt a re-enter, without crashing the
-    // run. The nightly cron catches per-tenant and continues.
-    if (!tenant.isDemo && isAppAuthError(message)) {
+    if (err instanceof AnalysisCurrencyChanged) {
+      record({
+        step: "wasteAnalysis",
+        status: "warning",
+        message: err.message,
+      });
+      await log.settled();
+      await db
+        .update(syncRuns)
+        .set({ status: "partial", steps, finishedAt: new Date() })
+        .where(eq(syncRuns.id, runId));
+      return { runId, status: "partial", steps };
+    }
+    const message = errText(err, { log: false });
+    const authError = classifyMsAuthError(message);
+    const failedConnection =
+      !tenant.isDemo && authError === "consent_missing"
+        ? await db.query.msConnections.findFirst({
+            where: eq(msConnections.tenantId, tenantId),
+            columns: { mode: true, lastVerifyError: true },
+          })
+        : undefined;
+    const managedConsentMissing = failedConnection?.mode === "managed";
+    let newlyMissing = false;
+    if (managedConsentMissing) {
+      if (failedConnection.lastVerifyError !== CONSENT_MISSING_VERIFY_ERROR) {
+        const updated = await db
+          .update(msConnections)
+          .set({ lastVerifyError: CONSENT_MISSING_VERIFY_ERROR })
+          .where(
+            and(
+              eq(msConnections.tenantId, tenantId),
+              eq(msConnections.mode, "managed"),
+              sql`${msConnections.lastVerifyError} is distinct from ${CONSENT_MISSING_VERIFY_ERROR}`,
+            ),
+          )
+          .returning({ tenantId: msConnections.tenantId });
+        newlyMissing = updated.length > 0;
+      }
+    } else if (!tenant.isDemo && authError) {
       await db
         .update(msConnections)
         .set({
@@ -970,6 +1533,7 @@ export const runSync = async (
         })
         .where(eq(msConnections.tenantId, tenantId));
     }
+    await log.settled();
     await db
       .update(syncRuns)
       .set({
@@ -979,63 +1543,187 @@ export const runSync = async (
         finishedAt: new Date(),
       })
       .where(eq(syncRuns.id, runId));
-    void notifyOps(
-      `sync FAILED for tenant ${workspaceLabel(tenant)}: ${message}`,
-      { key: `sync:${tenantId}`, cooldownMs: 30 * 60 * 1000 },
-    );
+    if (newlyMissing) {
+      void notifyOps(
+        `Admin consent is missing for workspace ${tenantId}. Nightly sync is paused until consent is granted again, with a weekly re-check.`,
+        { key: `sync:consent-missing:${tenantId}` },
+      );
+    } else if (!managedConsentMissing) {
+      errText(err);
+      void notifyOps(
+        `sync FAILED for workspace ${tenantId}: ${opsErrorText(err)}`,
+        { key: `sync:${tenantId}`, cooldownMs: 30 * 60 * 1000 },
+      );
+    }
     return { runId, status: "failed", steps };
   }
 };
 
-/** Postgres unique_violation, as surfaced by postgres-js and PGlite (directly or as cause). */
-const isUniqueViolation = (err: unknown): boolean => {
-  const code = (e: unknown): unknown =>
-    typeof e === "object" && e !== null && "code" in e
-      ? (e as { code?: unknown }).code
-      : undefined;
-  const cause =
-    typeof err === "object" && err !== null && "cause" in err
-      ? (err as { cause?: unknown }).cause
-      : undefined;
-  return code(err) === "23505" || code(cause) === "23505";
+type StoredUser = typeof tenantUsers.$inferSelect;
+type StoredFinding = typeof findings.$inferSelect;
+type FindingIdentity = Pick<StoredFinding, "id" | "rule" | "graphUserId">;
+
+export type FindingStatusChange = FindingIdentity & {
+  before: Pick<StoredFinding, "status" | "resolvedAt"> | null;
+  after: Pick<StoredFinding, "status" | "resolvedAt">;
 };
 
-/**
- * Whether a sync error is an app-only authentication failure (expired/revoked
- * credential), not a data error. Matches MSAL/AADSTS token-acquisition codes
- * only, deliberately not the bare word "certificate", which can appear in
- * unrelated Graph error bodies (AADSTS700027 already covers cert-credential
- * failures, "client assertion" the JWT-assertion path).
- */
-const isAppAuthError = (message: string): boolean =>
-  /AADSTS7000215|AADSTS700027|AADSTS700016|AADSTS7000222|invalid_client|invalid client secret|client assertion|acquire app-only token/i.test(
-    message,
-  );
+type ActivityReconciliation = {
+  preview: boolean;
+  includes: (finding: Pick<StoredFinding, "rule" | "graphUserId">) => boolean;
+  protects: (finding: StoredFinding) => boolean;
+  changes: FindingStatusChange[];
+};
+
+type ActivityAnalysisOptions = {
+  database: Db;
+  now: Date;
+  users: ReadonlyMap<
+    string,
+    Pick<StoredUser, "lastActivity" | "workloadActivity">
+  >;
+  copilotChanged: ReadonlySet<string>;
+  reconcile: ActivityReconciliation;
+};
+
+export type AnalysisChanges = {
+  removedSources?: SeatSource[];
+  verifiedSources?: ReadonlySet<SeatSource>;
+  previousInactiveDays?: number;
+};
+
+type AnalysisReplacement = {
+  expectedCurrency: string;
+  persist: (tx: SyncTransaction) => Promise<void>;
+};
 
 /**
  * Re-runs the waste analysis from data already in the database, used after
  * price book edits so impact figures update without a Graph round trip.
  * Falls back gracefully when the tenant has never synced.
  */
-export const runAnalysis = async (tenantId: string): Promise<void> => {
-  const tenant = await db.query.tenants.findFirst({
+export const runAnalysis = async (
+  tenantId: string,
+  options: AnalysisChanges | ActivityAnalysisOptions = {},
+  replacement?: AnalysisReplacement,
+): Promise<void> => {
+  if ("reconcile" in options) {
+    return analyzeActivityBackfill(tenantId, options);
+  }
+  await db.transaction(async (tx) => {
+    const tenant = await lockAnalysisTenant(
+      tx,
+      tenantId,
+      replacement?.expectedCurrency,
+    );
+    if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
+    if (replacement) await replacement.persist(tx);
+    await analyzeStoredInventory(tx, tenant, options);
+  });
+};
+
+async function analyzeActivityBackfill(
+  tenantId: string,
+  activity: ActivityAnalysisOptions,
+) {
+  const database = activity.database;
+  const tenant = await database.query.tenants.findFirst({
     where: eq(tenants.id, tenantId),
   });
   if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
 
+  const [skuRows, userRows, priceRows] = await Promise.all([
+    database.query.tenantSkus.findMany({
+      where: eq(tenantSkus.tenantId, tenantId),
+    }),
+    database.query.tenantUsers.findMany({
+      where: eq(tenantUsers.tenantId, tenantId),
+    }),
+    database.query.priceBook.findMany({
+      where: eq(priceBook.tenantId, tenantId),
+    }),
+  ]);
+  if (skuRows.length === 0 && userRows.length === 0) return;
+
+  const prices = Object.fromEntries(
+    priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
+  );
+  const users = userRows
+    .filter((row) => activity.users.has(row.graphId))
+    .map((row) => {
+      const r = { ...row, ...activity.users.get(row.graphId) };
+      return {
+        graphId: r.graphId,
+        upn: r.upn,
+        displayName: r.displayName,
+        accountEnabled: r.accountEnabled,
+        userType: r.userType,
+        createdDateTime: r.createdDateTime,
+        lastActivity: r.lastActivity,
+        copilotLastActivity: r.workloadActivity?.copilot
+          ? new Date(r.workloadActivity.copilot)
+          : null,
+        licenses: r.licenses,
+      };
+    });
+  const evaluated = new Map<string, Set<WasteRuleId>>();
+  const newFindings = analyzeWaste({
+    users,
+    skus: skuRows,
+    prices,
+    now: activity.now,
+    inactiveDays: tenant.inactiveDays,
+    exclusions: tenant.findingExclusions,
+    activitySignal: "full",
+    copilotSignal: "per-user",
+    onActivityEvaluated: (user, rule) => {
+      const graphId = user.graphId.toLowerCase();
+      const hasEvidence =
+        rule === "copilot_unused"
+          ? activity.copilotChanged.has(graphId) &&
+            Number.isFinite(user.copilotLastActivity?.getTime())
+          : Number.isFinite(user.lastActivity?.getTime());
+      if (!hasEvidence) return;
+      const rules = evaluated.get(graphId) ?? new Set<WasteRuleId>();
+      rules.add(rule);
+      evaluated.set(graphId, rules);
+    },
+  });
+  const includes: ActivityReconciliation["includes"] = (finding) =>
+    finding.graphUserId !== null &&
+    evaluated.get(finding.graphUserId.toLowerCase())?.has(finding.rule) ===
+      true &&
+    activity.reconcile.includes(finding);
+  await reconcileBackfillFindings(
+    database,
+    tenantId,
+    newFindings.filter(includes),
+    activity.now,
+    { ...activity.reconcile, includes },
+  );
+}
+
+async function analyzeStoredInventory(
+  tx: SyncTransaction,
+  tenant: typeof tenants.$inferSelect,
+  changes: AnalysisChanges,
+) {
+  const tenantId = tenant.id;
   const [skuRows, userRows, priceRows, adobeRows, saasSeatRows] =
     await Promise.all([
-      db.query.tenantSkus.findMany({
+      tx.query.tenantSkus.findMany({
         where: eq(tenantSkus.tenantId, tenantId),
       }),
-      db.query.tenantUsers.findMany({
+      tx.query.tenantUsers.findMany({
         where: eq(tenantUsers.tenantId, tenantId),
       }),
-      db.query.priceBook.findMany({ where: eq(priceBook.tenantId, tenantId) }),
-      db.query.adobeUsers.findMany({
+      tx.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, tenantId),
+      }),
+      tx.query.adobeUsers.findMany({
         where: eq(adobeUsersTable.tenantId, tenantId),
       }),
-      db.query.saasSeats.findMany({
+      tx.query.saasSeats.findMany({
         where: eq(saasSeatsTable.tenantId, tenantId),
       }),
     ]);
@@ -1046,7 +1734,8 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
     skuRows.length === 0 &&
     userRows.length === 0 &&
     adobeRows.length === 0 &&
-    saasSeatRows.length === 0
+    saasSeatRows.length === 0 &&
+    !changes.removedSources?.length
   )
     return;
 
@@ -1055,53 +1744,63 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
     priceRows.map((p) => [p.skuId, p.monthlyPriceCents]),
   );
 
-  const newFindings = analyzeWaste({
-    users: userRows.map((r) => ({
-      graphId: r.graphId,
-      upn: r.upn,
-      displayName: r.displayName,
-      accountEnabled: r.accountEnabled,
-      userType: r.userType,
-      createdDateTime: r.createdDateTime,
-      lastActivity: r.lastActivity,
-      copilotLastActivity: r.workloadActivity?.copilot
-        ? new Date(r.workloadActivity.copilot)
-        : null,
-      licenses: r.licenses,
-    })),
-    skus: skuRows.map((s) => ({
-      skuId: s.skuId,
-      skuPartNumber: s.skuPartNumber,
-      prepaidEnabled: s.prepaidEnabled,
-      consumedUnits: s.consumedUnits,
-    })),
-    prices,
-    now,
-    // Prefer the signal recorded by the last sync; the boolean derivation is
-    // only a fallback for tenants synced before the column existed. Unknown
-    // concealment (null) is treated as concealed: conservative, no false
-    // per-user inactivity findings.
-    activitySignal:
-      tenant.activitySignal ??
-      (tenant.hasP1 || tenant.concealedNames === false ? "full" : "none"),
-    copilotSignal: tenant.copilotSignal ?? "none",
-    usageAggregate: tenant.usageAggregate ?? undefined,
-    copilotAggregate: tenant.copilotAggregate ?? undefined,
-    inactiveDays: tenant.inactiveDays,
-  });
+  // Older workspaces predate the stored coverage signal.
+  const activitySignal =
+    tenant.activitySignal ??
+    (tenant.hasP1 || tenant.concealedNames === false ? "full" : "none");
+  const users = userRows.map((r) => ({
+    mailAliases: r.mailAliases,
+    graphId: r.graphId,
+    upn: r.upn,
+    displayName: r.displayName,
+    accountEnabled: r.accountEnabled,
+    userType: r.userType,
+    createdDateTime: r.createdDateTime,
+    lastActivity: r.lastActivity,
+    copilotLastActivity: r.workloadActivity?.copilot
+      ? new Date(r.workloadActivity.copilot)
+      : null,
+    licenses: r.licenses,
+  }));
+  const newFindings = await analyzeWasteWithCoverage(
+    tenantId,
+    {
+      users,
+      skus: skuRows,
+      prices,
+      now,
+      activitySignal,
+      copilotSignal: tenant.copilotSignal ?? "none",
+      // An outage can leave an aggregate stored even when there are no users.
+      usageAggregate: tenant.usageReportUnavailable
+        ? undefined
+        : (tenant.usageAggregate ?? undefined),
+      copilotAggregate: tenant.copilotAggregate ?? undefined,
+      inactiveDays: tenant.inactiveDays,
+      exclusions: tenant.findingExclusions,
+    },
+    tx,
+  );
 
-  const entraIdentities = storedIdentitiesOf(userRows);
+  const entraIdentities = directoryIdentitiesOf(userRows);
+  const seatExcluded = connectorSeatExclusion(
+    tenant.findingExclusions,
+    userRows,
+  );
   const adobeFindings = analyzeAdobeWaste(
-    adobeRows.map((r) => ({
-      email: r.email,
-      status: r.status,
-      products: r.products,
-    })),
+    adobeRows
+      .filter((r) => !seatExcluded(r))
+      .map((r) => ({
+        email: r.email,
+        status: r.status,
+        products: r.products,
+      })),
     entraIdentities,
     prices,
   );
   const seatsByProvider = new Map<SaasProvider, SaasSeat[]>();
   for (const r of saasSeatRows) {
+    if (seatExcluded(r)) continue;
     const list = seatsByProvider.get(r.provider) ?? [];
     list.push({
       email: r.email,
@@ -1109,6 +1808,7 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
       status: r.status,
       products: r.products,
       lastActiveAt: r.lastActiveAt,
+      assignedAt: r.assignedAt,
     });
     seatsByProvider.set(r.provider, list);
   }
@@ -1120,30 +1820,45 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
       }),
   );
 
-  await diffFindings(
+  await reconcileFindings(
+    tx,
     tenantId,
+    tenant,
     newFindings.concat(adobeFindings, saasFindings),
     now,
+    {
+      users,
+      skus: skuRows,
+      adobe: adobeRows,
+      saas: groupSaasSeats(saasSeatRows),
+      prices,
+      now,
+      inactiveDays: tenant.inactiveDays,
+      exclusions: tenant.findingExclusions,
+      ...changes,
+    },
+    "none",
+    activitySignal,
   );
 
-  const totalMonthlySpendCents = skuRows.reduce(
-    (sum, s) => sum + s.consumedUnits * (prices[s.skuId] ?? 0),
-    0,
-  );
-  const openRows = await db.query.findings.findMany({
+  const totalMonthlySpendCents = licenseSpend(
+    { skus: skuRows, adobe: adobeRows, saas: groupSaasSeats(saasSeatRows) },
+    priceRows,
+  ).totalCents;
+  const openRows = await tx.query.findings.findMany({
     where: and(
       eq(findings.tenantId, tenantId),
       inArray(findings.status, ["open", "acknowledged"]),
     ),
   });
-  const totalMonthlyWasteCents = openRows.reduce(
-    (sum, f) => sum + f.monthlyImpactCents,
-    0,
+  const totalMonthlyWasteCents = comparableWaste(
+    openRows.reduce((sum, f) => sum + f.monthlyImpactCents, 0),
+    totalMonthlySpendCents,
   );
   const day = now.toISOString().slice(0, 10);
   const purchasedSeats = purchasedSeatsOf(skuRows);
-  const assignedSeats = skuRows.reduce((s, x) => s + x.consumedUnits, 0);
-  await db
+  const assignedSeats = assignedSeatsOf(skuRows);
+  await tx
     .insert(snapshots)
     .values({
       tenantId,
@@ -1152,12 +1867,7 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
       totalMonthlyWasteCents,
       purchasedSeats,
       assignedSeats,
-      bySku: Object.fromEntries(
-        skuRows.map((s) => [
-          s.skuId,
-          { purchased: s.prepaidEnabled, assigned: s.consumedUnits },
-        ]),
-      ),
+      bySku: bySkuOf(skuRows),
     })
     .onConflictDoUpdate({
       target: [snapshots.tenantId, snapshots.day],
@@ -1166,9 +1876,10 @@ export const runAnalysis = async (tenantId: string): Promise<void> => {
         totalMonthlyWasteCents,
         purchasedSeats,
         assignedSeats,
+        bySku: bySkuOf(skuRows),
       },
     });
-};
+}
 
 /** A finding row genuinely inserted by diffFindings (first appearance, not a reopen/update). */
 export type InsertedFinding = {
@@ -1178,6 +1889,37 @@ export type InsertedFinding = {
   monthlyImpactCents: number;
 };
 
+type SyncTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export class AnalysisCurrencyChanged extends Error {
+  constructor() {
+    super(
+      "The workspace currency changed during analysis. Run sync again to refresh findings.",
+    );
+  }
+}
+
+async function lockAnalysisTenant(
+  tx: SyncTransaction,
+  tenantId: string,
+  expectedCurrency?: string,
+) {
+  await lockTenantForWorkspaceUpdate(tx, tenantId);
+  const tenant = await tx.query.tenants.findFirst({
+    where: eq(tenants.id, tenantId),
+  });
+  if (tenant && expectedCurrency && tenant.currency !== expectedCurrency)
+    throw new AnalysisCurrencyChanged();
+  return tenant;
+}
+
+type MicrosoftPreservation = "none" | "inventory" | "all";
+
+const isConcealedInactivityAggregate = (finding: {
+  rule: WasteRuleId;
+  detail: Record<string, unknown>;
+}) => finding.rule === "inactive_90d" && finding.detail.aggregate === true;
+
 /**
  * Reconciles the new analysis with stored findings:
  * new keys are inserted as open, reappearing resolved findings reopen,
@@ -1185,27 +1927,75 @@ export type InsertedFinding = {
  * Returns the rows it inserted, first appearances only, which gives leak
  * alerts natural dedup across syncs (later syncs merely bump lastSeenAt).
  */
-const diffFindings = async (
+export const diffFindings = async (
   tenantId: string,
   newFindings: WasteFinding[],
   now: Date,
+  state?: Parameters<typeof resolutionOf>[0],
+  preserveMicrosoft: MicrosoftPreservation = "none",
+  persistInventory?: (tx: SyncTransaction) => Promise<void>,
+  activitySignal?: ActivitySignal,
 ): Promise<InsertedFinding[]> => {
   // One transaction so a mid-loop failure can't leave findings half-diffed
   // (some inserted/reopened, others never resolved) for the tenant.
   return db.transaction(async (tx) => {
+    const lockedTenant = await lockAnalysisTenant(
+      tx,
+      tenantId,
+      state?.analysisCurrency,
+    );
+    if (persistInventory) await persistInventory(tx);
+    return reconcileFindings(
+      tx,
+      tenantId,
+      lockedTenant,
+      newFindings,
+      now,
+      state,
+      preserveMicrosoft,
+      activitySignal,
+    );
+  });
+};
+
+async function reconcileBackfillFindings(
+  database: Db,
+  tenantId: string,
+  newFindings: WasteFinding[],
+  now: Date,
+  reconcile: ActivityReconciliation,
+): Promise<void> {
+  await database.transaction(async (tx) => {
     const existing = await tx.query.findings.findMany({
       where: eq(findings.tenantId, tenantId),
     });
     const existingByKey = new Map(existing.map((f) => [f.dedupeKey, f]));
     const newByKey = new Map(newFindings.map((f) => [f.dedupeKey, f]));
-
-    const toInsert = newFindings.filter((f) => !existingByKey.has(f.dedupeKey));
-    let inserted: InsertedFinding[] = [];
-    if (toInsert.length > 0) {
-      inserted = await tx
+    const newByStoredKey = new Map(
+      newFindings.map((f) => [pseudonymisedDedupeKey(f.dedupeKey), f]),
+    );
+    const toInsert = newFindings.filter(
+      (f) =>
+        !existingByKey.has(f.dedupeKey) &&
+        !existingByKey.has(pseudonymisedDedupeKey(f.dedupeKey)),
+    );
+    for (const batch of chunk(toInsert, 250)) {
+      if (reconcile.preview) {
+        for (const f of batch) {
+          reconcile.changes.push({
+            id: randomUUID(),
+            rule: f.rule,
+            graphUserId: f.graphUserId,
+            before: null,
+            after: { status: "open", resolvedAt: null },
+          });
+        }
+        continue;
+      }
+      const rows = await tx
         .insert(findings)
         .values(
-          toInsert.map((f) => ({
+          batch.map((f) => ({
             tenantId,
             dedupeKey: f.dedupeKey,
             rule: f.rule,
@@ -1222,38 +2012,240 @@ const diffFindings = async (
         .returning({
           id: findings.id,
           rule: findings.rule,
-          title: findings.title,
-          monthlyImpactCents: findings.monthlyImpactCents,
+          graphUserId: findings.graphUserId,
         });
-    }
-
-    for (const f of existing) {
-      const fresh = newByKey.get(f.dedupeKey);
-      if (fresh) {
-        await tx
-          .update(findings)
-          .set({
-            title: fresh.title,
-            detail: fresh.detail,
-            graphUserId: fresh.graphUserId,
-            monthlyImpactCents: fresh.monthlyImpactCents,
-            lastSeenAt: now,
-            ...(f.status === "resolved"
-              ? { status: "open" as const, resolvedAt: null }
-              : {}),
-          })
-          .where(eq(findings.id, f.id));
-      } else if (f.status !== "resolved") {
-        await tx
-          .update(findings)
-          .set({ status: "resolved", resolvedAt: now })
-          .where(eq(findings.id, f.id));
+      for (const row of rows) {
+        reconcile.changes.push({
+          id: row.id,
+          rule: row.rule,
+          graphUserId: row.graphUserId,
+          before: null,
+          after: { status: "open", resolvedAt: null },
+        });
       }
     }
 
-    return inserted;
+    for (const f of existing) {
+      const viaHash = f.dedupeKey.startsWith(PSEUDONYMISED_KEY_PREFIX)
+        ? newByStoredKey.get(f.dedupeKey)
+        : undefined;
+      const fresh =
+        newByKey.get(f.dedupeKey) ??
+        (viaHash && !existingByKey.has(viaHash.dedupeKey)
+          ? viaHash
+          : undefined);
+      const transition =
+        fresh && f.status === "resolved"
+          ? { status: "open" as const, resolvedAt: null }
+          : !fresh && f.status !== "resolved"
+            ? { status: "resolved" as const, resolvedAt: now }
+            : undefined;
+      if (!transition || !reconcile.includes(f) || reconcile.protects(f))
+        continue;
+      reconcile.changes.push({
+        id: f.id,
+        rule: f.rule,
+        graphUserId: f.graphUserId,
+        before: { status: f.status, resolvedAt: f.resolvedAt },
+        after: transition,
+      });
+      if (!reconcile.preview) {
+        await tx.update(findings).set(transition).where(eq(findings.id, f.id));
+      }
+    }
   });
-};
+}
+
+async function reconcileFindings(
+  tx: SyncTransaction,
+  tenantId: string,
+  lockedTenant: Pick<typeof tenants.$inferSelect, "currency"> | undefined,
+  newFindings: WasteFinding[],
+  now: Date,
+  state?: Parameters<typeof resolutionOf>[0],
+  preserveMicrosoft: MicrosoftPreservation = "none",
+  activitySignal?: ActivitySignal,
+): Promise<InsertedFinding[]> {
+  const classify = state && resolutionOf(state);
+  const entries: (typeof savingsLedger.$inferInsert)[] = [];
+  const reopened = new Set<string>();
+  const subjects = savingsSubjects(tenantId, state);
+  const existing = await tx.query.findings.findMany({
+    where: eq(findings.tenantId, tenantId),
+  });
+  const existingByKey = new Map(existing.map((f) => [f.dedupeKey, f]));
+  const newByKey = new Map(newFindings.map((f) => [f.dedupeKey, f]));
+  // A finding pseudonymised by the retention job stores the hash of a key
+  // that embedded an email address. When that seat shows up again it
+  // reopens the same row (and gets its plain key back below) instead of
+  // inserting a second one.
+  const newByStoredKey = new Map(
+    newFindings.map((f) => [pseudonymisedDedupeKey(f.dedupeKey), f]),
+  );
+
+  const toInsert = newFindings.filter(
+    (f) =>
+      !existingByKey.has(f.dedupeKey) &&
+      !existingByKey.has(pseudonymisedDedupeKey(f.dedupeKey)),
+  );
+  const opened = [...toInsert];
+  const inserted: InsertedFinding[] = [];
+  for (const batch of chunk(toInsert, 250)) {
+    const rows = await tx
+      .insert(findings)
+      .values(
+        batch.map((f) => ({
+          tenantId,
+          dedupeKey: f.dedupeKey,
+          rule: f.rule,
+          graphUserId: f.graphUserId,
+          skuId: f.skuId,
+          title: f.title,
+          detail: f.detail,
+          monthlyImpactCents: f.monthlyImpactCents,
+          status: "open" as const,
+          firstSeenAt: now,
+          lastSeenAt: now,
+        })),
+      )
+      .returning({
+        id: findings.id,
+        rule: findings.rule,
+        title: findings.title,
+        monthlyImpactCents: findings.monthlyImpactCents,
+      });
+    inserted.push(...rows);
+  }
+
+  for (const f of existing) {
+    if (f.lastSeenAt > now || (f.resolvedAt && f.resolvedAt > now)) continue;
+    // A row still holding the plain key takes precedence: the pseudonymised
+    // row of the same key then stays as it is, so the plain key is never
+    // assigned twice (findings_tenant_dedupe_idx).
+    const viaHash = f.dedupeKey.startsWith(PSEUDONYMISED_KEY_PREFIX)
+      ? newByStoredKey.get(f.dedupeKey)
+      : undefined;
+    const fresh =
+      newByKey.get(f.dedupeKey) ??
+      (viaHash && !existingByKey.has(viaHash.dedupeKey) ? viaHash : undefined);
+    // Carried findings are refreshed without recording an observation.
+    const carried =
+      activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule);
+    // A purchase cut can reclaim some shelfware while the finding stays
+    // open. Classify against its previous detail before refreshing it.
+    const resolution =
+      f.status !== "resolved" && (!fresh || f.rule === "shelfware")
+        ? classify?.(f)
+        : undefined;
+    const preserveFinding =
+      findingSource(f) === "microsoft" &&
+      (preserveMicrosoft === "all" ||
+        (preserveMicrosoft === "inventory" &&
+          !isConcealedInactivityAggregate(f)));
+    if (fresh) {
+      if (!carried && f.status === "resolved") {
+        reopened.add(f.id);
+        opened.push(fresh);
+      }
+      await tx
+        .update(findings)
+        .set({
+          dedupeKey: fresh.dedupeKey,
+          title: fresh.title,
+          detail: fresh.detail,
+          graphUserId: fresh.graphUserId,
+          monthlyImpactCents: fresh.monthlyImpactCents,
+          ...(!carried && { lastSeenAt: now }),
+          ...(!carried && f.status === "resolved"
+            ? {
+                status: "open" as const,
+                resolvedAt: null,
+                resolutionReason: null,
+              }
+            : {}),
+        })
+        .where(eq(findings.id, f.id));
+    } else if (f.status !== "resolved" && !preserveFinding) {
+      const reason = resolution?.reason ?? "other";
+      await tx
+        .update(findings)
+        .set({
+          status: "resolved",
+          resolvedAt: now,
+          resolutionReason: reason,
+        })
+        .where(eq(findings.id, f.id));
+    }
+    if (!resolution || !("entries" in resolution) || !lockedTenant) continue;
+    const source = findingSource(f);
+    // Keep pseudonymous keys for both the connector account and any known
+    // directory identity so a returned seat can be matched by either.
+    const subjectKeys =
+      resolution.reason === "license_removed" ? [...subjects(f)] : [];
+    if (resolution.reason === "license_removed" && subjectKeys.length === 0)
+      continue;
+    const subjectKey = subjectKeys.length > 0 ? subjectKeys.join(",") : null;
+    for (const entry of resolution.entries) {
+      if (entry.monthlyCents <= 0) continue;
+      // Only stable SKU IDs identify Microsoft products in the ledger.
+      if (
+        source === "microsoft" &&
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+          entry.skuId ?? "",
+        )
+      )
+        continue;
+      entries.push({
+        ...entry,
+        tenantId,
+        findingId: f.id,
+        rule: f.rule,
+        vendor: vendorLabel(source),
+        subjectKey,
+        reason: resolution.reason,
+        currency: lockedTenant.currency,
+        realizedAt: now,
+      });
+    }
+  }
+
+  const active = await tx.query.savingsLedger.findMany({
+    where: and(
+      eq(savingsLedger.tenantId, tenantId),
+      isNull(savingsLedger.reversedAt),
+      lte(savingsLedger.realizedAt, now),
+    ),
+    orderBy: [asc(savingsLedger.realizedAt), asc(savingsLedger.id)],
+  });
+  const { reversed, additions } = reconcileSavings(
+    active,
+    entries,
+    opened,
+    reopened,
+    state,
+    subjects,
+    tenantId,
+    now,
+  );
+  for (const batch of chunk([...reversed], 250)) {
+    await tx
+      .update(savingsLedger)
+      .set({
+        reversedAt: sql`greatest(${savingsLedger.realizedAt}, ${now.toISOString()}::timestamptz)`,
+      })
+      .where(
+        and(
+          eq(savingsLedger.tenantId, tenantId),
+          inArray(savingsLedger.id, batch),
+          isNull(savingsLedger.reversedAt),
+        ),
+      );
+  }
+  for (const batch of chunk(additions, 250))
+    await tx.insert(savingsLedger).values(batch);
+
+  return inserted;
+}
 
 /**
  * Immediate email when a sync inserts new offboarding-leak findings, the
@@ -1293,11 +2285,11 @@ export const sendLeakAlert = async (
       if (outcome === "failed") failed++;
     }
     if (failed > 0) {
-      throw new Error(`${failed} of ${to.length} message(s) not sent`);
+      throw new OpsSafeError(`${failed} of ${to.length} message(s) not sent`);
     }
   } catch (err) {
     void notifyOps(
-      `leak alert failed for tenant ${workspaceLabel(tenant)}: ${err instanceof Error ? err.message : String(err)}`,
+      `leak alert failed for workspace ${tenant.id}: ${opsErrorText(err)}`,
       { key: `leakAlert:${tenant.id}`, cooldownMs: 60 * 60 * 1000 },
     );
   }

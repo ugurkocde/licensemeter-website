@@ -13,6 +13,7 @@ import {
 } from "~/server/access";
 import {
   applyEntitlementEvent,
+  planFitsOwner,
   type EntitlementOwner,
 } from "~/server/billing/entitlementWrites";
 import {
@@ -29,6 +30,9 @@ import {
   ensureMspAccount,
   getMspAccount,
 } from "~/server/billing/mspAccount";
+
+import { notifyOps } from "~/server/ops";
+import { alertId } from "~/server/opsError";
 
 import {
   callerOwnsLink,
@@ -143,13 +147,28 @@ export async function activateMarketplacePurchase(
     occurredAt: new Date(),
   });
   if (!linked) return fail("unknownPlan");
+  const rejectMismatch = () => {
+    void notifyOps(
+      "Marketplace activation refused a plan that does not fit the linked billing owner.",
+      {
+        key: `marketplace-owner-mismatch-${alertId(subscription.id)}`,
+        cooldownMs: 3_600_000,
+      },
+    );
+    return fail("planOwnerMismatch");
+  };
+  if (!planFitsOwner(linked.plan, linked.owner, linked.quantity))
+    return rejectMismatch();
+
   // A retry on a link that is still pending must not take back what an earlier
   // successful Activate already granted.
   const pendingRetry =
     link !== null &&
     subscription.saasSubscriptionStatus === "PendingFulfillmentStart";
-  if (!pendingRetry && (await applyEntitlementEvent(linked)) === "comped") {
-    fail("otherProvider");
+  if (!pendingRetry) {
+    const result = await applyEntitlementEvent(linked);
+    if (result === "comped") fail("otherProvider");
+    if (result === "rejected") return rejectMismatch();
   }
 
   if (subscription.saasSubscriptionStatus === "PendingFulfillmentStart") {
@@ -168,7 +187,9 @@ export async function activateMarketplacePurchase(
       occurredAt: new Date(),
       activated: true,
     });
-    if (activated) await applyEntitlementEvent(activated);
+    if (activated && (await applyEntitlementEvent(activated)) === "rejected") {
+      return rejectMismatch();
+    }
   }
 
   // Open the billing page on the workspace that now holds the plan.

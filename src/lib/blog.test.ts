@@ -8,13 +8,13 @@ import {
   readingMinutes,
 } from "~/lib/blog";
 
-/** Every visible string of a post, link targets excluded. */
+/** Every visible string of a post, link targets and code samples excluded. */
 const strings = (value: unknown): string[] => {
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value.flatMap(strings);
   if (value && typeof value === "object") {
     return Object.entries(value).flatMap(([key, v]) =>
-      key === "href" || key === "url" ? [] : strings(v),
+      key === "href" || key === "url" || key === "code" ? [] : strings(v),
     );
   }
   return [];

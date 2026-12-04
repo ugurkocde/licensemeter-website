@@ -13,6 +13,7 @@ import {
 import { requireCronAuth } from "~/server/cronAuth";
 import { db } from "~/server/db";
 import { entitlements } from "~/server/db/schema";
+import { alertId } from "~/server/opsError";
 import { notifyOps } from "~/server/ops";
 
 export const maxDuration = 300;
@@ -73,7 +74,17 @@ export const GET = async (req: NextRequest) => {
         counts.skipped += 1;
         return;
       }
-      if ((await applyEntitlementEvent(event)) === "applied") {
+      const result = await applyEntitlementEvent(event);
+      if (result === "rejected") {
+        void notifyOps(
+          "Marketplace reconcile skipped a plan that does not fit the linked billing owner.",
+          {
+            key: `marketplace-owner-mismatch-${alertId(subscriptionId)}`,
+            cooldownMs: 3_600_000,
+          },
+        );
+      }
+      if (result === "applied") {
         counts.applied += 1;
       } else {
         counts.skipped += 1;

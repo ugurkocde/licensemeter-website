@@ -5,15 +5,16 @@ import { ConfidentialClientApplication } from "@azure/msal-node";
 import { env } from "~/env";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { requestDeadline, withinDeadline } from "~/server/sync/deadline";
-import { csvToRecords, reportDate } from "./reportCsv";
+import { csvToRecords, parseActiveUserDetail, reportDate } from "./reportCsv";
 import {
   GraphHttpError,
   PremiumLicenseRequiredError,
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
+  type GraphSubscription,
   type GraphUser,
-  type UsageReportRow,
+  type ActiveUserDetailReport,
 } from "./types";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -112,6 +113,10 @@ const APP_IDENTITY_WAITS_MS = [15_000, 30_000] as const;
  * callback whose tenant id is caller-supplied.
  */
 const CONSENT_PROBE_WAITS_MS = [15_000, 30_000] as const;
+// Allow the full retry schedule plus time for the token requests themselves.
+const CONSENT_PROBE_BUDGET_MS = 60_000;
+// The callback still needs to bind the tenant and run the first sync in after().
+const CONSENT_SYNC_RESERVE_MS = 60_000;
 
 /**
  * Cache key that changes when the underlying credential changes, so rotating a
@@ -309,37 +314,81 @@ const probeReports = async (
   }
 };
 
+const SUBSCRIBED_SKU_READ_ROLES = [
+  "LicenseAssignment.Read.All",
+  "LicenseAssignment.ReadWrite.All",
+  "Organization.Read.All",
+  "Organization.ReadWrite.All",
+  "Directory.Read.All",
+  "Directory.ReadWrite.All",
+];
+
+const USER_READ_ROLES = [
+  "User.Read.All",
+  "User.ReadWrite.All",
+  "Directory.Read.All",
+  "Directory.ReadWrite.All",
+];
+
 /**
  * Whether the configured central connector app holds admin consent in this
  * tenant. Used by the admin-consent callback: the plaintext `tenant` and
  * `admin_consent` query params are forgeable, so the binding is allowed only
- * after this probe succeeds (the tenant must have actually consented to the
- * app for an app-only token to be issued). Returns false when the managed app
- * is not configured.
+ * after the token carries the roles for the two critical sync steps, SKU and
+ * user reads. The first sync still retries service-principal propagation.
  */
 export const verifyManagedConsent = async (
   tid: string,
-  deadline?: number,
-): Promise<boolean> => {
-  if (!env.CONNECTOR_CLIENT_ID || !env.CONNECTOR_CLIENT_SECRET) return false;
-  try {
-    await acquireToken(
-      { mode: "managed", tid },
-      {
-        waits: CONSENT_PROBE_WAITS_MS,
-        acceptIdentityLessToken: true,
-        deadline,
-      },
-    );
-    return true;
-  } catch (err) {
-    // Log only the message; never echo the raw MSAL error.
-    console.error(
-      "[connect] managed consent probe failed:",
-      err instanceof Error ? err.message : String(err),
-    );
-    return false;
+  deadline: number = requestDeadline(),
+): Promise<"verified" | "not_granted" | "pending_roles"> => {
+  if (!env.CONNECTOR_CLIENT_ID || !env.CONNECTOR_CLIENT_SECRET)
+    return "not_granted";
+  const cred = { mode: "managed", tid } as const;
+  const cacheKey = appCacheKey(cred);
+  const probeDeadline = Math.min(
+    Date.now() + CONSENT_PROBE_BUDGET_MS,
+    deadline - CONSENT_SYNC_RESERVE_MS,
+  );
+  let result: "not_granted" | "pending_roles" = "not_granted";
+  let errorMessage: string | undefined;
+
+  for (let attempt = 0; Date.now() < probeDeadline; attempt++) {
+    try {
+      const token = await settleBy(
+        acquireToken(cred, { waits: [], acceptIdentityLessToken: true }),
+        probeDeadline,
+      );
+      const roles = decodeRoles(token);
+      if (
+        Date.now() < probeDeadline &&
+        SUBSCRIBED_SKU_READ_ROLES.some((role) => roles.includes(role)) &&
+        USER_READ_ROLES.some((role) => roles.includes(role))
+      ) {
+        return "verified";
+      }
+      result = "pending_roles";
+      errorMessage = undefined;
+    } catch (err) {
+      errorMessage = err instanceof Error ? err.message : String(err);
+    }
+    // Evict incomplete tokens even if the schedule or deadline prevents a retry.
+    msalApps.delete(cacheKey);
+    const wait = CONSENT_PROBE_WAITS_MS[attempt];
+    if (
+      wait === undefined ||
+      Date.now() + wait >= probeDeadline ||
+      (errorMessage !== undefined &&
+        !CONSENT_PROPAGATION_PATTERNS.test(errorMessage))
+    ) {
+      break;
+    }
+    await sleep(wait);
   }
+  // Log only the message; never echo the raw MSAL error.
+  if (errorMessage !== undefined) {
+    console.error("[connect] managed consent probe failed:", errorMessage);
+  }
+  return result;
 };
 
 /**
@@ -511,9 +560,10 @@ const graphFetch = async (
 };
 
 /**
- * Upper bound on pages a single getAllPages call will follow. At $top=250 this
- * is 250k rows, far beyond any real tenant, so it never trips a healthy sync,
- * but stops a looping/duplicating @odata.nextLink from running to the 300s
+ * Upper bound on pages a single getAllPages call will follow. At the users
+ * page size of $top=999 this is about 1M rows, far beyond any real tenant, so
+ * it never trips a healthy sync, but stops a looping/duplicating
+ * @odata.nextLink from running to the 300s
  * maxDuration timeout. Every SaaS paginator bounds its loop the same way.
  */
 const MAX_PAGES = 1000;
@@ -563,31 +613,24 @@ const getAllPages = async <T>(
 const USER_FIELDS =
   "id,displayName,userPrincipalName,mail,proxyAddresses,accountEnabled,userType,createdDateTime,assignedLicenses,licenseAssignmentStates";
 
+/** Graph's maximum $top for /users (1 to 999 inclusive). */
+const USERS_PAGE_SIZE = 999;
+
+const SUBSCRIPTION_FIELDS =
+  "skuId,skuPartNumber,status,isTrial,totalLicenses,nextLifecycleDateTime";
+
 /** Office 365 active-user-detail CSV -> usage rows (shared by both clients). */
 const fetchActiveUserDetail = async (
   token: string,
   period: "D90",
   deadline?: number,
-): Promise<UsageReportRow[]> => {
+): Promise<ActiveUserDetailReport> => {
   const res = await graphFetch(
     token,
     `${GRAPH}/reports/getOffice365ActiveUserDetail(period='${period}')`,
     deadline,
   );
-  const text = await res.text();
-  // Rows without a UPN (deleted accounts, blank trailing rows) cannot join
-  // and must not be mistaken for concealed names.
-  return csvToRecords(text)
-    .filter((r) => (r["User Principal Name"] ?? "") !== "")
-    .map((r) => ({
-      userPrincipalName: r["User Principal Name"]!,
-      exchangeLastActivityDate: reportDate(r["Exchange Last Activity Date"]),
-      oneDriveLastActivityDate: reportDate(r["OneDrive Last Activity Date"]),
-      sharePointLastActivityDate: reportDate(
-        r["SharePoint Last Activity Date"],
-      ),
-      teamsLastActivityDate: reportDate(r["Teams Last Activity Date"]),
-    }));
+  return parseActiveUserDetail(await res.arrayBuffer());
 };
 
 /** Copilot usage report (CSV or JSON shape) -> rows (shared by both clients). */
@@ -625,6 +668,34 @@ const fetchCopilotUsage = async (
     }));
 };
 
+/**
+ * Settles `work` by an absolute deadline: past it the caller gets a
+ * deadline_exceeded error, whatever is still pending. MSAL token calls cannot
+ * be aborted, so this race is what bounds them. The abandoned work cannot
+ * reach the network after the deadline either: every Graph request clamps
+ * its timeout to the same deadline and refuses to start once it has passed.
+ * Its result is dropped, and a late rejection is swallowed rather than left
+ * unhandled.
+ */
+const settleBy = <T>(work: Promise<T>, deadline: number): Promise<T> => {
+  work.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new GraphHttpError(
+            504,
+            "deadline_exceeded",
+            "Step deadline reached before Graph answered",
+          ),
+        ),
+      Math.max(0, deadline - Date.now()),
+    );
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+};
+
 export class MsGraphClient implements GraphClient {
   /** One request deadline shared by every call and retry in the run. */
   private readonly deadline: number;
@@ -632,6 +703,7 @@ export class MsGraphClient implements GraphClient {
   constructor(
     private readonly cred: MsCredential,
     deadline: number = requestDeadline(),
+    private readonly tokenOptions: Pick<AcquireTokenOptions, "waits"> = {},
   ) {
     this.deadline = deadline;
   }
@@ -643,21 +715,32 @@ export class MsGraphClient implements GraphClient {
    * cached before it appeared), so retry with a fresh token instead of failing
    * the sync. Token and Graph waits share one deadline, and every Graph request
    * clamps its timeout to it, so no retry can outlive the route budget.
+   *
+   * `retryDenied` also retries a permission denial. Only the first critical
+   * read sets it: see isPermissionDenial for why that error can be transient.
    */
   private async withAppIdentityRetry<T>(
     run: (token: string) => Promise<T>,
+    deadline: number = this.deadline,
+    { retryDenied = false }: { retryDenied?: boolean } = {},
   ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      const token = await acquireToken(this.cred, { deadline: this.deadline });
+      const token = await acquireToken(this.cred, {
+        ...this.tokenOptions,
+        deadline,
+      });
       try {
         return await run(token);
       } catch (err) {
-        // Never keep a token Graph rejected, even on the final attempt.
-        if (isAppIdentityRejection(err)) {
-          msalApps.delete(appCacheKey(this.cred));
+        const unknownIdentity = isAppIdentityRejection(err);
+        const denied = isPermissionDenial(err);
+        // Never keep a token Graph rejected, even on the final attempt: MSAL
+        // would hand the same token to the next sync for up to an hour.
+        if (unknownIdentity || denied) msalApps.delete(appCacheKey(this.cred));
+        if (unknownIdentity || (denied && retryDenied)) {
           if (
             attempt < APP_IDENTITY_WAITS_MS.length &&
-            withinDeadline(this.deadline, APP_IDENTITY_WAITS_MS[attempt]!)
+            withinDeadline(deadline, APP_IDENTITY_WAITS_MS[attempt]!)
           ) {
             await sleep(APP_IDENTITY_WAITS_MS[attempt]!);
             continue;
@@ -678,18 +761,89 @@ export class MsGraphClient implements GraphClient {
       );
       const body = (await res.json()) as { value?: { displayName?: string }[] };
       return body.value?.[0]?.displayName ?? null;
-    } catch {
+    } catch (err) {
+      // Non-critical, so no wait, but never keep a token Graph denied.
+      if (isPermissionDenial(err)) msalApps.delete(appCacheKey(this.cred));
       return null;
     }
   }
 
+  /**
+   * The first Graph read of every sync, so it is the one that meets a token
+   * minted moments after admin consent: it retries a permission denial. The
+   * whole read, token calls included, settles by the deadline, so a token
+   * request that starts after the last wait cannot outlive it.
+   */
   async getSubscribedSkus(): Promise<GraphSubscribedSku[]> {
-    return this.withAppIdentityRetry((token) =>
-      getAllPages<GraphSubscribedSku>(
-        token,
-        `${GRAPH}/subscribedSkus`,
+    return settleBy(
+      this.withAppIdentityRetry(
+        (token) =>
+          getAllPages<GraphSubscribedSku>(
+            token,
+            `${GRAPH}/subscribedSkus`,
+            this.deadline,
+          ),
         this.deadline,
+        { retryDenied: true },
       ),
+      this.deadline,
+    );
+  }
+
+  /**
+   * One user's current license assignments, read live right before a reclaim
+   * removes or restores anything (User.Read.All, read-only like every
+   * connector call). Null when the user no longer exists.
+   */
+  async getUserLicenses(graphUserId: string): Promise<{
+    id: string;
+    accountEnabled: boolean;
+    userPrincipalName: string;
+    displayName: string | null;
+    assignedLicenses: { skuId: string; disabledPlans: string[] }[];
+    licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
+  } | null> {
+    const url = `${GRAPH}/users/${encodeURIComponent(graphUserId)}?$select=id,accountEnabled,userPrincipalName,displayName,assignedLicenses,licenseAssignmentStates`;
+    return settleBy(
+      this.withAppIdentityRetry(async (token) => {
+        try {
+          const res = await graphFetch(token, url, this.deadline);
+          return (await res.json()) as {
+            id: string;
+            accountEnabled: boolean;
+            userPrincipalName: string;
+            displayName: string | null;
+            assignedLicenses: { skuId: string; disabledPlans: string[] }[];
+            licenseAssignmentStates: GraphUser["licenseAssignmentStates"];
+          };
+        } catch (err) {
+          if (err instanceof GraphHttpError && err.status === 404) return null;
+          throw err;
+        }
+      }),
+      this.deadline,
+    );
+  }
+
+  /**
+   * Readable with the connector's existing directory permissions (verified
+   * app-only). The caller treats every failure as non-critical and passes a
+   * short deadline so neither throttling nor a slow token refresh can use up
+   * the sync budget: the whole call, MSAL included, settles by it.
+   */
+  async getSubscriptions(deadline: number): Promise<GraphSubscription[]> {
+    const until = Math.min(deadline, this.deadline);
+    return settleBy(
+      this.withAppIdentityRetry(
+        (token) =>
+          getAllPages<GraphSubscription>(
+            token,
+            `${GRAPH}/directory/subscriptions?$select=${SUBSCRIPTION_FIELDS}`,
+            until,
+          ),
+        until,
+      ),
+      until,
     );
   }
 
@@ -716,8 +870,10 @@ export class MsGraphClient implements GraphClient {
     const select = opts.includeSignInActivity
       ? `${USER_FIELDS},signInActivity`
       : USER_FIELDS;
-    // signInActivity caps the page size at lower limits; 250 is safe for both shapes.
-    const url = `${GRAPH}/users?$select=${select}&$top=250`;
+    // 999 is Graph's maximum users page size (1000 is rejected), verified
+    // with and without signInActivity. Fewer pages keep large tenants well
+    // inside the sync budget.
+    const url = `${GRAPH}/users?$select=${select}&$top=${USERS_PAGE_SIZE}`;
     try {
       return await this.withAppIdentityRetry((token) =>
         getAllPages<GraphUser>(token, url, this.deadline),
@@ -743,7 +899,7 @@ export class MsGraphClient implements GraphClient {
     }
   }
 
-  async getActiveUserDetail(period: "D90"): Promise<UsageReportRow[]> {
+  async getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport> {
     return this.withAppIdentityRetry((token) =>
       fetchActiveUserDetail(token, period, this.deadline),
     );
@@ -768,6 +924,20 @@ const isAppIdentityRejection = (err: unknown): boolean =>
       err.message,
     ));
 
+/**
+ * Graph's 403 Authorization_RequestDenied ("Insufficient privileges to complete
+ * the operation"): the token's roles claim lacks the permission for this read.
+ * Right after admin consent this is transient: Entra creates the app role
+ * assignments one by one, and a token minted a second later can carry some
+ * roles but not all. Observed 2026-11-03: roles granted 15:34:25Z, first sync
+ * at 15:34:26Z denied on /subscribedSkus; the response shape was confirmed
+ * against Graph v1.0 app-only.
+ */
+const isPermissionDenial = (err: unknown): boolean =>
+  err instanceof GraphHttpError &&
+  err.status === 403 &&
+  err.code === "Authorization_RequestDenied";
+
 /** 401/403: the delegated caller lacks the directory role for this read. */
 const isAuthDenied = (err: unknown): boolean =>
   err instanceof GraphHttpError && (err.status === 401 || err.status === 403);
@@ -782,7 +952,8 @@ const isAuthDenied = (err: unknown): boolean =>
  * degrades on 401/403 into the same signal-absent shapes the sync pipeline
  * already handles for non-P1/concealed tenants. Only the directory reads
  * (users, subscribedSkus) may fail the scan: without them there is nothing
- * to analyze.
+ * to analyze. It does not read /directory/subscriptions (not verified for
+ * delegated tokens), so instant scans record that step as skipped.
  */
 export class DelegatedGraphClient implements GraphClient {
   private readonly deadline: number;
@@ -841,7 +1012,7 @@ export class DelegatedGraphClient implements GraphClient {
     const select = opts.includeSignInActivity
       ? `${USER_FIELDS},signInActivity`
       : USER_FIELDS;
-    const url = `${GRAPH}/users?$select=${select}&$top=250`;
+    const url = `${GRAPH}/users?$select=${select}&$top=${USERS_PAGE_SIZE}`;
     try {
       return await getAllPages<GraphUser>(this.accessToken, url, this.deadline);
     } catch (err) {
@@ -864,10 +1035,9 @@ export class DelegatedGraphClient implements GraphClient {
     }
   }
 
-  async getActiveUserDetail(period: "D90"): Promise<UsageReportRow[]> {
-    // Role-bounded: throws GraphHttpError 403 without Reports Reader/Global
-    // Reader. The sync records the failure as a warning and the join treats
-    // the missing rows as "no activity signal", never a thrown scan.
+  async getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport> {
+    // The sync records report failures as warnings and preserves activity
+    // when prior report coverage exists.
     return fetchActiveUserDetail(this.accessToken, period, this.deadline);
   }
 

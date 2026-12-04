@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { isDemoMode, signInEnabled, signInPath, siteUrl } from "~/env";
+import { isDemoMode, signInEnabled, signInPath, publicSiteUrl } from "~/env";
 import { RoiCalculator } from "~/components/RoiCalculator";
 import { SignInButtons } from "~/components/SignInButtons";
 import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/roi" },
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /*
  * What typically produces the waste the calculator asks you to assume.
@@ -126,13 +126,14 @@ export default function RoiPage() {
             <span className="tnum text-waste-text font-mono">
               € {demoEuros(DEMO_FIGURES.monthlyWasteCents)}
             </span>{" "}
-            a month across {DEMO_FIGURES.findingsCount} findings, each with the
-            account, the rule and the monthly cost attached.
+            a month across all connectors, with {DEMO_FIGURES.findingsCount}{" "}
+            findings that show the rule and estimated monthly cost.
           </p>
           <p className="text-ink-faint mt-3 text-xs">
             Every finding exports to CSV for finance, and IT gets a generated
-            PowerShell remediation script to review and run. LicenseMeter itself
-            never writes to your tenant.
+            PowerShell remediation script to review and run. The connector
+            itself is read-only; on Pro and MSP, optional one-click reclaim
+            removes licenses only after an approved request.
           </p>
         </div>
       </section>

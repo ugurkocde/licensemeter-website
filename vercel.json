@@ -20,6 +20,22 @@
     {
       "path": "/api/cron/marketplace-reconcile",
       "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/retention",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/renewal-alerts",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/exec-report",
+      "schedule": "0 8 1 * *"
+    },
+    {
+      "path": "/api/cron/trial-emails",
+      "schedule": "30 6 * * *"
     }
   ]
 }

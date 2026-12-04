@@ -3,8 +3,9 @@ import {
   type CopilotUsageRow,
   type GraphClient,
   type GraphSubscribedSku,
+  type GraphSubscription,
   type GraphUser,
-  type UsageReportRow,
+  type ActiveUserDetailReport,
 } from "./types";
 
 /**
@@ -109,11 +110,13 @@ export class DemoGraphClient implements GraphClient {
   private readonly users: DemoUser[];
   private readonly hasP1: boolean;
   private readonly concealed: boolean;
+  private readonly now: Date;
 
   constructor(opts: DemoOptions = {}) {
     this.hasP1 = opts.hasP1 ?? true;
     this.concealed = opts.concealed ?? false;
-    this.users = buildUsers(opts.now ?? new Date());
+    this.now = opts.now ?? new Date();
+    this.users = buildUsers(this.now);
   }
 
   getOrganizationName(): Promise<string | null> {
@@ -145,6 +148,20 @@ export class DemoGraphClient implements GraphClient {
     ]);
   }
 
+  /** One paid annual subscription per SKU, renewing on staggered dates. */
+  async getSubscriptions(): Promise<GraphSubscription[]> {
+    return (await this.getSubscribedSkus()).map((sku, i) => ({
+      skuId: sku.skuId,
+      skuPartNumber: sku.skuPartNumber,
+      status: "Enabled",
+      isTrial: false,
+      totalLicenses: sku.prepaidUnits.enabled,
+      nextLifecycleDateTime: new Date(
+        this.now.getTime() + (45 + i * 60) * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+    }));
+  }
+
   getReportConcealment(): Promise<boolean | null> {
     return Promise.resolve(this.concealed);
   }
@@ -161,20 +178,24 @@ export class DemoGraphClient implements GraphClient {
     );
   }
 
-  getActiveUserDetail(_period: "D90"): Promise<UsageReportRow[]> {
-    return Promise.resolve(
-      this.users
-        .filter((u) => u.hasMailbox)
-        .map((u, i) => ({
-          userPrincipalName: this.concealed
-            ? concealedId(i)
-            : u.graph.userPrincipalName,
-          exchangeLastActivityDate: isoDay(u.lastActivity),
-          oneDriveLastActivityDate: isoDay(u.lastActivity),
-          sharePointLastActivityDate: null,
-          teamsLastActivityDate: isoDay(u.lastActivity),
-        })),
-    );
+  getActiveUserDetail(_period: "D90"): Promise<ActiveUserDetailReport> {
+    const rows = this.users
+      .filter((u) => u.hasMailbox)
+      .map((u, i) => ({
+        userPrincipalName: this.concealed
+          ? concealedId(i)
+          : u.graph.userPrincipalName,
+        exchangeLastActivityDate: isoDay(u.lastActivity),
+        oneDriveLastActivityDate: isoDay(u.lastActivity),
+        sharePointLastActivityDate: null,
+        teamsLastActivityDate: isoDay(u.lastActivity),
+      }));
+    return Promise.resolve({
+      rows,
+      hasHeader: true,
+      dataRowCount: rows.length,
+      reportRefreshDate: isoDay(this.now),
+    });
   }
 
   getCopilotUsage(_period: "D90"): Promise<CopilotUsageRow[]> {

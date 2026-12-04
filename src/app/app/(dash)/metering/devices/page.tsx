@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Pill } from "~/components/ui";
 import { HEALTH } from "~/components/workspace/MeteringCharts";
+import { DeviceHealthNotice } from "~/components/workspace/MeteringHealth";
 import {
   MeteringDeviceList,
   type MeteringDeviceRow,
@@ -15,6 +16,7 @@ import {
 } from "~/components/workspace/MeteringParts";
 import {
   DailyStarts,
+  sinceDay,
   startsLabel,
   StartsStrip,
   totalStarts,
@@ -43,7 +45,7 @@ const SIGNAL_TONE: Record<
   stale: "slate",
   outdated: "slate",
 };
-const ATTENTION: HealthKey[] = ["auditOff", "error", "stale", "outdated"];
+const REPORTING: HealthKey[] = ["reporting", "collecting"];
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <div className="bg-subtle rounded-lg px-3 py-2">
@@ -60,7 +62,9 @@ export default async function MeteringDevicesPage({
   const ctx = await requireAccess("viewer");
   const sp = await searchParams;
   const wanted = typeof sp.device === "string" ? sp.device.toLowerCase() : "";
-  const view = await loadMetering(ctx);
+  // One reference time, so every count on the page uses the same UTC days.
+  const now = new Date();
+  const view = await loadMetering(ctx, now);
   if (!view.allowed)
     return (
       <MeteringLocked
@@ -70,7 +74,7 @@ export default async function MeteringDevicesPage({
     );
   const { report, summary, versions, days } = view;
   const health = new Map(HEALTH.map((item) => [item.key, item]));
-  const devices = report ? deviceSummaries(report, versions, days) : [];
+  const devices = report ? deviceSummaries(report, versions, days, now) : [];
   // Devices reporting starts first, the most recent first; then by name.
   devices.sort(
     (a, b) =>
@@ -82,24 +86,28 @@ export default async function MeteringDevicesPage({
     name: device.row.deviceName,
     health: health.get(device.health)!.label,
     tone: health.get(device.health)!.tone,
+    // The filters follow the health shown on each row.
     group:
       device.health === "noReport"
         ? "noReport"
-        : device.row.payload &&
-            ["ok", "log_gap", "log_reset"].includes(device.row.payload.h)
+        : REPORTING.includes(device.health)
           ? "starts"
-          : ATTENTION.includes(device.health)
-            ? "attention"
-            : "starts",
+          : "attention",
     appsStarted: device.appsStarted,
     starts: totalStarts(device.daily),
+    since: device.countingSince ? sinceDay(device.countingSince) : null,
   }));
   const device =
     devices.find((item) => item.row.deviceId === wanted) ?? devices[0];
   const state = device ? health.get(device.health)! : null;
   const apps =
-    report && device ? appsOnDevice(report, device.row, versions, days) : [];
+    report && device
+      ? appsOnDevice(report, device.row, versions, days, now)
+      : [];
   const payload = device?.row.payload;
+  // Until the device counts per day, the column would only say "Not counted".
+  const perDay = apps.some((item) => item.daily);
+  const packageName = report?.collector?.name ?? null;
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-8">
@@ -133,7 +141,6 @@ export default async function MeteringDevicesPage({
                   >
                     {device.row.deviceName}
                   </h2>
-                  <p className="text-ink-faint text-sm">{state.hint}</p>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${state.tone}`}
@@ -143,6 +150,12 @@ export default async function MeteringDevicesPage({
               </div>
 
               <div className="flex flex-col gap-6 px-5 py-4">
+                <DeviceHealthNotice
+                  device={device}
+                  days={days}
+                  packageName={packageName}
+                  tone={state.tone}
+                />
                 <dl className="grid grid-cols-2 gap-2">
                   <Stat
                     label="Last report"
@@ -153,36 +166,47 @@ export default async function MeteringDevicesPage({
                     }
                   />
                   <Stat
-                    label="Covered since"
+                    label="Watching since"
                     value={payload ? fmtDateTime(payload.s) : "-"}
                   />
                   <Stat
                     label={`Apps started in ${days} days`}
                     value={String(device.appsStarted)}
                   />
-                  <Stat
-                    label="Starts, 30 days"
-                    value={String(totalStarts(device.daily) ?? "-")}
-                  />
+                  {device.daily ? (
+                    <Stat
+                      label={
+                        device.countingSince
+                          ? `Starts since ${sinceDay(device.countingSince)}`
+                          : "Starts, 30 days"
+                      }
+                      value={String(totalStarts(device.daily) ?? 0)}
+                    />
+                  ) : (
+                    <Stat
+                      label="Starts, 24 hours"
+                      value={payload ? String(device.startsDay) : "-"}
+                    />
+                  )}
                 </dl>
 
                 <div>
                   <h3 className="mb-2 text-sm font-medium">
                     App starts per day
                   </h3>
-                  {device.daily ? (
-                    <DailyStarts
-                      bars={device.daily}
-                      title={device.row.deviceName}
-                      unit="none"
-                    />
-                  ) : (
-                    <p className="text-ink-soft text-sm">
-                      {device.health === "noReport"
-                        ? "This device has not reported. Check that the collector is assigned to it in Intune."
-                        : "No starts per day from this device yet. They appear once it runs the current collector."}
-                    </p>
-                  )}
+                  <DailyStarts
+                    bars={device.daily}
+                    title={device.row.deviceName}
+                    unit="none"
+                    since={device.countingSince}
+                    empty={
+                      device.health === "noReport"
+                        ? "This device has not reported yet."
+                        : !device.countsDays
+                          ? `This device still runs the older collector. Starts per day begin with its next hourly run${view.summary?.olderRelease ? " after you update the collector in Setup" : ""}.`
+                          : "This device reported no countable day yet."
+                    }
+                  />
                 </div>
 
                 <div>
@@ -203,7 +227,7 @@ export default async function MeteringDevicesPage({
                             {[
                               "App",
                               "Last start",
-                              "Last 30 days",
+                              ...(perDay ? ["Last 30 days"] : []),
                               "Evidence",
                             ].map((title) => (
                               <th
@@ -246,12 +270,17 @@ export default async function MeteringDevicesPage({
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 pr-3">
-                                <StartsStrip bars={item.daily} />
-                                <span className="text-ink-faint block text-xs whitespace-nowrap">
-                                  {startsLabel(item.daily)}
-                                </span>
-                              </td>
+                              {perDay && (
+                                <td className="py-2.5 pr-3">
+                                  <StartsStrip bars={item.daily} />
+                                  <span className="text-ink-faint block text-xs whitespace-nowrap">
+                                    {startsLabel(
+                                      item.daily,
+                                      device.countingSince,
+                                    )}
+                                  </span>
+                                </td>
+                              )}
                               <td className="py-2.5">
                                 <Pill tone={SIGNAL_TONE[item.signal]}>
                                   {SIGNAL_LABELS[item.signal]}

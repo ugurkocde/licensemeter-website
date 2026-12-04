@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { siteUrl } from "~/env";
+import { publicSiteUrl } from "~/env";
 import { DemoClip } from "~/components/landing/DemoClip";
 import { Pill } from "~/components/ui";
 import { buttonClass } from "~/components/ui";
@@ -10,10 +10,10 @@ import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
 export const metadata: Metadata = {
   title: "Connectors",
   description:
-    "Setup guides for every LicenseMeter connector: Adobe, Zoom, Atlassian, Salesforce, OpenAI, Anthropic, ChatGPT and Claude. Read-only credentials, official vendor documentation, what is read and what never is.",
+    "Setup guides for every LicenseMeter connector, including GitHub Copilot. Find credential requirements, vendor documentation, and details on what each connector reads.",
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 /* Static breadcrumb; "<" escaped so nothing can terminate the script. */
 const CONNECTORS_LD = {
@@ -48,9 +48,8 @@ export default function ConnectorsIndexPage() {
         >
           security overview
         </Link>
-        . Every connector below adds another vendor to the same directory
-        cross-check, read-only, with a step-by-step guide and the official
-        vendor documentation linked.
+        . The guides below explain how to connect each service with read-only
+        access and what LicenseMeter uses to find unused seats and track costs.
       </p>
 
       <DemoClip

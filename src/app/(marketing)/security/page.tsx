@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { siteUrl } from "~/env";
+import { publicSiteUrl } from "~/env";
 
 import { SecurityView } from "./SecurityView";
 
@@ -13,7 +13,7 @@ import { SecurityView } from "./SecurityView";
 export const metadata: Metadata = {
   title: "Security",
   description:
-    "How LicenseMeter accesses Microsoft 365 tenants: read-only application permissions, EU-hosted data storage, deletion on disconnect, named subprocessors.",
+    "How LicenseMeter accesses Microsoft 365 tenants: read-only Graph permissions for the core app, separately consented write permissions only for the optional Software Metering and one-click reclaim modules, EU-hosted data storage, deletion on disconnect, named subprocessors.",
   alternates: {
     canonical: "/security",
     languages: {
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
 };
 
-const BASE = siteUrl();
+const BASE = publicSiteUrl();
 
 export default function SecurityPage() {
   return (

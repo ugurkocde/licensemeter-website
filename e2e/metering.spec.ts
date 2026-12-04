@@ -20,9 +20,6 @@ test("sample report walks through the sample metering report", async ({
 test("metering demo: sidebar sections, overview charts, app search and mobile fit", async ({
   page,
 }) => {
-  await page.route("https://client.crisp.chat/l.js", (route) =>
-    route.fulfill({ contentType: "application/javascript", body: "" }),
-  );
   await page.goto("/");
   await page
     .getByRole("button", { name: "Open the sample tenant" })
@@ -65,7 +62,7 @@ test("metering demo: sidebar sections, overview charts, app search and mobile fi
   for (const text of [
     "App started",
     "App not started",
-    "Still collecting",
+    "No start yet",
     "No data",
   ])
     await expect(legend.getByText(text, { exact: true })).toBeVisible();
@@ -113,6 +110,10 @@ test("metering demo: sidebar sections, overview charts, app search and mobile fi
   await expect(
     content.getByRole("heading", { name: "App starts per day", level: 3 }),
   ).toBeVisible();
+  // The device explains its health state and links to the matching docs.
+  await expect(
+    content.getByRole("link", { name: "About this state" }),
+  ).toHaveAttribute("href", /windows-metering\/#/);
   await expect(
     content
       .getByRole("table", { name: /^Metered apps on / })

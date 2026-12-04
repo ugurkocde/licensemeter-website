@@ -21,7 +21,7 @@ import {
 import { fmtDateTime } from "~/lib/format";
 import { SIGNAL_LABELS, type MeteringSignal } from "~/lib/metering";
 import { requireAccess } from "~/server/access";
-import { deviceApps } from "~/server/metering/summary";
+import { countingSince, deviceApps } from "~/server/metering/summary";
 import { loadMetering } from "~/server/metering/view";
 
 export const metadata = { title: "Software Metering apps" };
@@ -69,7 +69,9 @@ export default async function MeteringAppsPage({
   const ctx = await requireAccess("viewer");
   const sp = await searchParams;
   const param = (key: string) => (typeof sp[key] === "string" ? sp[key] : "");
-  const view = await loadMetering(ctx);
+  // One reference time, so every count on the page uses the same UTC days.
+  const now = new Date();
+  const view = await loadMetering(ctx, now);
   if (!view.allowed)
     return (
       <MeteringLocked
@@ -110,7 +112,7 @@ export default async function MeteringAppsPage({
   const app = entry ? stats.get(entry.id) : undefined;
   const devices =
     report && entry && !entry.excluded && entry.programs.length
-      ? deviceApps(report, entry, versions, days)
+      ? deviceApps(report, entry, versions, days, now)
           .filter((item) => item.installed || item.signal === "started")
           // Devices that run it first, most recent start first.
           .sort(
@@ -119,6 +121,8 @@ export default async function MeteringAppsPage({
               a.row.deviceName.localeCompare(b.row.deviceName),
           )
       : [];
+  // Until devices count per day, the column would only say "Not counted".
+  const perDay = devices.some((item) => item.daily);
   const devicePages = Math.max(1, Math.ceil(devices.length / DEVICE_PAGE));
   const devicePage = Math.min(
     devicePages,
@@ -208,7 +212,11 @@ export default async function MeteringAppsPage({
                       <h3 className="mb-2 text-sm font-medium">
                         Starts per day
                       </h3>
-                      <DailyStarts bars={app?.daily ?? []} title={entry.name} />
+                      <DailyStarts
+                        bars={app?.daily ?? []}
+                        title={entry.name}
+                        since={app?.countingSince}
+                      />
                     </div>
                     <div id="devices" className="scroll-mt-6">
                       <h3 className="mb-2 text-sm font-medium">Devices</h3>
@@ -227,7 +235,7 @@ export default async function MeteringAppsPage({
                                 {[
                                   "Device",
                                   "Last start",
-                                  "Last 30 days",
+                                  ...(perDay ? ["Last 30 days"] : []),
                                   "Evidence",
                                 ].map((title) => (
                                   <th
@@ -277,12 +285,22 @@ export default async function MeteringAppsPage({
                                         </span>
                                       )}
                                     </td>
-                                    <td className="py-2.5 pr-3">
-                                      <StartsStrip bars={item.daily} />
-                                      <span className="text-ink-faint block text-xs whitespace-nowrap">
-                                        {startsLabel(item.daily)}
-                                      </span>
-                                    </td>
+                                    {perDay && (
+                                      <td className="py-2.5 pr-3">
+                                        <StartsStrip bars={item.daily} />
+                                        <span className="text-ink-faint block text-xs whitespace-nowrap">
+                                          {startsLabel(
+                                            item.daily,
+                                            item.row.payload
+                                              ? countingSince(
+                                                  [item.row.payload],
+                                                  now,
+                                                )
+                                              : null,
+                                          )}
+                                        </span>
+                                      </td>
+                                    )}
                                     <td className="py-2.5">
                                       <Pill tone={SIGNAL_TONE[item.signal]}>
                                         {SIGNAL_LABELS[item.signal]}
@@ -332,7 +350,7 @@ export default async function MeteringAppsPage({
                   <div className="border-line border-t pt-4">
                     <h3 className="mb-3 text-sm font-medium">Settings</h3>
                     <MeteringAppSettings
-                      key={`${entry.id}:${connection?.revision}`}
+                      key={entry.id}
                       id={entry.id}
                       programs={entry.programs}
                       source={entry.source}

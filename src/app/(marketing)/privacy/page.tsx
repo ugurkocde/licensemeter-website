@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { SUBPROCESSORS } from "~/lib/dpa";
 import { SUPPORT_EMAIL } from "~/lib/support";
+import { reverseTrialEnabled } from "~/env";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -28,7 +29,7 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Privacy Policy</h1>
-      <p className="text-ink-faint mt-3 text-xs">Last updated: October 2026</p>
+      <p className="text-ink-faint mt-3 text-xs">Last updated: December 2026</p>
 
       <Section title="1. Controller">
         <p>
@@ -54,8 +55,8 @@ export default function PrivacyPolicyPage() {
           Contractual Clauses is in place with Vercel.
         </p>
         <p>
-          This website uses session cookies for sign-in and workspace selection,
-          and Crisp cookies to maintain support conversations. See our{" "}
+          This website uses session cookies for sign-in and workspace selection.
+          See our{" "}
           <a
             href="/cookies"
             className="hover:text-ink underline underline-offset-4"
@@ -66,9 +67,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           For reach measurement we use Vercel Web Analytics, a cookieless method
-          that records only aggregated, anonymized page views (Art. 6(1)(f)
-          GDPR). No cross-device profiles are built and no IP addresses are
-          stored.
+          that records anonymized page views and clicks on Book a demo buttons,
+          including the clicked button’s placement on the site, for aggregated
+          statistics (Art. 6(1)(f) GDPR). No cross-device profiles are built and
+          no IP addresses are stored.
         </p>
       </Section>
 
@@ -88,6 +90,16 @@ export default function PrivacyPolicyPage() {
           tenant ID. Signing in requires no administrator rights and reads
           nothing in your organization&rsquo;s Microsoft 365. This data is
           required to provide the account (Art. 6(1)(b) GDPR).
+        </p>
+        <p>
+          On your first sign-in we also keep the address of the page on this
+          website you started from, for example the pricing page, without any
+          query parameters. We use it only to see which pages lead people to
+          sign up (Art. 6(1)(f) GDPR, our legitimate interest in improving the
+          website). It travels inside the short-lived lm_oauth cookie that
+          protects the sign-in flow (see the Cookie Policy) and is then stored
+          with the sign-in record; no additional cookie or tracking identifier
+          is set for it.
         </p>
         <p>
           Microsoft is listed as a subprocessor below. Sessions are then
@@ -110,8 +122,11 @@ export default function PrivacyPolicyPage() {
           organization&rsquo;s behalf (Art. 28 GDPR): display name, UPN, account
           status, user type, creation date, license assignments, last sign-in
           timestamp and the last activity date per service. Mailbox, file or
-          message content is never read; access is technically limited to
-          read-only permissions.
+          message content is never read; the core application is technically
+          limited to read-only permissions. The optional Software Metering
+          module, if the organization enables it, uses a separate application
+          with one write permission, used solely for LicenseMeter&rsquo;s own
+          Intune Remediation script.
         </p>
         <p>
           If the organization additionally connects optional connectors,
@@ -171,15 +186,43 @@ export default function PrivacyPolicyPage() {
         </p>
       </Section>
 
+      {/* Shown from the enable release on. The follow-up PR after enabling
+          drops this condition, so the section stays even if the kill switch
+          is used later: trial records outlive the offer. */}
+      {reverseTrialEnabled() && (
+        <Section title="5a. Free Pro trial">
+          <p>
+            Workspaces that never had a paid plan can try Pro free for 14 days,
+            once per Microsoft Entra tenant. To make sure each tenant gets the
+            trial only once, we keep one record per tenant: a keyed one-way hash
+            (HMAC) of the tenant ID, when the trial started and ends, whether
+            and when it was extended or ended early, and whether it started at
+            the first sync or at a sign-in or visit. This record contains no
+            names, email addresses or the tenant ID itself, and it is not linked
+            to a workspace, so it stays when a workspace is deleted. We keep it
+            for as long as the service runs, also after we stop offering the
+            trial, because deleting it would let the same tenant start another
+            one. The legal basis is our legitimate interest in offering the
+            trial once per organization (Art. 6(1)(f) GDPR).
+          </p>
+          <p>
+            Owners and admins of the workspace receive at most five emails about
+            the trial: when it starts, five days before the end, on the last day
+            and after it ends. Each email has an unsubscribe link, and the
+            emails can be switched off under Settings. The weekly digest may
+            mention the trial once before it starts, while it runs and for 30
+            days after it ends. Each trial email is logged with its recipient
+            address so it is not sent twice. When a trial starts, we receive an
+            internal notice with the workspace ID, how the trial started and its
+            end date, and no names or email addresses.
+          </p>
+        </Section>
+      )}
+
       <Section title="6. Support conversations">
         <p>
-          Crisp provides the support chat available across our website and
-          dashboard. Loading the chat connects your browser to Crisp and shares
-          technical connection information, including your IP address and the
-          page URL. Messages and contact details you choose to provide are
-          processed to respond to your request. We do not automatically attach
-          your account profile, connector credentials or scan results to the
-          chat.
+          Messages and contact details you choose to provide through the support
+          form or by email are processed to respond to your request.
         </p>
         <p>
           Resend delivers support form submissions by email. Submission limits
@@ -188,15 +231,52 @@ export default function PrivacyPolicyPage() {
           passwords, access tokens or tenant exports in support messages.
         </p>
         <p>
-          For details about the chat provider, see{" "}
+          Contact {SUPPORT_EMAIL} for questions about or deletion of your
+          support request.
+        </p>
+      </Section>
+
+      <Section title="6a. Demo booking">
+        <p>
+          The demo booking buttons on this website open a scheduling calendar
+          from Cal.com, Inc. (USA) in a dialog. The calendar loads only after
+          you click a demo booking button. Before that, no data is sent to
+          Cal.com. Without JavaScript, the button opens Cal.com directly. See
+          our{" "}
           <a
-            href="https://crisp.chat/en/privacy/"
-            className="underline underline-offset-4"
+            href="/cookies"
+            className="hover:text-ink underline underline-offset-4"
           >
-            Crisp’s privacy policy
+            Cookie Policy
+          </a>{" "}
+          for details about the cookie the calendar sets.
+        </p>
+        <p>
+          When you book, Cal.com processes your name, email address, the booking
+          details you enter (your chosen time and any notes), and technically
+          necessary data such as your IP address on our behalf to schedule the
+          demo call and send a confirmation. We use this data only to schedule
+          and hold the demo call.
+        </p>
+        <p>
+          The legal basis is Art. 6(1)(b) GDPR (steps taken at your request
+          prior to entering into a contract).
+        </p>
+        <p>
+          Cal.com is a US company, so data may be processed in the United
+          States. A data processing agreement is in place with Cal.com. Cal.com
+          is certified under the EU-U.S. Data Privacy Framework, and the EU
+          Standard Contractual Clauses apply where the framework does not cover
+          a transfer. For more information, see{" "}
+          <a
+            href="https://cal.com/privacy"
+            className="hover:text-ink underline underline-offset-4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Cal.com&apos;s privacy policy
           </a>
-          . Contact {SUPPORT_EMAIL} for questions about or deletion of your
-          support conversation.
+          .
         </p>
       </Section>
 

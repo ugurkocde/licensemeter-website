@@ -1,0 +1,1 @@
+ALTER TABLE "saas_seats" ADD COLUMN "assigned_at" timestamp with time zone;

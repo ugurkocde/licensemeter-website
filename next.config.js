@@ -20,6 +20,8 @@ const config = {
     "/api/export/dpa": ["./node_modules/pdfkit/**/*"],
     "/api/export/dpa-signed": ["./node_modules/pdfkit/**/*"],
     "/api/cron/report": ["./node_modules/pdfkit/**/*"],
+    "/api/cron/exec-report": ["./node_modules/pdfkit/**/*"],
+    "/api/reports/public/[token]/pdf": ["./node_modules/pdfkit/**/*"],
     // The collector is generated from this template at request time.
     "/api/metering/collector": [
       "./src/server/metering/Collect-LicenseMeterUsage.template.ps1",
@@ -68,7 +70,7 @@ const config = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://client.crisp.chat https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://client.crisp.chat; img-src 'self' data: https:; font-src 'self' data: https://client.crisp.chat; connect-src 'self' https://changelog.ugurlabs.com https://va.vercel-scripts.com https://vitals.vercel-insights.com https://client.crisp.chat https://storage.crisp.chat https://challenges.cloudflare.com wss://client.relay.crisp.chat wss://client.relay.rescue.crisp.chat; media-src 'self' https://client.crisp.chat https://storage.crisp.chat; frame-src https://challenges.cloudflare.com https://client.crisp.chat https://assets.crisp.chat https://*.crisp.help; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://changelog.ugurlabs.com https://va.vercel-scripts.com https://vitals.vercel-insights.com https://challenges.cloudflare.com; media-src 'self'; frame-src https://challenges.cloudflare.com https://cal.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com; object-src 'none'",
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
@@ -79,6 +81,38 @@ const config = {
             key: "Permissions-Policy",
             value: "geolocation=(), microphone=(), camera=()",
           },
+        ],
+      },
+      {
+        source: "/connect/approve/:path*",
+        headers: [
+          // Keep Origin on same-origin form POSTs and send no referrer to Microsoft.
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
+        source: "/api/connect/approve",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      // Public executive report share links: the token is the whole
+      // authorization, so it must never leave in a Referer, sit in a shared
+      // cache, or be indexed. The page and its PDF set the same headers
+      // themselves as well.
+      {
+        source: "/r/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/api/reports/public/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
     ];

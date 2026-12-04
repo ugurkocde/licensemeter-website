@@ -11,9 +11,11 @@ import {
   emailShell,
   emailStrong,
   emailText,
+  emailTextLink,
   emailWaste,
 } from "~/lib/emailLayout";
 import { escapeHtml } from "~/lib/html";
+import { OpsSafeError } from "~/server/opsError";
 
 /**
  * Outgoing mail via Resend, entirely env-gated: without RESEND_API_KEY and
@@ -77,11 +79,11 @@ export const sendEmailWithReceipt = async (
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
-    throw new Error(`Resend responded ${res.status}`);
+    throw new OpsSafeError(`Resend responded ${res.status}`);
   }
   const body = (await res.json().catch(() => null)) as { id?: unknown } | null;
   if (typeof body?.id !== "string" || !body.id) {
-    throw new Error("Resend response carried no message id");
+    throw new OpsSafeError("Resend response carried no message id");
   }
   return { id: body.id };
 };
@@ -151,6 +153,37 @@ export const joinRequestHtml = (args: {
     },
     footer: `You get this because you are an owner or admin of this workspace.
     Owners can change who can join under Settings, Members.`,
+  });
+
+/**
+ * To the other owners and admins: a reclaim request waits for approval. It
+ * names nobody, neither the users nor the requester; approval happens only
+ * in the app, never from the email.
+ */
+export const reclaimRequestHtml = (args: {
+  tenantName: string;
+  users: number;
+  seats: number;
+  /** Formatted monthly amount, e.g. "€1,234". */
+  monthly: string;
+  requestPath: string;
+  appUrl: string;
+}): string =>
+  noticeShell({
+    appUrl: args.appUrl,
+    title: "A license reclaim waits for your approval",
+    heading: `License reclaim waiting for approval in ${escapeHtml(args.tenantName)}`,
+    body: `An admin of ${emailStrong(args.tenantName)} asked to remove ${emailStrong(
+      `${args.seats} license${args.seats === 1 ? "" : "s"}`,
+    )} from ${args.users} user${args.users === 1 ? "" : "s"}, worth
+    ${emailStrong(args.monthly)} a month. Nothing changes in Microsoft 365 until
+    a different owner or admin approves the request in LicenseMeter.`,
+    cta: {
+      href: emailAppLink(args.appUrl, args.requestPath),
+      label: "Review the request",
+    },
+    footer: `You get this because you are an owner or admin of this workspace
+    and reclaim requests need a second person to approve them.`,
   });
 
 /** To owners/admins: a colleague joined automatically by company email. */
@@ -248,7 +281,7 @@ you are unsure. Never forward this email.`,
   });
 
 /**
- * "N new findings since last week (+X/mo). M resolved (Y/mo freed)." The
+ * "N new findings since last week (+X/mo). M reclaimed (Y/mo)." The
  * money figures arrive pre-formatted. Zero-count parts degrade gracefully.
  */
 const deltaBlock = (delta: {
@@ -263,7 +296,7 @@ const deltaBlock = (delta: {
       : "No new findings since last week.";
   const resolved =
     delta.resolvedCount > 0
-      ? ` ${delta.resolvedCount} resolved (${emailAmount(`${delta.resolvedImpact}/mo`)} freed).`
+      ? ` ${delta.resolvedCount} reclaimed (${emailAmount(`${delta.resolvedImpact}/mo`)}).`
       : "";
   return emailText(`${fresh}${resolved}`, { tone: "ink", size: "lead" });
 };
@@ -271,6 +304,15 @@ const deltaBlock = (delta: {
 /** Pre-composed plain-text line (renewal, AI spend) set off by a hairline rule. */
 const lineBlock = (line: string): string =>
   `${emailRule()}${emailText(escapeHtml(line), { tone: "ink" })}`;
+
+/** The reverse trial's line in the weekly digest, with its one link. */
+export type DigestTrialLine = { text: string; path: string; label: string };
+
+const trialLineBlock = (line: DigestTrialLine, appUrl: string): string =>
+  `${emailRule()}${emailText(
+    `${escapeHtml(line.text)} ${emailTextLink(emailAppLink(appUrl, line.path), line.label)}`,
+    { tone: "ink" },
+  )}`;
 
 /** "Monthly spend X, waste Y, N open findings": the standing totals. */
 const totalsBlock = (args: {
@@ -328,6 +370,8 @@ export const digestHtml = (args: {
   renewalLine?: string;
   /** Pre-composed AI API spend line; omitted when no spend rows exist. */
   aiSpendLine?: string;
+  /** The reverse trial's line; omitted outside the trial. */
+  trialLine?: DigestTrialLine;
   footer: EmailFooter;
 }): string =>
   emailShell({
@@ -339,6 +383,7 @@ ${args.aiSpendLine ? lineBlock(args.aiSpendLine) : ""}
 ${totalsBlock(args)}
 ${emailRows(args.topFindings.map((f) => ({ label: f.title, value: `${f.impact}/mo` })))}
 ${args.renewalLine ? lineBlock(args.renewalLine) : ""}
+${args.trialLine ? trialLineBlock(args.trialLine, args.appUrl) : ""}
 ${emailButton(emailAppLink(args.appUrl, "/app/findings"), "Open the findings")}`,
     footer: footerBlock(args.footer),
   });
@@ -349,12 +394,14 @@ ${emailButton(emailAppLink(args.appUrl, "/app/findings"), "Open the findings")}`
  */
 export const allClearHtml = (args: {
   tenantName: string;
-  /** Findings resolved in the last 7 days; the line is omitted when 0. */
+  /** Reclaimed entries recorded in the last 7 days; the line is omitted when 0. */
   resolvedCount: number;
   resolvedImpact: string;
   renewalLine?: string;
   /** Pre-composed AI API spend line; omitted when no spend rows exist. */
   aiSpendLine?: string;
+  /** The reverse trial's line; omitted outside the trial. */
+  trialLine?: DigestTrialLine;
   appUrl: string;
   footer: EmailFooter;
 }): string =>
@@ -366,12 +413,13 @@ ${emailText("No open findings. Nothing new leaked this week.", { tone: "ink", si
 ${
   args.resolvedCount > 0
     ? emailText(
-        `${args.resolvedCount} finding${args.resolvedCount === 1 ? "" : "s"} resolved in the last 7 days (${escapeHtml(args.resolvedImpact)}/mo freed).`,
+        `${args.resolvedCount} saving${args.resolvedCount === 1 ? "" : "s"} confirmed in the last 7 days (${escapeHtml(args.resolvedImpact)}/mo reclaimed).`,
       )
     : ""
 }
 ${args.renewalLine ? lineBlock(args.renewalLine) : ""}
 ${args.aiSpendLine ? lineBlock(args.aiSpendLine) : ""}
+${args.trialLine ? trialLineBlock(args.trialLine, args.appUrl) : ""}
 ${emailButton(emailAppLink(args.appUrl, "/app/findings"), "Open LicenseMeter")}`,
     footer: footerBlock(args.footer),
   });
@@ -494,4 +542,150 @@ deleted by ${emailStrong(args.actor)}. Every synced record (users, findings,
 prices, history) has been permanently removed and this cannot be undone.`)}
 ${emailText("If this was not expected, reply to this email and we will help.")}`,
     footer: "A required notice about your workspace. Not a marketing email.",
+  });
+
+/**
+ * Renewal reminder 90, 60 or 30 days before one paid renewal: when it renews,
+ * the last day to change the seat count, and what the renewal savings plan
+ * recommends. Every figure arrives pre-formatted; the calendar file with the
+ * same plan rides along as an attachment.
+ */
+export const renewalAlertHtml = (args: {
+  tenantName: string;
+  vendor: string;
+  label: string;
+  /** "Contract" or "Subscription". */
+  kind: string;
+  /** "renews in 60 days", "renews tomorrow". Plain text. */
+  when: string;
+  renewalDate: string;
+  noticeDate: string;
+  /** The notice deadline is already behind us. */
+  noticePassed: boolean;
+  /** Label and figure rows of the plan: paid, active, renew at, cut. */
+  rows: { label: string; value: string }[];
+  /** "Cut 12 seats and save €4,032 a year." or a confirm line. Plain text. */
+  verdict: string;
+  /** Per-user activity is hidden, so the cut is a floor. */
+  estimate: boolean;
+  appUrl: string;
+  footer: EmailFooter;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: `${args.vendor} renewal: ${args.label}`,
+    preheader: `${args.label} ${args.when}. ${args.verdict}`,
+    body: `${emailHeading(`${escapeHtml(args.label)} ${escapeHtml(args.when)}`)}
+${emailText(`${escapeHtml(args.vendor)} ${escapeHtml(args.kind.toLowerCase())} in
+${emailStrong(args.tenantName)}, renewing on ${emailStrong(args.renewalDate)}.
+${
+  args.noticePassed
+    ? `The notice deadline (${escapeHtml(args.noticeDate)}) has passed, so the seat count may already be fixed for this term.`
+    : `Decide on the seat count by ${emailStrong(args.noticeDate)}.`
+}`)}
+${emailText(escapeHtml(args.verdict), { tone: "ink", size: "lead" })}
+${emailRows(args.rows)}
+${
+  args.estimate
+    ? emailText(
+        "Conservative estimate: per-user activity is hidden in this workspace, so more seats may be reclaimable.",
+        { size: "small" },
+      )
+    : ""
+}
+${emailText("The attached calendar file (.ics) puts the decision date and the renewal on your calendar.", { size: "small" })}
+${emailButton(emailAppLink(args.appUrl, "/app/renewals"), "Open the renewal plan")}`,
+    footer: footerBlock(args.footer),
+  });
+
+/**
+ * To a finance recipient an owner or admin added for the monthly executive
+ * report. The confirmation proves that somebody reading that mailbox agreed
+ * to receive it; nothing is sent there before.
+ */
+export const reportRecipientVerifyHtml = (args: {
+  tenantName: string;
+  /** Public confirm page; carries the one-use token, so never a link into /app. */
+  confirmUrl: string;
+  appUrl: string;
+  hours: number;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: "Confirm the monthly executive report",
+    preheader: `Confirm that ${args.tenantName} may send you its monthly executive report.`,
+    body: `${emailHeading("Confirm the monthly executive report")}
+${emailText(`An administrator of ${emailStrong(args.tenantName)} asked LicenseMeter
+to email this address the workspace's monthly executive savings report: a
+one-page PDF with license spend, open waste, realized savings and the renewal
+actions due in the next 90 days. It names no employees.`)}
+${emailText(
+  `Opening the link changes nothing: you confirm on the page it opens. The link
+expires in ${args.hours} hours and works once. Every report carries a one-click
+unsubscribe link.`,
+  { size: "small" },
+)}
+${emailButton(escapeHtml(args.confirmUrl), "Confirm and receive the report")}`,
+    footer: `If you did not expect this, ignore this email and nothing is sent
+here. Never forward this email.`,
+  });
+
+/**
+ * The monthly executive report to a confirmed finance recipient: a short
+ * cover note with the headline figures, the one-page PDF attached. The
+ * recipient has no LicenseMeter account, so the footer carries only their own
+ * unsubscribe link, never a link into the app.
+ */
+export const execReportHtml = (args: {
+  tenantName: string;
+  /** The run date, "1 December 2026": the figures are as of that day. */
+  asOf: string;
+  /** Label and pre-formatted figure rows: spend, waste, savings, renewals. */
+  rows: { label: string; value: string }[];
+  appUrl: string;
+  unsubscribeUrl: string;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: `Executive savings report: ${args.tenantName}`,
+    preheader: `${args.tenantName}: the one-page executive savings report as of ${args.asOf}.`,
+    body: `${emailHeading(`Executive savings report: ${escapeHtml(args.tenantName)}`)}
+${emailText(`The one-page report as of ${escapeHtml(args.asOf)} is attached as PDF.`, { tone: "ink" })}
+${emailRows(args.rows)}
+${emailText("Figures are monthly unless marked otherwise and come from the workspace's license data. The report names no employees.", { size: "small" })}`,
+    footer: `You get this because an administrator of ${escapeHtml(args.tenantName)}
+added this address for the monthly executive report and it was confirmed from
+this mailbox.<br>
+${emailFooterLink(escapeHtml(args.unsubscribeUrl), "Unsubscribe from the executive report")}`,
+  });
+
+/**
+ * The reverse trial emails: start, a few days left, last day, ended. Short,
+ * plain and factual. Every one carries the way to buy Pro, the extension
+ * (or why there is none) and the support address.
+ */
+export const trialEmailHtml = (args: {
+  heading: string;
+  preheader: string;
+  /** Plain-text paragraphs, escaped here. */
+  paragraphs: string[];
+  primary: { path: string; label: string };
+  secondary?: { path: string; label: string };
+  supportEmail: string;
+  appUrl: string;
+  footer: EmailFooter;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: args.heading,
+    preheader: args.preheader,
+    body: `${emailHeading(escapeHtml(args.heading))}
+${args.paragraphs.map((p) => emailText(escapeHtml(p))).join("\n")}
+${emailButton(emailAppLink(args.appUrl, args.primary.path), args.primary.label)}
+${args.secondary ? emailText(emailTextLink(emailAppLink(args.appUrl, args.secondary.path), args.secondary.label)) : ""}
+${emailText(
+  `Questions? Reply to this email or write to <a href="mailto:${escapeHtml(args.supportEmail)}" style="color:inherit">${escapeHtml(args.supportEmail)}</a>.`,
+  { size: "small" },
+)}`,
+    footer: footerBlock(args.footer),
   });

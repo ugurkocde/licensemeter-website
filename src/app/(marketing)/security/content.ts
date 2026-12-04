@@ -73,7 +73,7 @@ const EN: SecurityContent = {
   access: {
     title: "How access works",
     body: {
-      pre: "A Global Administrator of your tenant grants consent once, through Microsoft’s standard admin-consent dialog. That authorizes the “LicenseMeter Connector” application for ",
+      pre: "A Global Administrator or Privileged Role Administrator of your tenant grants consent once, through Microsoft’s standard admin-consent dialog. That authorizes the “LicenseMeter Connector” application for ",
       strong: "application permissions that are read-only without exception",
       post: ". LicenseMeter then syncs nightly using its own credential: no service account in your tenant, no agent, no mailbox plugin. You can revoke the application in Entra ID at any time, independently of us.",
     },
@@ -85,7 +85,7 @@ const EN: SecurityContent = {
     title:
       "Delegating the consent without standing Global Administrator rights",
     body: {
-      pre: "Tenant-wide admin consent for Microsoft Graph application permissions (the kind listed above) can be granted by a Global Administrator or a Privileged Role Administrator; an Application Administrator is not sufficient for Graph application permissions, a boundary Microsoft sets, not us. Entra ID does let an organization delegate this consent narrowly: an app consent policy pinned to exactly these ",
+      pre: "Tenant-wide admin consent for Microsoft Graph application permissions (the kind listed above) can be granted by a Global Administrator or a Privileged Role Administrator; a Cloud Application Administrator or Application Administrator cannot grant it, a restriction Microsoft sets. Entra ID does let an organization delegate this consent narrowly: an app consent policy pinned to exactly these ",
       post: " read-only permissions and to the LicenseMeter connector app, attached to a custom directory role. The one-time setup itself requires a Privileged Role Administrator or Global Administrator and Microsoft Graph PowerShell (the role permission cannot be added in the Entra portal yet) and belongs in your identity team’s review.",
     },
     connectorIdNote:
@@ -104,7 +104,7 @@ const EN: SecurityContent = {
       "Files in OneDrive, SharePoint or Teams",
       "Teams messages or meeting content",
       "Passwords, credentials or security tokens of your users",
-      "Any write access: LicenseMeter cannot change anything in your tenant",
+      "Write access through the core application: it uses read-only Microsoft Graph permissions only. Two optional modules have their own app and separate consent: Software Metering (described above) and one-click reclaim (Pro), which holds only LicenseAssignment.ReadWrite.All, removes licenses only after an approved request and restores them when an admin undoes a removal",
     ],
     note: "Usage reports are consumed as counts and last-activity dates only: metadata, never content.",
   },
@@ -145,8 +145,7 @@ const EN: SecurityContent = {
   },
   publisher: {
     title: "Publisher verification",
-    // TODO: update this wording the day verification completes.
-    body: "Microsoft publisher verification for the LicenseMeter app registrations is in progress. Until it completes, the consent dialog shows the apps as unverified, and tenants with strict consent policies may block them. Microsoft displays the verification status directly in the consent dialog, so your admin can always confirm the current state independently of this page.",
+    body: "The LicenseMeter app registrations are publisher verified by Microsoft for Ugurlabs UG (haftungsbeschränkt): sign-in, the read-only “LicenseMeter Connector”, Software Metering and the optional “LicenseMeter reclaim” app. Microsoft’s consent dialog shows the verified publisher, so your admin can confirm it independently of this page.",
   },
   who: {
     title: "Who builds LicenseMeter",
@@ -154,7 +153,7 @@ const EN: SecurityContent = {
     kocLabel: "Ugur Koc",
     mid: ", Microsoft MVP for Intune and Security Copilot. The operating company is Ugurlabs UG (haftungsbeschränkt) in Düsseldorf, Germany, the same legal entity named in the ",
     impressumLabel: "Imprint",
-    post: " and in every DPA, and the read-only design principles documented on this page apply to the entire product.",
+    post: " and in every DPA, and the design principles documented on this page apply to the entire product.",
   },
   questions: {
     title: "Questions",
@@ -178,7 +177,7 @@ const DE: SecurityContent = {
   access: {
     title: "So funktioniert der Zugriff",
     body: {
-      pre: "Ein globaler Administrator Ihres Tenants erteilt die Einwilligung einmalig über den standardmäßigen Administrator-Einwilligungsdialog von Microsoft. Damit wird die Anwendung „LicenseMeter Connector“ für ",
+      pre: "Ein globaler Administrator oder ein Administrator für privilegierte Rollen Ihres Tenants erteilt die Einwilligung einmalig über den standardmäßigen Administrator-Einwilligungsdialog von Microsoft. Damit wird die Anwendung „LicenseMeter Connector“ für ",
       strong:
         "Anwendungsberechtigungen autorisiert, die ausnahmslos nur lesend sind",
       post: ". LicenseMeter synchronisiert anschließend nächtlich mit eigenen Zugangsdaten: kein Dienstkonto in Ihrem Tenant, kein Agent, kein Postfach-Plugin. Sie können die Anwendung in Entra ID jederzeit unabhängig von uns widerrufen.",
@@ -198,7 +197,7 @@ const DE: SecurityContent = {
     title:
       "Einwilligung delegieren ohne dauerhafte Rechte als globaler Administrator",
     body: {
-      pre: "Die mandantenweite Administrator-Einwilligung für Microsoft-Graph-Anwendungsberechtigungen (wie oben aufgeführt) kann ein globaler Administrator oder ein Administrator für privilegierte Rollen erteilen; ein Anwendungsadministrator reicht für Graph-Anwendungsberechtigungen nicht aus - eine Grenze, die Microsoft setzt, nicht wir. Entra ID erlaubt es aber, diese Einwilligung eng begrenzt zu delegieren: eine App-Einwilligungsrichtlinie, festgelegt auf exakt diese ",
+      pre: "Die mandantenweite Administrator-Einwilligung für Microsoft-Graph-Anwendungsberechtigungen (wie oben aufgeführt) kann ein globaler Administrator oder ein Administrator für privilegierte Rollen erteilen; ein Cloudanwendungsadministrator oder Anwendungsadministrator kann sie nicht erteilen. Diese Einschränkung gibt Microsoft vor. Entra ID erlaubt es aber, diese Einwilligung eng begrenzt zu delegieren: eine App-Einwilligungsrichtlinie, festgelegt auf exakt diese ",
       post: " Nur-Lese-Berechtigungen und auf die LicenseMeter-Connector-App, verknüpft mit einer benutzerdefinierten Verzeichnisrolle. Die einmalige Einrichtung selbst erfordert einen Administrator für privilegierte Rollen oder globalen Administrator sowie Microsoft Graph PowerShell (die Rollenberechtigung lässt sich im Entra-Portal noch nicht hinzufügen) und gehört in die Prüfung Ihres Identity-Teams.",
     },
     connectorIdNote:
@@ -217,7 +216,7 @@ const DE: SecurityContent = {
       "Dateien in OneDrive, SharePoint oder Teams",
       "Teams-Nachrichten oder Besprechungsinhalte",
       "Passwörter, Zugangsdaten oder Sicherheitstoken Ihrer Nutzer",
-      "Jeglicher Schreibzugriff: LicenseMeter kann in Ihrem Tenant nichts verändern",
+      "Schreibzugriff über die Kernanwendung: Sie nutzt ausschließlich lesende Microsoft-Graph-Berechtigungen. Zwei optionale Module haben eine eigene App und eine separate Einwilligung: Software Metering (oben beschrieben) und das Zurückholen von Lizenzen mit einem Klick (Pro), das nur LicenseAssignment.ReadWrite.All besitzt, Lizenzen nur nach einer freigegebenen Anfrage entfernt und sie wiederherstellt, wenn ein Admin eine Entfernung rückgängig macht",
     ],
     note: "Nutzungsberichte werden nur als Zählwerte und Datum der letzten Aktivität verarbeitet: Metadaten, niemals Inhalte.",
   },
@@ -258,7 +257,7 @@ const DE: SecurityContent = {
   },
   publisher: {
     title: "Herausgeberverifizierung",
-    body: "Die Microsoft-Herausgeberverifizierung für die App-Registrierungen von LicenseMeter ist in Arbeit. Bis sie abgeschlossen ist, zeigt der Einwilligungsdialog die Apps als nicht verifiziert an, und Tenants mit strengen Einwilligungsrichtlinien blockieren sie möglicherweise. Microsoft zeigt den Verifizierungsstatus direkt im Einwilligungsdialog an, sodass Ihr Administrator den aktuellen Stand jederzeit unabhängig von dieser Seite überprüfen kann.",
+    body: "Microsoft hat Ugurlabs UG (haftungsbeschränkt) als Herausgeber der LicenseMeter-App-Registrierungen für die Anmeldung, den nur lesenden „LicenseMeter Connector“, Software Metering und die optionale App „LicenseMeter reclaim“ verifiziert. Der Einwilligungsdialog von Microsoft zeigt den verifizierten Herausgeber an, sodass Ihr Administrator dies unabhängig von dieser Seite überprüfen kann.",
   },
   who: {
     title: "Wer LicenseMeter entwickelt",
@@ -266,7 +265,7 @@ const DE: SecurityContent = {
     kocLabel: "Ugur Koc",
     mid: ", Microsoft MVP für Intune und Security Copilot. Betreibergesellschaft ist die Ugurlabs UG (haftungsbeschränkt) in Düsseldorf - dieselbe juristische Person, die im ",
     impressumLabel: "Impressum",
-    post: " und in jedem AVV genannt ist. Die auf dieser Seite dokumentierten Nur-Lese-Designprinzipien gelten für das gesamte Produkt.",
+    post: " und in jedem AVV genannt ist. Die auf dieser Seite dokumentierten Designprinzipien gelten für das gesamte Produkt.",
   },
   questions: {
     title: "Fragen",

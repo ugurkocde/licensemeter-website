@@ -2,6 +2,7 @@ import { requestBaseUrl } from "~/server/auth/requestBaseUrl";
 import { after, NextResponse, type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { finishHandoffAuthentication } from "~/server/auth/consentHandoff";
 import {
   getScanClient,
   getSignInClient,
@@ -25,11 +26,11 @@ import {
 import { auth } from "~/server/auth";
 import { WORKSPACE_COOKIE, workspaceCookieOptions } from "~/server/access";
 import { db } from "~/server/db";
-import { seenSignins } from "~/server/db/schema";
 import { notifyOps } from "~/server/ops";
+import { firstSignInAlert, recordSignin } from "~/server/signinStats";
+import { startTrialsAtSignIn } from "~/server/trialStore";
 import { resolveScanTenant, runDelegatedScan } from "~/server/scan";
 import { requestDeadline } from "~/server/sync/deadline";
-import { sql } from "drizzle-orm";
 
 /** The delegated instant scan runs inside after() on this route. */
 export const maxDuration = 300;
@@ -146,7 +147,9 @@ const handleScanCallback = async (
   if (!resolved.ok) return backToConnect(req, resolved.error, "guard matrix");
   const tenantId = resolved.tenantId;
 
-  void notifyOps(`instant scan started: ${upn} (tenant ${claims.tid})`);
+  void notifyOps(`instant scan started for workspace ${tenantId}`, {
+    logLevel: "info",
+  });
 
   // The scan runs after the redirect is sent; the connect page polls the
   // sync status exactly like the consent flow's first sync.
@@ -171,6 +174,8 @@ const handleScanCallback = async (
  * kind branches the delegated instant scan off before the sign-in logic.
  */
 export const GET = async (req: NextRequest) => {
+  const handoff = await finishHandoffAuthentication(req);
+  if (handoff) return handoff;
   const params = req.nextUrl.searchParams;
   const code = params.get("code");
   const state = params.get("state");
@@ -221,23 +226,28 @@ export const GET = async (req: NextRequest) => {
 
   // First-time identities are a founder signal; returning ones just update stats.
   try {
-    const inserted = await db
-      .insert(seenSignins)
-      .values({ oid: claims.oid, tid: claims.tid, upn })
-      .onConflictDoUpdate({
-        target: seenSignins.oid,
-        set: {
-          lastSeenAt: new Date(),
-          upn,
-          signinCount: sql`${seenSignins.signinCount} + 1`,
-        },
-      })
-      .returning({ count: seenSignins.signinCount });
-    if (inserted[0]?.count === 1) {
-      void notifyOps(`first sign-in: ${upn} (tenant ${claims.tid})`);
+    const count = await recordSignin(db, {
+      oid: claims.oid,
+      tid: claims.tid,
+      upn,
+      signupSource: oauth.from ?? null,
+    });
+    if (count === 1) {
+      void notifyOps(firstSignInAlert(claims.tid), { logLevel: "info" });
     }
   } catch (err) {
     console.error("[auth] sign-in tracking failed", err);
+  }
+
+  // An existing workspace starts its reverse trial at the next sign-in of an
+  // owner or admin. Best effort: it never blocks the sign-in.
+  try {
+    await startTrialsAtSignIn(claims.oid);
+  } catch (err) {
+    console.error(
+      "[auth] reverse trial start failed",
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const token = await createSessionToken(identity);
