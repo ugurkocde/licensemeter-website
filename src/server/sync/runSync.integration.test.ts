@@ -1932,8 +1932,8 @@ describe("right-sizing sync safeguards", () => {
     assignedLicenses: [{ skuId: sourceSku, disabledPlans: [] }],
   });
   const firstUser = makeUser("first");
-  const day = (daysAgo: number) =>
-    new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+  const day = (daysAgo: number, refMs = Date.now()) =>
+    new Date(refMs - daysAgo * 86_400_000).toISOString().slice(0, 10);
   const csv = (header: string, rows: string[]) =>
     new TextEncoder().encode([header, ...rows].join("\n")).buffer;
   const reportFailure = () => Promise.reject(new Error("Report unavailable"));
@@ -1943,7 +1943,8 @@ describe("right-sizing sync safeguards", () => {
     activityFailed = false,
     appFailed = false,
     appDesktop = false,
-    mailboxRefreshDate = day(1),
+    refMs = Date.now(),
+    mailboxRefreshDate = day(1, refMs),
     subscriptions,
   }: {
     users?: GraphUser[];
@@ -1951,6 +1952,7 @@ describe("right-sizing sync safeguards", () => {
     activityFailed?: boolean;
     appFailed?: boolean;
     appDesktop?: boolean;
+    refMs?: number;
     mailboxRefreshDate?: string;
     subscriptions?: GraphClient["getSubscriptions"];
   } = {}) =>
@@ -1968,14 +1970,14 @@ describe("right-sizing sync safeguards", () => {
         },
         getActiveUserDetail: activityFailed
           ? reportFailure
-          : async () => usageReport(users, day(1)),
+          : async () => usageReport(users, day(1, refMs)),
         getOffice365ActivationsUserDetail: async () =>
           parseActivationsUserDetail(
             csv(
               "Report Refresh Date,User Principal Name,Product Type,Windows,Mac",
               users.map(
                 (user) =>
-                  `${day(2)},${user.userPrincipalName},Microsoft 365 Apps for enterprise,0,0`,
+                  `${day(2, refMs)},${user.userPrincipalName},Microsoft 365 Apps for enterprise,0,0`,
               ),
             ),
           ),
@@ -1987,7 +1989,7 @@ describe("right-sizing sync safeguards", () => {
                   "Report Refresh Date,User Principal Name,Last Activity Date,Windows,Mac",
                   users.map(
                     (user) =>
-                      `${day(3)},${user.userPrincipalName},${day(2)},${appDesktop ? "Yes" : "No"},No`,
+                      `${day(3, refMs)},${user.userPrincipalName},${day(2, refMs)},${appDesktop ? "Yes" : "No"},No`,
                   ),
                 ),
               ),
@@ -2012,6 +2014,7 @@ describe("right-sizing sync safeguards", () => {
 
   it("stores each report's refresh date and rejects a weeks-old mailbox for usage and proven findings", async () => {
     await seedTenant();
+    const refMs = Date.now();
     const proven = makeUser("proven");
     proven.assignedLicenses[0]!.disabledPlans = [
       ...DOWNGRADE_PATHS.find((path) => path.fromSkuId === sourceSku)!
@@ -2019,17 +2022,18 @@ describe("right-sizing sync safeguards", () => {
     ];
     await runRightSizing({
       users: [firstUser, proven],
-      mailboxRefreshDate: day(25),
+      refMs,
+      mailboxRefreshDate: day(25, refMs),
     });
     expect(await rightSizeRows()).toHaveLength(0);
     const stored = await currentDb.query.tenantUsers.findFirst({
       where: eq(schema.tenantUsers.graphId, firstUser.id),
     });
     expect(stored?.usageProfile).toMatchObject({
-      activationsObservedAt: day(2),
-      appUsageObservedAt: day(3),
-      mailboxObservedAt: day(25),
-      observedAt: day(2),
+      activationsObservedAt: day(2, refMs),
+      appUsageObservedAt: day(3, refMs),
+      mailboxObservedAt: day(25, refMs),
+      observedAt: day(2, refMs),
     });
   });
 
@@ -2037,10 +2041,11 @@ describe("right-sizing sync safeguards", () => {
     "carries only open results during app outage (combined outage: %s)",
     async (combinedOutage) => {
       await seedTenant();
+      const refMs = Date.now();
       const resolvedUser = makeUser("resolved");
       const newUser = makeUser("new");
       const users = [firstUser, resolvedUser, newUser];
-      await runRightSizing({ users, noP1: combinedOutage });
+      await runRightSizing({ users, noP1: combinedOutage, refMs });
       const baseline = await rightSizeRows();
       expect(baseline).toHaveLength(3);
       const original = baseline.find(
@@ -2069,13 +2074,14 @@ describe("right-sizing sync safeguards", () => {
         noP1: combinedOutage,
         activityFailed: combinedOutage,
         appFailed: true,
+        refMs,
       });
       const rows = await rightSizeRows();
       expect(rows).toHaveLength(2);
       expect(rows.find((row) => row.id === original.id)).toMatchObject({
         status: "open",
         lastSeenAt: original.lastSeenAt,
-        detail: { carriedForward: true, evidenceObservedAt: day(3) },
+        detail: { carriedForward: true, evidenceObservedAt: day(3, refMs) },
       });
       expect(
         rows.find((row) => row.graphUserId === resolvedUser.id)?.status,
@@ -2090,6 +2096,7 @@ describe("right-sizing sync safeguards", () => {
           noP1: true,
           activityFailed: true,
           appFailed: true,
+          refMs,
         });
         expect(
           (await rightSizeRows()).find((row) => row.id === original.id)?.status,
@@ -2100,16 +2107,17 @@ describe("right-sizing sync safeguards", () => {
 
   it("reprices a stale carried finding using the last sync's coverage, then resolves it on contrary report evidence", async () => {
     await seedTenant();
-    await runRightSizing();
+    const refMs = Date.now();
+    await runRightSizing({ refMs });
     const [original] = await rightSizeRows();
     expect(original?.status).toBe("open");
     await currentDb.update(schema.tenantUsers).set({
       usageProfile: {
         ...(await currentDb.query.tenantUsers.findFirst())!.usageProfile!,
-        appUsageObservedAt: day(25),
+        appUsageObservedAt: day(25, refMs),
       },
     });
-    await runRightSizing({ appFailed: true });
+    await runRightSizing({ appFailed: true, refMs });
     await currentDb.insert(schema.priceBook).values([
       {
         tenantId: TENANT_ID,
@@ -2132,15 +2140,17 @@ describe("right-sizing sync safeguards", () => {
       },
     ]);
 
-    await runRightSizing({ appDesktop: true });
+    await runRightSizing({ appDesktop: true, refMs });
     await runAnalysis(TENANT_ID);
     expect(await rightSizeRows()).toMatchObject([{ status: "resolved" }]);
   });
 
   it("retains a carried renewal date on subscription failure and clears it after a successful empty response", async () => {
     await seedTenant();
-    const renewal = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const refMs = Date.now();
+    const renewal = new Date(refMs + 30 * 86_400_000).toISOString();
     await runRightSizing({
+      refMs,
       subscriptions: async () => [
         {
           skuId: sourceSku,
@@ -2152,14 +2162,22 @@ describe("right-sizing sync safeguards", () => {
         },
       ],
     });
-    await runRightSizing({ appFailed: true, subscriptions: reportFailure });
+    await runRightSizing({
+      appFailed: true,
+      refMs,
+      subscriptions: reportFailure,
+    });
     expect(await rightSizeRows()).toMatchObject([
       {
         status: "open",
         detail: { carriedForward: true, renewalDate: renewal.slice(0, 10) },
       },
     ]);
-    await runRightSizing({ appFailed: true, subscriptions: async () => [] });
+    await runRightSizing({
+      appFailed: true,
+      refMs,
+      subscriptions: async () => [],
+    });
     const [carried] = await rightSizeRows();
     expect(carried).toMatchObject({
       status: "open",
