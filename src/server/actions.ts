@@ -70,6 +70,11 @@ import {
   MAX_EXCLUSIONS,
   parseExclusions,
 } from "~/lib/findingExclusions";
+import {
+  isRightSizeCapabilityGroup,
+  RIGHT_SIZE_CAPABILITY_KEYS,
+} from "~/server/waste/rightSize";
+import type { RightSizeCapabilityGroup } from "~/server/types";
 import { rateBetween } from "~/lib/exchangeRates";
 import { workspaceLabel } from "~/lib/format";
 import { isValidIsoDate } from "~/lib/isoDate";
@@ -980,6 +985,43 @@ export const setFindingExclusions = async (
   return refreshAnalysis(ctx.tenant.id);
 };
 
+/**
+ * Organization-wide statement of E5 capability groups not used (Pro + admin only).
+ * Validated against the four known group keys, written to the audit log, and
+ * immediately re-runs the waste analysis so usage-tier E5 -> E3 findings update.
+ */
+export const setRightSizeUnusedFeatures = async (
+  features: unknown,
+): Promise<ActionResult> => {
+  const ctx = await apiAccess("admin");
+  if (!ctx) return fail("Not allowed");
+  if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
+  if (!hasFeature(ctx.entitlement, "rightSizing")) {
+    return fail("Right-sizing settings are included in Pro.");
+  }
+  if (!Array.isArray(features)) return fail("Invalid feature selection");
+  const normalized: RightSizeCapabilityGroup[] = [];
+  for (const item of features) {
+    if (typeof item !== "string" || !isRightSizeCapabilityGroup(item)) {
+      return fail("Unknown feature group");
+    }
+    if (!normalized.includes(item)) normalized.push(item);
+  }
+  // Canonical order so repeated saves with the same set store identically.
+  const ordered = RIGHT_SIZE_CAPABILITY_KEYS.filter((k) =>
+    normalized.includes(k),
+  );
+  await db
+    .update(tenants)
+    .set({ rightSizeUnusedFeatures: ordered })
+    .where(eq(tenants.id, ctx.tenant.id));
+  await audit(ctx, "right_size_statement_changed", {
+    features: ordered,
+    count: ordered.length,
+  });
+  return refreshAnalysis(ctx.tenant.id);
+};
+
 /** Email alerts when a sync finds new offboarding leaks. */
 export const setLeakAlerts = async (
   enabled: boolean,
@@ -1352,6 +1394,9 @@ export const setCurrency = async (
       const convertedImpact = sql<number>`round(${findings.monthlyImpactCents}::numeric * ${rate})::integer`;
       const convertedSpend = sql<number>`round(${snapshots.totalMonthlySpendCents}::numeric * ${rate})::integer`;
       const convertedWaste = sql<number>`round(${snapshots.totalMonthlyWasteCents}::numeric * ${rate})::integer`;
+      const convertedRightSize = sql<
+        number | null
+      >`case when ${snapshots.rightSizeMonthlyCents} is null then null else round(${snapshots.rightSizeMonthlyCents}::numeric * ${rate})::integer end`;
       const convertedAnnualValue = sql<number>`round(${vendorRenewals.annualValueCents}::numeric * ${rate})::integer`;
 
       await tx
@@ -1376,6 +1421,7 @@ export const setCurrency = async (
         .set({
           totalMonthlySpendCents: convertedSpend,
           totalMonthlyWasteCents: convertedWaste,
+          rightSizeMonthlyCents: convertedRightSize,
         })
         .where(eq(snapshots.tenantId, ctx.tenant.id));
       await tx

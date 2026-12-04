@@ -1,4 +1,4 @@
-import { desc, eq, and, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { apiAccess } from "~/server/access";
@@ -6,6 +6,7 @@ import { audit } from "~/server/audit";
 import { db } from "~/server/db";
 import { findings } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
+import { hasFeature } from "~/server/entitlement";
 import { isWasteRule } from "~/lib/rules";
 import { generateRemediationScript } from "~/server/waste/remediation";
 
@@ -31,14 +32,19 @@ export const GET = async (req: NextRequest) => {
   const skuId = skuParam?.toLowerCase();
 
   return withTenant(db, ctx.tenant.id, async () => {
-    const rows = await db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, ctx.tenant.id),
-        inArray(findings.status, ["open", "acknowledged"]),
-        ...(rule ? [eq(findings.rule, rule)] : []),
-      ),
-      orderBy: desc(findings.monthlyImpactCents),
-    });
+    const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
+    const rows =
+      rule === "right_size" && !canRightSize
+        ? []
+        : await db.query.findings.findMany({
+            where: and(
+              eq(findings.tenantId, ctx.tenant.id),
+              inArray(findings.status, ["open", "acknowledged"]),
+              ...(rule ? [eq(findings.rule, rule)] : []),
+              ...(canRightSize ? [] : [ne(findings.rule, "right_size")]),
+            ),
+            orderBy: desc(findings.monthlyImpactCents),
+          });
 
     await audit(ctx, "export_remediation", {
       rows: rows.length,

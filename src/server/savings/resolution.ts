@@ -24,6 +24,7 @@ import {
   findingSource,
   type SeatSource,
 } from "~/server/waste/spend";
+import { validTargetsFrom } from "~/server/waste/rightSize";
 
 type Finding = Pick<
   WasteFinding,
@@ -80,6 +81,8 @@ export const findingProducts = (f: Finding) => strings(f.detail.products);
 
 export const findingLicenses = (f: Finding) => {
   const results = new Map<string, number>();
+  // Right-sizing is a swap, never a full-license removal.
+  if (f.rule === "right_size") return results;
   if (f.skuId && f.graphUserId) results.set(f.skuId, f.monthlyImpactCents);
   if (Array.isArray(f.detail.licenses)) {
     const rows: unknown[] = f.detail.licenses;
@@ -281,6 +284,44 @@ export function resolutionOf(state: WorkspaceState) {
       )
         return { reason: "seats_assigned" };
       return { reason: priceZero([f.skuId]) ? "price_changed" : "other" };
+    }
+
+    // Explicit right_size resolution before generic per-user removal:
+    // credit only when the user dropped fromSkuId AND now holds a cheaper target.
+    if (f.rule === "right_size") {
+      const fromSkuId = typeof d.fromSkuId === "string" ? d.fromSkuId : f.skuId;
+      if (f.graphUserId && verifiedSources?.has(source) && fromSkuId && user) {
+        const held = new Set(user.licenses.map((l) => l.skuId.toLowerCase()));
+        const fromLower = fromSkuId.toLowerCase();
+        if (!held.has(fromLower)) {
+          const targets = validTargetsFrom(fromLower);
+          if (typeof d.toSkuId === "string")
+            targets.add(d.toSkuId.toLowerCase());
+          const movedToSmaller = [...targets].some((target) =>
+            held.has(target),
+          );
+          if (movedToSmaller && f.monthlyImpactCents > 0) {
+            return {
+              reason: "license_right_sized",
+              entries: [
+                {
+                  skuId: fromSkuId,
+                  seats: 1,
+                  monthlyCents: f.monthlyImpactCents,
+                },
+              ],
+            };
+          }
+        }
+      }
+      if (user && excluded(user)) return { reason: "excluded" };
+      const priceKeys = [
+        ...(fromSkuId ? [fromSkuId] : []),
+        ...(typeof d.toSkuId === "string" ? [d.toSkuId] : []),
+      ];
+      return {
+        reason: priceZero(priceKeys) ? "price_changed" : "other",
+      };
     }
 
     const licenses = findingLicenses(f);

@@ -1,6 +1,6 @@
 import { loadRecentSavings } from "~/server/savings/ledger";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
-import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { env, reverseTrialEnabled, siteUrl } from "~/env";
 import { emailAppUrl } from "~/lib/emailLayout";
@@ -37,6 +37,7 @@ import { loadTrial } from "~/server/trialStore";
 import { periodKeyFor, type EmailJob } from "~/server/emailPeriods";
 import { notifyOps } from "~/server/ops";
 import { getBranding } from "~/server/billing/branding";
+import { hasFeature } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
 import { renderWasteReportPdf } from "~/server/report/renderReport";
 import { opsErrorText } from "~/server/opsError";
@@ -251,43 +252,59 @@ const digestForTenant = async (
   const aiSpendSince = new Date(now.getTime() - 2 * DELTA_WINDOW_MS)
     .toISOString()
     .slice(0, 10);
-  const [audience, open, latest, aiSpendRows, renewals] = await Promise.all([
-    workspaceEmailRecipients(tenant.id, "digest"),
-    db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, tenant.id),
-        inArray(findings.status, ["open", "acknowledged"]),
-      ),
-      orderBy: desc(findings.monthlyImpactCents),
-    }),
-    db.query.snapshots.findFirst({
-      where: eq(snapshots.tenantId, tenant.id),
-      orderBy: desc(snapshots.day),
-    }),
-    db.query.aiSpendDaily.findMany({
-      where: and(
-        eq(aiSpendDaily.tenantId, tenant.id),
-        gte(aiSpendDaily.day, aiSpendSince),
-      ),
-      columns: { day: true, amountCents: true },
-    }),
-    db.query.vendorRenewals.findMany({
-      where: and(
-        eq(vendorRenewals.tenantId, tenant.id),
-        gte(vendorRenewals.renewalDate, now.toISOString().slice(0, 10)),
-      ),
-      columns: {
-        vendor: true,
-        contractName: true,
-        renewalDate: true,
-        noticeDays: true,
-      },
-    }),
-  ]);
+  const [audience, open, latest, firstRightSizeSnap, aiSpendRows, renewals] =
+    await Promise.all([
+      workspaceEmailRecipients(tenant.id, "digest"),
+      db.query.findings.findMany({
+        where: and(
+          eq(findings.tenantId, tenant.id),
+          inArray(findings.status, ["open", "acknowledged"]),
+        ),
+        orderBy: desc(findings.monthlyImpactCents),
+      }),
+      db.query.snapshots.findFirst({
+        where: eq(snapshots.tenantId, tenant.id),
+        orderBy: desc(snapshots.day),
+      }),
+      db.query.snapshots.findFirst({
+        where: and(
+          eq(snapshots.tenantId, tenant.id),
+          isNotNull(snapshots.rightSizeMonthlyCents),
+        ),
+        orderBy: asc(snapshots.day),
+        columns: { day: true },
+      }),
+      db.query.aiSpendDaily.findMany({
+        where: and(
+          eq(aiSpendDaily.tenantId, tenant.id),
+          gte(aiSpendDaily.day, aiSpendSince),
+        ),
+        columns: { day: true, amountCents: true },
+      }),
+      db.query.vendorRenewals.findMany({
+        where: and(
+          eq(vendorRenewals.tenantId, tenant.id),
+          gte(vendorRenewals.renewalDate, now.toISOString().slice(0, 10)),
+        ),
+        columns: {
+          vendor: true,
+          contractName: true,
+          renewalDate: true,
+          noticeDays: true,
+        },
+      }),
+    ]);
 
   if (audience.recipients.length === 0 && audience.optedOut === 0) return;
 
-  const delta = computeDigestDelta(open, now);
+  const firstRightSizeSnapshotAt = firstRightSizeSnap
+    ? new Date(`${firstRightSizeSnap.day}T00:00:00Z`)
+    : null;
+  const delta = computeDigestDelta(open, now, { firstRightSizeSnapshotAt });
+  const newlyIncludedLine =
+    delta.newlyIncludedRightSizeCount > 0
+      ? `Newly included: right-sizing (${delta.newlyIncludedRightSizeCount} ${delta.newlyIncludedRightSizeCount === 1 ? "finding" : "findings"}, ${fmtMoney(delta.newlyIncludedRightSizeCents, tenant.currency)}/mo).`
+      : undefined;
   const realized = await loadRecentSavings(
     tenant.id,
     tenant.currency,
@@ -345,7 +362,14 @@ const digestForTenant = async (
     };
   } else {
     const wasteCents = latest?.totalMonthlyWasteCents ?? 0;
-    const { spend } = await loadLicenseSpend(tenant.id);
+    const [{ spend }, entitlement] = await Promise.all([
+      loadLicenseSpend(tenant.id),
+      loadEntitlement(tenant, now),
+    ]);
+    const showRightSizeDetails = hasFeature(entitlement, "rightSizing");
+    const visibleTopFindings = (
+      showRightSizeDetails ? open : open.filter((f) => f.rule !== "right_size")
+    ).slice(0, 5);
     // New findings lead the subject; otherwise fall back to the standing
     // totals. With unpriced SKUs the waste is 0. Lead with the findings
     // count instead of an underwhelming zero.
@@ -368,7 +392,7 @@ const digestForTenant = async (
             tenant.currency,
           ),
           openFindings: open.length,
-          topFindings: open.slice(0, 5).map((f) => ({
+          topFindings: visibleTopFindings.map((f) => ({
             title: f.title,
             impact: fmtMoney(f.monthlyImpactCents, tenant.currency),
           })),
@@ -378,6 +402,7 @@ const digestForTenant = async (
             resolvedCount: realized.reclaimed,
             resolvedImpact: fmtMoney(realized.cents, tenant.currency),
           },
+          newlyIncludedLine,
           renewalLine: renewalLine ?? undefined,
           aiSpendLine,
           trialLine: trialLine ?? undefined,
@@ -519,10 +544,13 @@ const reportForTenant = async (
     const mayBeBranded = Boolean(
       tenant.mspAccountId ?? tenant.brandName ?? tenant.brandLogo,
     );
+    const entitlement = await loadEntitlement(tenant);
     const branding = mayBeBranded
-      ? await getBranding(tenant, await loadEntitlement(tenant))
+      ? await getBranding(tenant, entitlement)
       : null;
-    const pdf = await renderWasteReportPdf(tenant.id, branding);
+    const pdf = await renderWasteReportPdf(tenant.id, branding, {
+      includeRightSizeDetails: hasFeature(entitlement, "rightSizing"),
+    });
     const tenantLabel = tenant.name ?? "your tenant";
     // With unpriced SKUs the waste is 0. Lead with the findings count
     // instead of an underwhelming zero (same fallback as the digest).

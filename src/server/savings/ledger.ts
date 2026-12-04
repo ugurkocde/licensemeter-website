@@ -40,6 +40,7 @@ export const RESOLUTION_LABELS: Record<
 > = {
   license_removed: "License removed",
   seats_reduced: "Purchased seats reduced",
+  license_right_sized: "Moved to a smaller license",
   excluded: "Excluded",
   threshold_changed: "Inactivity threshold changed",
   activity_resumed: "Activity resumed or account enabled",
@@ -57,7 +58,7 @@ function noLongerFlagged(
   since: Date,
   now: Date,
 ) {
-  const reclamation = sql`${findings.resolutionReason} in ('license_removed', 'seats_reduced')`;
+  const reclamation = sql`${findings.resolutionReason} in ('license_removed', 'seats_reduced', 'license_right_sized')`;
   // Match this resolution event. Historical credits from earlier resolutions
   // or from a purchase cut while the finding stayed open do not qualify.
   const credited = sql`exists (

@@ -1,4 +1,5 @@
 import { RULE_META } from "~/lib/rules";
+import { compareWasteLikeForLike } from "~/lib/rightSizeTrend";
 import { isActionable, type RenewalPlan } from "~/server/renewals/plan";
 import type { WasteRuleId } from "~/server/types";
 import { comparableWaste } from "~/server/waste/spend";
@@ -37,6 +38,8 @@ export type ExecutiveSnapshot = {
   day: string;
   totalMonthlySpendCents: number;
   totalMonthlyWasteCents: number;
+  /** Open/acknowledged right_size impact on that day; null before right-sizing existed. */
+  rightSizeMonthlyCents?: number | null;
 };
 
 export type ExecutiveInput = {
@@ -84,6 +87,8 @@ export type ExecutiveTrendPoint = {
   /** From the month's last snapshot; null when there is none. */
   spendCents: number | null;
   wasteCents: number | null;
+  /** Right-sizing portion included in wasteCents; null before right-sizing existed. */
+  rightSizeMonthlyCents?: number | null;
   /** Monthly value recorded in the ledger that month; null without a ledger. */
   realizedCents: number | null;
 };
@@ -122,6 +127,14 @@ export type ExecutiveSummary = {
     actions: ExecutiveRenewalAction[];
   };
   trend: ExecutiveTrendPoint[];
+  /**
+   * Like-for-like trend note when the earliest populated trend month predates
+   * right-sizing (rightSizeMonthlyCents === null) and the latest month includes it.
+   */
+  trendComparison?: {
+    deltaCents: number;
+    newlyIncludedRightSizeCents: number;
+  };
 };
 
 const monthKey = (date: Date, offset: number) =>
@@ -184,6 +197,9 @@ const trendOf = (
             Math.max(0, snap.totalMonthlySpendCents),
           )
         : null,
+      rightSizeMonthlyCents: snap
+        ? (snap.rightSizeMonthlyCents ?? null)
+        : undefined,
       realizedCents: ledger ? (realized.get(month) ?? 0) : null,
     };
   });
@@ -202,6 +218,25 @@ export function buildExecutiveSummary(input: ExecutiveInput): ExecutiveSummary {
   const due = plan.items.filter(
     (i) => isActionable(i) && i.daysUntil <= RENEWAL_WINDOW_DAYS,
   );
+
+  const trend = trendOf(input.now, input.snapshots, ledger);
+  const populated = trend.filter(
+    (p): p is ExecutiveTrendPoint & { wasteCents: number } =>
+      p.wasteCents !== null,
+  );
+  let trendComparison: ExecutiveSummary["trendComparison"];
+  if (populated.length >= 2) {
+    const compared = compareWasteLikeForLike(
+      populated[0]!,
+      populated[populated.length - 1]!,
+    );
+    if (compared.newlyIncludedRightSizeCents !== null) {
+      trendComparison = {
+        deltaCents: compared.deltaCents,
+        newlyIncludedRightSizeCents: compared.newlyIncludedRightSizeCents,
+      };
+    }
+  }
 
   return {
     workspace: input.workspace,
@@ -246,7 +281,8 @@ export function buildExecutiveSummary(input: ExecutiveInput): ExecutiveSummary {
         estimate: i.estimate,
       })),
     },
-    trend: trendOf(input.now, input.snapshots, ledger),
+    trend,
+    ...(trendComparison ? { trendComparison } : {}),
   };
 }
 

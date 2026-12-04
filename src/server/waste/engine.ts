@@ -2,15 +2,28 @@ import { exclusionMatcher } from "~/lib/findingExclusions";
 import {
   isKnownFreeSku,
   SERVICE_PLAN_NAMES,
+  skuDefaultPriceCents,
   skuDisplayName,
 } from "~/server/graph/skuCatalog";
 import type {
   ActivitySignal,
   AggregateUsage,
+  RightSizeCapabilityGroup,
+  UsageProfile,
   UserLicense,
   WasteRuleId,
 } from "~/server/types";
 import { OVERLAP_MAP, suiteCoversSku } from "./overlap";
+import {
+  downgradePathsFrom,
+  isUserMailboxType,
+  lostCapabilitiesForPath,
+  MAILBOX_HEADROOM_BYTES,
+  RIGHT_SIZE_CAPABILITY_GROUPS,
+  USAGE_MIN_ACCOUNT_AGE_DAYS,
+  type DowngradePath,
+  type RightSizeTier,
+} from "./rightSize";
 
 /** Detection thresholds (days). */
 export const INACTIVE_DAYS = 90;
@@ -36,6 +49,8 @@ export type WasteUser = {
   lastActivity: Date | null;
   /** Last Copilot activity when per-user copilot data could be joined. */
   copilotLastActivity: Date | null;
+  /** Per-user activations, desktop app usage and mailbox signals for right-sizing. */
+  usageProfile?: UsageProfile | null;
   licenses: UserLicense[];
 };
 
@@ -46,6 +61,8 @@ export type WasteSku = {
   consumedUnits: number;
   /** Enabled trial seats included in prepaidEnabled; they cost nothing. */
   trialUnits?: number;
+  /** Next renewal or term date of the SKU when known. */
+  nextLifecycleAt?: Date | null;
 };
 
 export type WasteInput = {
@@ -53,6 +70,10 @@ export type WasteInput = {
   skus: WasteSku[];
   /** skuId -> monthly price in cents. */
   prices: Record<string, number>;
+  /** skuId -> price source from price_book ("custom" or "default"). */
+  priceSources?: Readonly<Record<string, "custom" | "default">>;
+  /** EUR catalog multiplier in parts per million for unowned target SKUs. */
+  currencyRatePpm?: number;
   now: Date;
   /**
    * "full": per-user activity is reliable (Entra P1 sign-ins and/or joinable usage reports).
@@ -62,6 +83,14 @@ export type WasteInput = {
    */
   activitySignal: ActivitySignal;
   previousInactivity?: ReadonlyMap<string, WasteFinding>;
+  /**
+   * True when the right-sizing usage reports failed to load on this run;
+   * previous usage-tier right_size findings carry forward with refreshed prices.
+   */
+  rightSizeReportsUnavailable?: boolean;
+  previousRightSize?: ReadonlyMap<string, WasteFinding>;
+  /** Capability groups the admin stated the organization does not use (E5 -> E3). */
+  rightSizeUnusedFeatures?: readonly RightSizeCapabilityGroup[];
   /** Records the per-user activity decisions that the engine reached. */
   onActivityEvaluated?: (user: WasteUser, rule: WasteRuleId) => void;
   copilotSignal: "per-user" | "aggregate" | "none";
@@ -292,6 +321,187 @@ const userDetail = (u: WasteUser, prices: Record<string, number>) => ({
   licenses: licenseDetail(u.licenses, prices),
 });
 
+const formatGb = (bytes: number): string => {
+  const gb = bytes / (1024 * 1024 * 1024);
+  return gb < 0.1 ? "<0.1 GB" : `${gb.toFixed(1)} GB`;
+};
+
+const CAPABILITY_LABEL: Record<RightSizeCapabilityGroup, string> =
+  Object.fromEntries(
+    RIGHT_SIZE_CAPABILITY_GROUPS.map((g) => [g.key, g.label]),
+  ) as Record<RightSizeCapabilityGroup, string>;
+
+type RightSizeEvidence = { kind: string; text: string };
+
+type PricedRightSize = {
+  fromPriceCents: number;
+  toPriceCents: number;
+  fromPriceSource: "custom" | "default";
+  toPriceSource: "custom" | "default" | "catalog";
+  estimate: boolean;
+  priceMissing: boolean;
+  monthlyImpactCents: number;
+  eligible: boolean;
+};
+
+/**
+ * Price a right-size move from input.prices (unit prices from price_book, not
+ * assignmentPrices). Target SKUs the tenant does not own fall back to the
+ * static catalog list estimate without writing to price_book.
+ */
+const priceRightSize = (
+  fromSkuId: string,
+  toSkuId: string,
+  partNumber: string | undefined,
+  listPrices: Record<string, number>,
+  priceSources: Readonly<Record<string, "custom" | "default">> | undefined,
+  currencyRatePpm: number,
+): PricedRightSize => {
+  const fromPriceCents = Math.max(0, listPrices[fromSkuId] ?? 0);
+  const fromPriceSource: "custom" | "default" =
+    priceSources?.[fromSkuId] ?? "default";
+  const hasTargetPrice =
+    Object.hasOwn(listPrices, toSkuId) &&
+    ((listPrices[toSkuId] ?? 0) > 0 || priceSources?.[toSkuId] === "custom");
+  const toPriceCents = hasTargetPrice
+    ? Math.max(0, listPrices[toSkuId] ?? 0)
+    : skuDefaultPriceCents(toSkuId, currencyRatePpm);
+  const toPriceSource: "custom" | "default" | "catalog" = hasTargetPrice
+    ? (priceSources?.[toSkuId] ?? "default")
+    : "catalog";
+  const estimate = fromPriceSource !== "custom" || toPriceSource !== "custom";
+  if (fromPriceCents <= 0 && !isKnownFreeSku(fromSkuId, partNumber)) {
+    return {
+      fromPriceCents: 0,
+      toPriceCents,
+      fromPriceSource,
+      toPriceSource,
+      estimate,
+      priceMissing: true,
+      monthlyImpactCents: 0,
+      eligible: true,
+    };
+  }
+  const saving = fromPriceCents - toPriceCents;
+  if (saving <= 0) {
+    return {
+      fromPriceCents,
+      toPriceCents,
+      fromPriceSource,
+      toPriceSource,
+      estimate,
+      priceMissing: false,
+      monthlyImpactCents: 0,
+      eligible: false,
+    };
+  }
+  return {
+    fromPriceCents,
+    toPriceCents,
+    fromPriceSource,
+    toPriceSource,
+    estimate,
+    priceMissing: false,
+    monthlyImpactCents: Math.max(0, saving),
+    eligible: true,
+  };
+};
+
+const evaluateDowngradePath = (
+  path: DowngradePath,
+  disabledSet: ReadonlySet<string>,
+  opts: {
+    usageAllowed: boolean;
+    usageProfile: UsageProfile | null | undefined;
+    statement: ReadonlySet<RightSizeCapabilityGroup>;
+  },
+): { tier: RightSizeTier; evidence: RightSizeEvidence[] } | null => {
+  // Proven tier: every differentiating service plan is switched off on the assignment.
+  if (
+    path.tiers.includes("proven") &&
+    path.differentiatingPlans.length > 0 &&
+    path.differentiatingPlans.every((plan) => disabledSet.has(plan))
+  ) {
+    const count = path.differentiatingPlans.length;
+    return {
+      tier: "proven",
+      evidence: [
+        {
+          kind: "disabled_plans",
+          text: `All ${count} differentiating service ${count === 1 ? "plan is" : "plans are"} disabled on this assignment.`,
+        },
+      ],
+    };
+  }
+
+  if (!opts.usageAllowed || !path.tiers.includes("usage")) return null;
+
+  if (path.usageKind === "desktop_apps") {
+    const profile = opts.usageProfile;
+    if (!profile) return null;
+    if (profile.desktopActivations !== 0) return null;
+    if (profile.desktopAppUse !== false) return null;
+    if (
+      profile.mailboxBytes === null ||
+      profile.mailboxBytes >= MAILBOX_HEADROOM_BYTES
+    ) {
+      return null;
+    }
+    if (profile.hasArchive !== false) return null;
+    if (!isUserMailboxType(profile.recipientType)) return null;
+    return {
+      tier: "usage",
+      evidence: [
+        {
+          kind: "activations",
+          text: "0 desktop activations (Windows and Mac) for Microsoft 365 Apps.",
+        },
+        {
+          kind: "app_usage",
+          text: profile.appLastActivity
+            ? `No desktop app use in the last 90 days (web or mobile activity last seen ${profile.appLastActivity}).`
+            : "No desktop app use in the last 90 days.",
+        },
+        {
+          kind: "mailbox",
+          text: `User mailbox uses ${formatGb(profile.mailboxBytes)} (under the 45 GB headroom) with no online archive.`,
+        },
+      ],
+    };
+  }
+
+  if (path.usageKind === "e5_capabilities") {
+    const usedGroups = new Set<RightSizeCapabilityGroup>();
+    let disabledCount = 0;
+    for (const plan of path.differentiatingPlans) {
+      if (disabledSet.has(plan)) {
+        disabledCount++;
+        continue;
+      }
+      const group = path.capabilityGroups[plan];
+      if (!group || !opts.statement.has(group)) return null;
+      usedGroups.add(group);
+    }
+    const evidence: RightSizeEvidence[] = [];
+    if (usedGroups.size > 0) {
+      const labels = [...usedGroups].map((g) => CAPABILITY_LABEL[g]);
+      evidence.push({
+        kind: "tenant_statement",
+        text: `Organization statement marks ${labels.join(", ")} as unused.`,
+      });
+    }
+    if (disabledCount > 0) {
+      evidence.push({
+        kind: "disabled_plans",
+        text: `${disabledCount} of ${path.differentiatingPlans.length} differentiating service plans are disabled on this assignment.`,
+      });
+    }
+    return { tier: "usage", evidence };
+  }
+
+  return null;
+};
+
 /** Pure rule evaluation over a tenant snapshot. Persistence and diffing live in the sync layer. */
 export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   const { skus, now } = input;
@@ -317,6 +527,12 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     { users: number; byPlan: Map<string, number> }
   >();
   const partNumberOf = new Map(skus.map((s) => [s.skuId, s.skuPartNumber]));
+  const skuById = new Map(skus.map((s) => [s.skuId.toLowerCase(), s]));
+  const currencyRatePpm = input.currencyRatePpm ?? 1_000_000;
+  const unusedFeatureStatement = new Set<RightSizeCapabilityGroup>(
+    input.rightSizeUnusedFeatures ?? [],
+  );
+  const rightSizeBySourceSku = new Set<string>();
   const isExcluded = exclusionMatcher(input.exclusions ?? []);
   let hasInactivityEligibleUser = false;
 
@@ -493,6 +709,187 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       });
     }
 
+    // Rule 9: priced right-sizing (active, non-excluded, non-overlap users).
+    // No double counting:
+    // - Removal rules (disabled, never_active, inactive_90d, licensed_guest)
+    //   win via the continues above.
+    // - Overlap users are skipped below.
+    // - Idle target seats are already counted by shelfware at the target price;
+    //   right_size adds only the delta (from - to).
+    if (redundantIds.size === 0) {
+      const usageAllowed =
+        fullActivity &&
+        u.createdDateTime !== null &&
+        ageDays >= USAGE_MIN_ACCOUNT_AGE_DAYS &&
+        u.lastActivity !== null &&
+        inactiveDays !== null &&
+        inactiveDays <= inactiveThreshold;
+
+      for (const license of u.licenses) {
+        const paths = downgradePathsFrom(license.skuId);
+        if (paths.length === 0) continue;
+
+        const disabledSet = new Set(
+          license.disabledPlans.map((p) => p.toLowerCase()),
+        );
+        const fromSku = skuById.get(license.skuId.toLowerCase());
+        const renewalDate =
+          fromSku?.nextLifecycleAt &&
+          Number.isFinite(fromSku.nextLifecycleAt.getTime())
+            ? fromSku.nextLifecycleAt.toISOString().slice(0, 10)
+            : undefined;
+
+        type Candidate = {
+          path: DowngradePath;
+          tier: RightSizeTier;
+          evidence: RightSizeEvidence[];
+          priced: PricedRightSize;
+        };
+        const candidates: Candidate[] = [];
+        for (const path of paths) {
+          const match = evaluateDowngradePath(path, disabledSet, {
+            usageAllowed,
+            usageProfile: u.usageProfile,
+            statement: unusedFeatureStatement,
+          });
+          if (!match) continue;
+          const priced = priceRightSize(
+            path.fromSkuId,
+            path.toSkuId,
+            partNumberOf.get(path.fromSkuId),
+            listPrices,
+            input.priceSources,
+            currencyRatePpm,
+          );
+          if (!priced.eligible) continue;
+          candidates.push({ path, ...match, priced });
+        }
+
+        const dedupeKey = key("right_size", u.graphId, license.skuId);
+        if (candidates.length > 0) {
+          // Pick the cheapest qualifying target (lowest target price), breaking
+          // ties in favor of proven over usage and stable SKU id order.
+          candidates.sort(
+            (a, b) =>
+              a.priced.toPriceCents - b.priced.toPriceCents ||
+              (a.tier === "proven" ? 0 : 1) - (b.tier === "proven" ? 0 : 1) ||
+              a.path.toSkuId.localeCompare(b.path.toSkuId),
+          );
+          const best = candidates[0]!;
+          const fromName = skuDisplayName(
+            best.path.fromSkuId,
+            partNumberOf.get(best.path.fromSkuId),
+          );
+          const toName = skuDisplayName(best.path.toSkuId);
+          const targetSku = skuById.get(best.path.toSkuId.toLowerCase());
+          rightSizeBySourceSku.add(best.path.fromSkuId.toLowerCase());
+          findings.push({
+            dedupeKey,
+            rule: "right_size",
+            graphUserId: u.graphId,
+            skuId: best.path.fromSkuId,
+            title: `Right-size ${u.displayName ?? u.upn}: ${fromName} to ${toName}`,
+            detail: {
+              upn: u.upn,
+              displayName: u.displayName,
+              fromSkuId: best.path.fromSkuId,
+              toSkuId: best.path.toSkuId,
+              fromName,
+              toName,
+              tier: best.tier,
+              usageKind: best.tier === "usage" ? best.path.usageKind : null,
+              fromPriceCents: best.priced.fromPriceCents,
+              toPriceCents: best.priced.toPriceCents,
+              fromPriceSource: best.priced.fromPriceSource,
+              toPriceSource: best.priced.toPriceSource,
+              estimate: best.priced.estimate,
+              ...(best.priced.priceMissing ? { priceMissing: true } : {}),
+              evidence: best.evidence,
+              lostCapabilities: lostCapabilitiesForPath(best.path),
+              assignedByGroup: license.assignedByGroup,
+              assignedVia: license.assignedVia ?? [license.assignedByGroup],
+              ...(targetSku !== undefined
+                ? { targetIdleSeats: idleSeatsOf(targetSku) }
+                : {}),
+              ...(best.path.caution ? { caution: best.path.caution } : {}),
+              ...(renewalDate ? { renewalDate } : {}),
+            },
+            monthlyImpactCents: best.priced.monthlyImpactCents,
+          });
+        } else if (input.rightSizeReportsUnavailable && fullActivity) {
+          // Report-failure carry forward: keep previous usage-tier right_size
+          // findings for users who still hold the source SKU, refreshing prices.
+          const prev = input.previousRightSize?.get(dedupeKey);
+          const prevToSkuId =
+            typeof prev?.detail.toSkuId === "string"
+              ? prev.detail.toSkuId
+              : null;
+          const carriedPath = prevToSkuId
+            ? paths.find(
+                (p) => p.toSkuId.toLowerCase() === prevToSkuId.toLowerCase(),
+              )
+            : undefined;
+          if (
+            prev?.detail.tier === "usage" &&
+            carriedPath?.usageKind === "desktop_apps"
+          ) {
+            const priced = priceRightSize(
+              carriedPath.fromSkuId,
+              carriedPath.toSkuId,
+              partNumberOf.get(carriedPath.fromSkuId),
+              listPrices,
+              input.priceSources,
+              currencyRatePpm,
+            );
+            if (priced.eligible) {
+              const fromName = skuDisplayName(
+                carriedPath.fromSkuId,
+                partNumberOf.get(carriedPath.fromSkuId),
+              );
+              const toName = skuDisplayName(carriedPath.toSkuId);
+              const targetSku = skuById.get(carriedPath.toSkuId.toLowerCase());
+              rightSizeBySourceSku.add(carriedPath.fromSkuId.toLowerCase());
+              findings.push({
+                dedupeKey,
+                rule: "right_size",
+                graphUserId: u.graphId,
+                skuId: carriedPath.fromSkuId,
+                title: `Right-size ${u.displayName ?? u.upn}: ${fromName} to ${toName}`,
+                detail: {
+                  ...prev.detail,
+                  upn: u.upn,
+                  displayName: u.displayName,
+                  fromSkuId: carriedPath.fromSkuId,
+                  toSkuId: carriedPath.toSkuId,
+                  fromName,
+                  toName,
+                  tier: "usage",
+                  usageKind: carriedPath.usageKind,
+                  fromPriceCents: priced.fromPriceCents,
+                  toPriceCents: priced.toPriceCents,
+                  fromPriceSource: priced.fromPriceSource,
+                  toPriceSource: priced.toPriceSource,
+                  estimate: priced.estimate,
+                  priceMissing: priced.priceMissing || undefined,
+                  assignedByGroup: license.assignedByGroup,
+                  assignedVia: license.assignedVia ?? [license.assignedByGroup],
+                  targetIdleSeats:
+                    targetSku !== undefined
+                      ? idleSeatsOf(targetSku)
+                      : undefined,
+                  ...(carriedPath.caution
+                    ? { caution: carriedPath.caution }
+                    : {}),
+                  ...(renewalDate ? { renewalDate } : {}),
+                },
+                monthlyImpactCents: priced.monthlyImpactCents,
+              });
+            }
+          }
+        }
+      }
+    }
+
     // Tally for rule 8 (service plans disabled on paid suites).
     for (const l of u.licenses) {
       if (l.disabledPlans.length > 0 && OVERLAP_MAP[l.skuId]) {
@@ -578,6 +975,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         users,
       }));
     const planNames = topPlans.map((p) => p.name).join(", ");
+    const hasRightSize = rightSizeBySourceSku.has(skuId.toLowerCase());
     findings.push({
       dedupeKey: key("service_plans_disabled", "aggregate", skuId),
       rule: "service_plans_disabled",
@@ -589,7 +987,9 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         skuId,
         usersWithDisabledPlans: count,
         topDisabledPlans: topPlans,
-        hint: `If these users do not need ${planNames}, a smaller SKU may fit them.`,
+        hint: hasRightSize
+          ? `See Right-size findings for priced downgrade recommendations on ${skuDisplayName(skuId)}.`
+          : `If these users do not need ${planNames}, a smaller SKU may fit them.`,
       },
       monthlyImpactCents: 0,
     });

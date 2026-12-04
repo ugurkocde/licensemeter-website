@@ -38,6 +38,11 @@ export const FEATURE_COPY: Record<Feature, FeatureCopy> = {
     description:
       "Remove unused Microsoft 365 licenses from LicenseMeter with approval and a 14-day undo, through a separate opt-in app. The Microsoft 365 connector stays read-only.",
   },
+  rightSizing: {
+    label: "Priced license right-sizing",
+    description:
+      "See which users can move to a smaller Microsoft 365 license, why they qualify, and the monthly saving per seat.",
+  },
   mcp: {
     label: "MCP server",
     description:
