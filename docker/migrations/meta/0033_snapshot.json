@@ -1,5 +1,5 @@
 {
-  "id": "779726d8-2fcc-47a9-8011-15c8455c8f19",
+  "id": "3a49c73f-9069-4299-a0a6-f1becf858e72",
   "prevId": "3fdb70a9-adda-4690-91d1-1e3217b2cafe",
   "version": "7",
   "dialect": "postgresql",
@@ -43,13 +43,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
         },
         "created_at": {
           "name": "created_at",
@@ -551,7 +544,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "consent_states_tenant_idx": {
+          "name": "consent_states_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "consent_states_tenant_id_tenants_id_fk": {
           "name": "consent_states_tenant_id_tenants_id_fk",
@@ -1781,6 +1790,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "join_requests_decided_by_idx": {
+          "name": "join_requests_decided_by_idx",
+          "columns": [
+            {
+              "expression": "decided_by_membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2137,7 +2161,38 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "metering_consent_states_tenant_idx": {
+          "name": "metering_consent_states_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "metering_consent_states_connection_idx": {
+          "name": "metering_consent_states_connection_idx",
+          "columns": [
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "metering_consent_states_tenant_id_tenants_id_fk": {
           "name": "metering_consent_states_tenant_id_tenants_id_fk",
@@ -2235,13 +2290,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
         },
         "created_at": {
           "name": "created_at",
@@ -2863,6 +2911,21 @@
           "method": "btree",
           "with": {}
         },
+        "reclaim_actions_finding_idx": {
+          "name": "reclaim_actions_finding_idx",
+          "columns": [
+            {
+              "expression": "finding_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "reclaim_actions_tenant_status_idx": {
           "name": "reclaim_actions_tenant_status_idx",
           "columns": [
@@ -3291,7 +3354,38 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "reclaim_consent_states_tenant_idx": {
+          "name": "reclaim_consent_states_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reclaim_consent_states_connection_idx": {
+          "name": "reclaim_consent_states_connection_idx",
+          "columns": [
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "reclaim_consent_states_tenant_id_tenants_id_fk": {
           "name": "reclaim_consent_states_tenant_id_tenants_id_fk",
@@ -3741,13 +3835,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "generation": {
-          "name": "generation",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4009,6 +4096,21 @@
           "columns": [
             {
               "expression": "finding_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "savings_ledger_replaces_entry_idx": {
+          "name": "savings_ledger_replaces_entry_idx",
+          "columns": [
+            {
+              "expression": "replaces_entry_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

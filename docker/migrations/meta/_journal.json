@@ -236,8 +236,15 @@
     {
       "idx": 33,
       "version": "7",
-      "when": 1796407976332,
-      "tag": "0033_connection_generation",
+      "when": 1796407994475,
+      "tag": "0033_foreign_key_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796407994476,
+      "tag": "0034_connection_generation",
       "breakpoints": true
     }
   ]
