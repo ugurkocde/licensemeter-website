@@ -72,9 +72,10 @@ Each step is its own pull request and waits for Ugur's release gate.
 4. **Copy and measuring.** Built as:
    - Copy lives in `src/lib/reverseTrialCopy.ts` (English and German) and only
      renders while `REVERSE_TRIAL_ENABLED` is on: the pricing pages (a trial
-     band, "Free for 14 days from your first sync" on the Pro card, four FAQ entries, also in
-     the FAQ JSON-LD), the landing pricing teaser, the FAQ page (two entries)
-     and the privacy page (section 5a).
+     band, "Free for 14 days from your first sync" on the Pro card, four FAQ
+     entries also in the FAQ JSON-LD), the landing pricing teaser, and the FAQ
+     page (two entries). Privacy section 5a always renders because it discloses
+     trial records kept after the offer ends.
    - In the app, the upgrade buttons say "Buy Pro" instead of "Start 30-day
      trial" for a tenant that already had the reverse trial.
    - The docs page `docs-site/src/content/docs/workspace/pro-trial.md` ships
@@ -94,21 +95,15 @@ deploy, not on its own.
 1. Production SQL already applied: `scripts/db-add-workspace-trials.sql` and
    `scripts/db-add-trial-emails.sql`.
 2. Set `REVERSE_TRIAL_ENABLED=true` in Vercel production for the app, then
-   redeploy so the pricing, FAQ and privacy pages are rebuilt with the copy.
+   redeploy so the pricing and FAQ pages are rebuilt with the copy.
 3. In one small PR merged right after: move
    `changelog/pending/reverse-trial-launch.json` to `changelog/entries/` with
    that day's `publishedOn`; remove `draft: true` from
    `docs-site/src/content/docs/workspace/pro-trial.md` and add it to the
-   Workspace group in `docs-site/astro.config.mjs`; update the privacy page's
-   "Last updated" line and drop the `reverseTrialEnabled()` condition on its
-   section 5a, so the disclosure stays while trial records exist, even after
-   the kill switch.
+   Workspace group in `docs-site/astro.config.mjs`.
 4. Kill switch: unset the variable and redeploy. New trials, extensions and
    trial emails stop; running trials keep their end date; the public trial
-   offer disappears with the redeploy, and privacy section 5a stays. If the
-   kill switch is needed before the step 3 PR merged, merge that PR (or at
-   least its privacy change) in the same redeploy, so 5a never disappears
-   while trial records exist.
+   offer disappears with the redeploy, and privacy section 5a stays.
 
 ## What ends with Pro (step 1)
 

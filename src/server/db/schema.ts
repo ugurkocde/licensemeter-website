@@ -374,20 +374,27 @@ export const meteringConnections = pgTable(
   ],
 ).enableRLS();
 
-export const meteringConsentStates = pgTable("metering_consent_states", {
-  state: uuid("state").primaryKey(),
-  tenantId: uuid("tenant_id")
-    .notNull()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  connectionId: uuid("connection_id")
-    .notNull()
-    .references(() => meteringConnections.id, { onDelete: "cascade" }),
-  oid: text("oid").notNull(),
-  tid: text("tid").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-}).enableRLS();
+export const meteringConsentStates = pgTable(
+  "metering_consent_states",
+  {
+    state: uuid("state").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => meteringConnections.id, { onDelete: "cascade" }),
+    oid: text("oid").notNull(),
+    tid: text("tid").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("metering_consent_states_tenant_idx").on(t.tenantId),
+    index("metering_consent_states_connection_idx").on(t.connectionId),
+  ],
+).enableRLS();
 
 /**
  * Separate opt-in write access for one-click reclaim (Pro). The base Microsoft
@@ -444,20 +451,27 @@ export const reclaimConnections = pgTable(
   ],
 ).enableRLS();
 
-export const reclaimConsentStates = pgTable("reclaim_consent_states", {
-  state: uuid("state").primaryKey(),
-  tenantId: uuid("tenant_id")
-    .notNull()
-    .references(() => tenants.id, { onDelete: "cascade" }),
-  connectionId: uuid("connection_id")
-    .notNull()
-    .references(() => reclaimConnections.id, { onDelete: "cascade" }),
-  oid: text("oid").notNull(),
-  tid: text("tid").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-}).enableRLS();
+export const reclaimConsentStates = pgTable(
+  "reclaim_consent_states",
+  {
+    state: uuid("state").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => reclaimConnections.id, { onDelete: "cascade" }),
+    oid: text("oid").notNull(),
+    tid: text("tid").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("reclaim_consent_states_tenant_idx").on(t.tenantId),
+    index("reclaim_consent_states_connection_idx").on(t.connectionId),
+  ],
+).enableRLS();
 
 /**
  * One reclaim request: a set of users whose directly assigned licenses an
@@ -565,6 +579,7 @@ export const reclaimActions = pgTable(
   },
   (t) => [
     index("reclaim_actions_batch_idx").on(t.batchId),
+    index("reclaim_actions_finding_idx").on(t.findingId),
     index("reclaim_actions_tenant_status_idx").on(t.tenantId, t.status),
     // A user is in at most one open request at a time.
     uniqueIndex("reclaim_actions_open_user_idx")
@@ -659,6 +674,7 @@ export const joinRequests = pgTable(
       .where(sql`${t.oid} is not null`),
     index("join_requests_tenant_status_idx").on(t.tenantId, t.status),
     index("join_requests_oid_idx").on(t.oid),
+    index("join_requests_decided_by_idx").on(t.decidedByMembershipId),
     check(
       "join_requests_status_check",
       sql`${t.status} in ('pending', 'approved', 'declined')`,
@@ -693,6 +709,7 @@ export const consentStates = pgTable(
   },
   (t) => [
     check("consent_states_kind_check", sql`${t.kind} in ('self', 'handoff')`),
+    index("consent_states_tenant_idx").on(t.tenantId),
   ],
 );
 
@@ -887,6 +904,7 @@ export const savingsLedger = pgTable(
     }).onDelete("set null"),
     index("savings_ledger_tenant_realized_idx").on(t.tenantId, t.realizedAt),
     index("savings_ledger_finding_idx").on(t.findingId),
+    index("savings_ledger_replaces_entry_idx").on(t.replacesEntryId),
     check("savings_ledger_seats_positive", sql`${t.seats} > 0`),
     check("savings_ledger_monthly_nonneg", sql`${t.monthlyCents} >= 0`),
     check(

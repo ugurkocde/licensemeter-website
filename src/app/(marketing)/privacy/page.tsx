@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 
 import { SUBPROCESSORS } from "~/lib/dpa";
 import { SUPPORT_EMAIL } from "~/lib/support";
-import { reverseTrialEnabled } from "~/env";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -186,38 +185,33 @@ export default function PrivacyPolicyPage() {
         </p>
       </Section>
 
-      {/* Shown from the enable release on. The follow-up PR after enabling
-          drops this condition, so the section stays even if the kill switch
-          is used later: trial records outlive the offer. */}
-      {reverseTrialEnabled() && (
-        <Section title="5a. Free Pro trial">
-          <p>
-            Workspaces that never had a paid plan can try Pro free for 14 days,
-            once per Microsoft Entra tenant. To make sure each tenant gets the
-            trial only once, we keep one record per tenant: a keyed one-way hash
-            (HMAC) of the tenant ID, when the trial started and ends, whether
-            and when it was extended or ended early, and whether it started at
-            the first sync or at a sign-in or visit. This record contains no
-            names, email addresses or the tenant ID itself, and it is not linked
-            to a workspace, so it stays when a workspace is deleted. We keep it
-            for as long as the service runs, also after we stop offering the
-            trial, because deleting it would let the same tenant start another
-            one. The legal basis is our legitimate interest in offering the
-            trial once per organization (Art. 6(1)(f) GDPR).
-          </p>
-          <p>
-            Owners and admins of the workspace receive at most five emails about
-            the trial: when it starts, five days before the end, on the last day
-            and after it ends. Each email has an unsubscribe link, and the
-            emails can be switched off under Settings. The weekly digest may
-            mention the trial once before it starts, while it runs and for 30
-            days after it ends. Each trial email is logged with its recipient
-            address so it is not sent twice. When a trial starts, we receive an
-            internal notice with the workspace ID, how the trial started and its
-            end date, and no names or email addresses.
-          </p>
-        </Section>
-      )}
+      <Section title="5a. Free Pro trial">
+        <p>
+          Workspaces that never had a paid plan can try Pro free for 14 days,
+          once per Microsoft Entra tenant. To make sure each tenant gets the
+          trial only once, we keep one record per tenant: a keyed one-way hash
+          (HMAC) of the tenant ID, when the trial started and ends, whether and
+          when it was extended or ended early, and whether it started at the
+          first sync or at a sign-in or visit. This record contains no names,
+          email addresses or the tenant ID itself, and it is not linked to a
+          workspace, so it stays when a workspace is deleted. We keep it for as
+          long as the service runs, also after we stop offering the trial,
+          because deleting it would let the same tenant start another one. The
+          legal basis is our legitimate interest in offering the trial once per
+          organization (Art. 6(1)(f) GDPR).
+        </p>
+        <p>
+          Owners and admins of the workspace receive at most five emails about
+          the trial: when it starts, five days before the end, on the last day
+          and after it ends. Each email has an unsubscribe link, and the emails
+          can be switched off under Settings. The weekly digest may mention the
+          trial once before it starts, while it runs and for 30 days after it
+          ends. Each trial email is logged with its recipient address so it is
+          not sent twice. When a trial starts, we receive an internal notice
+          with the workspace ID, how the trial started and its end date, and no
+          names or email addresses.
+        </p>
+      </Section>
 
       <Section title="6. Support conversations">
         <p>
