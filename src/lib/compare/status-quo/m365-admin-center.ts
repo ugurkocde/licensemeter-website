@@ -38,7 +38,7 @@ export const m365AdminCenter: StatusQuoComparison = {
     },
     {
       dimension: "Cost figures",
-      them: "License counts and usage counts, with no cost attached to either. Copilot > Cost management tracks Copilot Credit spend for usage-billed services, and Billing > Cost management shows invoiced costs by product and service for Microsoft Customer Agreement accounts, but neither prices an idle seat.",
+      them: "License counts and usage counts, with no cost attached to either. Copilot > Cost management tracks Copilot Credit spend for usage-billed services, and Billing > Cost management shows invoiced costs by product and service for Microsoft Customer Agreement accounts, but neither is documented to price an idle seat.",
       licensemeter: LM.costFigures,
     },
     {
