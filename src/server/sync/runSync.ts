@@ -90,6 +90,7 @@ import {
   CONSENT_MISSING_VERIFY_ERROR,
 } from "~/lib/msAuthError";
 import { notifyOps } from "~/server/ops";
+import { maybeAutoDisconnectMicrosoft } from "~/server/sync/autoOffboard";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
 import { snapshotRightSizeCents } from "~/lib/rightSizeTrend";
@@ -1859,6 +1860,22 @@ export const runSync = async (
         `sync FAILED for workspace ${tenantId}: ${opsErrorText(err)}`,
         { key: `sync:${tenantId}`, cooldownMs: 30 * 60 * 1000 },
       );
+    }
+    if (failedConnection) {
+      try {
+        await maybeAutoDisconnectMicrosoft({
+          tenantId,
+          generation: failedConnection.generation,
+        });
+      } catch (error) {
+        void notifyOps(
+          `Microsoft automatic disconnect failed for workspace ${tenantId}: ${opsErrorText(error)}`,
+          {
+            key: `sync:auto-disconnect-failed:${tenantId}`,
+            cooldownMs: 30 * 60 * 1000,
+          },
+        );
+      }
     }
     return { runId, status: "failed", steps };
   }

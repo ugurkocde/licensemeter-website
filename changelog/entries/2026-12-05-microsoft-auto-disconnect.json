@@ -1,0 +1,7 @@
+{
+  "type": "improved",
+  "publishedOn": "2026-12-05",
+  "idempotencyKey": "licensemeter:microsoft-auto-disconnect-2026-12",
+  "title": "Microsoft 365 disconnects automatically when access is gone",
+  "summary": "If admin consent for LicenseMeter is removed in your tenant and syncs fail on five separate days, LicenseMeter now disconnects Microsoft 365 and deletes the synced Microsoft data. Prices, other connectors and your workspace stay, and the connector page explains what happened. Connect Microsoft 365 again at any time to resume."
+}

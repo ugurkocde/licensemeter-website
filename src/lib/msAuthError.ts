@@ -1,7 +1,7 @@
 export const CONSENT_MISSING_VERIFY_ERROR =
   "Admin consent for LicenseMeter is missing or was removed in your tenant.";
 
-const CONSENT_MISSING_PATTERN =
+export const CONSENT_MISSING_PATTERN =
   "AADSTS7000229|AADSTS65001|AADSTS700016|missing service principal|was not found in the directory";
 
 /**
