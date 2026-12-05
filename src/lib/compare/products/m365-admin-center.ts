@@ -78,8 +78,8 @@ export const m365AdminCenterProduct: Product = {
     costPerFinding: {
       value: "no",
       note: {
-        en: "Usage reports carry counts and dates only. Copilot > Cost management tracks Copilot Credit spend, and Billing > Cost management shows invoiced costs by product for Microsoft Customer Agreement accounts, but neither is documented to put a cost on an idle seat.",
-        de: "Nutzungsberichte zeigen nur Anzahlen und Daten. Copilot > Kostenverwaltung erfasst Ausgaben in Copilot Credits, und Abrechnung > Kostenverwaltung zeigt bei Konten mit Microsoft-Kundenvereinbarung fakturierte Kosten je Produkt, doch für keines von beiden ist dokumentiert, dass es die Kosten einer ungenutzten Lizenz beziffert.",
+        en: "Usage reports show activity metrics such as counts and last activity dates. Copilot > Cost management tracks Copilot Credit spend, and Billing > Cost management shows invoiced costs by product for Microsoft Customer Agreement accounts, but neither is documented to put a cost on an idle seat.",
+        de: "Nutzungsberichte zeigen Aktivitätskennzahlen wie Anzahlen und das Datum der letzten Aktivität. Copilot > Kostenverwaltung erfasst Ausgaben in Copilot Credits, und Abrechnung > Kostenverwaltung zeigt bei Konten mit Microsoft-Kundenvereinbarung fakturierte Kosten je Produkt, doch für keines von beiden ist dokumentiert, dass es die Kosten einer ungenutzten Lizenz beziffert.",
       },
       source: COST_MANAGEMENT,
     },
