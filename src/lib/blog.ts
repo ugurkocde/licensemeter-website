@@ -60,6 +60,458 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "audit-adobe-and-microsoft-licenses",
+    title: "How to audit Adobe and Microsoft licenses in the same review",
+    description:
+      "Cross-check Adobe Admin Console users against Entra ID, find Adobe seats held by disabled or departed accounts, and verify the removal afterwards.",
+    excerpt:
+      "To audit Adobe and Microsoft licenses in the same review, export the user list from the Adobe Admin Console and the user list from Microsoft Entra ID, match them by email address, and look for Adobe users whose Entra account is disabled or missing. Remove their Adobe product profile assignments only after you check who they are and what they own, then export the Adobe list again to confirm the entitlements are gone.",
+    publishedOn: "2026-12-05",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See Adobe seats held by disabled or unmatched accounts",
+      body: "LicenseMeter's read-only Adobe connector cross-checks product profile entitlements against Entra ID and flags seats whose account is disabled or has no match. It reads entitlements only, not Creative Cloud usage.",
+      primary: {
+        label: "See the Adobe connector",
+        href: "/connectors/adobe",
+      },
+      secondary: {
+        label: "Read the Adobe connector docs",
+        href: "https://docs.licensemeter.com/connectors/adobe/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "This guide is for admins who run Microsoft 365 and also own Adobe Creative Cloud seats. It covers one cross-check, Adobe users against the Entra ID directory. For the Microsoft side of a leaver, see ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          " and ",
+          {
+            text: "how to verify a license was removed after offboarding",
+            href: "/blog/verify-license-removal-after-offboarding",
+          },
+          ". For a tenant-wide process, use the ",
+          {
+            text: "license audit and reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-checks",
+        text: "The checks at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Export both user lists.",
+            body: [
+              "One CSV from the Adobe Admin Console and one from Microsoft Entra ID, both unfiltered.",
+            ],
+          },
+          {
+            title: "Match Adobe users to Entra accounts.",
+            body: [
+              "Compare email addresses, then look at the rows that match a disabled account and the rows that match nothing.",
+            ],
+          },
+          {
+            title: "Check before you remove access.",
+            body: [
+              "Assets, admin roles, group-based assignments and the way your directory is managed decide how you remove a seat.",
+            ],
+          },
+          {
+            title: "Remove the Adobe assignment.",
+            body: [
+              "Either from the product profile or from the organization, depending on the person.",
+            ],
+          },
+          {
+            title: "Verify afterwards.",
+            body: [
+              "Export the Adobe list again and repeat the comparison. If you use LicenseMeter, confirm the finding resolved after the next sync.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "export-both-lists",
+        text: "Export both lists",
+      },
+      {
+        type: "p",
+        text: [
+          "In the Adobe Admin Console, go to ",
+          { strong: "Users > Users" },
+          ", select the More Options icon in the upper-right corner and choose ",
+          { strong: "Export users list to CSV" },
+          ". The file includes an Email column and a Product Configurations column, which holds the product profile names assigned to each user. See ",
+          {
+            text: "Adobe's guide to managing users in bulk",
+            href: "https://helpx.adobe.com/business/enterprise/users/users-and-groups/bulk-upload-users.html",
+          },
+          " for the fields. The users list in the console also shows each user's ID type: Federated ID, Enterprise ID or Adobe ID. Adobe applies Adobe ID when you have not claimed the email domain or when users authenticate with a public domain such as gmail.com. See ",
+          {
+            text: "Adobe's guide to managing users individually",
+            href: "https://helpx.adobe.com/business/enterprise/users/users-and-groups/manage-users-individually.html",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "In the Microsoft Entra admin center, go to ",
+          { strong: "Users > All users > Download users" },
+          " and select Start. The CSV includes userPrincipalName, mail, userType and accountEnabled, among other properties. Microsoft notes that the download reflects any filters applied, so clear them first. Otherwise a missing row could mean a filtered row. See ",
+          {
+            text: "Microsoft's guide to downloading a list of users",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If you prefer a query, Microsoft documents accountEnabled as true if the account is enabled and otherwise false, with ",
+          { strong: "$filter" },
+          " support for eq. Reading users needs a permission such as User.Read.All. See ",
+          {
+            text: "Microsoft's list users reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: disabled accounts with their email addresses and license count",
+        code: 'Get-MgUser -Filter "accountEnabled eq false" -All `\n  -Property "id,displayName,userPrincipalName,mail,accountEnabled,assignedLicenses" |\n  Select-Object displayName, userPrincipalName, mail, accountEnabled,\n    @{ Name = "AssignedLicenses"; Expression = { $_.AssignedLicenses.Count } }',
+      },
+      {
+        type: "p",
+        text: [
+          "The same query is the Microsoft half of the review. A disabled account that still holds Microsoft licenses belongs on the same list as its Adobe seat. Microsoft's assignedLicenses property includes inherited group licenses and does not tell you whether an assignment is direct, so use the guides linked above before you remove one.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "match-the-lists",
+        text: "Match Adobe users to Entra accounts",
+      },
+      {
+        type: "p",
+        text: [
+          "Compare the Adobe Email column with the Entra userPrincipalName column first, ignoring case, and with the mail column second. The second pass matters. Adobe says Microsoft Entra ID Sync decouples email from username, so a user can sign in with a different email and username. For directories that use Federated ID, Adobe also tells you to verify that the username format matches the user principal name in Entra ID before the first sync. See ",
+          {
+            text: "Adobe's Microsoft Entra ID Sync guide",
+            href: "https://helpx.adobe.com/business/enterprise/identity-sso/integrate-with-microsoft-entra/add-microsoft-entra-id-sync.html",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "table",
+        caption: "What a row in the comparison tells you",
+        head: ["What you see", "What it may mean", "What to check"],
+        rows: [
+          [
+            [
+              "Adobe email matches an Entra account where accountEnabled is false",
+            ],
+            [
+              "The person is blocked from signing in to Microsoft but still holds an Adobe product profile.",
+            ],
+            [
+              "Confirm the person has left or should lose access, then go to the checks before removal.",
+            ],
+          ],
+          [
+            ["Adobe email matches no Entra userPrincipalName or mail"],
+            [
+              "The account may have been deleted after the person left. It may also belong to someone who uses a different email address, or to an external collaborator.",
+            ],
+            [
+              "Search Entra by name and alternate addresses, and check whether the account is a Guest in userType. Investigate before treating the person as departed.",
+            ],
+          ],
+          [
+            ["The ID type is Adobe ID"],
+            [
+              "The email domain is not claimed or is a public one, so there may be no directory account to compare against.",
+            ],
+            [
+              "Ask the person who assigned the seat who it belongs to and whether it should stay.",
+            ],
+          ],
+          [
+            ["Adobe email matches an enabled Entra account"],
+            ["The person still has a directory account that can sign in."],
+            [
+              "Nothing to remove from this audit. A match does not show whether the person uses the apps, and this comparison does not cover usage.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Disabling an account and removing its licenses are separate steps. Microsoft's guidance for former employees lists preventing sign-in as step 1 and removing the Microsoft 365 license as step 6. Treat a disabled Entra account as a reason to look at the Adobe seat, not as proof that the seat was released. See ",
+          {
+            text: "Microsoft's guide to removing a former employee",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "If you use Microsoft Entra ID Sync",
+        text: [
+          "Adobe's documentation says users that are no longer managed through the sync are, by default, only disabled to avoid accidental data loss. The Account Status column shows Disabled for a user whose account is not available for SSO login or license access and who has been removed from sync scope, while cloud-stored assets remain available. A leaver can therefore appear as Disabled in Adobe and still need to be removed. Check the user's products in the Admin Console before you count the seat as released. See ",
+          {
+            text: "Adobe's Microsoft Entra ID Sync FAQ",
+            href: "https://helpx.adobe.com/business/enterprise/identity-sso/integrate-with-microsoft-entra/azure-sync-faq.html",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "checks-before-removal",
+        text: "Check before you remove Adobe access",
+      },
+      {
+        type: "p",
+        text: [
+          "Removal changes access and can delete content. Check these first.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Assets." },
+            " When you remove users, Adobe prompts you to transfer their assets now, transfer them later, or permanently delete them. If you remove Directory Users for security reasons, Adobe notes that all references to the name and email address are removed and only a unique alphanumeric ID remains, and it recommends the Transfer content now option.",
+          ],
+          [
+            { strong: "Permanent deletion." },
+            " Adobe states that a permanently deleted user is removed along with all their Creative Cloud assets, and that neither can be recovered. Removing a user from the Users list keeps the person in the Directory Users list.",
+          ],
+          [
+            { strong: "Admin roles and groups." },
+            " Select the View Details icon on a user to see their products, user groups and administrative permissions. Adobe says that assigning a user group also assigns the associated product profiles, so a seat can come from a group as well as from a direct assignment.",
+          ],
+          [
+            { strong: "How the directory is managed." },
+            " Adobe says you cannot manage users manually or with other sync methods once Microsoft Entra ID Sync is set up for a directory, and that enabling editing carries risks and is not recommended. Make the change in the place that owns the directory. Adobe also lists the User Sync tool and the User Management API as ways to remove Federated ID and Enterprise ID users.",
+          ],
+          [
+            { strong: "Who the account belongs to." },
+            " For rows with no Entra match, confirm with the owner before removing anything. A different email address or an external collaborator is a legitimate reason for a seat without a directory account.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The Adobe pages for these checks are ",
+          {
+            text: "managing users individually",
+            href: "https://helpx.adobe.com/business/enterprise/users/users-and-groups/manage-users-individually.html",
+          },
+          " and ",
+          {
+            text: "managing directory users",
+            href: "https://helpx.adobe.com/business/enterprise/users/users-and-groups/manage-directory-users.html",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-the-assignment",
+        text: "Remove the Adobe assignment",
+      },
+      {
+        type: "p",
+        text: [
+          "Adobe offers two levels of removal. Removing a user from a product profile revokes their entitlement to the apps and services of that profile and does not remove them from your organization. If a user holds several product profiles, removing one only affects that profile. Removing the user from the Admin Console revokes all permissions and access to services conferred by the organization.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Remove from a product profile.",
+            body: [
+              "In the Admin Console, go to ",
+              { strong: "Products" },
+              ", select the product and the profile, open ",
+              { strong: "Users" },
+              ", select the users and choose ",
+              { strong: "Remove Users" },
+              ". Adobe says assignment changes may take a few minutes. See ",
+              {
+                text: "Adobe's guide to removing users from a product profile",
+                href: "https://helpx.adobe.com/business/enterprise/products-entitlements/manage-product-profiles/remove-users.html",
+              },
+              ".",
+            ],
+          },
+          {
+            title: "Remove from many profiles at once.",
+            body: [
+              "Within a product profile, open the menu on the Users tab and choose ",
+              { strong: "Unassign users by CSV" },
+              ". Download the current user list as the template, keep only the rows to remove, and upload it. Results are under ",
+              { strong: "Bulk Operation Results" },
+              ".",
+            ],
+          },
+          {
+            title: "Remove from the organization.",
+            body: [
+              "Go to ",
+              { strong: "Users > Users" },
+              ", select the users and choose ",
+              { strong: "Remove Users" },
+              ". Pick what happens to their assets, then confirm.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If the same accounts still hold Microsoft licenses, handle them with the Microsoft guides linked at the top. LicenseMeter's Adobe connector is read-only, so it never changes anything in Adobe.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "verify-the-removal",
+        text: "Verify the removal",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "In the product profile." },
+            " Open the profile's Users tab and confirm the people are gone. Allow a few minutes for the change to apply.",
+          ],
+          [
+            { strong: "In a fresh export." },
+            " Run Export users list to CSV again and repeat the comparison. No disabled or unmatched Entra row should still list the product profile in Product Configurations.",
+          ],
+          [
+            { strong: "In Directory Users." },
+            " A user removed from the organization leaves the Users list but stays in the Directory Users list until someone permanently removes them. That is expected and is not a leftover seat.",
+          ],
+          [
+            { strong: "In Entra." },
+            " Removing an Adobe assignment is an Adobe-side change. Confirm the Microsoft licenses of the same accounts separately, with the verification guide linked at the top.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "confirm-in-licensemeter",
+        text: "Let LicenseMeter repeat the comparison",
+      },
+      {
+        type: "p",
+        text: [
+          "Running the two exports by hand works for one review. The ",
+          { text: "Adobe connector", href: "/connectors/adobe" },
+          " repeats the same comparison on every sync. It reads the Adobe user list and filters memberships to product profile entitlements through the User Management API, then cross-checks each seat against Entra ID. It reports two findings: an Adobe seat whose matched directory account is disabled, and an Adobe seat with no matching directory account. A live Microsoft 365 connection is a prerequisite, because the directory comes from there. See the ",
+          {
+            text: "connector documentation",
+            href: "https://docs.licensemeter.com/connectors/adobe/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter matches an Adobe seat to the directory by email address, ignoring case, against the Entra userPrincipalName. An Adobe address that differs from the UPN therefore shows up as a seat without an Entra account, as in the second row of the table above. LicenseMeter's documentation says a person without a match may be an external collaborator or use a different email address, so investigate before treating them as departed.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "After you remove the assignment in Adobe, run another sync. LicenseMeter resolves a finding automatically when the condition is no longer present. A scheduled live sync runs daily at 03:00 UTC on the hosted service, and an Admin or Owner can select ",
+          { strong: "Sync now" },
+          " to refresh sooner. See the ",
+          {
+            text: "remediation workflow",
+            href: "https://docs.licensemeter.com/findings/workflow/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Does disabling an Entra account remove the Adobe seat?",
+            },
+            " Do not assume it does. Microsoft treats blocking sign-in and removing a license as separate steps, and Adobe's documentation says users that leave the scope of Microsoft Entra ID Sync are by default only disabled. Check the user's product profiles in the Admin Console.",
+          ],
+          [
+            {
+              strong:
+                "Does LicenseMeter show whether an Adobe user is inactive?",
+            },
+            " No. Adobe's API exposes entitlements only, so the connector has no inactivity signal. It finds seats held by accounts that are disabled in Entra ID or that have no matching directory account.",
+          ],
+          [
+            {
+              strong:
+                "Does removing a user from a product profile delete them from Adobe?",
+            },
+            " No. Adobe says it revokes the entitlement to that profile's apps and services and does not remove the user from your organization in the Admin Console.",
+          ],
+          [
+            {
+              strong:
+                "Why does a seat show no Entra account for someone who still works here?",
+            },
+            " The Adobe email may differ from the Entra user principal name, the person may be an external collaborator, or the seat may use an Adobe ID on a domain you have not claimed. Compare the mail column and search Entra by name.",
+          ],
+          [
+            {
+              strong: "Can LicenseMeter remove the Adobe seat?",
+            },
+            " No. The Adobe connector is read-only. The removal happens in the Adobe Admin Console or through the tool that manages your directory.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "what-does-inactive-user-mean-microsoft-365",
     title: "What does inactive user mean in Microsoft 365?",
     description:
