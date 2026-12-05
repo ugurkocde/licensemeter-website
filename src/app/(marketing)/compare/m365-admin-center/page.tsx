@@ -118,16 +118,16 @@ export default function M365AdminCenterComparePage() {
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               The admin center answers when asked and volunteers little. Its
-              alerts are spending alerts: Copilot &gt; Cost management emails
-              administrators when Copilot Credit usage reaches a threshold, and
-              Billing &gt; Cost management budgets notify the admin who created
-              them when invoiced costs pass one. Neither tells you that a seat
-              sits idle or that a leaver still holds a license, so new leavers
-              keeping seats and new idle licenses bill quietly between visits.
-              LicenseMeter syncs nightly, keeps findings across runs with an
-              acknowledge and reopen workflow, emails a weekly digest and
-              delivers a monthly PDF report, so the audit becomes a process
-              instead of an errand.
+              cost alerts are spending alerts: Copilot &gt; Cost management lets
+              administrators configure alerts and user-level threshold
+              notifications for Copilot Credit usage, and Billing &gt; Cost
+              management budgets notify the admin who created them when costs
+              pass the threshold. Neither is documented to flag an idle seat or
+              a leaver who still holds a license, so new leavers keeping seats
+              and new idle licenses bill quietly between visits. LicenseMeter
+              syncs nightly, keeps findings across runs with an acknowledge and
+              reopen workflow, emails a weekly digest and delivers a monthly PDF
+              report, so the audit becomes a process instead of an errand.
             </p>
           </div>
           <div>

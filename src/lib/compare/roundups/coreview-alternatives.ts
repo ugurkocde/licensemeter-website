@@ -108,5 +108,5 @@ export const coreviewAlternatives: Roundup = {
     "mspMultiTenant",
     "euHosting",
   ],
-  updated: "2026-12-04",
+  updated: "2026-12-05",
 };
