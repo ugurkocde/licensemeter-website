@@ -101,16 +101,16 @@ export default function M365AdminCenterComparePage() {
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               Usage reports carry counts, not costs, and the Copilot Cost
               Management API returns no price or currency amounts. Copilot &gt;
-              Cost management does track spend, but only Copilot Credits
-              consumed by usage-billed services, not the seats you pay for
-              whether anyone uses them or not. For Microsoft Customer Agreement
-              billing accounts, Billing &gt; Cost management shows invoiced
-              costs by product and service, and Microsoft documents no view
-              there of whether a licensed person is active. LicenseMeter closes
-              that gap with an editable per-tenant price book, prefilled with
-              list-price estimates and adjustable to your negotiated rates, so
-              every priced finding arrives as a monthly cost in your currency
-              rather than a row count.
+              Cost management does track spend, but Microsoft documents it for
+              Copilot Credits consumed by usage-billed services, not for the
+              seats you pay for whether anyone uses them or not. For Microsoft
+              Customer Agreement billing accounts, Billing &gt; Cost management
+              shows invoiced costs by product and service, and Microsoft
+              documents no view there of whether a licensed person is active.
+              LicenseMeter closes that gap with an editable per-tenant price
+              book, prefilled with list-price estimates and adjustable to your
+              negotiated rates, so every priced finding arrives as a monthly
+              cost in your currency rather than a row count.
             </p>
           </div>
           <div>
