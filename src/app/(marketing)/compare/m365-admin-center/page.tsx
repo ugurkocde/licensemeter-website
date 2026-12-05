@@ -99,10 +99,10 @@ export default function M365AdminCenterComparePage() {
               A cost figure per wasted seat
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
-              Usage reports carry counts, not costs, and the Copilot Cost
-              Management API returns no price or currency amounts. Copilot &gt;
-              Cost management does track spend, but Microsoft documents it for
-              Copilot Credits consumed by usage-billed services, not for the
+              Usage reports carry counts and dates, not costs, and the Copilot
+              Cost Management API returns no price or currency amounts. Copilot
+              &gt; Cost management does track spend, but Microsoft documents it
+              for Copilot Credits consumed by usage-billed services, not for the
               seats you pay for whether anyone uses them or not. For Microsoft
               Customer Agreement billing accounts, Billing &gt; Cost management
               shows invoiced costs by product and service, and Microsoft
