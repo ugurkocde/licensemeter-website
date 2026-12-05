@@ -326,16 +326,18 @@ export default function PrivacyPolicyPage() {
           is deleted, all synchronized data is removed from the live database
           immediately; copies in the database provider&rsquo;s daily backups
           expire after {BACKUP_RETENTION_DAYS} days. Revoking the enterprise
-          application in Microsoft Entra ID stops our access. If syncs then fail
-          on five separate days because admin consent is missing, LicenseMeter
-          automatically disconnects Microsoft 365 and deletes the data synced
-          from Microsoft from the live database. The same backup expiry period
-          applies. Prices, other connectors and the workspace stay. An MSP
-          account (its name, the owner&rsquo;s Microsoft Entra object ID and its
-          report branding) spans several workspaces and is not deleted with any
-          one of them; it is kept until the MSP asks us to delete it. The
-          hosting provider&rsquo;s server logs are subject to that
-          provider&rsquo;s deletion periods.
+          application in Microsoft Entra ID stops our access. If syncs fail on
+          five separate days because admin consent is missing, LicenseMeter
+          automatically disconnects Microsoft 365. A successful or partial sync
+          resets the count. The disconnect deletes synced Microsoft data from
+          the live database and removes the Software Metering and one-click
+          reclaim settings that depend on the Microsoft connection. The same
+          backup expiry period applies. Prices, other connectors and the
+          workspace stay. An MSP account (its name, the owner&rsquo;s Microsoft
+          Entra object ID and its report branding) spans several workspaces and
+          is not deleted with any one of them; it is kept until the MSP asks us
+          to delete it. The hosting provider&rsquo;s server logs are subject to
+          that provider&rsquo;s deletion periods.
         </p>
       </Section>
 

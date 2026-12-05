@@ -159,7 +159,7 @@ const ACCESS_LOST_COPY: Record<
     title:
       "Admin consent for LicenseMeter is missing or was removed in your tenant",
     syncStatus:
-      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week. If syncs keep failing on five separate days, LicenseMeter disconnects Microsoft 365 and deletes the synced Microsoft data.",
+      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week. If syncs fail on five separate days because admin consent is missing, LicenseMeter disconnects Microsoft 365. A successful or partial sync resets the count. The disconnect deletes synced Microsoft data and removes the Software Metering and one-click reclaim settings that depend on the Microsoft connection.",
     why: "This usually means the LicenseMeter Connector app was removed from Enterprise applications in Microsoft Entra, or its admin consent was revoked.",
   },
   connector: {
@@ -418,10 +418,12 @@ export default async function MicrosoftConnectorPage({
               </p>
               <p className="text-ink-soft">
                 On {fmtDate(latestDisconnect.createdAt)}, LicenseMeter
-                disconnected Microsoft 365 because syncs failed on five separate
-                days: admin consent for LicenseMeter was missing or had been
-                removed in your tenant. The synced Microsoft users, licenses,
-                history and findings were deleted. Prices, other connectors and
+                disconnected Microsoft 365 after syncs failed on five separate
+                days due to missing admin consent. A successful or partial sync
+                resets the count. The disconnect deleted the synced Microsoft
+                users, licenses, history and findings. It also removed the
+                Software Metering and one-click reclaim settings that depended
+                on the Microsoft connection. Prices, other connectors and other
                 workspace settings stayed. To use Microsoft data again, connect
                 Microsoft 365 below.
               </p>
