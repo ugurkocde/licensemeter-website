@@ -343,7 +343,7 @@ const syncAiSpend = async (
     record({
       step,
       status: "warning",
-      message: errText(err),
+      message: errText(err, { warning: { tenantId, step } }),
       durationMs: since(started),
     });
   }
@@ -666,7 +666,7 @@ export const runSync = async (
             status: denied ? "skipped" : "warning",
             message: denied
               ? "Trial and renewal data is not available for this tenant"
-              : errText(err),
+              : errText(err, { warning: { tenantId, step: "subscriptions" } }),
             durationMs: since(started),
           });
         }
@@ -680,7 +680,9 @@ export const runSync = async (
         record({
           step: "usageReports",
           status: "warning",
-          message: errText(err),
+          message: errText(err, {
+            warning: { tenantId, step: "usageReports" },
+          }),
           durationMs: since(started),
         });
       }
@@ -762,7 +764,9 @@ export const runSync = async (
         record({
           step: "copilotUsage",
           status: "warning",
-          message: errText(err),
+          message: errText(err, {
+            warning: { tenantId, step: "copilotUsage" },
+          }),
           durationMs: since(started),
         });
       }
@@ -800,7 +804,9 @@ export const runSync = async (
           record({
             step: "activationsReport",
             status: "warning",
-            message: errText(err),
+            message: errText(err, {
+              warning: { tenantId, step: "activationsReport" },
+            }),
             durationMs: since(started),
           });
         }
@@ -838,7 +844,9 @@ export const runSync = async (
           record({
             step: "m365AppUsage",
             status: "warning",
-            message: errText(err),
+            message: errText(err, {
+              warning: { tenantId, step: "m365AppUsage" },
+            }),
             durationMs: since(started),
           });
         }
@@ -876,7 +884,9 @@ export const runSync = async (
           record({
             step: "mailboxUsage",
             status: "warning",
-            message: errText(err),
+            message: errText(err, {
+              warning: { tenantId, step: "mailboxUsage" },
+            }),
             durationMs: since(started),
           });
         }
@@ -948,7 +958,7 @@ export const runSync = async (
         record({
           step: "adobeUsers",
           status: "warning",
-          message: errText(err),
+          message: errText(err, { warning: { tenantId, step: "adobeUsers" } }),
           durationMs: since(started),
         });
         const stored = await db.query.adobeUsers.findMany({
@@ -1014,7 +1024,9 @@ export const runSync = async (
         record({
           step: `${provider}Seats`,
           status: "warning",
-          message: errText(err),
+          message: errText(err, {
+            warning: { tenantId, step: `${provider}Seats` },
+          }),
           durationMs: since(started),
         });
         const stored = await db.query.saasSeats.findMany({

@@ -508,7 +508,10 @@ export const parseRetryAfter = (
   return Number.isNaN(at) ? null : clamp(at - nowMs);
 };
 
-/** Fetch with Graph throttling etiquette: respect Retry-After on 429/503, max 4 tries. */
+/**
+ * Fetch a Graph GET with up to four tries on 429, 500, 502, 503 or 504.
+ * Honor Retry-After when present and only wait within the request deadline.
+ */
 const graphFetch = async (
   token: string,
   url: string,
@@ -562,6 +565,19 @@ const graphFetch = async (
         message = body.error?.message ?? message;
       } catch {
         // non-JSON error body; keep the status text
+      }
+      if (
+        attempt < 3 &&
+        (res.status === 500 || res.status === 502 || res.status === 504)
+      ) {
+        // The read above drains the response before the next request.
+        const wait =
+          parseRetryAfter(res.headers.get("retry-after"), Date.now()) ??
+          1_000 * 2 ** attempt;
+        if (withinDeadline(deadline, wait)) {
+          await sleep(wait);
+          continue;
+        }
       }
       throw new GraphHttpError(res.status, code, message);
     }
