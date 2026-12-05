@@ -262,6 +262,7 @@ export type AuditAction =
   | "microsoft_approval_link_revoked"
   | "microsoft_connected_by_approval"
   | "microsoft_disconnected"
+  | "microsoft_auto_disconnected"
   | "connector_connected"
   | "reclaim_connected"
   | "reclaim_disconnected"

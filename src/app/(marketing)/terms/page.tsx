@@ -30,7 +30,9 @@ export default function TermsPage() {
       <h1 className="font-display text-4xl tracking-tight">
         Terms and Conditions
       </h1>
-      <p className="text-ink-faint mt-3 text-xs">Last updated: November 2026</p>
+      <p className="text-ink-faint mt-3 text-xs">
+        Last updated: 5 December 2026
+      </p>
 
       <Section title="1. Scope and provider">
         <p>
@@ -164,9 +166,15 @@ export default function TermsPage() {
           the live database immediately; copies in the database provider&rsquo;s
           daily backups expire after {BACKUP_RETENTION_DAYS} days (see Privacy
           Policy). Revoking the enterprise application in Microsoft Entra ID
-          stops the Provider&rsquo;s access but deletes no data. The right to
-          extraordinary termination for good cause remains unaffected for both
-          parties.
+          stops the Provider&rsquo;s access. If syncs fail on five separate days
+          because admin consent is missing, the Provider automatically
+          disconnects Microsoft 365. A successful or partial sync resets the
+          count. The disconnect deletes synced Microsoft data from the live
+          database and removes the Software Metering and one-click reclaim
+          settings that depend on the Microsoft connection. The same backup
+          expiry period applies. Prices, other connectors and the workspace
+          stay. The right to extraordinary termination for good cause remains
+          unaffected for both parties.
         </p>
       </Section>
 

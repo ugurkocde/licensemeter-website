@@ -37,7 +37,7 @@ const FAQS = [
   },
   {
     q: "Where is our data stored, and for how long?",
-    a: `In Postgres in the EU (Frankfurt). Data is kept for as long as the workspace exists, including after a paid plan lapses. Deleting the workspace in Settings removes all synced data from the live database immediately; copies in the database provider's daily backups expire after ${BACKUP_RETENTION_DAYS} days. You can also revoke the enterprise application in Entra ID at any time: that stops our access but deletes nothing.`,
+    a: `In Postgres in the EU (Frankfurt). Data is kept for as long as the workspace exists, including after a paid plan lapses, except that data synced from Microsoft is deleted after an automatic disconnect. Deleting the workspace in Settings removes all synced data from the live database immediately; copies in the database provider's daily backups expire after ${BACKUP_RETENTION_DAYS} days. You can also revoke the enterprise application in Microsoft Entra ID at any time to stop our access. If syncs fail on five separate days because admin consent is missing, LicenseMeter automatically disconnects Microsoft 365. A successful or partial sync resets the count. The disconnect deletes synced Microsoft data from the live database and removes the Software Metering and one-click reclaim settings that depend on the Microsoft connection. Prices, other connectors and the workspace stay. The same backup expiry period applies.`,
   },
   {
     q: "How are the Adobe, Zoom, Atlassian, Salesforce, OpenAI and Anthropic credentials stored?",

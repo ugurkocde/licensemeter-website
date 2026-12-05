@@ -141,8 +141,23 @@ const DIRECTORY_MATCH_RULES: WasteRuleId[] = [
   "saas_orphaned",
 ];
 
-export const purgeMicrosoftSource = (tenantId: string): Promise<void> =>
+export const purgeMicrosoftSource = (
+  tenantId: string,
+  options?: {
+    expectedGeneration?: string;
+    beforePurge?: (tx: Tx) => Promise<boolean>;
+  },
+): Promise<boolean> =>
   withSourceLock(tenantId, async (tx) => {
+    if (options?.expectedGeneration !== undefined) {
+      const connection = await tx.query.msConnections.findFirst({
+        where: eq(msConnections.tenantId, tenantId),
+        columns: { generation: true },
+      });
+      if (connection?.generation !== options.expectedGeneration) return false;
+    }
+    if (options?.beforePurge && !(await options.beforePurge(tx))) return false;
+
     await reverseDisconnectedSavings(tx, tenantId, "microsoft");
     await tx.delete(consentStates).where(pendingApprovalLinks(tenantId));
     await tx
@@ -186,6 +201,7 @@ export const purgeMicrosoftSource = (tenantId: string): Promise<void> =>
         copilotAggregate: null,
       })
       .where(eq(tenants.id, tenantId));
+    return true;
   });
 
 export const purgeAdobeSource = (tenantId: string): Promise<void> =>

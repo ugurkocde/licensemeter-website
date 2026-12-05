@@ -34,6 +34,7 @@ const ACTION_LABELS: Record<string, string> = {
   microsoft_approval_link_revoked: "Microsoft approval link revoked",
   microsoft_connected_by_approval: "Microsoft 365 connected by approval link",
   microsoft_disconnected: "Microsoft 365 disconnected",
+  microsoft_auto_disconnected: "Microsoft 365 disconnected automatically",
   connector_connected: "Connector connected",
   connector_disconnected: "Connector disconnected",
   reclaim_connected: "Reclaim write access connected",

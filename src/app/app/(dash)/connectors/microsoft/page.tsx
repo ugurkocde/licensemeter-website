@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 
 import { ConsentApprovalPanel } from "~/components/workspace/ConsentApprovalPanel";
@@ -21,7 +21,7 @@ import {
   handoffConfigured,
 } from "~/server/consentState";
 import { db } from "~/server/db";
-import { msConnections } from "~/server/db/schema";
+import { auditLog, msConnections } from "~/server/db/schema";
 import { loadAccessLoss, type AccessLossCause } from "~/server/msAccessLoss";
 
 import { requestApprovalLink, revokeApprovalLink } from "./approvalAction";
@@ -159,7 +159,7 @@ const ACCESS_LOST_COPY: Record<
     title:
       "Admin consent for LicenseMeter is missing or was removed in your tenant",
     syncStatus:
-      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week.",
+      "Nightly sync is paused until consent is granted again. LicenseMeter checks once a week. If syncs fail on five separate days because admin consent is missing, LicenseMeter disconnects Microsoft 365. A successful or partial sync resets the count. The disconnect deletes synced Microsoft data and removes the Software Metering and one-click reclaim settings that depend on the Microsoft connection.",
     why: "This usually means the LicenseMeter Connector app was removed from Enterprise applications in Microsoft Entra, or its admin consent was revoked.",
   },
   connector: {
@@ -259,6 +259,20 @@ export default async function MicrosoftConnectorPage({
   const conn = await db.query.msConnections.findFirst({
     where: eq(msConnections.tenantId, ctx.tenant.id),
   });
+  const latestDisconnect =
+    !conn && !ctx.tenant.isDemo
+      ? await db.query.auditLog.findFirst({
+          where: and(
+            eq(auditLog.tenantId, ctx.tenant.id),
+            inArray(auditLog.action, [
+              "microsoft_auto_disconnected",
+              "microsoft_disconnected",
+            ]),
+          ),
+          orderBy: desc(auditLog.createdAt),
+          columns: { action: true, createdAt: true },
+        })
+      : undefined;
   const usageReportUnavailable =
     ctx.tenant.usageReportUnavailable ??
     ctx.tenant.activitySignal === "unknown";
@@ -394,6 +408,27 @@ export default async function MicrosoftConnectorPage({
           </Card>
         )}
         <Card title="Connection">
+          {latestDisconnect?.action === "microsoft_auto_disconnected" && (
+            <div
+              role="status"
+              className="border-waste-soft bg-waste-soft/50 mb-4 flex flex-col gap-1 border p-3 text-sm"
+            >
+              <p className="text-waste-text font-medium">
+                Microsoft 365 was disconnected automatically
+              </p>
+              <p className="text-ink-soft">
+                On {fmtDate(latestDisconnect.createdAt)}, LicenseMeter
+                disconnected Microsoft 365 after syncs failed on five separate
+                days due to missing admin consent. A successful or partial sync
+                resets the count. The disconnect deleted the synced Microsoft
+                users, licenses, history and findings. It also removed the
+                Software Metering and one-click reclaim settings that depended
+                on the Microsoft connection. Prices, other connectors and other
+                workspace settings stayed. To use Microsoft data again, connect
+                Microsoft 365 below.
+              </p>
+            </div>
+          )}
           {ctx.tenant.isDemo ? (
             <div className="flex flex-col gap-4">
               <p className="text-ink-soft text-sm">

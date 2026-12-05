@@ -29,7 +29,9 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Privacy Policy</h1>
-      <p className="text-ink-faint mt-3 text-xs">Last updated: December 2026</p>
+      <p className="text-ink-faint mt-3 text-xs">
+        Last updated: 5 December 2026
+      </p>
 
       <Section title="1. Controller">
         <p>
@@ -138,9 +140,10 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           The data is stored in a Postgres database in the EU (Frankfurt region)
-          and is kept for as long as the workspace exists. When the workspace is
-          deleted, the data is removed from the live database immediately;
-          copies in the database provider&rsquo;s daily backups expire after{" "}
+          and is retained as described in section 8, including when Microsoft
+          365 is disconnected automatically. When the workspace is deleted, the
+          data is removed from the live database immediately. Copies in the
+          database provider&rsquo;s daily backups expire after{" "}
           {BACKUP_RETENTION_DAYS} days. Where the organization connects its
           Microsoft tenant using its own application registration (&ldquo;bring
           your own&rdquo;), the credentials it supplies are stored encrypted
@@ -317,16 +320,23 @@ export default function PrivacyPolicyPage() {
 
       <Section title="8. Retention">
         <p>
-          Account and product data is stored for as long as the workspace
-          exists, including after a paid plan lapses. When the workspace is
-          deleted, all synchronized data is removed from the live database
+          Account and product data is kept for as long as the workspace exists,
+          including after a paid plan lapses, except that data synced from
+          Microsoft is deleted after an automatic disconnect. When the workspace
+          is deleted, all synchronized data is removed from the live database
           immediately; copies in the database provider&rsquo;s daily backups
           expire after {BACKUP_RETENTION_DAYS} days. Revoking the enterprise
-          application in Microsoft Entra ID stops our access but deletes no
-          data. An MSP account (its name, the owner&rsquo;s Microsoft Entra
-          object ID and its report branding) spans several workspaces and is not
-          deleted with any one of them; it is kept until the MSP asks us to
-          delete it. The hosting provider&rsquo;s server logs are subject to
+          application in Microsoft Entra ID stops our access. If syncs fail on
+          five separate days because admin consent is missing, LicenseMeter
+          automatically disconnects Microsoft 365. A successful or partial sync
+          resets the count. The disconnect deletes synced Microsoft data from
+          the live database and removes the Software Metering and one-click
+          reclaim settings that depend on the Microsoft connection. The same
+          backup expiry period applies. Prices, other connectors and the
+          workspace stay. An MSP account (its name, the owner&rsquo;s Microsoft
+          Entra object ID and its report branding) spans several workspaces and
+          is not deleted with any one of them; it is kept until the MSP asks us
+          to delete it. The hosting provider&rsquo;s server logs are subject to
           that provider&rsquo;s deletion periods.
         </p>
       </Section>

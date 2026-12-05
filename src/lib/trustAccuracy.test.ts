@@ -174,7 +174,7 @@ describe("status page", () => {
 });
 
 describe("DPA version", () => {
-  it("is 2.6, carrying the backup wording", () => {
-    expect(DPA_VERSION).toBe("2.6");
+  it("is 2.7, covering automatic Microsoft disconnection", () => {
+    expect(DPA_VERSION).toBe("2.7");
   });
 });
