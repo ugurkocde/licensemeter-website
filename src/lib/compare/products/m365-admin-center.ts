@@ -17,7 +17,7 @@ export const m365AdminCenterProduct: Product = {
   name: "Microsoft 365 admin center",
   url: "https://admin.microsoft.com",
   category: "microsoft",
-  checkedOn: "2026-12-04",
+  checkedOn: "2026-12-05",
   headToHead: false,
   comparePath: "/compare/m365-admin-center",
   summary: {
@@ -78,8 +78,8 @@ export const m365AdminCenterProduct: Product = {
     costPerFinding: {
       value: "no",
       note: {
-        en: "Usage reports carry counts only. Copilot > Cost management tracks Copilot Credit spend, and Billing > Cost management shows invoiced costs by product, but neither puts a cost on an idle seat.",
-        de: "Nutzungsberichte zeigen nur Anzahlen. Copilot > Kostenverwaltung erfasst Ausgaben in Copilot Credits, und Abrechnung > Kostenverwaltung zeigt fakturierte Kosten je Produkt, doch beides beziffert keine ungenutzte Lizenz.",
+        en: "Usage reports carry counts only. Copilot > Cost management tracks Copilot Credit spend, and Billing > Cost management shows invoiced costs by product for Microsoft Customer Agreement accounts, but neither puts a cost on an idle seat.",
+        de: "Nutzungsberichte zeigen nur Anzahlen. Copilot > Kostenverwaltung erfasst Ausgaben in Copilot Credits, und Abrechnung > Kostenverwaltung zeigt bei Konten mit Microsoft-Kundenvereinbarung fakturierte Kosten je Produkt, doch beides beziffert keine ungenutzte Lizenz.",
       },
       source: COST_MANAGEMENT,
     },
