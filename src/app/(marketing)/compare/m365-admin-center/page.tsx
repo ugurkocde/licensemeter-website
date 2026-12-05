@@ -99,12 +99,18 @@ export default function M365AdminCenterComparePage() {
               A cost figure per wasted seat
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
-              Usage reports carry counts, not costs, and no Microsoft API
-              exposes the prices your tenant actually pays. LicenseMeter closes
-              that gap with an editable per-tenant price book, prefilled with
-              list-price estimates and adjustable to your negotiated rates, so
-              every finding arrives as a monthly cost in your currency rather
-              than a row count.
+              Usage reports show activity metrics, not costs, and the Copilot
+              Cost Management API returns no price or currency amounts. Copilot
+              &gt; Cost management does track spend, but Microsoft documents it
+              for Copilot Credits consumed by usage-billed services, not for the
+              seats you pay for whether anyone uses them or not. For Microsoft
+              Customer Agreement billing accounts, Billing &gt; Cost management
+              shows invoiced costs by product and service, and Microsoft
+              documents no view there of whether a licensed person is active.
+              LicenseMeter closes that gap with an editable per-tenant price
+              book, prefilled with list-price estimates and adjustable to your
+              negotiated rates, so every priced finding arrives as a monthly
+              cost in your currency rather than a row count.
             </p>
           </div>
           <div>
@@ -112,12 +118,17 @@ export default function M365AdminCenterComparePage() {
               Watching, not just looking
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
-              The admin center answers when asked; it never volunteers. New
-              leavers keeping seats and new idle licenses bill quietly between
-              visits. LicenseMeter syncs nightly, keeps findings across runs
-              with an acknowledge and reopen workflow, emails a weekly digest
-              and delivers a monthly PDF report, so the audit becomes a process
-              instead of an errand.
+              The admin center answers when asked and volunteers little. Its
+              cost alerts are spending alerts: Copilot &gt; Cost management lets
+              administrators configure alerts and user-level threshold
+              notifications for Copilot Credit usage, and Billing &gt; Cost
+              management budgets notify the admin who created them when costs
+              pass the threshold. Neither is documented to flag an idle seat or
+              a leaver who still holds a license, so new leavers keeping seats
+              and new idle licenses bill quietly between visits. LicenseMeter
+              syncs nightly, keeps findings across runs with an acknowledge and
+              reopen workflow, emails a weekly digest and delivers a monthly PDF
+              report, so the audit becomes a process instead of an errand.
             </p>
           </div>
           <div>
