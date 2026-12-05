@@ -574,7 +574,8 @@ const graphFetch = async (
         const wait =
           parseRetryAfter(res.headers.get("retry-after"), Date.now()) ??
           1_000 * 2 ** attempt;
-        if (withinDeadline(deadline, wait)) {
+        // Leave time for the next request after the retry wait.
+        if (deadline === undefined || Date.now() + wait < deadline) {
           await sleep(wait);
           continue;
         }

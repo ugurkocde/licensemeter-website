@@ -524,6 +524,22 @@ describe("Graph HTTP retries", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("preserves a 502 when the retry wait would exhaust the deadline", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => graphError(502, "Bad gateway"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token", Date.now() + 1_000);
+    const result = expect(client.getSubscribedSkus()).rejects.toMatchObject({
+      status: 502,
+      code: "RequestFailed",
+      message: "Bad gateway",
+    });
+    await Promise.all([result, vi.advanceTimersByTimeAsync(1_000)]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each([400, 404])("does not retry HTTP %i", async (status) => {
     vi.useFakeTimers();
     const fetchMock = vi.fn(async () => graphError(status));
