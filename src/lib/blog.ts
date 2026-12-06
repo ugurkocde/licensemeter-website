@@ -60,6 +60,596 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "manage-microsoft-365-licenses",
+    title: "How to manage Microsoft 365 licenses: a monthly routine",
+    description:
+      "A monthly routine for managing Microsoft 365 licenses: check seat counts, assignment method, assignment errors and ownership, and fix each at its source.",
+    excerpt:
+      "To manage Microsoft 365 licenses, repeat the same short check once a month: compare purchased and assigned seats for each product, see whether each license is assigned directly or through a group, clear any assignment errors, and confirm who owns each product. Make every fix at its source, then compare the counts again.",
+    publishedOn: "2026-12-06",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Keep the seat counts in view between checks",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads assigned licenses and purchased versus assigned seat counts, and flags paid seats that nobody holds or that sit on disabled accounts.",
+      primary: {
+        label: "See unassigned paid seats",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Read the Microsoft 365 connector docs",
+        href: "https://docs.licensemeter.com/connectors/microsoft/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [{ strong: "Last updated: 2026-12-06." }],
+      },
+      {
+        type: "p",
+        text: [
+          "This is a routine for keeping assignments, seat counts and ownership correct, not a cleanup. When the check shows a larger problem, switch to the guide for that job: ",
+          {
+            text: "find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          " to look for waste, ",
+          {
+            text: "prepare a license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          " to plan seat reductions, or the ",
+          {
+            text: "license audit and reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          " for a tenant-wide cleanup.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-routine",
+        text: "The monthly routine at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Count seats for each product.",
+            body: [
+              "Write down the purchased and assigned numbers and the subscription status.",
+            ],
+          },
+          {
+            title: "Check how each license is assigned.",
+            body: [
+              "Direct and group-based assignments are listed differently, and an overlap between them can conflict.",
+            ],
+          },
+          {
+            title: "Clear assignment errors.",
+            body: [
+              "Open Errors & issues for each product, fix the cause, then reprocess.",
+            ],
+          },
+          {
+            title: "Review joiners, movers and leavers.",
+            body: [
+              "Check usage location, the order of group changes and what a license removal affects.",
+            ],
+          },
+          {
+            title: "Confirm ownership.",
+            body: [
+              "Check who may change assignments, who owns each subscription and who confirms that a product is still needed.",
+            ],
+          },
+          {
+            title: "Change the seat count only when you can.",
+            body: [
+              "Buying and removing licenses follows the rules of your billing account, then you compare the counts again.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "count-seats",
+        text: "Count seats for each product",
+      },
+      {
+        type: "p",
+        text: [
+          "Start with the numbers. In the Microsoft 365 admin center, open ",
+          { strong: "Billing > Licenses" },
+          ". Microsoft says this page might show an aggregate total for all subscriptions of the same product name, so the total can differ from the ",
+          { strong: "Your products" },
+          " page, which has a row for each subscription. If a number looks wrong, compare both pages before you change anything.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For a record you can repeat, read the subscribed SKUs from Microsoft Graph. In the subscribedSku resource, ",
+          { strong: "consumedUnits" },
+          " is the number of licenses that have been assigned, and ",
+          { strong: "prepaidUnits" },
+          " holds the number and status of prepaid licenses. The least privileged permission is LicenseAssignment.Read.All, and the call supports only the $select query parameter. In Microsoft Graph PowerShell, the matching cmdlet is Get-MgSubscribedSku.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph request for purchased and assigned units",
+        code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,consumedUnits,prepaidUnits",
+      },
+      {
+        type: "p",
+        text: ["Inside prepaidUnits, read the status counts too:"],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "enabled" },
+            " is the number of units enabled for the active subscription.",
+          ],
+          [
+            { strong: "warning" },
+            " counts units whose subscription has expired and is in its grace period before cancellation.",
+          ],
+          [
+            { strong: "suspended" },
+            " counts units that cannot be assigned but can still be reactivated before they are deleted.",
+          ],
+          [
+            { strong: "lockedOut" },
+            " counts units locked out because the subscription was canceled.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "assignment-method",
+        text: "Check how each license is assigned",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft supports two methods. A license assigned to a user is a direct assignment. A license assigned to a security group, mail-enabled group or Microsoft 365 group is group-based licensing. Microsoft's Graph documentation calls direct licensing an alternative to group-based licensing, and its admin center guidance says to use group assignment when you license a large number of users.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The Licenses page shows the difference. A direct assignment lists the user individually. A group assignment lists the group name instead, and you open ",
+          { strong: "Teams & groups > Active teams & groups" },
+          " to see which users receive the license through it. Decide for each product which method is the rule, and treat the other as an exception you can name.",
+        ],
+      },
+      {
+        type: "p",
+        text: ["Know these limits before you rely on groups:"],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "No nested groups." },
+            " If you assign licenses to a nested group, only users in the first-level group are assigned licenses.",
+          ],
+          [
+            { strong: "Usage location." },
+            " A license cannot be assigned until the user's location is set. For group-based licensing, users without a location inherit the tenant location.",
+          ],
+          [
+            { strong: "Roles." },
+            " Assigning to a user needs at least the License Administrator or User Administrator role. Assigning to a group also allows the Groups Administrator role.",
+          ],
+          [
+            { strong: "Batch size." },
+            " The admin center assigns licenses to a maximum of 20 groups at a time.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Look for overlaps",
+        text: [
+          "Microsoft's example of a conflict is a user who has Office 365 E1 assigned directly and then receives Office 365 E3 through a group. Its listed fixes are to disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment. To read which assignments a user holds, see ",
+          {
+            text: "how to verify a license was removed after offboarding",
+            href: "/blog/verify-license-removal-after-offboarding#check-assignment-source",
+          },
+          ", which covers licenseAssignmentStates and its assignedByGroup property.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "assignment-errors",
+        text: "Clear assignment errors",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft notes that errors from direct assignment appear immediately, while group-based licensing records the failure on the user object and surfaces it later in the admin portal. That is the reason this check belongs in a monthly routine: a failed group assignment can sit unnoticed.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the errors for each product.",
+            body: [
+              "Go to ",
+              { strong: "Billing > Licenses" },
+              ", select the product and open the ",
+              { strong: "Errors & issues" },
+              " tab. It lists users who have license assignment problems.",
+            ],
+          },
+          {
+            title: "Read the error.",
+            body: ["Select a user to see what type of error they encountered."],
+          },
+          {
+            title: "Fix the cause, not the symptom.",
+            body: [
+              "Use the table below. Free a license, adjust a plan or correct the usage location first.",
+            ],
+          },
+          {
+            title: "Reprocess.",
+            body: [
+              "Select the affected user or group and choose ",
+              { strong: "Reprocess" },
+              ". For groups it works on up to 20 users at a time, and it applies the license again using the current configuration and available licenses.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "table",
+        caption: "Common license assignment errors and Microsoft's fixes",
+        head: ["Error", "What Microsoft says it means", "Fix"],
+        rows: [
+          [
+            ["Not enough licenses"],
+            [
+              "There are not enough available licenses for one of the products assigned to the group.",
+            ],
+            [
+              "Buy more licenses, remove unused direct assignments, or free licenses from other groups or users.",
+            ],
+          ],
+          [
+            ["Conflicting service plans"],
+            [
+              "A service plan in one product conflicts with a service plan already assigned through another product.",
+            ],
+            [
+              "Disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment.",
+            ],
+          ],
+          [
+            ["Usage location is not allowed"],
+            [
+              "The user's usage location is missing or set to an unsupported location.",
+            ],
+            [
+              "Set the correct usage location, or remove users in unsupported locations from the licensed group.",
+            ],
+          ],
+          [
+            ["Other products depend on this license"],
+            [
+              "A license or service plan cannot be removed because another assigned product depends on it.",
+            ],
+            [
+              "Remove or reassign the dependent service before you remove the prerequisite.",
+            ],
+          ],
+          [
+            ["More than one product on a group"],
+            [
+              "If one product fails, the other products in that group might not be assigned either.",
+            ],
+            [
+              "Inspect the affected users and find which product caused the failure.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If you script the check, the licenseAssignmentState resource carries a state and an error for each assignment. The state values are Active, ActiveWithError, Disabled and Error. The error values are CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "joiners-movers-leavers",
+        text: "Review joiners, movers and leavers",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Joiners." },
+            " Set the usage location when you create the account, so the license can be assigned. If the license comes from a group, add the user to the right group.",
+          ],
+          [
+            { strong: "Movers." },
+            " When a user moves between licensed groups, add them to the destination group first, confirm the new license on their Licenses page, and only then remove them from the original group. Removing them first can cause a brief loss of access to licensed services while group-based licensing finishes processing.",
+          ],
+          [
+            { strong: "Leavers." },
+            " Removing a license is not instant cleanup. Exchange Online data associated with the account is held for 30 days after the license is removed, and after that grace period the data is deleted and cannot be recovered. If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors. Check holds and retention first. The steps are in ",
+            {
+              text: "how to remove licenses from disabled Microsoft 365 users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ", and ",
+            {
+              text: "how to verify a license was removed after offboarding",
+              href: "/blog/verify-license-removal-after-offboarding",
+            },
+            " covers the check afterwards.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "ownership",
+        text: "Confirm who owns what",
+      },
+      {
+        type: "p",
+        text: [
+          "Ownership has three parts. Check each one every month, because people change roles faster than licenses change.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Who can change assignments." },
+            " Microsoft requires at least a License Administrator or User Administrator to assign licenses to users. Review the list of people who hold those roles, and remove anyone who no longer needs them.",
+          ],
+          [
+            { strong: "Who owns the subscription." },
+            " Microsoft says you cannot assign or unassign licenses for a self-service purchase subscription that a user in your organization bought, until you take over the purchase or trial subscription. For a subscription bought through a Cloud Solution Provider partner, you contact the partner to buy more licenses.",
+          ],
+          [
+            { strong: "Who confirms the need." },
+            " Name one business owner for each product who answers whether the seats are still needed. Write the name next to the product in your monthly log.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "seat-count",
+        text: "Change the seat count only when you can",
+      },
+      {
+        type: "p",
+        text: [
+          "Unassigning a license does not lower what you buy. Microsoft's advice is to consider removing licenses from the subscription if you do not plan to reassign them. Two rules decide what is possible:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "You cannot reduce the number of licenses if all of them are assigned to users. Unassign first, then remove from the subscription.",
+          ],
+          [
+            "Removal is limited to a time window after you buy or renew, or if you recently bought more licenses. For a Microsoft Customer Agreement billing account, Microsoft states seven days from buying or renewing. Removal also needs recurring billing to be turned on.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Buying and removing licenses needs a billing role, not only a license role: for a Microsoft Customer Agreement, a billing account or billing profile owner or contributor, and for a Microsoft Online Subscription Agreement, at least Billing Administrator. If you bought through a Microsoft representative, contact them to change the count. To find the date you can still reduce seats, follow ",
+          {
+            text: "the renewal review",
+            href: "/blog/microsoft-365-license-review-before-renewal#real-deadline",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not replace the admin center for this routine. Its ",
+          {
+            text: "Microsoft 365 connector",
+            href: "/connectors/microsoft",
+          },
+          " is read-only and reads directory users and assigned licenses, plus purchased and assigned SKU counts through the LicenseAssignment.Read.All permission. Managed and bring-your-own connections refresh on a schedule and on request. LicenseMeter never changes your tenant on its own, and its findings are review candidates, not instructions.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Seat counts." },
+            " The Unassigned paid seats finding flags purchased capacity that exceeds assignments, and Licenses & prices shows the inventory. Check ",
+            { strong: "Last synced" },
+            " on Overview before you compare it with the admin center.",
+          ],
+          [
+            { strong: "Leaver licenses." },
+            " The Disabled account still licensed finding lists disabled accounts that keep a paid assignment.",
+          ],
+          [
+            { strong: "Ownership." },
+            " An Admin can set an assignee, a due date, a ticket link and notes on a finding, and after an approved change the next sync resolves the finding when the condition is gone.",
+          ],
+          [
+            { strong: "Assignment errors." },
+            " They are not among LicenseMeter's detection rules, so keep that step in the Microsoft 365 admin center.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On the Pro and MSP plans, an Owner can optionally connect ",
+          {
+            text: "one-click reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ". It removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable, and you remove the user from the group instead. See the ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " and the ",
+          {
+            text: "remediation workflow",
+            href: "https://docs.licensemeter.com/findings/workflow/",
+          },
+          " for details.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "How often should I run this routine?" },
+            " Monthly works for most tenants. It is often enough to catch group assignment errors, which surface later than direct ones, and short enough to stay a routine. Shorten the interval if you onboard or offboard many people.",
+          ],
+          [
+            { strong: "Should I assign licenses directly or through groups?" },
+            " Microsoft says to use group assignment for a large number of users. Use direct assignment for exceptions you can name, and remember that nested groups are not supported.",
+          ],
+          [
+            {
+              strong:
+                "Why does the Licenses page show a different total than Your products?",
+            },
+            " The Licenses page can add up all subscriptions for the same product name, while Your products shows a row for each subscription.",
+          ],
+          [
+            { strong: "Why is a user in a licensed group still unlicensed?" },
+            " Open the product's Errors & issues tab. Group assignment failures are recorded on the user object and surface later, and the usual causes are too few licenses, conflicting service plans and a missing or unsupported usage location.",
+          ],
+          [
+            { strong: "Does unassigning a license reduce my bill?" },
+            " No. It frees the seat for someone else. To pay for fewer seats, remove licenses from the subscription while your billing account allows it.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-06. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "Assign or unassign licenses for users in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            ": roles, direct and group display, errors and issues, removal effects and subscription ownership.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses to a group in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+            },
+            ": group-based licensing limits, moving users between groups, error causes and fixes, and reprocessing.",
+          ],
+          [
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ": billing roles, reducing the count and the removal window.",
+          ],
+          [
+            {
+              text: "subscribedSku resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "licenseUnitsDetail resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-1.0",
+            },
+            ": consumedUnits, prepaidUnits, status counts, the permission and $select.",
+          ],
+          [
+            {
+              text: "licenseAssignmentState resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+            },
+            ": state and error values.",
+          ],
+          [
+            {
+              text: "user: assignLicense",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+            },
+            ": direct licensing as an alternative to group-based licensing.",
+          ],
+          [
+            {
+              text: "LicenseMeter Microsoft 365 connector",
+              href: "https://docs.licensemeter.com/connectors/microsoft/",
+            },
+            ", ",
+            {
+              text: "detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            " and ",
+            {
+              text: "one-click reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            ": product behavior, read on 2026-12-06.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "audit-adobe-and-microsoft-licenses",
     title: "How to audit Adobe and Microsoft licenses in the same review",
     description:
