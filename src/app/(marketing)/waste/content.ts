@@ -191,23 +191,24 @@ Get-MgUser -All -Filter "signInActivity/lastSignInDateTime le $cutoff" -Property
     name: "Unassigned paid seats",
     metaTitle: "Unassigned Microsoft 365 licenses (shelfware)",
     metaDescription:
-      "Compare enabled and assigned Microsoft 365 seats by SKU, review idle accounts, and check which paid licenses you can reassign or remove from billing.",
+      "Find unused Microsoft 365 licenses across a tenant, compare purchased and assigned seats, and check which paid licenses can be reclaimed.",
     h1: "How to find and reclaim unused Microsoft 365 licenses",
     intro:
-      "To find unused Microsoft 365 licenses, use Get-MgSubscribedSku to compare prepaidUnits.enabled with consumedUnits for each SKU, then use the related explainers to check licenses still assigned to disabled, inactive, or never-active accounts. Exclude free and trial seats from the paid count. You can reassign available paid seats right away. Check billing terms before reducing your subscription count, and review group assignments and data retention before unassigning a user.",
+      "To find unused Microsoft 365 licenses across a tenant, check four groups: unassigned purchased seats, seats assigned to disabled accounts, seats assigned to never-active accounts, and seats on accounts inactive beyond your threshold (90 days by default). Compare purchased and assigned seats per product in the Microsoft 365 admin center under Billing > Licenses and Billing > Your products, or with Get-MgSubscribedSku (prepaidUnits.enabled minus consumedUnits), excluding free and trial seats. Treat every result as a review candidate and check group assignments, mailbox and OneDrive retention, and billing terms before acting. You can reassign available paid seats right away, reduce subscription counts according to your billing terms, or reclaim assigned seats through a separate admin action such as a generated PowerShell script reviewed and run by an admin. LicenseMeter also offers optional one-click reclaim on Pro and MSP with approval and a 14-day undo, off until a workspace Owner connects it.",
     summary:
       "Paid seats without an assignment and how to check whether you can reuse them or reduce your subscription count.",
     what: {
       heading: "Which unused seats can you reclaim?",
       paragraphs: [
-        "Subtract consumedUnits from prepaidUnits.enabled per SKU to find spare enabled seats, then exclude free and viral SKUs and subtract enabled trial units before counting paid seats. Licenses still assigned to disabled, inactive, or never-active accounts need a separate account review. See Related waste patterns below for those checks.",
-        "Reassign an available seat now if someone needs it. To lower what you pay, reduce the purchased quantity in the Microsoft 365 admin center. For a Microsoft Customer Agreement (MCA) billing account, recurring billing must be on. You can reduce the quantity within 7 days of purchase or renewal. After that window, the reduction takes effect at the next renewal.",
+        "Start at the subscription level to separate spare paid seats from assigned waste. In the Microsoft 365 admin center, Billing > Licenses shows total and assigned seats per product, while Billing > Your products lists each subscription on its own row so you can compare separate subscriptions of the same product. With Microsoft Graph, subtract consumedUnits from prepaidUnits.enabled per SKU, exclude free and viral SKUs, and subtract enabled trial units before counting paid seats.",
+        "Assigned seats that go unused need an account-level review before you unassign them: check disabled accounts, never-active accounts, and accounts inactive beyond your threshold (90 days by default). Each check has its own explainer under Related waste patterns below.",
+        "When can you reduce your Microsoft 365 subscription seat count instead of reassigning a seat? You can reassign an available paid seat right away, but unassigning a user does not lower your bill until you remove seats from the subscription under Billing > Your products. You cannot reduce total seats below the number currently assigned. On a Microsoft Customer Agreement (MCA) billing account, recurring billing must be on and you can remove seats only within 7 days of buying or renewing the subscription or, for extra seats bought mid-term, within 7 days of that purchase; after that window, the change appears on the first invoice after the renewal date. On a Microsoft Online Subscription Agreement (MOSA) billing account, you can reduce seats on Your products and Microsoft adjusts the next invoice with prorated charges. If you bought through a partner or a Microsoft representative, ask them to change the count.",
       ],
     },
     manual: {
       heading: "Detect it manually",
       intro:
-        "Use Get-MgSubscribedSku to compare enabled and assigned units for each SKU. Add -All to follow all pages. The Purchased column below shows enabled units before you screen for free and trial seats.",
+        "In the Microsoft 365 admin center, compare Billing > Licenses with Billing > Your products. For a repeatable tenant inventory via Microsoft Graph PowerShell, use Get-MgSubscribedSku to compare enabled and assigned units for each SKU. Add -All to follow all pages. The Purchased column below shows enabled units before you screen for free and trial seats.",
       snippet: `Connect-MgGraph -Scopes 'Organization.Read.All'
 Get-MgSubscribedSku | Select-Object SkuPartNumber,
   @{ n = 'Purchased'; e = { $_.PrepaidUnits.Enabled } },
@@ -219,16 +220,17 @@ Get-MgSubscribedSku | Select-Object SkuPartNumber,
       ],
     },
     automatic: {
-      heading: "How LicenseMeter detects it",
+      heading: "How LicenseMeter detects and helps reclaim unused seats",
       paragraphs: [
-        "LicenseMeter skips SKUs marked free in its catalog. For each remaining SKU, it subtracts enabled trial units from enabled prepaid units, then subtracts assigned units. It flags the SKU when unassigned paid seats remain.",
-        "This check uses subscription inventory and works without Entra ID P1 or identifiable usage reports.",
+        "The Microsoft 365 connector is read-only, and LicenseMeter does not change your tenant on its own. For unassigned paid seats, LicenseMeter skips SKUs marked free in its catalog, subtracts enabled trial units from enabled prepaid units, then subtracts assigned units, and flags the SKU when unassigned paid seats remain. Findings are review candidates rather than automatic removals.",
+        "How can you check purchased, assigned, and unused seats without Entra ID P1? Because unassigned paid seats come from subscription inventory, this check works without Entra ID P1 and is unaffected by concealed usage report names. Alongside the Findings view and license inventory CSV export, the read-only list_licenses MCP tool (Pro and MSP) reports purchased, assigned, and unused seats per product with the monthly price and monthly cost of unused seats.",
+        "Does LicenseMeter remove unused Microsoft 365 licenses automatically? No. By default, remediation is a separate admin action such as a generated PowerShell script that your admins review and run themselves. On the Pro and MSP plans, a workspace Owner can optionally connect one-click reclaim through a separate Microsoft app holding LicenseAssignment.ReadWrite.All. It is off until a workspace Owner connects it, requires approval, rechecks every user in Microsoft right before changing anything, removes only directly assigned licenses, and lets you undo each removal for 14 days while reclaim stays connected.",
       ],
     },
     cost: {
       heading: "What it costs",
       paragraphs: [
-        "LicenseMeter estimates the monthly cost by multiplying unassigned paid seats by the SKU's monthly price. Use your contract rate for a tenant-specific estimate.",
+        "LicenseMeter estimates the monthly cost by multiplying unassigned paid seats by the SKU's monthly price from your editable per-tenant price book, prefilled with list-price estimates. Replace estimates with your contract rates for a tenant-specific total.",
         `In the ${DEMO_FIGURES.users}-person sample tenant, unassigned paid seats waste € ${demoEuros(DEMO_FIGURES.byCategory.shelfware)} a month, the largest single category in the demo workspace.`,
       ],
     },
