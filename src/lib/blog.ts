@@ -373,7 +373,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "If you script the check, the licenseAssignmentState resource carries a state and an error for each assignment. The state values are Active, ActiveWithError, Disabled and Error. The error values are CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
+          "If you script the check, each user's licenseAssignmentStates property returns licenseAssignmentState items with a state and an error for each assignment. The state values are Active, ActiveWithError, Disabled and Error. The error values are CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
         ],
       },
       {
@@ -394,7 +394,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Leavers." },
-            " Removing a license is not instant cleanup. Exchange Online data associated with the account is held for 30 days after the license is removed, and after that grace period the data is deleted and cannot be recovered. If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors. Check holds and retention first. The steps are in ",
+            " Removing a license is not instant cleanup, and it does not block sign-in on its own. Exchange Online data associated with the account is held for 30 days after the license is removed; after that grace period the data is deleted and cannot be recovered, except content linked to a retention policy or matching retention labels, which is retained for discovery. Once the license is removed, the mailbox is no longer searchable with eDiscovery tools such as Content Search or eDiscovery (Premium), while files in OneDrive for Business are not deleted unless the user account is deleted or removed through Active Directory synchronization. If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors. Block sign-in and check holds, retention and eDiscovery needs before removing a license. The steps are in ",
             {
               text: "how to remove licenses from disabled Microsoft 365 users",
               href: "/blog/remove-license-from-disabled-user",
@@ -424,11 +424,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Who can change assignments." },
-            " Microsoft requires at least a License Administrator or User Administrator to assign licenses to users. Review the list of people who hold those roles, and remove anyone who no longer needs them.",
+            " Microsoft requires at least a License Administrator or User Administrator to assign licenses to users, and also allows Groups Administrator for group-based licensing (in addition to Global Administrator). Review the list of people who hold those roles, and remove anyone who no longer needs them.",
           ],
           [
             { strong: "Who owns the subscription." },
-            " Microsoft says you cannot assign or unassign licenses for a self-service purchase subscription that a user in your organization bought, until you take over the purchase or trial subscription. For a subscription bought through a Cloud Solution Provider partner, you contact the partner to buy more licenses.",
+            " Microsoft says you cannot assign or unassign licenses for a self-service purchase subscription that a user in your organization bought, until you take over the purchase or trial subscription. If you bought a subscription through a reseller such as a Cloud Solution Provider partner, the admin center's Buy licenses and Remove licenses buttons are unavailable and you contact your partner to buy more licenses.",
           ],
           [
             { strong: "Who confirms the need." },
@@ -454,7 +454,7 @@ export const BLOG_POSTS: BlogPost[] = [
             "You cannot reduce the number of licenses if all of them are assigned to users. Unassign first, then remove from the subscription.",
           ],
           [
-            "Removal is limited to a time window after you buy or renew, or if you recently bought more licenses. For a Microsoft Customer Agreement billing account, Microsoft states seven days from buying or renewing. Removal also needs recurring billing to be turned on.",
+            "Your billing account type sets when you can reduce seats. On a Microsoft Customer Agreement (MCA) billing account, you can only remove licenses within seven days of buying or renewing your subscription, or within seven days of buying additional licenses mid-term, and recurring billing must be turned on; after that window, the subscription details page lists when plan changes take effect and reductions appear on the first invoice after renewal. On a Microsoft Online Subscription Agreement (MOSA) billing account, you can remove licenses on Your products (or Subscriptions in Simplified view) and Microsoft adjusts the next invoice with prorated charges. On a prepaid subscription activated with a product key, you cannot remove licenses directly and instead renew with a product key for fewer seats.",
           ],
         ],
       },
@@ -511,12 +511,17 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "On the Pro and MSP plans, an Owner can optionally connect ",
+          "Scans, findings, reports and generated PowerShell scripts are included on the Free plan. On the Pro and MSP plans, an Owner can optionally connect ",
           {
             text: "one-click reclaim",
             href: "https://docs.licensemeter.com/findings/reclaim/",
           },
-          ". It removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable, and you remove the user from the group instead. See the ",
+          " through a separate opt-in app with approval and a 14-day undo, while the core Microsoft 365 connector stays read-only. Reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing, even if it is also assigned directly, is shown as not reclaimable with the group's object ID, and you remove the user from the group in Microsoft Entra instead. See ",
+          {
+            text: "pricing",
+            href: "/pricing",
+          },
+          ", the ",
           {
             text: "detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
@@ -638,12 +643,22 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "detection rules",
               href: "https://docs.licensemeter.com/findings/rules/",
             },
-            " and ",
+            ", ",
+            {
+              text: "remediation workflow",
+              href: "https://docs.licensemeter.com/findings/workflow/",
+            },
+            ", ",
             {
               text: "one-click reclaim",
               href: "https://docs.licensemeter.com/findings/reclaim/",
             },
-            ": product behavior, read on 2026-12-06.",
+            " and ",
+            {
+              text: "pricing",
+              href: "/pricing",
+            },
+            ": product behavior and plan availability, read on 2026-12-06.",
           ],
         ],
       },
