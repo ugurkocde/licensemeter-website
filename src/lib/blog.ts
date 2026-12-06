@@ -394,7 +394,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Leavers." },
-            " Removing a license is not instant cleanup, and it does not block sign-in on its own. Exchange Online data associated with the account is held for 30 days after the license is removed; after that grace period the data is deleted and cannot be recovered, except content linked to a retention policy or matching retention labels, which is retained for discovery. Once the license is removed, the mailbox is no longer searchable with eDiscovery tools such as Content Search or eDiscovery (Premium), while files in OneDrive for Business are not deleted unless the user account is deleted or removed through Active Directory synchronization. If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors. Block sign-in and check holds, retention and eDiscovery needs before removing a license. The steps are in ",
+            " Removing a license is not instant cleanup, and it does not block sign-in on its own. Exchange Online data associated with the account is held for 30 days after the license is removed; after that grace period the data is deleted and cannot be recovered. Microsoft adds that the data is linked to the retention policy, and content that matches retention labels is retained for discovery. Once the license is removed, the mailbox is no longer searchable with eDiscovery tools such as Content Search or eDiscovery (Premium), while files in OneDrive for Business are not deleted unless the user account is deleted or removed through Active Directory synchronization. If the person still has Microsoft 365 apps installed, they see Unlicensed Product and activation errors. Block sign-in and check holds, retention and eDiscovery needs before removing a license. The steps are in ",
             {
               text: "how to remove licenses from disabled Microsoft 365 users",
               href: "/blog/remove-license-from-disabled-user",
@@ -424,7 +424,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Who can change assignments." },
-            " Microsoft requires at least a License Administrator or User Administrator to assign licenses to users, and also allows Groups Administrator for group-based licensing (in addition to Global Administrator). Review the list of people who hold those roles, and remove anyone who no longer needs them.",
+            " Microsoft requires at least a License Administrator or User Administrator to assign licenses to users, and also allows Groups Administrator for group-based licensing. Review the list of people who hold those roles, and remove anyone who no longer needs them.",
           ],
           [
             { strong: "Who owns the subscription." },
