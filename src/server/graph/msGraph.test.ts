@@ -40,7 +40,7 @@ import {
   verifyManagedConsent,
   verifyMsCredential,
 } from "./msGraph";
-import type { GraphClient } from "./types";
+import { GraphHttpError, type GraphClient } from "./types";
 
 const NOW = Date.parse("2026-09-18T12:00:00Z");
 
@@ -452,6 +452,101 @@ describe("service principal propagation on the sync path", () => {
     await expect(client.getSubscribedSkus()).rejects.toThrow(
       "Graph throttling persisted",
     );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("Graph HTTP retries", () => {
+  const graphError = (status: number, message = "Request failed") =>
+    Response.json({ error: { code: "RequestFailed", message } }, { status });
+
+  it.each([500, 502, 504])("retries a transient %i", async (status) => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(graphError(status))
+      .mockResolvedValueOnce(Response.json({ value: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token");
+    const result = expect(client.getSubscribedSkus()).resolves.toEqual([]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("throws the last Graph error after four unsuccessful tries", async () => {
+    vi.useFakeTimers();
+    let attempt = 0;
+    const fetchMock = vi.fn(async () =>
+      graphError(502, `Failure on attempt ${++attempt}`),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token");
+    const pending = client.getSubscribedSkus();
+    const result = Promise.all([
+      expect(pending).rejects.toBeInstanceOf(GraphHttpError),
+      expect(pending).rejects.toMatchObject({
+        status: 502,
+        code: "RequestFailed",
+        message: "Failure on attempt 4",
+      }),
+    ]);
+    await vi.advanceTimersByTimeAsync(6_999);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not sleep when a 5xx Retry-After wait exceeds the deadline", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        { error: { code: "Unavailable", message: "Report unavailable" } },
+        { status: 504, headers: { "retry-after": "30" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token", Date.now() + 5_000);
+    await expect(client.getSubscribedSkus()).rejects.toMatchObject({
+      status: 504,
+      code: "Unavailable",
+      message: "Report unavailable",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("preserves a 502 when the retry wait would exhaust the deadline", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => graphError(502, "Bad gateway"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token", Date.now() + 1_000);
+    const result = expect(client.getSubscribedSkus()).rejects.toMatchObject({
+      status: 502,
+      code: "RequestFailed",
+      message: "Bad gateway",
+    });
+    await Promise.all([result, vi.advanceTimersByTimeAsync(1_000)]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([400, 404])("does not retry HTTP %i", async (status) => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => graphError(status));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new DelegatedGraphClient("test-token");
+    await expect(client.getSubscribedSkus()).rejects.toMatchObject({ status });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
