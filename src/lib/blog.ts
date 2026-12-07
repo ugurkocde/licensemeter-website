@@ -751,33 +751,22 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "To check what an app was granted, see ",
-          {
-            text: "what LicenseAssignment.Read.All allows",
-            href: "/blog/microsoft-graph-licenseassignment-read-all",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
-          "For shared mailboxes, see ",
-          {
-            text: "the shared mailbox licensing guide",
-            href: "/blog/shared-mailbox-license",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
           "For a record you can repeat, read the subscribed SKUs from Microsoft Graph. In the subscribedSku resource, ",
           { strong: "consumedUnits" },
           " is the number of licenses that have been assigned, and ",
           { strong: "prepaidUnits" },
           " holds the number and status of prepaid licenses. The least privileged permission is LicenseAssignment.Read.All, and the call supports only the $select query parameter. In Microsoft Graph PowerShell, the matching cmdlet is Get-MgSubscribedSku.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the limits of that permission and how to check an app grant in Entra, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
         ],
       },
       {
@@ -1004,6 +993,17 @@ Get-MgSubscribedSku -All |
             },
             " covers the check afterwards.",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a leaver's mailbox becomes a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
         ],
       },
       {
@@ -1765,32 +1765,21 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "To look for licenses nobody uses, see ",
-          {
-            text: "how to find unused Microsoft 365 licenses",
-            href: "/blog/find-unused-microsoft-365-licenses",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
-          "For the license side of a Graph review, see ",
-          {
-            text: "what LicenseAssignment.Read.All allows",
-            href: "/blog/microsoft-graph-licenseassignment-read-all",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
           "Record which activity signal and cutoff you use. For the steps to pull a list of candidates, see ",
           {
             text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To review unassigned seats, disabled accounts and inactive accounts together, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
           },
           ".",
         ],
@@ -1928,6 +1917,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's list users reference",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the read-only Graph permissions used in a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
           },
           ".",
         ],
@@ -2249,17 +2249,6 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's usage reports overview",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
-          "For shared mailboxes, see ",
-          {
-            text: "the shared mailbox licensing guide",
-            href: "/blog/shared-mailbox-license",
           },
           ".",
         ],
@@ -4039,6 +4028,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "If any mailbox in the review is a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "reduce-seats",
         text: "Reduce seats inside the window that applies to you",
@@ -4215,18 +4215,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Shared mailboxes have their own licensing rules, see ",
-          {
-            text: "the shared mailbox licensing guide",
-            href: "/blog/shared-mailbox-license",
-          },
-          ".",
-        ],
-      },
-      {
-        type: "p",
-        text: [
-          "To look for licenses nobody uses, see ",
+          "To review unassigned seats, disabled accounts and inactive accounts across the tenant, see ",
           {
             text: "how to find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
@@ -5563,17 +5552,6 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
-        type: "p",
-        text: [
-          "For the read permissions behind a license review, see ",
-          {
-            text: "what LicenseAssignment.Read.All allows",
-            href: "/blog/microsoft-graph-licenseassignment-read-all",
-          },
-          ".",
-        ],
-      },
-      {
         type: "h2",
         id: "export-the-active-users-report",
         text: "Open and export the Active users report",
@@ -5779,6 +5757,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           "Open ",
           { strong: "Settings > Detection capabilities" },
           " to see which signals are available, including identifiable usage reports and sign-in activity. License removal and tenant changes are separate administrative actions.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the read permissions behind a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
         ],
       },
     ],
