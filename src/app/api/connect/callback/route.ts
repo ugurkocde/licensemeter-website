@@ -36,7 +36,7 @@ import {
   msConnections,
   tenants,
 } from "~/server/db/schema";
-import { verifyManagedConsent } from "~/server/graph/msGraph";
+import { MsGraphClient, verifyManagedConsent } from "~/server/graph/msGraph";
 import { notifyOps } from "~/server/ops";
 import { requestDeadline } from "~/server/sync/deadline";
 import { runSync } from "~/server/sync/runSync";
@@ -366,21 +366,29 @@ export const GET = async (req: NextRequest) => {
       { grantedTid, approverSignInOid: approver.oid },
     );
     await setHandoffCompletion(state, handoffUsedAt);
-    void notifyOps(
-      `workspace ${tenantId} completed Microsoft consent by handoff, first sync starting`,
-      {
-        logLevel: "info",
-      },
-    );
   } else {
     (await cookies()).set(WORKSPACE_COOKIE, tenantId, workspaceCookieOptions());
-    void notifyOps(
-      `workspace ${tenantId} connected its Microsoft tenant, first sync starting`,
-      { logLevel: "info" },
-    );
   }
 
   after(async () => {
+    try {
+      const name = await new MsGraphClient(
+        { mode: "managed", tid: grantedTid },
+        deadline,
+        { waits: [] },
+      ).getOrganizationName();
+      await notifyOps(
+        handoff && approver
+          ? `workspace ${tenantId} completed Microsoft consent by handoff, first sync starting`
+          : `workspace ${tenantId} connected its Microsoft tenant, first sync starting`,
+        {
+          logLevel: "info",
+          workspace: { id: tenantId, name, tid: grantedTid },
+        },
+      );
+    } catch {
+      console.error("[ops] first sync notification failed");
+    }
     await runSync(tenantId, { deadline });
   });
 

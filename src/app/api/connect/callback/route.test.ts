@@ -31,6 +31,7 @@ const currentDb = drizzle(client, { schema });
 const apiAccess = vi.fn();
 const auth = vi.fn();
 const verifyManagedConsent = vi.fn();
+const getOrganizationName = vi.fn(async () => "Contoso Ltd");
 const notifyOps = vi.fn<typeof OpsModule.notifyOps>();
 const runSync = vi.fn();
 const setCookie = vi.fn();
@@ -85,7 +86,12 @@ vi.mock("~/server/auth/consentHandoff", () => ({
   allowHandoffRequest,
 }));
 vi.mock("~/server/auth", () => ({ auth }));
-vi.mock("~/server/graph/msGraph", () => ({ verifyManagedConsent }));
+vi.mock("~/server/graph/msGraph", () => ({
+  verifyManagedConsent,
+  MsGraphClient: class {
+    getOrganizationName = getOrganizationName;
+  },
+}));
 vi.mock("~/server/ops", async (importOriginal) => {
   const ops = await importOriginal<typeof OpsModule>();
   return { ...ops, notifyOps: notifyOps.mockImplementation(ops.notifyOps) };
@@ -230,16 +236,20 @@ describe("admin consent handoff", () => {
     expect(
       (await currentDb.query.consentStates.findFirst())?.usedAt,
     ).toBeInstanceOf(Date);
-    expect(notifyOps).toHaveBeenCalledWith(
-      expect.stringContaining(`workspace ${TENANT_ID} completed`),
-      { logLevel: "info" },
-    );
+    expect(notifyOps).not.toHaveBeenCalled();
 
     await expect(GET(callback(HOME_TID, HANDOFF))).rejects.toThrow(
       "redirect:/connect/approve/error?error=invalid_state",
     );
     expect(scheduledWork()).toHaveLength(1);
     await scheduledWork()[0]!();
+    expect(notifyOps).toHaveBeenCalledWith(
+      expect.stringContaining(`workspace ${TENANT_ID} completed`),
+      {
+        logLevel: "info",
+        workspace: { id: TENANT_ID, name: "Contoso Ltd", tid: HOME_TID },
+      },
+    );
     expect(runSync).toHaveBeenCalledWith(TENANT_ID, {
       deadline: expect.any(Number) as number,
     });
@@ -578,6 +588,18 @@ describe("admin-consent callback tenant binding", () => {
       await expect(GET(callback(HOME_TID))).rejects.toThrow(
         /redirect:.*status=syncing/,
       );
+      expect(notifyOps).not.toHaveBeenCalled();
+      expect(scheduledWork()).toHaveLength(1);
+      await scheduledWork()[0]!();
+      expect(getOrganizationName).toHaveBeenCalledOnce();
+      expect(notifyOps).toHaveBeenCalledWith(
+        `workspace ${TENANT_ID} connected its Microsoft tenant, first sync starting`,
+        {
+          logLevel: "info",
+          workspace: { id: TENANT_ID, name: "Contoso Ltd", tid: HOME_TID },
+        },
+      );
+      expect(notifyOps).toHaveBeenCalledBefore(runSync);
       expect(info).toHaveBeenCalledExactlyOnceWith(
         `[ops] workspace ${TENANT_ID} connected its Microsoft tenant, first sync starting`,
       );
