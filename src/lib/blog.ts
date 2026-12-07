@@ -93,7 +93,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "An unassigned license is a seat in an active subscription that no user or group holds. It is a different problem from a license that is assigned to someone who does not use it, which is covered in ",
+          "An unassigned license is a seat in an active subscription that is not assigned to any user, directly or through a group. It is a different problem from a license that is assigned to someone who does not use it, which is covered in ",
           {
             text: "how to find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
@@ -165,7 +165,7 @@ export const BLOG_POSTS: BlogPost[] = [
         rows: [
           [
             ["What it is"],
-            ["Purchased capacity that no user or group holds."],
+            ["Purchased capacity that is not assigned to any user."],
             [
               "A seat that someone holds but no longer uses, or an account that is disabled.",
             ],
@@ -202,7 +202,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "The two lists connect at one point. Microsoft says that if you unassign licenses and do not plan to reassign them, you should consider removing them from the subscription so you are not paying for more licenses than you need. Every license you reclaim from an inactive user therefore becomes an unassigned seat until you reduce the subscription.",
+          "The two lists connect at one point. Microsoft says that if you unassign licenses and do not plan to reassign them, you should consider removing them from the subscription so you are not paying for more licenses than you need. Every license you reclaim from an inactive user therefore becomes an unassigned seat until you reassign it or reduce the subscription.",
         ],
       },
       {
@@ -242,7 +242,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft's pages describe the totals, the per-subscription rows and the assignment lists, but not a ready-made unassigned figure. If you want one number for each product that you can repeat every month, read it from Microsoft Graph.",
+          "The admin center works for checking one product at a time, but the Licenses page aggregates multiple subscriptions for the same product and does not give you a repeatable output across every SKU. If you want one list for each product that you can repeat every month, read it from Microsoft Graph.",
         ],
       },
       {
@@ -275,11 +275,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "prepaidUnits.enabled" },
-            " is the number of units enabled for the active subscription of the SKU. Treat it as the purchased count.",
+            " is the number of units enabled for the active subscription of the SKU. Start with it as the active unit count, then exclude free SKUs and trial units before treating it as paid seats.",
           ],
           [
             { strong: "consumedUnits" },
-            " is the assigned count. Purchased minus assigned is the gap.",
+            " is the assigned count. Enabled minus assigned is the gap. A negative number means more licenses are assigned than enabled, for example when units have moved into warning or suspended status.",
           ],
           [
             { strong: "prepaidUnits.warning, suspended and lockedOut" },
@@ -303,7 +303,7 @@ export const BLOG_POSTS: BlogPost[] = [
 Get-MgSubscribedSku -All |
   Where-Object { $_.AppliesTo -eq "User" } |
   Select-Object SkuPartNumber, CapabilityStatus, ConsumedUnits,
-    @{ n = "Purchased"; e = { $_.PrepaidUnits.Enabled } },
+    @{ n = "Enabled"; e = { $_.PrepaidUnits.Enabled } },
     @{ n = "Unassigned"; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } },
     @{ n = "Warning"; e = { $_.PrepaidUnits.Warning } },
     @{ n = "Suspended"; e = { $_.PrepaidUnits.Suspended } },
@@ -315,6 +315,21 @@ Get-MgSubscribedSku -All |
         title: "Check the script in a test tenant first",
         text: [
           "The script only reads. The request and its fields were checked with a read-only call against a test tenant on 2026-12-07, but the script was written from Microsoft's documentation and has not been run against a production tenant. Try it on a test tenant first. The result can still include products that are free or on a trial, so treat the Unassigned column as a list to review, not a count to act on.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two follow-up checks fill in what subscribedSkus leaves out. First, map skuPartNumber values such as ENTERPRISEPACK or SPB to product names with Microsoft's ",
+          {
+            text: "product names and service plan identifiers reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          ". Second, because subscribedSkus aggregates subscriptions for the same SKU and does not mark trials, call ",
+          { strong: "GET /v1.0/directory/subscriptions" },
+          " (or ",
+          { strong: "Get-MgDirectorySubscription" },
+          ", which requires Organization.Read.All) to read each subscription's isTrial flag, totalLicenses, status and nextLifecycleDateTime.",
         ],
       },
       {
@@ -372,7 +387,7 @@ Get-MgSubscribedSku -All |
         items: [
           [
             { strong: "MCA billing account." },
-            " You can only remove licenses within seven days of buying or renewing the subscription, or within seven days of buying more licenses during the term, and recurring billing must be on. If the window is closed, the subscription details page lists the date when your plan changes take effect, and a reduction after the seven days appears on the first invoice after the renewal date.",
+            " You can only remove licenses within seven days of buying or renewing the subscription, or within seven days of buying more licenses during the term to reduce the number of licenses you bought, and recurring billing must be on. If the window is closed, the subscription details page lists the date when your plan changes take effect, and a reduction after the seven days appears on the first invoice after the renewal date.",
           ],
           [
             { strong: "MOSA billing account." },
@@ -545,6 +560,23 @@ Get-MgSubscribedSku -All |
               href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.directorymanagement/get-mgsubscribedsku?view=graph-powershell-1.0",
             },
             ": the PowerShell cmdlet and its -All parameter.",
+          ],
+          [
+            {
+              text: "List subscriptions",
+              href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "companySubscription resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/companysubscription?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "Product names and service plan identifiers for licensing",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+            },
+            ": per-subscription isTrial, totalLicenses, status, nextLifecycleDateTime, Get-MgDirectorySubscription, Organization.Read.All and SKU-to-product mapping.",
           ],
           [
             {
