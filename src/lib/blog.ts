@@ -759,6 +759,17 @@ Get-MgSubscribedSku -All |
         ],
       },
       {
+        type: "p",
+        text: [
+          "For the limits of that permission and how to check an app grant in Entra, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
+      {
         type: "code",
         label: "Microsoft Graph request for purchased and assigned units",
         code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,consumedUnits,prepaidUnits",
@@ -982,6 +993,17 @@ Get-MgSubscribedSku -All |
             },
             " covers the check afterwards.",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a leaver's mailbox becomes a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
         ],
       },
       {
@@ -1752,6 +1774,17 @@ Get-MgSubscribedSku -All |
         ],
       },
       {
+        type: "p",
+        text: [
+          "To review unassigned seats, disabled accounts and inactive accounts together, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "three-timestamps",
         text: "The three sign-in timestamps in Microsoft Entra",
@@ -1884,6 +1917,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's list users reference",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the read-only Graph permissions used in a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
           },
           ".",
         ],
@@ -2785,6 +2829,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If the leaver also had Adobe seats, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
           },
           ".",
         ],
@@ -3973,6 +4028,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "If any mailbox in the review is a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "reduce-seats",
         text: "Reduce seats inside the window that applies to you",
@@ -4142,6 +4208,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To review unassigned seats, disabled accounts and inactive accounts across the tenant, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
           },
           ".",
         ],
@@ -4493,6 +4570,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             href: "/waste/inactive-licensed-users",
           },
           " finding.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To include Adobe seats in the audit, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
         ],
       },
       {
@@ -5671,6 +5759,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           " to see which signals are available, including identifiable usage reports and sign-in activity. License removal and tenant changes are separate administrative actions.",
         ],
       },
+      {
+        type: "p",
+        text: [
+          "For the read permissions behind a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
     ],
   },
   {
@@ -5720,6 +5819,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         type: "p",
         text: [
           "Confirm that sign-in was blocked intentionally. Record the user's current licenses and identify any services or downstream access that still depend on them.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For Adobe seats held by disabled accounts, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
         ],
       },
       {
