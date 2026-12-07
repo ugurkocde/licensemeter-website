@@ -15,6 +15,7 @@ import { and, isNotNull, isNull, eq } from "drizzle-orm";
 
 import { db } from "../src/server/db";
 import { msConnections, tenants } from "../src/server/db/schema";
+import { withoutQueryParams } from "../src/server/opsError";
 
 const main = async () => {
   // Tenants with a tid but no msConnections row yet.
@@ -54,6 +55,6 @@ const main = async () => {
 main()
   .then(() => process.exit(0))
   .catch((err) => {
-    console.error("Backfill failed:", err);
+    console.error("Backfill failed:", withoutQueryParams(err));
     process.exit(1);
   });

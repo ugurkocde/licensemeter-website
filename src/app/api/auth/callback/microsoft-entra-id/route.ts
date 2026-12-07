@@ -31,6 +31,7 @@ import { firstSignInAlert, recordSignin } from "~/server/signinStats";
 import { startTrialsAtSignIn } from "~/server/trialStore";
 import { resolveScanTenant, runDelegatedScan } from "~/server/scan";
 import { requestDeadline } from "~/server/sync/deadline";
+import { withoutQueryParams } from "~/server/opsError";
 
 /** The delegated instant scan runs inside after() on this route. */
 export const maxDuration = 300;
@@ -236,7 +237,7 @@ export const GET = async (req: NextRequest) => {
       void notifyOps(firstSignInAlert(claims.tid), { logLevel: "info" });
     }
   } catch (err) {
-    console.error("[auth] sign-in tracking failed", err);
+    console.error("[auth] sign-in tracking failed", withoutQueryParams(err));
   }
 
   // An existing workspace starts its reverse trial at the next sign-in of an
