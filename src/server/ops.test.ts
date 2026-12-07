@@ -53,6 +53,11 @@ vi.mock("~/server/email", () => ({
 
 let notifyOps: typeof ops.notifyOps;
 let sendDemoOpenDigest: typeof ops.sendDemoOpenDigest;
+let labelWorkspaces: typeof ops.labelWorkspaces;
+
+const workspaceId = "a9bf93d7-30ec-46c1-bc17-6561d32682ad";
+const otherWorkspaceId = "bc7c371e-1de3-4f98-b057-2f594193da02";
+const tenantId = "5aac9231-f3d2-485c-ae59-ad1c262ce5bf";
 
 const fetchMock = vi.fn((_input: string | URL | Request, _init?: RequestInit) =>
   Promise.resolve(new Response(null)),
@@ -60,11 +65,16 @@ const fetchMock = vi.fn((_input: string | URL | Request, _init?: RequestInit) =>
 
 beforeEach(async () => {
   vi.resetModules();
-  ({ notifyOps, sendDemoOpenDigest } = await import("~/server/ops"));
+  ({ labelWorkspaces, notifyOps, sendDemoOpenDigest } =
+    await import("~/server/ops"));
   client = new PGlite();
   const ddl = await generateMigration(
     generateDrizzleJson({}),
-    generateDrizzleJson({ opsAlerts: schema.opsAlerts }),
+    generateDrizzleJson({
+      opsAlerts: schema.opsAlerts,
+      mspAccounts: schema.mspAccounts,
+      tenants: schema.tenants,
+    }),
   );
   for (const stmt of ddl) await client.exec(stmt);
   currentDb = drizzle(client, { schema });
@@ -85,6 +95,56 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+describe("labelWorkspaces", () => {
+  it("labels multiple workspaces and lists each ID once in first-appearance order", () => {
+    const upperId = workspaceId.toUpperCase();
+    const known = new Map([
+      [otherWorkspaceId, { name: "Fabrikam", tid: null }],
+      [workspaceId, { name: "Contoso Ltd", tid: tenantId }],
+    ]);
+    expect(
+      labelWorkspaces(
+        `Workspace ${upperId} and workspace ${otherWorkspaceId}, then workspace ${workspaceId}`,
+        known,
+      ),
+    ).toEqual({
+      text: "Contoso Ltd and Fabrikam, then Contoso Ltd",
+      ids: [
+        `workspace ${upperId} · tenant ${tenantId}`,
+        `workspace ${otherWorkspaceId}`,
+      ],
+    });
+  });
+
+  it.each([undefined, null, " \n\t "])(
+    "keeps the original ID for name %s",
+    (name) => {
+      const text = `sync FAILED for workspace ${workspaceId}`;
+      const known =
+        name === undefined
+          ? new Map()
+          : new Map([[workspaceId, { name, tid: tenantId }]]);
+      expect(labelWorkspaces(text, known)).toEqual({ text, ids: [] });
+    },
+  );
+
+  it("collapses whitespace, redacts email and caps the name", () => {
+    const known = new Map([
+      [
+        workspaceId,
+        {
+          name: `  Contoso\n\tLtd alerts@example.test ${"x".repeat(80)}`,
+          tid: null,
+        },
+      ],
+    ]);
+    expect(labelWorkspaces(`workspace ${workspaceId}`, known)).toEqual({
+      text: "Contoso Ltd <email> " + "x".repeat(60),
+      ids: [`workspace ${workspaceId}`],
+    });
+  });
 });
 
 describe("notifyOps dedup", () => {
@@ -225,6 +285,75 @@ describe("notifyOps delivery", () => {
       mocks.sendEmail.mockClear();
     }
   });
+
+  it("delivers the stored name and workspace context while logging the raw ID", async () => {
+    mocks.env.ALERT_EMAIL = "ops@example.test";
+    mocks.emailEnabled.mockReturnValue(true);
+    await currentDb
+      .insert(schema.tenants)
+      .values({ id: workspaceId, name: "Contoso Ltd", tid: tenantId });
+    const select = vi.spyOn(currentDb, "select");
+    const message = `sync FAILED for workspace ${workspaceId}`;
+    const context = `workspace ${workspaceId} · tenant ${tenantId}`;
+
+    await notifyOps(message);
+
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(`[ops] ${message}`);
+    const { subject, html } = mocks.sendEmail.mock.calls[0]![0];
+    expect(subject).toBe("LicenseMeter alert: sync FAILED for Contoso Ltd");
+    expect(html).toContain(
+      `<p>sync FAILED for Contoso Ltd</p>\n  <p style="font-size:12px;color:#6b665c">${context}</p>`,
+    );
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        text: `LicenseMeter: sync FAILED for Contoso Ltd\n${context}`,
+      }),
+    );
+  });
+
+  it("uses the supplied name in the body and subject and fills in the stored tenant ID", async () => {
+    mocks.env.ALERT_EMAIL = "ops@example.test";
+    mocks.emailEnabled.mockReturnValue(true);
+    await currentDb
+      .insert(schema.tenants)
+      .values({ id: workspaceId, name: "Contoso Ltd", tid: tenantId });
+
+    await notifyOps(`workspace ${workspaceId} connected`, {
+      subject: `New connection for workspace ${workspaceId}`,
+      workspace: { id: workspaceId, name: " Fabrikam\n& Co " },
+    });
+
+    const { subject, html } = mocks.sendEmail.mock.calls[0]![0];
+    expect(subject).toBe("New connection for Fabrikam & Co");
+    expect(html).toContain("<p>Fabrikam &amp; Co connected</p>");
+    expect(html).toContain(`workspace ${workspaceId} · tenant ${tenantId}`);
+  });
+
+  it.each([false, true])(
+    "delivers the raw ID when lookup finds no name (throws: %s)",
+    async (throws) => {
+      mocks.env.ALERT_EMAIL = "ops@example.test";
+      mocks.emailEnabled.mockReturnValue(true);
+      if (throws) {
+        vi.spyOn(currentDb, "select").mockImplementation(() => {
+          throw new Error("Database unavailable");
+        });
+      }
+      const message = `sync FAILED for workspace ${workspaceId}`;
+
+      await notifyOps(message);
+
+      const { subject, html } = mocks.sendEmail.mock.calls[0]![0];
+      expect(subject).toBe(`LicenseMeter alert: ${message}`);
+      expect(html).toContain(`<p>${message}</p>`);
+      expect(html).not.toContain("font-size:12px;color:#6b665c");
+      if (throws)
+        expect(console.error).toHaveBeenCalledWith(
+          "[ops] workspace name lookup failed",
+        );
+    },
+  );
 });
 
 describe("daily demo open digest", () => {

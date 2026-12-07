@@ -1,16 +1,17 @@
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { after } from "next/server";
 
 import { env } from "~/env";
 import { db } from "~/server/db";
-import { opsAlerts } from "~/server/db/schema";
+import { opsAlerts, tenants } from "~/server/db/schema";
 import { emailEnabled, sendEmail } from "~/server/email";
 import { OPS_ALERT_TAG } from "~/server/emailDeliveryPolicy";
 
 /**
- * Ops alerts carry workspace IDs and counts, never personal data. Call sites
- * do not pass names, emails or UPNs; this is the backstop for text they do
- * not control (provider error messages, crash messages): email-shaped values
+ * Ops alerts may carry workspace IDs, counts and workspace or organization
+ * display names (organization data for the owner only). They never carry
+ * personal data such as person names, emails or UPNs. For uncontrolled text
+ * such as provider errors and crash messages, email-shaped values
  * (UPNs included) and the bound parameters Drizzle appends to a failed query
  * are replaced before anything is logged, posted or emailed.
  */
@@ -34,6 +35,63 @@ export const redactForOps = (s: string): string =>
 const escapeHtml = (s: string): string =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+const WORKSPACE_PATTERN =
+  /\bworkspace ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi;
+type WorkspaceFacts = { name: string | null; tid: string | null };
+
+const sanitizeWorkspaceName = (name: string): string =>
+  redactForOps(name).replace(/\s+/g, " ").trim().slice(0, 80).trimEnd();
+
+export const labelWorkspaces = (
+  text: string,
+  known: ReadonlyMap<string, WorkspaceFacts>,
+): { text: string; ids: string[] } => {
+  const workspaces = new Map(
+    Array.from(known, ([id, facts]) => [id.toLowerCase(), facts] as const),
+  );
+  const context = new Map<string, string>();
+  const labelled = text.replace(
+    WORKSPACE_PATTERN,
+    (match: string, id: string) => {
+      const key = id.toLowerCase();
+      const workspace = workspaces.get(key);
+      const name = sanitizeWorkspaceName(workspace?.name ?? "");
+      if (!name) return match;
+      if (!context.has(key)) {
+        context.set(
+          key,
+          `workspace ${id}${workspace?.tid ? ` · tenant ${workspace.tid}` : ""}`,
+        );
+      }
+      return name;
+    },
+  );
+  return { text: labelled, ids: [...context.values()] };
+};
+
+const loadWorkspaces = async (
+  text: string,
+): Promise<Map<string, WorkspaceFacts>> => {
+  try {
+    const ids = [
+      ...new Set(
+        Array.from(text.matchAll(WORKSPACE_PATTERN), (match) =>
+          match[1]!.toLowerCase(),
+        ),
+      ),
+    ];
+    if (!ids.length) return new Map();
+    const rows = await db
+      .select({ id: tenants.id, name: tenants.name, tid: tenants.tid })
+      .from(tenants)
+      .where(inArray(tenants.id, ids));
+    return new Map(rows.map(({ id, name, tid }) => [id, { name, tid }]));
+  } catch {
+    console.error("[ops] workspace name lookup failed");
+    return new Map();
+  }
+};
+
 export type NotifyOptions = {
   /** Console log level. Defaults to error. */
   logLevel?: "error" | "info";
@@ -47,6 +105,8 @@ export type NotifyOptions = {
   detail?: string;
   /** Email subject override; defaults to "LicenseMeter alert: <text>". */
   subject?: string;
+  /** Facts already available to the caller for one workspace. */
+  workspace?: { id: string; name?: string | null; tid?: string | null };
 };
 
 /**
@@ -66,6 +126,13 @@ export const notifyOps = (
     detail: opts.detail === undefined ? undefined : redactForOps(opts.detail),
     subject:
       opts.subject === undefined ? undefined : redactForOps(opts.subject),
+    workspace: opts.workspace && {
+      ...opts.workspace,
+      name:
+        typeof opts.workspace.name === "string"
+          ? redactForOps(opts.workspace.name)
+          : opts.workspace.name,
+    },
   });
   // Most callers fire and forget. Once the response is sent the platform
   // suspends the function, so a bare promise dies mid-flight (Resend and the
@@ -332,7 +399,30 @@ const deliver = async (text: string, opts: NotifyOptions): Promise<void> => {
   }
 
   if (dedupInfo) console.info(`[ops] ${text}${suffix}`);
-  if (production) await sendToChannels(text, suffix, opts, channels);
+  if (!production || (!channels.webhook && !channels.email)) return;
+
+  const known = await loadWorkspaces(`${text}\n${opts.subject ?? ""}`);
+  const workspace = opts.workspace;
+  if (workspace) {
+    const id = workspace.id.toLowerCase();
+    const stored = known.get(id);
+    known.set(id, {
+      name: workspace.name?.trim() ? workspace.name : (stored?.name ?? null),
+      tid: workspace.tid === undefined ? (stored?.tid ?? null) : workspace.tid,
+    });
+  }
+  const labelled = labelWorkspaces(text, known);
+  const subject =
+    opts.subject === undefined
+      ? undefined
+      : labelWorkspaces(opts.subject, known).text;
+  await sendToChannels(
+    labelled.text,
+    suffix,
+    { ...opts, subject },
+    channels,
+    labelled.ids,
+  );
 };
 
 const sendToChannels = async (
@@ -340,6 +430,7 @@ const sendToChannels = async (
   suffix: string,
   opts: Pick<NotifyOptions, "subject" | "detail"> & { digest?: true },
   channels: ReturnType<typeof alertChannels>,
+  context: readonly string[] = [],
 ): Promise<boolean> => {
   const message = `${text}${suffix}`;
   let webhookAccepted = false;
@@ -350,7 +441,9 @@ const sendToChannels = async (
       const response = await fetch(env.ALERT_WEBHOOK_URL!, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: `LicenseMeter: ${message}` }),
+        body: JSON.stringify({
+          text: [`LicenseMeter: ${message}`, ...context].join("\n"),
+        }),
         signal: AbortSignal.timeout(5000),
       });
       webhookAccepted = response.ok;
@@ -378,6 +471,10 @@ const sendToChannels = async (
         subject: opts.subject ?? `LicenseMeter alert: ${text.slice(0, 80)}`,
         html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1c1a16;max-width:560px">
   <p>${escapeHtml(message)}</p>${
+    context.length
+      ? `\n  <p style="font-size:12px;color:#6b665c">${context.map(escapeHtml).join("<br>")}</p>`
+      : ""
+  }${
     opts.detail
       ? `\n  <pre style="font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap;background:#f4f2ee;padding:12px">${escapeHtml(opts.detail)}</pre>`
       : ""
