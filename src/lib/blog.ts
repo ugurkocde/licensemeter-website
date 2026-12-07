@@ -60,6 +60,550 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "find-unassigned-microsoft-365-licenses",
+    title: "How to find unassigned Microsoft 365 licenses",
+    description:
+      "Find unassigned Microsoft 365 licenses by comparing purchased and assigned seats in the admin center and Microsoft Graph, then check what limits a reduction.",
+    excerpt:
+      "To find unassigned Microsoft 365 licenses, subtract the licenses assigned from the licenses you bought, product by product: in Microsoft Graph that is prepaidUnits.enabled minus consumedUnits on each subscribedSku. The difference is a candidate for a smaller renewal, not a saving yet, because whether you can remove those seats depends on your billing account and its change window.",
+    publishedOn: "2026-12-07",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See purchased and assigned seats side by side",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads purchased and assigned seat counts for each product and lists the difference as an Unassigned paid seats finding, which is a review candidate for you to confirm.",
+      primary: {
+        label: "See unassigned paid seats",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Prepare a license review before renewal",
+        href: "/blog/microsoft-365-license-review-before-renewal",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [{ strong: "Last updated: 2026-12-07." }],
+      },
+      {
+        type: "p",
+        text: [
+          "An unassigned license is a seat in an active subscription that no user or group holds. It is a different problem from a license that is assigned to someone who does not use it, which is covered in ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          " and ",
+          {
+            text: "how to find inactive users",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ". This guide covers only the seat-count gap and what to check before you act on it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The method at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Read purchased and assigned for each product.",
+            body: [
+              "Use the admin center for a quick look, or Microsoft Graph for a record you can repeat.",
+            ],
+          },
+          {
+            title: "Remove rows that are not paid seats.",
+            body: [
+              "Company-level SKUs, free products and trial units are not seats you can take out of a renewal.",
+            ],
+          },
+          {
+            title: "Match each product to its subscriptions.",
+            body: [
+              "One product can sit on several subscriptions with different terms.",
+            ],
+          },
+          {
+            title: "Look for a reason to keep the seats.",
+            body: [
+              "Check assignment errors and planned joiners before you call a seat spare.",
+            ],
+          },
+          {
+            title: "Check whether you can reduce, and by when.",
+            body: [
+              "Your billing account type decides the window. Read the date on the subscription before you plan.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "unassigned-vs-inactive",
+        text: "Unassigned is not the same as inactive",
+      },
+      {
+        type: "p",
+        text: [
+          "Both problems cost money, but they sit in different places and have different owners, so keep them in separate lists.",
+        ],
+      },
+      {
+        type: "table",
+        caption:
+          "Unassigned seats compared with licenses assigned to inactive users",
+        head: ["", "Unassigned seat", "Assigned to an inactive user"],
+        rows: [
+          [
+            ["What it is"],
+            ["Purchased capacity that no user or group holds."],
+            [
+              "A seat that someone holds but no longer uses, or an account that is disabled.",
+            ],
+          ],
+          [
+            ["Where you see it"],
+            [
+              "In the seat counts for each product: purchased against assigned.",
+            ],
+            [
+              "In per-user data such as assigned licenses, enabled state and last sign-in.",
+            ],
+          ],
+          [
+            ["First action"],
+            [
+              "Check whether you can remove the seat from the subscription. No user is affected.",
+            ],
+            [
+              "Confirm with the account owner, then unassign the license. That frees a seat but does not lower what you buy.",
+            ],
+          ],
+          [
+            ["Who acts"],
+            [
+              "Someone with a billing role. For an MCA billing account that is a billing account or billing profile owner or contributor, and for MOSA at least Billing Administrator.",
+            ],
+            [
+              "Someone who can unassign licenses: at least a License Administrator or User Administrator.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The two lists connect at one point. Microsoft says that if you unassign licenses and do not plan to reassign them, you should consider removing them from the subscription so you are not paying for more licenses than you need. Every license you reclaim from an inactive user therefore becomes an unassigned seat until you reduce the subscription.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center",
+        text: "Read the counts in the Microsoft 365 admin center",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the product.",
+            body: [
+              "In the Microsoft 365 admin center, go to ",
+              { strong: "Billing > Licenses" },
+              " and select a product. The page lists who holds the license.",
+            ],
+          },
+          {
+            title: "Read how each assignment is listed.",
+            body: [
+              "A direct assignment lists the user. A group assignment lists only the group name, so open ",
+              { strong: "Teams & groups > Active teams & groups" },
+              " to see who receives the license through it. Do not count rows to get the assigned total.",
+            ],
+          },
+          {
+            title: "Compare with Your products.",
+            body: [
+              "The Licenses page might add up all subscriptions for the same product name. Microsoft's example is one subscription with five licenses and another with eight, shown as 13 on the Licenses page. The ",
+              { strong: "Billing > Your products" },
+              " page shows a row for each subscription.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's pages describe the totals, the per-subscription rows and the assignment lists, but not a ready-made unassigned figure. If you want one number for each product that you can repeat every month, read it from Microsoft Graph.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "microsoft-graph",
+        text: "Read the counts in Microsoft Graph",
+      },
+      {
+        type: "p",
+        text: [
+          "The subscribedSkus call returns the commercial subscriptions your organization has acquired. On each subscribedSku, ",
+          { strong: "consumedUnits" },
+          " is the number of licenses that have been assigned, and ",
+          { strong: "prepaidUnits" },
+          " holds the number and status of prepaid licenses. The least privileged permission is LicenseAssignment.Read.All, for delegated and application access. For delegated access where the signed-in user acts on another user, Microsoft lists Global Reader and Directory Readers among the supported roles. The call supports only the $select query parameter and does not support $filter, so filter the result in your script.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph request for each SKU's purchased and assigned units",
+        code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,subscriptionIds",
+      },
+      {
+        type: "p",
+        text: ["Read these fields together:"],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "prepaidUnits.enabled" },
+            " is the number of units enabled for the active subscription of the SKU. Treat it as the purchased count.",
+          ],
+          [
+            { strong: "consumedUnits" },
+            " is the assigned count. Purchased minus assigned is the gap.",
+          ],
+          [
+            { strong: "prepaidUnits.warning, suspended and lockedOut" },
+            " are separate counts for units in an expired, canceled or locked-out subscription. Suspended units cannot be assigned. Keep them out of the gap and look at them on their own.",
+          ],
+          [
+            { strong: "appliesTo" },
+            " is User or Company, and only SKUs with target class User are assignable. A Company SKU can show no assignments without being a spare seat.",
+          ],
+          [
+            { strong: "subscriptionIds" },
+            " lists all subscription IDs associated with the SKU. More than one means the gap spans several subscriptions.",
+          ],
+        ],
+      },
+      {
+        type: "code",
+        label: "The same check with the Microsoft Graph PowerShell module",
+        code: `Connect-MgGraph -Scopes "LicenseAssignment.Read.All"
+
+Get-MgSubscribedSku -All |
+  Where-Object { $_.AppliesTo -eq "User" } |
+  Select-Object SkuPartNumber, CapabilityStatus, ConsumedUnits,
+    @{ n = "Purchased"; e = { $_.PrepaidUnits.Enabled } },
+    @{ n = "Unassigned"; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } },
+    @{ n = "Warning"; e = { $_.PrepaidUnits.Warning } },
+    @{ n = "Suspended"; e = { $_.PrepaidUnits.Suspended } },
+    @{ n = "LockedOut"; e = { $_.PrepaidUnits.LockedOut } },
+    @{ n = "Subscriptions"; e = { $_.SubscriptionIds -join "," } }`,
+      },
+      {
+        type: "note",
+        title: "Check the script in a test tenant first",
+        text: [
+          "The script only reads. The request and its fields were checked with a read-only call against a test tenant on 2026-12-07, but the script was written from Microsoft's documentation and has not been run against a production tenant. Try it on a test tenant first. The result can still include products that are free or on a trial, so treat the Unassigned column as a list to review, not a count to act on.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-you-reduce",
+        text: "What to check before you reduce seats",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Free, company and trial products." },
+            " Some SKUs carry no seat cost, and a trial subscription is not a purchase. LicenseMeter's own check skips free SKUs such as WINDOWS_STORE and subtracts enabled trial units before it compares. In the admin center, filter Your products by Trial to see trial subscriptions.",
+          ],
+          [
+            { strong: "Several subscriptions for one product." },
+            " The gap may belong to a subscription with a later renewal than the one you are about to renew. Open each subscription on Your products and read its own details before you reduce anything.",
+          ],
+          [
+            { strong: "Assignment errors." },
+            ' Open the product\'s Errors & Issues tab. Microsoft lists users who did not receive a license and the reason, and "No available licenses for the selected product" is one of the common reasons. If people are waiting for seats, the count you read is not spare capacity.',
+          ],
+          [
+            { strong: "Planned joiners." },
+            " Microsoft says licenses you buy are available to assign immediately, and that on an MCA billing account you can buy more at any time but can remove only within a limited window. Buying is open at any time, while removal is limited to a window, so confirm upcoming hires before you remove seats.",
+          ],
+          [
+            { strong: "How you bought the subscription." },
+            " If you bought through a Microsoft representative, contact them to reduce the count. If you bought through a Cloud Solution Provider partner, the Buy licenses and Remove licenses buttons are not available, and you contact the partner. A prepaid subscription activated with a product key cannot have licenses removed directly: you renew with a product key for fewer licenses. For a self-service purchase subscription bought by a user in your organization, you cannot assign or unassign licenses until you take over the subscription.",
+          ],
+          [
+            { strong: "Your role." },
+            " Removing licenses needs a billing role, not only a license role. For an MCA billing account, you must be a billing account or billing profile owner or contributor. For MOSA, you must be at least a Billing Administrator.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "can-you-reduce",
+        text: "Check whether you can reduce, and by when",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft sets one hard limit: you cannot reduce the number of licenses for a subscription if all licenses are currently assigned. The unassigned seats are the ones you can remove. The rest depends on your billing account type. Find the type and the dates before you plan, because the renewal date is not always the last day you can reduce seats. ",
+          {
+            text: "The renewal review guide",
+            href: "/blog/microsoft-365-license-review-before-renewal#real-deadline",
+          },
+          " shows how to find that date.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "MCA billing account." },
+            " You can only remove licenses within seven days of buying or renewing the subscription, or within seven days of buying more licenses during the term, and recurring billing must be on. If the window is closed, the subscription details page lists the date when your plan changes take effect, and a reduction after the seven days appears on the first invoice after the renewal date.",
+          ],
+          [
+            { strong: "MOSA billing account." },
+            " Select Remove licenses on the subscription details page and enter the new total. Microsoft says the previous charge for the original number of licenses is deducted on your next invoice, with a prorated charge for the time at the original count and a charge for the new count.",
+          ],
+          [
+            { strong: "Prepaid subscription." },
+            " You cannot remove licenses. Renew with a product key that has fewer licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To reduce, select the subscription on ",
+          { strong: "Billing > Your products" },
+          " (or ",
+          { strong: "Subscriptions" },
+          " in the Simplified view), select ",
+          { strong: "Remove licenses" },
+          ", and enter the total you want to keep. Turning off recurring billing is a different action: Microsoft says it does not cancel the subscription, and it cancels any existing scheduled changes.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's ",
+          {
+            text: "Microsoft 365 connector",
+            href: "/connectors/microsoft",
+          },
+          " is read-only. It reads purchased and assigned SKU counts through the LicenseAssignment.Read.All permission, and it does not change your tenant on its own. The ",
+          { strong: "Unassigned paid seats" },
+          " finding means purchased capacity exceeds assignments, and the documentation asks you to check planned onboarding and contract reduction dates. Findings are review candidates, not instructions.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "The check." },
+            " LicenseMeter skips SKUs marked free in its catalog, subtracts enabled trial units from enabled prepaid units, then subtracts assigned units. Because it uses subscription inventory, it does not depend on Entra ID P1 or on the usage report privacy setting.",
+          ],
+          [
+            { strong: "The inventory." },
+            " Licenses & prices shows your inventory and the price book. The price book is prefilled with list-price estimates, so enter your contract prices before you quote a cost.",
+          ],
+          [
+            { strong: "Per-product numbers." },
+            " The list_licenses tool on the read-only MCP server (Pro and MSP) returns purchased, assigned and unused seats for each Microsoft 365 product, with the monthly price and the monthly cost of unused seats.",
+          ],
+          [
+            { strong: "CSV imports." },
+            " A directory imported from CSV does not establish the number of purchased seats, so it does not produce this finding. Use the live connector for it.",
+          ],
+          [
+            { strong: "The decision date." },
+            " The renewal calendar records a contract and its notice period as a planning step. It does not submit a cancellation or change the agreement, and an estimate is not a guaranteed refund.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Every scan, finding and report is included on the Free plan. See ",
+          {
+            text: "pricing",
+            href: "/pricing",
+          },
+          ", the ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " and ",
+          {
+            text: "Licenses and prices",
+            href: "https://docs.licensemeter.com/licenses-and-prices/",
+          },
+          ". For the regular check of counts, assignment method and ownership, see ",
+          {
+            text: "how to manage Microsoft 365 licenses",
+            href: "/blog/manage-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Does an unassigned license cost money?" },
+            " Yes, if the seat is part of a subscription you pay for. Microsoft advises removing licenses you do not plan to reassign so you are not paying for more than you need. When you can do that depends on your billing account type.",
+          ],
+          [
+            {
+              strong:
+                "Why does the Licenses page show a different total than Your products?",
+            },
+            " The Licenses page might add up all subscriptions for the same product name, while Your products shows a row for each subscription.",
+          ],
+          [
+            {
+              strong:
+                "Why does a product show many enabled units and none assigned?",
+            },
+            " Check appliesTo. Only SKUs with target class User are assignable, and some free SKUs, such as WINDOWS_STORE and FLOW_FREE, appear with large enabled counts. LicenseMeter's check skips free SKUs, so exclude them from the gap too.",
+          ],
+          [
+            { strong: "Can I reduce below the number of assigned licenses?" },
+            " No. Microsoft says you cannot reduce the number of licenses if all of them are assigned to users. Unassign first, then remove from the subscription.",
+          ],
+          [
+            {
+              strong: "Is a license on a disabled account an unassigned seat?",
+            },
+            " No, it is assigned. Handle it with ",
+            {
+              text: "how to remove licenses from disabled Microsoft 365 users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ". Once removed, it becomes an unassigned seat.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-07. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "subscribedSku resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "licenseUnitsDetail resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+            },
+            ": consumedUnits, prepaidUnits and its status counts, appliesTo, subscriptionIds, the permission and $select.",
+          ],
+          [
+            {
+              text: "Get-MgSubscribedSku",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.directorymanagement/get-mgsubscribedsku?view=graph-powershell-1.0",
+            },
+            ": the PowerShell cmdlet and its -All parameter.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses for users in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            ": the Licenses page, how direct and group assignments are listed, the aggregate total, Errors & Issues, subscription ownership and removing unused licenses.",
+          ],
+          [
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ": billing roles, the assigned-licenses limit, the MCA window, MOSA and prepaid behavior, resellers and trial subscriptions.",
+          ],
+          [
+            {
+              text: "Manage recurring billing in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/subscriptions/renew-your-subscription?view=o365-worldwide",
+            },
+            ": what turning off recurring billing does.",
+          ],
+          [
+            {
+              text: "LicenseMeter detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            ", ",
+            {
+              text: "Licenses and prices",
+              href: "https://docs.licensemeter.com/licenses-and-prices/",
+            },
+            ", ",
+            {
+              text: "renewal calendar",
+              href: "https://docs.licensemeter.com/renewals/",
+            },
+            ", ",
+            {
+              text: "MCP server",
+              href: "https://docs.licensemeter.com/mcp/",
+            },
+            ", the ",
+            {
+              text: "unassigned seats page",
+              href: "/waste/unassigned-microsoft-365-licenses",
+            },
+            " and ",
+            {
+              text: "pricing",
+              href: "/pricing",
+            },
+            ": product behavior and plan availability, read on 2026-12-07.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "manage-microsoft-365-licenses",
     title: "How to manage Microsoft 365 licenses: a monthly routine",
     description:
