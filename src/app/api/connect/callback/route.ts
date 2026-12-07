@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { after, type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { AADSTS } from "~/lib/msAuthError";
 import {
   apiAccess,
   WORKSPACE_COOKIE,
@@ -148,10 +149,11 @@ export const GET = async (req: NextRequest) => {
 
   if (error || description) {
     const aadsts = description?.match(AADSTS_PATTERN)?.[0];
-    // Microsoft can include AADSTS65004 in a consent_required response.
+    // Microsoft can include the consent-declined code in a consent_required response.
     const needsApproval =
-      error === "consent_required" || aadsts === "AADSTS90094";
-    const declined = error === "access_denied" && aadsts === "AADSTS65004";
+      error === "consent_required" || aadsts === AADSTS.adminConsentRequired;
+    const declined =
+      error === "access_denied" && aadsts === AADSTS.consentDeclined;
     const isInitiator =
       !handoff &&
       (needsApproval || declined) &&

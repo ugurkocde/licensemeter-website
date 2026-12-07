@@ -46,6 +46,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ["**/*.ts", "**/*.tsx"],
+    ignores: ["src/lib/msAuthError.ts", "**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Literal[regex.pattern=/AADSTS[0-9]/], Literal[value=/AADSTS[0-9]/], TemplateElement[value.raw=/AADSTS[0-9]/]",
+          message:
+            "Microsoft error codes live in AADSTS in ~/lib/msAuthError; import the code from there instead of copying it.",
+        },
+      ],
+    },
+  },
+  {
     linterOptions: {
       reportUnusedDisableDirectives: true,
     },

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { ConfidentialClientApplication } from "@azure/msal-node";
 
 import { env } from "~/env";
+import { AADSTS, aadsts } from "~/lib/msAuthError";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { requestDeadline, withinDeadline } from "~/server/sync/deadline";
 import {
@@ -100,8 +101,10 @@ const setCachedApp = (
  * minute to propagate to the token service, so first syncs would always fail
  * without a retry on this class of error.
  */
-const CONSENT_PROPAGATION_PATTERNS =
-  /could not be established|AADSTS700016|AADSTS7000229|was not found in the directory/i;
+const CONSENT_PROPAGATION_PATTERNS = new RegExp(
+  `could not be established|${aadsts(AADSTS.applicationNotFound, AADSTS.missingServicePrincipal)}|was not found in the directory`,
+  "i",
+);
 
 /**
  * Waits between token attempts while a new service principal propagates after
@@ -424,29 +427,49 @@ export const verifyMsCredential = async (
     // the raw secret/key must never reach the logs.
     console.error("[ms verify] token acquisition failed:", message);
     // Map the common, safe-to-surface AADSTS causes; never echo the raw error.
-    if (/AADSTS7000215|invalid client secret/i.test(message)) {
+    if (
+      new RegExp(
+        `${AADSTS.invalidClientSecret}|invalid client secret`,
+        "i",
+      ).test(message)
+    ) {
       return { ok: false, error: "The client secret is wrong or expired." };
     }
-    if (/AADSTS700027|certificate|thumbprint/i.test(message)) {
+    if (
+      new RegExp(
+        `${AADSTS.invalidClientAssertionSignature}|certificate|thumbprint`,
+        "i",
+      ).test(message)
+    ) {
       return {
         ok: false,
         error:
           "The certificate is not registered on this app, or the key does not match it.",
       };
     }
-    if (/AADSTS700016|was not found in the directory/i.test(message)) {
+    if (
+      new RegExp(
+        `${AADSTS.applicationNotFound}|was not found in the directory`,
+        "i",
+      ).test(message)
+    ) {
       return {
         ok: false,
         error: "No app registration with that Client ID exists in that tenant.",
       };
     }
-    if (/AADSTS90002|tenant .* not found/i.test(message)) {
+    if (
+      new RegExp(`${AADSTS.tenantNotFound}|tenant .* not found`, "i").test(
+        message,
+      )
+    ) {
       return { ok: false, error: "That Tenant ID was not found." };
     }
     if (
-      /identity of the calling application|missing service principal|AADSTS7000229/i.test(
-        message,
-      )
+      new RegExp(
+        `identity of the calling application|missing service principal|${AADSTS.missingServicePrincipal}`,
+        "i",
+      ).test(message)
     ) {
       return {
         ok: false,
