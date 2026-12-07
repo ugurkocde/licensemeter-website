@@ -751,6 +751,28 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
+          "To check what an app was granted, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For shared mailboxes, see ",
+          {
+            text: "the shared mailbox licensing guide",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
           "For a record you can repeat, read the subscribed SKUs from Microsoft Graph. In the subscribedSku resource, ",
           { strong: "consumedUnits" },
           " is the number of licenses that have been assigned, and ",
@@ -1743,6 +1765,28 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
+          "To look for licenses nobody uses, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the license side of a Graph review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
           "Record which activity signal and cutoff you use. For the steps to pull a list of candidates, see ",
           {
             text: "how to find inactive users in Microsoft 365",
@@ -2205,6 +2249,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's usage reports overview",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For shared mailboxes, see ",
+          {
+            text: "the shared mailbox licensing guide",
+            href: "/blog/shared-mailbox-license",
           },
           ".",
         ],
@@ -2785,6 +2840,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If the leaver also had Adobe seats, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
           },
           ".",
         ],
@@ -4147,6 +4213,28 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "Shared mailboxes have their own licensing rules, see ",
+          {
+            text: "the shared mailbox licensing guide",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To look for licenses nobody uses, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "read-service-plans",
         text: "Read the service plans on each assignment",
@@ -4493,6 +4581,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             href: "/waste/inactive-licensed-users",
           },
           " finding.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To include Adobe seats in the audit, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
         ],
       },
       {
@@ -5464,6 +5563,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "For the read permissions behind a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "export-the-active-users-report",
         text: "Open and export the Active users report",
@@ -5720,6 +5830,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         type: "p",
         text: [
           "Confirm that sign-in was blocked intentionally. Record the user's current licenses and identify any services or downstream access that still depend on them.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For Adobe seats held by disabled accounts, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
         ],
       },
       {
