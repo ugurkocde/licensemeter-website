@@ -412,16 +412,16 @@ const deliver = async (text: string, opts: NotifyOptions): Promise<void> => {
     });
   }
   const labelled = labelWorkspaces(text, known);
-  const subject =
+  const labelledSubject =
     opts.subject === undefined
       ? undefined
-      : labelWorkspaces(opts.subject, known).text;
+      : labelWorkspaces(opts.subject, known);
   await sendToChannels(
     labelled.text,
     suffix,
-    { ...opts, subject },
+    { ...opts, subject: labelledSubject?.text },
     channels,
-    labelled.ids,
+    [...new Set([...labelled.ids, ...(labelledSubject?.ids ?? [])])],
   );
 };
 
