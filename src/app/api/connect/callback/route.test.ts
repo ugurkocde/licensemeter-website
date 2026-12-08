@@ -611,6 +611,28 @@ describe("admin-consent callback tenant binding", () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it("notifies ops and starts the first sync when the organization lookup fails", async () => {
+    await seedState();
+    verifyManagedConsent.mockResolvedValue("verified");
+    getOrganizationName.mockRejectedValueOnce(new Error("graph down"));
+
+    await expect(GET(callback(HOME_TID))).rejects.toThrow(
+      /redirect:.*status=syncing/,
+    );
+    expect(scheduledWork()).toHaveLength(1);
+    await scheduledWork()[0]!();
+
+    expect(notifyOps).toHaveBeenCalledWith(
+      `workspace ${TENANT_ID} connected its Microsoft tenant, first sync starting`,
+      {
+        logLevel: "info",
+        workspace: { id: TENANT_ID, name: undefined, tid: HOME_TID },
+      },
+    );
+    expect(runSync).toHaveBeenCalledOnce();
+    expect(notifyOps).toHaveBeenCalledBefore(runSync);
+  });
 });
 
 describe("admin-consent callback rejection alerts", () => {
