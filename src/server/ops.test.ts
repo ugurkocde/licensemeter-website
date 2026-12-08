@@ -328,6 +328,32 @@ describe("notifyOps delivery", () => {
     expect(subject).toBe("New connection for Fabrikam & Co");
     expect(html).toContain("<p>Fabrikam &amp; Co connected</p>");
     expect(html).toContain(`workspace ${workspaceId} · tenant ${tenantId}`);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        text: `LicenseMeter: Fabrikam & Co connected\nworkspace ${workspaceId} · tenant ${tenantId}`,
+      }),
+    );
+  });
+
+  it("includes workspace context when only the subject mentions it", async () => {
+    mocks.env.ALERT_EMAIL = "ops@example.test";
+    mocks.emailEnabled.mockReturnValue(true);
+    await currentDb
+      .insert(schema.tenants)
+      .values({ id: workspaceId, name: "Contoso Ltd", tid: tenantId });
+
+    await notifyOps("first sync starting", {
+      subject: `New connection for workspace ${workspaceId}`,
+    });
+
+    const { subject, html } = mocks.sendEmail.mock.calls[0]![0];
+    expect(subject).toBe("New connection for Contoso Ltd");
+    expect(html).toContain(`workspace ${workspaceId} · tenant ${tenantId}`);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        text: `LicenseMeter: first sync starting\nworkspace ${workspaceId} · tenant ${tenantId}`,
+      }),
+    );
   });
 
   it.each([false, true])(
