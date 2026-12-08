@@ -371,12 +371,18 @@ export const GET = async (req: NextRequest) => {
   }
 
   after(async () => {
+    let name: string | null | undefined;
     try {
-      const name = await new MsGraphClient(
+      name = await new MsGraphClient(
         { mode: "managed", tid: grantedTid },
         deadline,
         { waits: [] },
       ).getOrganizationName();
+    } catch {
+      name = undefined;
+    }
+
+    try {
       await notifyOps(
         handoff && approver
           ? `workspace ${tenantId} completed Microsoft consent by handoff, first sync starting`
