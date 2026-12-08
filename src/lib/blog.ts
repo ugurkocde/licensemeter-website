@@ -60,6 +60,637 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "entra-access-reviews-license-cleanup",
+    title:
+      "Can you use Entra access reviews for Microsoft 365 license cleanup?",
+    description:
+      "Entra access reviews cover group, app and role access, not license assignments. See when they need Entra ID Governance and where they help clean up seats.",
+    excerpt:
+      "Entra access reviews do not review Microsoft 365 license assignments: Microsoft describes them as a way to manage group memberships, access to enterprise applications and role assignments. They can still help when a license arrives through a group, because a review can remove a member from it, but they require a Microsoft Entra ID Governance or Microsoft Entra Suite subscription for your member users, although some capabilities may operate with Microsoft Entra ID P2.",
+    publishedOn: "2026-12-08",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Cover what access reviews leave out",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats, disabled accounts that still hold a license and unassigned paid seats as findings for you to review.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Turn findings into a reclamation checklist",
+        href: "/blog/license-audit-reclamation-checklist",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [{ strong: "Last updated: 2026-12-08." }],
+      },
+      {
+        type: "p",
+        text: [
+          "Access reviews are an access-governance feature, not a license-waste report. Microsoft describes the inactivity helpers they offer in terms of sign-in, and none of the pages read for this guide describes a measure of usage for each license or product. The sections below cover what a review looks at, what it needs in licensing terms, where it helps with license cleanup and what it leaves out. For the sign-in and usage checks themselves, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-short-answer",
+        text: "The short answer in four points",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "What they review." },
+            " Group memberships, access to enterprise applications and role assignments, plus access package assignments through entitlement management. A Microsoft 365 license assignment is not on Microsoft's list.",
+          ],
+          [
+            { strong: "What they require." },
+            " A Microsoft Entra ID Governance or Microsoft Entra Suite subscription that covers your member users, including the people who review and the people who are reviewed. Microsoft says some capabilities may operate with Microsoft Entra ID P2.",
+          ],
+          [
+            { strong: "Where they help." },
+            " When a license reaches users through a group, a review of that group can remove members, and a removed member no longer receives the license through that group.",
+          ],
+          [
+            { strong: "What they leave out." },
+            " Directly assigned licenses, unassigned seats, disabled accounts that keep a license, and how much a person uses a licensed product.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-they-review",
+        text: "What Entra access reviews review",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft describes access reviews as a way to manage group memberships, access to enterprise applications and role assignments, so that only the right people have continued access. You create the review where the access lives, and Microsoft lists who can act as reviewer for each type.",
+        ],
+      },
+      {
+        type: "table",
+        caption:
+          "What an access review can target, according to Microsoft Learn",
+        head: [
+          "Access being reviewed",
+          "Review created in",
+          "Reviewers Microsoft lists",
+        ],
+        rows: [
+          [
+            ["Security group and Microsoft 365 group members"],
+            ["Access reviews or Microsoft Entra groups"],
+            ["Specified reviewers, group owners or self-review"],
+          ],
+          [
+            ["Users assigned to a connected application"],
+            ["Access reviews or Microsoft Entra enterprise apps"],
+            ["Specified reviewers or self-review"],
+          ],
+          [
+            ["Microsoft Entra roles and Azure resource roles"],
+            ["Privileged Identity Management (PIM)"],
+            ["Specified reviewers or self-review"],
+          ],
+          [
+            ["Access package assignments"],
+            ["Entitlement management"],
+            ["Specified reviewers, group members or self-review"],
+          ],
+          [
+            ["Access rights from custom data resources (preview)"],
+            ["Access reviews"],
+            ["Managers"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The create-review flow for groups and applications and the deployment guide for PIM roles also allow managers to review their direct reports' access, with a fallback reviewer when a user has no manager in the directory or a group has no owner.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two further details matter for license work. A review can be limited to B2B guest users only, which fits Microsoft's suggestion to ask group owners to confirm they still need guests in their groups; on selected groups or applications, a denied guest can either lose membership in that resource (the default) or be blocked from signing in for 30 days and then deleted from the tenant. And a review works from a snapshot: Microsoft says access reviews capture a snapshot of access at the beginning of each review instance, and that no access rights are changed in the directory until the review is completed.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensing",
+        text: "What access reviews need in licensing terms",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's access reviews overview says the feature requires Microsoft Entra ID Governance or Microsoft Entra Suite subscriptions for your organization's users, and that some capabilities may operate with a Microsoft Entra ID P2 subscription. The licensing fundamentals page adds the detail:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Who is counted." },
+            " Access reviews require a Governance subscription for your organization's member users, including all employees who are reviewing access or having their access reviewed. Users do not need to be assigned a Governance license, but there must be as many licenses as member users in scope of the feature or who configure it. Check that count before you scope a review to a large group.",
+          ],
+          [
+            { strong: "The prerequisite." },
+            " The main Microsoft Entra ID Governance product needs an active subscription to another product that contains the AAD_PREMIUM or AAD_PREMIUM_P2 service plan. Microsoft's examples include Microsoft Entra ID P1 (standalone or included with Microsoft 365 Business Premium, E3, E5 or E7) and Enterprise Mobility + Security E3 or E5. The Step Up product for Microsoft Entra ID P2 needs one that contains AAD_PREMIUM_P2.",
+          ],
+          [
+            { strong: "Other ways to get it." },
+            " Microsoft says Governance capabilities are also included in the Microsoft Entra Suite and in Microsoft 365 E7.",
+          ],
+          [
+            { strong: "Inactive-user reviews." },
+            " In the licensing fundamentals table, scoping a review to inactive users only (leaving active users out of the review), using user-to-group affiliation recommendations, or running catalog access reviews requires Microsoft Entra ID Governance (or Microsoft Entra Suite or Microsoft 365 E7).",
+          ],
+          [
+            { strong: "Guests." },
+            " Governance uses Monthly Active User licensing for guest users, linked to an Azure subscription, with no 50,000 MAU free tier and one monthly record per guest user with one or more billable governance actions in that month (plus at least one Governance or Suite license for an administrator if you govern only guests). Microsoft's guest licensing page states that basic access reviews included with Microsoft Entra ID P2 are not billed to the guest governance meter and do not require linking an Azure subscription; billing applies to features exclusive to Governance or Suite, such as inactive-user guest reviews, recommendation helpers on group reviews and catalog access reviews.",
+          ],
+          [
+            { strong: "Microsoft Entra ID P2." },
+            " Individual how-to pages phrase prerequisites differently, so use the feature table on the licensing fundamentals page. It lists capabilities previously generally available in Microsoft Entra ID P2 as remaining on P2, including reviews scoped to both active and inactive users with the 30-day inactive-user decision helper for reviewers. Capabilities added for Governance, including inactive-only scoping, user-to-group affiliation recommendations, PIM for Groups reviews, catalog access reviews and custom data resources, require Governance, Suite or Microsoft 365 E7, and Microsoft says no new identity governance features will be added to the P2 SKU.",
+          ],
+          [
+            { strong: "A trial." },
+            " Microsoft says a Global Administrator in a commercial tenant that already has a prerequisite product, such as Microsoft Entra ID P1, and has not used or trialed Governance before can request a trial. That is a way to test one review before you decide.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "where-they-help",
+        text: "Where access reviews help with license cleanup",
+      },
+      {
+        type: "p",
+        text: [
+          "A license reaches a user in one of two ways. A direct assignment lists the user individually on the product's Licenses page. A group-based assignment lists the group name instead, and the users who receive the license through it are the group's members. Group-based licensing works with security groups, mail-enabled groups and Microsoft 365 groups.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "That makes group membership the one thing an access review can change that also changes a license. Microsoft's note on moving users between licensed groups shows the link: if you remove a user from the source group first, the user is unlicensed until group-based licensing finishes processing the new group's assignment. A typical license-focused review looks like this.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Pick a group that carries a license.",
+            body: [
+              "Open the product on ",
+              { strong: "Billing > Licenses" },
+              " to find the group, then open ",
+              { strong: "Teams & groups > Active teams & groups" },
+              " to see its members.",
+            ],
+          },
+          {
+            title: "Create the review.",
+            body: [
+              "Sign in to the Microsoft Entra admin center as at least an Identity Governance Administrator or User Administrator (or as a group owner if an administrator has enabled that delegation setting), browse to ",
+              { strong: "ID Governance > Access Reviews" },
+              " and select ",
+              { strong: "New access review" },
+              ".",
+            ],
+          },
+          {
+            title: "Scope it to inactive users if that is the question.",
+            body: [
+              "For a group membership review, the ",
+              { strong: "Inactive users (on tenant level)" },
+              " option limits the review to users who have not signed in, interactively or non-interactively, to the tenant for the number of days you set, up to 730. Users created more recently than that period are left out.",
+            ],
+          },
+          {
+            title: "Choose reviewers and how often.",
+            body: [
+              "For a group review, you can select group owners, selected users or groups, self-review or managers of users (with a fallback reviewer if a group has no owner or a user has no manager). Run the review once, or repeat it weekly, monthly, quarterly or annually.",
+            ],
+          },
+          {
+            title: "Decide how results and non-responses are applied.",
+            body: [
+              "With ",
+              { strong: "Auto apply results to resource" },
+              " enabled, denied users are removed automatically once the review duration ends; otherwise you apply the results yourself after it finishes. Separately, ",
+              { strong: "If reviewers don't respond" },
+              " sets what happens to users no reviewer acted on: ",
+              { strong: "No change" },
+              ", ",
+              { strong: "Remove access" },
+              ", ",
+              { strong: "Approve access" },
+              " or ",
+              { strong: "Take recommendations" },
+              ".",
+            ],
+          },
+          {
+            title: "Confirm the license left.",
+            body: [
+              "After the results are applied, check the user's license on the product's Licenses page or inspect ",
+              { strong: "licenseAssignmentStates" },
+              " in Microsoft Graph to make sure no direct assignment or second licensed group still grants the same product. The guide on how to ",
+              {
+                text: "verify a license was removed",
+                href: "/blog/verify-license-removal-after-offboarding",
+              },
+              " covers both checks.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "note",
+        title: "Start with one small group and manual apply",
+        text: [
+          "Microsoft's pilot guidance recommends starting with reviews where results are not automatically applied, and warns that combining ",
+          { strong: "Auto apply results to resource" },
+          " with ",
+          { strong: "Remove access" },
+          " or ",
+          { strong: "Take recommendations" },
+          " under ",
+          { strong: "If reviewers don't respond" },
+          " can revoke access for everyone in the group if reviewers miss the deadline. Confirm each person no longer needs the licensed services before you apply, and read the guidance on mailbox retention in ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-they-do-not-do",
+        text: "What access reviews do not do for licenses",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "They do not review a license assignment." },
+            " None of the access types in the table above is a license assignment, and Microsoft describes applying a group or application review as removing a user's membership or application assignment. A direct assignment is changed in the Microsoft 365 admin center or with the Microsoft Graph assignLicense call, by someone who is at least a License Administrator or User Administrator.",
+          ],
+          [
+            { strong: "They do not measure product usage." },
+            " The inactive-user scope looks at sign-in to the tenant. The recommendations treat a user as inactive after 30 days without signing in to the tenant, or, for reviews of application assignments, by when the user last signed in to that application. Microsoft's page on inactive accounts says the same thing from the other side: inactive accounts are tied to sign-in activity. None of these pages describes a measure of usage for each license or product, so a person who signs in to the tenant but never opens the licensed product is not marked inactive by these checks.",
+          ],
+          [
+            { strong: "They cannot change every group." },
+            " Microsoft says review decisions do not change membership in dynamic groups, which are managed by rules. Membership also cannot be changed for a group synced from on-premises Windows Server Active Directory or for a mail-enabled group that cannot be managed in Microsoft Entra ID, groups and users in a restricted management administrative unit cannot be managed with access reviews, and a user who belongs through a nested group keeps that nested membership. Group-based licensing itself does not support nested groups.",
+          ],
+          [
+            {
+              strong:
+                "Removing one group membership does not remove overlapping assignments.",
+            },
+            " A user can hold the same SKU both directly and through one or more groups while consuming a single seat. Removing the user from one reviewed group leaves any direct assignment or second group assignment intact, and if a remaining direct add-on depends on a service plan in the group's license, Microsoft notes removal can fail or convert the inherited license to a direct assignment.",
+          ],
+          [
+            { strong: "They do not lower the bill." },
+            " Removing a member frees a seat only when no other assignment grants that SKU to the user. Reducing the subscription is a separate billing step, and Microsoft says you cannot reduce the number of licenses while all of them are assigned. See ",
+            {
+              text: "how to find unassigned Microsoft 365 licenses",
+              href: "/blog/find-unassigned-microsoft-365-licenses",
+            },
+            " for that step.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "which-tool",
+        text: "Which question each tool answers",
+      },
+      {
+        type: "table",
+        caption: "An access review compared with a read-only license scan",
+        head: ["Question", "Entra access review", "Read-only license scan"],
+        rows: [
+          [
+            ["Does this person still need this group or app?"],
+            [
+              "Yes. Reviewers approve or deny, and applying the results removes the membership or assignment.",
+            ],
+            [
+              "No. Findings are review candidates, and LicenseMeter does not change your tenant on its own.",
+            ],
+          ],
+          [
+            ["Which licensed users have not signed in recently?"],
+            [
+              "Members of the reviewed group only, by sign-in to the tenant. The inactive scope needs a Governance license.",
+            ],
+            [
+              "The Inactive seat finding compares activity with the inactivity window you configure, using the sign-in and usage report data available to the connector.",
+            ],
+          ],
+          [
+            ["Which disabled accounts still hold a paid license?"],
+            ["Not in Learn's list of review targets."],
+            ["The Disabled account still licensed finding."],
+          ],
+          [
+            ["Which purchased seats are unassigned?"],
+            ["Not in Learn's list of review targets."],
+            [
+              "The Unassigned paid seats finding compares purchased capacity with assignments.",
+            ],
+          ],
+          [
+            ["Which guests should keep access?"],
+            [
+              "A review can be limited to B2B guests. Basic P2 guest reviews are not billed; Governance-only features need guest billing.",
+            ],
+            [
+              "The Licensed guest account finding flags a guest with a paid assignment.",
+            ],
+          ],
+          [
+            ["Where is the decision recorded?"],
+            [
+              "In the review results (downloadable as CSV or read via Microsoft Graph) and in Microsoft Entra audit logs.",
+            ],
+            [
+              "An Admin can acknowledge a finding, assign an owner and a due date and link an external ticket.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's ",
+          {
+            text: "Microsoft 365 connector",
+            href: "/connectors/microsoft",
+          },
+          " is read-only. It reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, and report-privacy settings, through five application permissions: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. None of them is an access review permission. Findings are review candidates, not instructions.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Coverage affects what a finding can conclude. Concealed report identities prevent reliable joins for some usage-based findings, and sign-in data depends on provider capability and permissions. ",
+          { strong: "Settings > Detection capabilities" },
+          " shows which signals your workspace has. The ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " describe each finding, including ",
+          {
+            text: "inactive licensed users",
+            href: "/waste/inactive-licensed-users",
+          },
+          " and ",
+          {
+            text: "disabled accounts that are still licensed",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Group-assigned licenses are where the two tools meet. On every plan, LicenseMeter's generated PowerShell remediation script writes direct removal commands only for directly assigned licenses and lists each group-inherited assignment as a comment with the group's object ID so an admin removes the user from that group in Microsoft Entra. On the Pro and MSP plans, the optional one-click reclaim (off until a workspace Owner connects its separate app holding LicenseAssignment.ReadWrite.All, with approval and a 14-day undo) likewise removes only directly assigned licenses: a license that comes through group-based licensing, including one that is also assigned directly, is shown as not reclaimable with the group's object ID because removing the direct assignment alone would not free the seat. An access review of that group is one way to make the membership decision with the group's owner, within the limits above.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Every scan, finding and report is included on the Free plan, with read-only access to your tenant. See ",
+          {
+            text: "pricing",
+            href: "/pricing",
+          },
+          ". For the regular routine around counts, assignment method and ownership, see ",
+          {
+            text: "how to manage Microsoft 365 licenses",
+            href: "/blog/manage-microsoft-365-licenses",
+          },
+          ", and for turning findings into removals, the ",
+          {
+            text: "license audit and reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "how-to-decide",
+        text: "How to decide",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "You already hold Governance or the Suite and licenses come through groups.",
+            },
+            " A recurring group review, with the inactive-user scope where it fits, gives group owners a recorded decision before a membership is removed.",
+          ],
+          [
+            { strong: "You do not hold it." },
+            " The licensing requirement is counted in member users in scope of the feature, so compare it with the seats you expect to recover before you buy it for license cleanup alone.",
+          ],
+          [
+            {
+              strong:
+                "Licenses are assigned directly, or the question is usage, unassigned seats or disabled accounts.",
+            },
+            " An access review is not the tool. Use the admin center and Graph checks in the guides linked above.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Do Entra access reviews need Entra ID Governance?" },
+            " Microsoft says the feature requires Microsoft Entra ID Governance or Microsoft Entra Suite subscriptions (also included in Microsoft 365 E7) for your organization's member users, while capabilities previously generally available in Microsoft Entra ID P2 remain on P2, including full-group reviews with 30-day inactive-user decision helpers. Scoping a review to inactive users only, user-to-group affiliation recommendations and catalog access reviews require Governance, Suite or Microsoft 365 E7.",
+          ],
+          [
+            {
+              strong:
+                "Can an access review remove a Microsoft 365 license from a user?",
+            },
+            " Not directly. Applying a review removes a membership or an application assignment. If the user's license comes through that group, the user no longer receives it through the group. A direct license assignment is changed in the admin center or with Microsoft Graph.",
+          ],
+          [
+            { strong: "Can an access review find unused licenses?" },
+            " It can limit a group review to members who have not signed in to the tenant for a set number of days. That is sign-in, not use of a product, and it does not cover direct assignments, unassigned seats or disabled accounts.",
+          ],
+          [
+            { strong: "Do reviewers need a license?" },
+            " Microsoft says the Governance subscription must cover member users who are reviewing access or having their access reviewed. They do not need to be individually assigned a Governance license, but there must be as many licenses as member users in scope.",
+          ],
+          [
+            { strong: "Will a review change a dynamic group?" },
+            " No. Microsoft says access review decisions do not change membership in dynamic groups, because rules manage them.",
+          ],
+          [
+            {
+              strong: "Does a read-only license scan replace an access review?",
+            },
+            " No. A scan flags candidates and does not change your tenant. An access review asks the people who know the access to decide, and then applies that decision.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages and the LicenseMeter docs and pricing page were read on 2026-12-08. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "What are access reviews?",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/access-reviews-overview",
+            },
+            ": what a review covers, who can review, where reviews are created, and the license requirement.",
+          ],
+          [
+            {
+              text: "Microsoft Entra ID Governance licensing fundamentals",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals",
+            },
+            " and ",
+            {
+              text: "Microsoft Entra ID Governance licensing for guest users",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/microsoft-entra-id-governance-licensing-for-guest-users",
+            },
+            ": who is counted, prerequisites, the P2 and Governance feature table, guest MAU billing, the Suite, Microsoft 365 E7 and the trial.",
+          ],
+          [
+            {
+              text: "Create an access review of groups and applications",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/create-access-review",
+            },
+            ", ",
+            {
+              text: "Complete an access review of groups and applications",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/complete-access-review",
+            },
+            ", ",
+            {
+              text: "Review recommendations for access reviews",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/review-recommendations-access-reviews",
+            },
+            " and ",
+            {
+              text: "Plan a Microsoft Entra access reviews deployment",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/deploy-access-reviews",
+            },
+            ": roles, scopes, the inactive-user option, applying results, the groups a review cannot change and recommendations.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses to a group in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+            },
+            ", ",
+            {
+              text: "Assign or unassign licenses for users",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            " and ",
+            {
+              text: "Group-based licensing PowerShell examples",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-powershell-graph-examples",
+            },
+            ": group-based licensing, direct and inherited coexistence in licenseAssignmentStates, dependent add-ons and the roles that assign licenses.",
+          ],
+          [
+            {
+              text: "user: assignLicense",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            " and ",
+            {
+              text: "How to detect and investigate inactive user accounts",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ": direct license assignment, the limit on reducing a subscription, and sign-in as the basis of inactive accounts.",
+          ],
+          [
+            {
+              text: "LicenseMeter documentation",
+              href: "https://docs.licensemeter.com/connectors/microsoft/",
+            },
+            ", ",
+            {
+              text: "detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            ", ",
+            {
+              text: "review findings",
+              href: "https://docs.licensemeter.com/findings/",
+            },
+            ", ",
+            {
+              text: "one-click reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            " and ",
+            {
+              text: "pricing",
+              href: "/pricing",
+            },
+            ": connector permissions, findings, group-assigned licenses and plan availability.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "find-unassigned-microsoft-365-licenses",
     title: "How to find unassigned Microsoft 365 licenses",
     description:
@@ -1004,6 +1635,17 @@ Get-MgSubscribedSku -All |
             href: "/blog/shared-mailbox-license",
           },
           ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If licenses come through groups and you want group owners to confirm membership on a schedule, Microsoft Entra access reviews can do that. They require Microsoft Entra ID Governance or Microsoft Entra Suite for your member users, though capabilities previously generally available in Microsoft Entra ID P2 still operate on P2. ",
+          {
+            text: "Using Entra access reviews for license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
+          },
+          " covers what they review and what they leave out.",
         ],
       },
       {
@@ -4670,6 +5312,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "To make the group removal decision with the group's owner on a schedule, a Microsoft Entra access review of that group is one option. It requires Microsoft Entra ID Governance or Microsoft Entra Suite for your member users, though capabilities previously generally available in Microsoft Entra ID P2 still operate on P2. See ",
+          {
+            text: "whether Entra access reviews fit license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "check-mailbox-retention",
         text: "Check mailbox, retention and downstream access",
@@ -5734,6 +6387,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "license removal guide for disabled Microsoft 365 users",
             href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If your licenses come through groups, a Microsoft Entra access review can limit a group review to members who have not signed in to the tenant for a set number of days. That option needs a Microsoft Entra ID Governance license and looks at sign-in, not product usage. See ",
+          {
+            text: "whether Entra access reviews fit Microsoft 365 license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
           },
           ".",
         ],
