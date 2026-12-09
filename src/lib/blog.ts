@@ -60,6 +60,352 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "lighthouse-inactive-users-license-cleanup",
+    title: "Microsoft 365 Lighthouse inactive users vs a license waste tool",
+    description:
+      "Lighthouse lists users inactive for over six months, for MSPs in the CSP program. See which tenants it covers and where to find license and renewal data.",
+    excerpt:
+      "Microsoft 365 Lighthouse lists accounts inactive for over six months in eligible managed tenants and lets Cloud Solution Provider partners block or delete those accounts. Separate Lighthouse views show unassigned licenses for CSP new commerce subscriptions and renewals for non-Azure Microsoft subscriptions. A license waste tool can add findings for disabled accounts with licenses and seats in third-party products.",
+    publishedOn: "2026-12-09",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review inactive and disabled accounts with paid seats",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats against a threshold you set, plus unassigned paid seats and disabled accounts that still hold a license, as findings for you to review.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "See the MSP view across client tenants",
+        href: "/msp",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Microsoft 365 Lighthouse lists accounts inactive for over six months based on sign-in activity. MSPs in the Cloud Solution Provider (CSP) program can review, block or delete those accounts from the Inactive users tab. Separate Lighthouse views cover unassigned seats and renewals for eligible Microsoft subscriptions. Microsoft’s instructions for the Inactive users tab describe a six-month window and give no setting to change it.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This guide compares only what Microsoft Learn and the LicenseMeter docs state. For how to pull your own candidate list without Lighthouse, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ", and for what the word means, see ",
+          {
+            text: "what inactive user means in Microsoft 365",
+            href: "/blog/what-does-inactive-user-mean-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-lighthouse-covers",
+        text: "What the Lighthouse inactive users view covers",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "The window." },
+            " Microsoft says Lighthouse provides visibility into all the users across your managed tenants that have been inactive for over six months. The page describes no setting to change that window.",
+          ],
+          [
+            { strong: "The signal." },
+            " Microsoft says Lighthouse uses sign-in activity to detect inactive user accounts.",
+          ],
+          [
+            { strong: "The list." },
+            " The Inactive users tab on the Account management page shows up to 500 inactive accounts for each tenant. You expand a tenant to see its inactive users and open any user for more detail.",
+          ],
+          [
+            { strong: "The actions." },
+            " Microsoft's steps end with Block sign-in or Delete user from the user details pane, with a bulk Block sign-in for several accounts. Microsoft's advice is that at a minimum you should block the account.",
+          ],
+          [
+            { strong: "Licenses." },
+            " Microsoft says inactive accounts may tie up unused licenses, and the Users page overview says you can view inactive accounts, take the appropriate security actions and reclaim unused licenses. Account management also lets you assign licenses from the user details pane.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "who-can-use-it",
+        text: "Who and which tenants it applies to",
+      },
+      {
+        type: "p",
+        text: [
+          "Lighthouse is a portal for Managed Service Providers. Microsoft says it is available to partners enrolled in the CSP program, as indirect resellers or direct-bill partners, and that no additional costs are associated with using it. A customer does not need to enroll in the CSP program. Lighthouse is for managing customer tenants, and onboarding requires delegated access through GDAP or DAP. Microsoft excludes the partner’s own tenant from Lighthouse management.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Each customer tenant must also meet the requirements Microsoft lists to be actively monitored and managed:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "Delegated access set up for the partner, either granular delegated administrative privileges (GDAP) or delegated administrative privileges (DAP).",
+          ],
+          [
+            "At least one Enterprise, Business, Frontline or Education subscription of Microsoft 365, Office 365, Exchange Online, Windows 365 Business or Microsoft Defender for Business.",
+          ],
+          ["No more than 2500 licensed users."],
+          [
+            "The same geographic region (Americas, European Union, or Asia plus Australia) as the partner organization that manages it.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says customer tenants that do not meet these requirements have access to only a limited set of experiences, and names GDAP setup and management, user search, user details, tenant tagging and service health as examples. The inactive users view is not in that list of examples, so check in a tenant above the limit whether the tab is there before you rely on it.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Licensing and the sign-in data",
+        text: [
+          "Microsoft's requirements page says that for customer data to show up in the Risky users, Multifactor authentication and Self-service password reset reports, customer tenants must have Azure Active Directory Premium P1 or later. The FAQ adds that if a user is missing a license that includes Microsoft Entra ID P1, that user's password and sign-in management will be unavailable. The Inactive users page does not list a license requirement of its own, so confirm in a test tenant that the sign-in based list is populated for your customers' license mix.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "side-by-side",
+        text: "Lighthouse and LicenseMeter side by side",
+      },
+      {
+        type: "table",
+        caption:
+          "What each source states, from Microsoft Learn and the LicenseMeter docs",
+        head: [
+          "Question",
+          "Lighthouse (Microsoft Learn)",
+          "LicenseMeter (docs)",
+        ],
+        rows: [
+          [
+            ["Who can use it"],
+            [
+              "MSPs enrolled in the CSP program, with delegated access to the customer tenant",
+            ],
+            [
+              "An IT admin or an MSP. The ",
+              { text: "MSP page", href: "/msp" },
+              " describes a client's admin granting read-only consent, with no partner delegation to set up",
+            ],
+          ],
+          [
+            ["Tenant eligibility"],
+            [
+              "Active monitoring and management require up to 2,500 licensed users per tenant and the other requirements above. Other tenants get limited experiences.",
+            ],
+            [
+              "No seat or tenant limit, per the ",
+              { text: "pricing page", href: "/pricing" },
+            ],
+          ],
+          [
+            ["Inactivity window"],
+            ["Over six months, with no setting described for changing it"],
+            [
+              "An inactivity threshold you set for the workspace and can change, then review the recalculated results",
+            ],
+          ],
+          [
+            ["Signals used"],
+            ["Sign-in activity"],
+            [
+              "Available sign-in activity, usage and Copilot reports. Which are available depends on the tenant",
+            ],
+          ],
+          [
+            ["Unassigned paid seats"],
+            [
+              "A separate tenant license view shows paid and unassigned licenses per SKU for CSP new commerce subscriptions, excluding Azure. See ",
+              {
+                text: "Lighthouse’s license view announcement",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/lighthouse/m365-lighthouse-whats-new?view=o365-worldwide",
+              },
+              ".",
+            ],
+            ["A finding: purchased capacity exceeds assignments"],
+          ],
+          [
+            ["Disabled accounts that still hold a license"],
+            ["Not described on the pages read for this guide"],
+            [
+              "A finding: a disabled directory account retains a paid assignment",
+            ],
+          ],
+          [
+            ["Renewals"],
+            [
+              "Upcoming and expired non-Azure Microsoft subscriptions, with expiration or end dates and total license counts. See ",
+              {
+                text: "Lighthouse’s subscription renewals overview",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/lighthouse/m365-lighthouse-subscription-renewals-overview?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "A renewal calendar. On Pro and MSP, Owners and Admins get reminder emails 90, 60 and 30 days before paid annual and multi-year renewals by default.",
+            ],
+          ],
+          [
+            ["Other products"],
+            [
+              "The documented license and renewal views cover eligible Microsoft subscriptions.",
+            ],
+            [
+              "Connectors for Adobe, Zoom, Atlassian and Salesforce, plus daily API costs and pasted member-table imports for other providers",
+            ],
+          ],
+          [
+            ["Acting on a result"],
+            [
+              "Block sign-in or delete the user, and manage licenses from the user details pane",
+            ],
+            [
+              "Read-only by default, with a generated script your admins review and run. Pro and MSP can optionally connect one-click reclaim",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "One-click reclaim is off until a workspace Owner connects it. It removes directly assigned Microsoft 365 licenses only after an approved request, checks every user again in Microsoft right before anything changes, and each removal can be undone for 14 days while reclaim stays connected. The core connector stays read-only. See the ",
+          { text: "pricing page", href: "/pricing" },
+          " for which plans include it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "is-it-enough",
+        text: "When Lighthouse is enough and when it is not",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "It can be enough" },
+            " when you are a CSP partner, your tenants are eligible, six months of sign-in inactivity is a policy you are happy with, and the job is to block or delete stale accounts across customers from one portal.",
+          ],
+          [
+            { strong: "It is not enough on its own" },
+            " when you want a different window, such as 60 or 90 days, or when you need to flag disabled accounts with paid licenses or estimate savings at your contract prices.",
+          ],
+          [
+            { strong: "CSP partners have access" },
+            " to manage customer tenants. If a tenant has more than 2,500 licensed users, check whether the Inactive users tab is available before relying on it.",
+          ],
+          [
+            { strong: "Check third-party seats separately" },
+            " when a former employee also had access to products outside your Microsoft subscriptions.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-you-remove",
+        text: "Checks before you remove a license from an inactive user",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Treat the list as candidates.",
+            body: [
+              "A sign-in based list shows who has not signed in, not who no longer needs the license. Check planned leave, service accounts and people who use a product without signing in interactively. The guide on ",
+              {
+                text: "what inactive means",
+                href: "/blog/what-does-inactive-user-mean-microsoft-365",
+              },
+              " explains why two reports can disagree.",
+            ],
+          },
+          {
+            title: "Confirm with the business owner.",
+            body: [
+              "Ask the manager or the customer's contact before you delete anything. Microsoft says that at a minimum you should block the account, so use that as the first step and delete only once the owner confirms.",
+            ],
+          },
+          {
+            title: "Remove the license on its own terms.",
+            body: [
+              "Blocking an account and removing its license are separate actions. After you change a license, ",
+              {
+                text: "verify that the assignment is gone",
+                href: "/blog/verify-license-removal-after-offboarding",
+              },
+              ", including any assignment inherited from a group.",
+            ],
+          },
+          {
+            title: "Check the unassigned seats too.",
+            body: [
+              "Seats that are bought and not assigned cost money without appearing in any inactive user list. ",
+              {
+                text: "How to find unused Microsoft 365 licenses",
+                href: "/blog/find-unused-microsoft-365-licenses",
+              },
+              " covers inactive, disabled and unassigned seats together.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Does Lighthouse show inactive users?" },
+            " Yes. The Inactive users tab on the Account management page lists users who have been inactive for over six months, based on sign-in activity, up to 500 accounts for each tenant.",
+          ],
+          [
+            { strong: "Can I change the six month window in Lighthouse?" },
+            " Microsoft documents a window of over six months and gives no setting for changing it.",
+          ],
+          [
+            { strong: "Can an in-house IT team use Lighthouse?" },
+            " Microsoft makes Lighthouse available to CSP partners for managing customer tenants. Onboarding a customer tenant requires delegated access through GDAP or DAP.",
+          ],
+          [
+            { strong: "Does Lighthouse find unassigned licenses?" },
+            " Yes. A separate tenant license view shows paid and unassigned licenses per SKU for CSP new commerce subscriptions, excluding Azure.",
+          ],
+          [
+            { strong: "Does LicenseMeter replace Lighthouse?" },
+            " No. Lighthouse is a management portal for CSP partners with block, delete and license actions. LicenseMeter is a read-only license review that reports findings, renewals and other products' seats, and the two can be used side by side.",
+          ],
+          [
+            { strong: "Can LicenseMeter remove a license?" },
+            " Not by default, because the Microsoft 365 connector is read-only. On the Pro and MSP plans an Owner can optionally connect one-click reclaim, which needs an approved request and offers a 14-day undo.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "entra-access-reviews-license-cleanup",
     title:
       "Can you use Entra access reviews for Microsoft 365 license cleanup?",
@@ -68,6 +414,7 @@ export const BLOG_POSTS: BlogPost[] = [
     excerpt:
       "Entra access reviews do not review Microsoft 365 license assignments: Microsoft describes them as a way to manage group memberships, access to enterprise applications and role assignments. They can still help when a license arrives through a group, because a review can remove a member from it, but they require a Microsoft Entra ID Governance or Microsoft Entra Suite subscription for your member users, although some capabilities may operate with Microsoft Entra ID P2.",
     publishedOn: "2026-12-08",
+    updatedOn: "2026-12-08",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -87,10 +434,6 @@ export const BLOG_POSTS: BlogPost[] = [
       },
     },
     body: [
-      {
-        type: "p",
-        text: [{ strong: "Last updated: 2026-12-08." }],
-      },
       {
         type: "p",
         text: [
@@ -2422,6 +2765,17 @@ Get-MgSubscribedSku -All |
           {
             text: "how to find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If you manage customer tenants through Microsoft 365 Lighthouse, see ",
+          {
+            text: "what Lighthouse inactive users do and do not cover for license cleanup",
+            href: "/blog/lighthouse-inactive-users-license-cleanup",
           },
           ".",
         ],
@@ -6200,6 +6554,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "Microsoft's guidance on inactive accounts",
             href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "MSPs in the CSP program can also see a six-month inactive users list in Microsoft 365 Lighthouse. For what that view covers and what it leaves out, see ",
+          {
+            text: "Lighthouse inactive users compared with a license waste tool",
+            href: "/blog/lighthouse-inactive-users-license-cleanup",
           },
           ".",
         ],
