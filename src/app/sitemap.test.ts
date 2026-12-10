@@ -27,7 +27,10 @@ it("uses www for all locations and the corresponding hreflang URLs", async () =>
   }
 
   const { default: robots } = await import("./robots");
-  expect((await robots()).sitemap).toBe(`${hosted}/sitemap.xml`);
+  expect((await robots()).sitemap).toEqual([
+    `${hosted}/sitemap.xml`,
+    "https://docs.licensemeter.com/sitemap-index.xml",
+  ]);
 });
 
 it("uses editorial dates and omits lastmod on undated pages", async () => {
