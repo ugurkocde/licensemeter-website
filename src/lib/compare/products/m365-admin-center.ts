@@ -17,7 +17,7 @@ export const m365AdminCenterProduct: Product = {
   name: "Microsoft 365 admin center",
   url: "https://admin.microsoft.com",
   category: "microsoft",
-  checkedOn: "2026-12-05",
+  checkedOn: "2026-12-10",
   headToHead: false,
   comparePath: "/compare/m365-admin-center",
   summary: {

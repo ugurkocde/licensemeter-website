@@ -32,7 +32,7 @@ export const CURRENCY_SUMMARY = currencySummary(3);
 /** LicenseMeter cells shared by the comparison tables. */
 export const LICENSEMETER_CLAIMS = {
   cost: "Free for every tenant, including continuous monitoring and exports.",
-  costFigures: `Priced findings carry a monthly cost from an editable per-tenant price book, prefilled with list-price estimates, in your workspace currency (${CURRENCY_SUMMARY}). A few informational notices, such as disabled service plans or aggregate Microsoft 365 inactivity counts when report names are concealed, carry no price. Aggregate Copilot inactivity can still carry an estimated cost.`,
+  costFigures: `Priced findings carry a monthly cost from an editable per-tenant price book, prefilled with list-price estimates, in your workspace currency (${CURRENCY_SUMMARY}). Right-sizing recommendations price a target license your tenant does not own from the catalog list estimate. A few informational notices, such as disabled service plans or aggregate Microsoft 365 inactivity counts when report names are concealed, carry no price. Aggregate Copilot inactivity can still carry an estimated cost.`,
   perUserJoin:
     "One nightly sync joins directory status, license assignments, sign-in activity and Exchange, OneDrive, SharePoint and Teams usage into a single per-user picture.",
   cadence:

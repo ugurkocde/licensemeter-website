@@ -89,8 +89,8 @@ export const coreviewAlternatives: Roundup = {
         de: "Kleine Tenants, die Lizenzen von Hand prüfen können.",
       },
       verdict: {
-        en: "Free and authoritative, without per-person joins, documented cost figures for idle seats or automation.",
-        de: "Kostenlos und maßgeblich, ohne Zusammenführung je Person, dokumentierte Kostenzahlen für ungenutzte Lizenzen oder Automatisierung.",
+        en: "Free and authoritative, without per-person joins or documented cost figures for idle seats.",
+        de: "Kostenlos und maßgeblich, ohne Zusammenführung je Person oder dokumentierte Kostenzahlen für ungenutzte Lizenzen.",
       },
     },
   ],
@@ -108,5 +108,5 @@ export const coreviewAlternatives: Roundup = {
     "mspMultiTenant",
     "euHosting",
   ],
-  updated: "2026-12-05",
+  updated: "2026-12-10",
 };
