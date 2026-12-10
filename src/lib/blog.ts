@@ -75,7 +75,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "Confirm the removal with a later sync",
-      body: "LicenseMeter's Microsoft 365 connector is read-only. After you fix the order in Microsoft 365, a later sync confirms whether the issue it flagged has been resolved.",
+      body: "LicenseMeter's Microsoft 365 connector is read-only. After you fix the order in Microsoft 365, a later sync confirms whether the LicenseMeter finding for that license has been resolved.",
       primary: {
         label: "Review the finding",
         href: "/waste/disabled-accounts-still-licensed",
@@ -144,7 +144,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "service plan reference",
             href: "https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists it for service plans that cannot be assigned at the same time. That is a conflict between two plans, not a missing prerequisite, so do not apply the dependent-first order to it.",
+          " lists it for service plans that cannot be assigned at the same time. That is a conflict between two plans rather than a dependency, and this guide does not cover it.",
         ],
       },
       {
@@ -267,7 +267,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "After you make the change in Microsoft 365, a later sync confirms whether the issue has been resolved.",
+          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved.",
         ],
       },
       {
