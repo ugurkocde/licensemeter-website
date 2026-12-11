@@ -35,6 +35,7 @@ const RULE_HEADERS: Record<string, string> = {
   never_active: "Licensed users who never became active",
   inactive_90d: "Licensed users inactive for 90+ days",
   copilot_unused: "Unused Copilot seats",
+  copilot_chat_only: "Copilot seats used only for Chat",
   licensed_guest: "Licensed guest accounts",
   shelfware: "Unassigned paid seats",
   adobe_disabled_in_entra: "Adobe seats held by Entra-disabled users",
@@ -141,6 +142,15 @@ export const generateRemediationScript = (
           `# ${oneLine(f.title)}`,
           `#   ${consoles[provider] ?? "Remove the seat in the provider's admin console."}`,
           `#   PowerShell cannot manage ${provider || "third-party"} seats.`,
+          "",
+        );
+        continue;
+      }
+
+      if (rule === "copilot_chat_only") {
+        lines.push(
+          `# ${oneLine(f.title)}`,
+          "#   Verify the user can continue with Copilot Chat and review the assignment in the Microsoft 365 admin center.",
           "",
         );
         continue;

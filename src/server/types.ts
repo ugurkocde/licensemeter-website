@@ -62,6 +62,8 @@ export type UserLicense = {
   assignedVia?: (string | null)[];
   disabledPlans: string[];
   state: string;
+  /** Most recent Graph assignment-state update across paths, when available. */
+  assignmentUpdatedAt?: string;
   /**
    * Graph returned no licenseAssignmentStates for the user, so whether the
    * license is direct or comes through a group is unknown. Reclaim never
@@ -111,6 +113,10 @@ export type WorkloadActivity = {
   sharePoint: string | null;
   teams: string | null;
   copilot: string | null;
+  /** Undefined for reports without per-app coverage. Null means no in-app usage. */
+  copilotInApp?: string | null;
+  copilotChat?: string | null;
+  copilotHasPerAppSignal?: boolean;
 };
 
 /**
@@ -177,6 +183,7 @@ export type WasteRuleId =
   | "inactive_90d"
   | "shelfware"
   | "copilot_unused"
+  | "copilot_chat_only"
   | "licensed_guest"
   | "adobe_disabled_in_entra"
   | "adobe_orphaned"

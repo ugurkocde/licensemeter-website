@@ -28,6 +28,7 @@ export type GraphLicenseAssignmentState = {
   assignedByGroup: string | null;
   disabledPlans: string[] | null;
   state: string;
+  lastUpdatedDateTime?: string | null;
 };
 
 export type GraphUser = {
@@ -70,6 +71,9 @@ export type ActiveUserDetailReport = {
 export type CopilotUsageRow = {
   userPrincipalName: string;
   lastActivityDate: string | null;
+  inAppLastActivityDate?: string | null;
+  chatLastActivityDate?: string | null;
+  hasPerAppSignal?: boolean;
 };
 
 /** One row of the Office 365 activations user detail report. */

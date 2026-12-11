@@ -5,13 +5,12 @@ import { ConfidentialClientApplication } from "@azure/msal-node";
 import { env } from "~/env";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { requestDeadline, withinDeadline } from "~/server/sync/deadline";
+import { parseCopilotUsage } from "./copilotUsage";
 import {
-  csvToRecords,
   parseActivationsUserDetail,
   parseActiveUserDetail,
   parseM365AppUserDetail,
   parseMailboxUsageDetail,
-  reportDate,
 } from "./reportCsv";
 import {
   GraphHttpError,
@@ -713,27 +712,9 @@ const fetchCopilotUsage = async (
     deadline,
   );
   const contentType = res.headers.get("content-type") ?? "";
-  if (contentType.includes("json")) {
-    const body = (await res.json()) as {
-      value?: {
-        userPrincipalName?: string;
-        lastActivityDate?: string | null;
-      }[];
-    };
-    return (body.value ?? [])
-      .filter((r) => (r.userPrincipalName ?? "") !== "")
-      .map((r) => ({
-        userPrincipalName: r.userPrincipalName!,
-        lastActivityDate: r.lastActivityDate ?? null,
-      }));
-  }
-  const text = await res.text();
-  return csvToRecords(text)
-    .filter((r) => (r["User Principal Name"] ?? "") !== "")
-    .map((r) => ({
-      userPrincipalName: r["User Principal Name"]!,
-      lastActivityDate: reportDate(r["Last Activity Date"]),
-    }));
+  return parseCopilotUsage(
+    contentType.includes("json") ? await res.json() : await res.text(),
+  );
 };
 
 /**

@@ -1,5 +1,5 @@
 import { wasteShareLabel } from "./wasteShare";
-import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AccessRequestCards } from "~/components/workspace/AccessRequestCards";
 import { AccessGrantedNotice } from "~/components/workspace/AccessGrantedNotice";
@@ -15,6 +15,8 @@ import {
   type BreakdownRow,
   type MetricCardData,
 } from "~/components/workspace/MetricCards";
+import { OptimizationSummary } from "~/components/workspace/OptimizationSummary";
+import { summarizeOptimization } from "~/server/waste/optimization";
 import { OnboardingEmptyState } from "~/components/workspace/OnboardingEmptyState";
 import { PriceAccuracyCard } from "~/components/workspace/PriceAccuracyCard";
 import { NextRenewalAction } from "~/components/workspace/RenewalPlanView";
@@ -35,7 +37,12 @@ import { fmtAgo, fmtDate, fmtMoney, fmtNumber } from "~/lib/format";
 import { sameRenewalVendor } from "~/lib/renewalVendor";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { syncStatusRun } from "~/lib/syncStatusRun";
-import { ALL_RULES, RULE_META } from "~/lib/rules";
+import {
+  ALL_RULES,
+  isRightSizingRule,
+  RIGHT_SIZING_RULES,
+  RULE_META,
+} from "~/lib/rules";
 import { upgradePath } from "~/lib/upgrade";
 import type { WasteRuleId } from "~/server/types";
 import { requireAccess, hasRole, type AccessContext } from "~/server/access";
@@ -200,7 +207,10 @@ export default async function OverviewPage({
       session.query.findings.findMany({
         where: canRightSize
           ? openFindingsWhere
-          : and(openFindingsWhere, ne(findings.rule, "right_size")),
+          : and(
+              openFindingsWhere,
+              notInArray(findings.rule, [...RIGHT_SIZING_RULES]),
+            ),
         orderBy: desc(findings.monthlyImpactCents),
         limit: 6,
       }),
@@ -213,6 +223,13 @@ export default async function OverviewPage({
           rule: findings.rule,
           provider: sql<string | null>`${findings.detail}->>'provider'`,
           count: sql<number>`count(*)::int`,
+          seats: sql<number>`sum(case
+           when ${findings.rule} = 'shelfware' then coalesce((${findings.detail}->>'unassigned')::int, 1)
+           when ${findings.rule} = 'service_plans_disabled' then 0
+           when ${findings.graphUserId} is null then coalesce((${findings.detail}->>'pricedInactiveCount')::int, (${findings.detail}->>'inactiveCount')::int, 1)
+           when ${findings.rule} = 'overlapping_licenses' then coalesce(jsonb_array_length(${findings.detail}->'redundantSkuIds'), 1)
+           when ${findings.rule} in ('disabled_account_with_license', 'inactive_90d', 'never_active', 'licensed_guest') then coalesce(jsonb_array_length(${findings.detail}->'licenses'), 1)
+           else 1 end)::int`,
           cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
         })
         .from(findings)
@@ -366,15 +383,32 @@ export default async function OverviewPage({
 
   // Findings grouped by rule, the shared basis for the waste, annualized-waste
   // and open-findings breakdowns.
-  const byRule = new Map<WasteRuleId, { count: number; cents: number }>();
+  const byRule = new Map<
+    WasteRuleId,
+    { count: number; cents: number; seats: number }
+  >();
   for (const r of ruleAgg) {
     const previous = byRule.get(r.rule);
     byRule.set(r.rule, {
       count: (previous?.count ?? 0) + r.count,
+      seats: (previous?.seats ?? 0) + r.seats,
       cents: (previous?.cents ?? 0) + r.cents,
     });
   }
-  const rightSize = byRule.get("right_size");
+  const optimization = summarizeOptimization(
+    [...byRule].map(([rule, row]) => ({
+      rule,
+      count: row.seats,
+      monthlyImpactCents: row.cents,
+    })),
+  );
+  const rightSize = [...byRule].reduce(
+    (total, [rule, row]) =>
+      isRightSizingRule(rule)
+        ? { count: total.count + row.count, cents: total.cents + row.cents }
+        : total,
+    { count: 0, cents: 0 },
+  );
   const ruleEntries = [...byRule.entries()].sort(
     (a, b) => b[1].cents - a[1].cents || b[1].count - a[1].count,
   );
@@ -696,6 +730,13 @@ export default async function OverviewPage({
       )}
 
       <MetricCards cards={metricCards} />
+      <div className="mt-5">
+        <OptimizationSummary
+          summary={optimization}
+          currency={currency}
+          canRightSize={canRightSize}
+        />
+      </div>
 
       {unpricedSkus > 0 && (
         <section className="rise rise-2 mt-6">
@@ -726,7 +767,7 @@ export default async function OverviewPage({
             All findings →
           </Link>
         </div>
-        {topFindings.length === 0 && !canRightSize && rightSize ? (
+        {topFindings.length === 0 && !canRightSize && rightSize.count > 0 ? (
           <div className="mt-3">
             <RightSizeTeaser
               heading="h3"

@@ -3,6 +3,7 @@ import { loadLicenseSpend } from "~/server/waste/spendStore";
 import { and, asc, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { env, reverseTrialEnabled, siteUrl } from "~/env";
+import { isRightSizingRule } from "~/lib/rules";
 import { emailAppUrl } from "~/lib/emailLayout";
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import { fmtMoney, workspaceLabel } from "~/lib/format";
@@ -383,7 +384,9 @@ const digestForTenant = async (
     ]);
     const showRightSizeDetails = hasFeature(entitlement, "rightSizing");
     const visibleTopFindings = (
-      showRightSizeDetails ? open : open.filter((f) => f.rule !== "right_size")
+      showRightSizeDetails
+        ? open
+        : open.filter((f) => !isRightSizingRule(f.rule))
     ).slice(0, 5);
     // New findings lead the subject; otherwise fall back to the standing
     // totals. With unpriced SKUs the waste is 0. Lead with the findings

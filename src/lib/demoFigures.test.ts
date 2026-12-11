@@ -212,7 +212,7 @@ describe("DEMO_FIGURES matches the recomputed demo tenant analysis", () => {
       copilotUnused: sumByRules(findings, ["copilot_unused"]),
       shelfware: sumByRules(findings, ["shelfware"]),
       guests: sumByRules(findings, ["licensed_guest"]),
-      rightSizing: sumByRules(findings, ["right_size"]),
+      rightSizing: sumByRules(findings, ["right_size", "copilot_chat_only"]),
     };
     expect(byCategory).toEqual(DEMO_FIGURES.byCategory);
     expect(Object.values(byCategory).reduce((a, b) => a + b, 0)).toBe(

@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { RIGHT_SIZING_RULES } from "~/lib/rules";
+import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import { CircleCheck, KeyRound } from "lucide-react";
 import Link from "next/link";
@@ -78,7 +79,9 @@ export default async function UserDetailPage({
         where: and(
           eq(findings.tenantId, ctx.tenant.id),
           eq(findings.graphUserId, id),
-          canRightSize ? undefined : ne(findings.rule, "right_size"),
+          canRightSize
+            ? undefined
+            : notInArray(findings.rule, [...RIGHT_SIZING_RULES]),
         ),
         orderBy: desc(findings.monthlyImpactCents),
         // A user's findings are bounded by the rule set, but cap defensively.
