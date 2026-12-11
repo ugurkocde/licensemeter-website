@@ -15,6 +15,7 @@ import {
 
 import { startTrialAfterFirstSync } from "~/server/trialStore";
 import { db, type Db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   adobeToken,
   currentFindingFilter,
@@ -200,13 +201,18 @@ const analyzeWasteWithCoverage = async (
     ...(needInactivity ? INACTIVITY_RULES : []),
     ...(needRightSize ? (["right_size"] as const) : []),
   ];
-  const previous = await database.query.findings.findMany({
-    where: and(
-      eq(findings.tenantId, tenantId),
-      inArray(findings.rule, rulesToLoad),
-      inArray(findings.status, ["open", "acknowledged"]),
-    ),
-  });
+  const loadPrevious = (session: Db) =>
+    session.query.findings.findMany({
+      where: and(
+        eq(findings.tenantId, tenantId),
+        inArray(findings.rule, rulesToLoad),
+        inArray(findings.status, ["open", "acknowledged"]),
+      ),
+    });
+  const previous =
+    database === db
+      ? await withTenant(db, tenantId, loadPrevious)
+      : await loadPrevious(database);
   const previousInactivity = needInactivity
     ? new Map(
         previous
@@ -287,15 +293,17 @@ const syncAiSpend = async (
       }
     };
     ensureWithinDeadline();
-    const [latest] = await db
-      .select({ day: sql<string | null>`max(${aiSpendDaily.day})` })
-      .from(aiSpendDaily)
-      .where(
-        and(
-          eq(aiSpendDaily.tenantId, tenantId),
-          eq(aiSpendDaily.provider, provider),
+    const [latest] = await withTenant(db, tenantId, (session) =>
+      session
+        .select({ day: sql<string | null>`max(${aiSpendDaily.day})` })
+        .from(aiSpendDaily)
+        .where(
+          and(
+            eq(aiSpendDaily.tenantId, tenantId),
+            eq(aiSpendDaily.provider, provider),
+          ),
         ),
-      );
+    );
     const sinceDay = aiSpendSinceDay(latest?.day ?? null, provider, now);
     ensureWithinDeadline();
     const rows = await client.getSpend(sinceDay, deadline);
@@ -364,9 +372,11 @@ export const runSync = async (
     deadline,
   }: { client?: GraphClient; deadline?: number } = {},
 ): Promise<SyncResult> => {
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, tenantId),
-  });
+  const tenant = await withTenant(db, tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, tenantId),
+    }),
+  );
   if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
 
   // The identity of each source as this run reads it. Every write of a
@@ -376,10 +386,17 @@ export const runSync = async (
   // Microsoft's token comes from the same tenant row the Graph client is
   // built from (the managed fallback uses tenant.tid), so a disconnect after
   // that read still counts as a change and the run's writes are dropped.
-  const msConnAtRead = await db.query.msConnections.findFirst({
-    where: eq(msConnections.tenantId, tenantId),
-    columns: { mode: true, tid: true, generation: true, lastVerifyError: true },
-  });
+  const msConnAtRead = await withTenant(db, tenantId, (session) =>
+    session.query.msConnections.findFirst({
+      where: eq(msConnections.tenantId, tenantId),
+      columns: {
+        mode: true,
+        tid: true,
+        generation: true,
+        lastVerifyError: true,
+      },
+    }),
+  );
   const readWith: SourceTokens = {
     microsoft: microsoftToken(tenant.tid, msConnAtRead),
     adobe: null,
@@ -425,8 +442,8 @@ export const runSync = async (
   // before the next nightly cron, and keeps the instant-scan poller from showing
   // "syncing" indefinitely after a hard kill.
   const STALE_RUN_MS = 20 * 60 * 1000;
-  const started = await db
-    .transaction(async (tx) => {
+  const started = await withTenant(db, tenantId, (session) =>
+    session.transaction(async (tx) => {
       // A backfill holds this lock until all repairs for this tenant commit.
       await lockTenantForWorkspaceUpdate(tx, tenantId);
       await tx
@@ -460,18 +477,18 @@ export const runSync = async (
       if (!inFlight)
         throw new Error("The concurrent sync already finished. Retry sync.");
       return { runId: inFlight.id, inFlight: true };
-    })
-    .catch((error: unknown) => {
-      if (error instanceof WorkspaceUpdateInProgressError) return null;
-      throw error;
-    });
+    }),
+  ).catch((error: unknown) => {
+    if (error instanceof WorkspaceUpdateInProgressError) return null;
+    throw error;
+  });
   if (!started) return { runId: null, status: "running", steps: [] };
   const { runId } = started;
   if (started.inFlight) return { runId, status: "running", steps: [] };
 
   // Each recorded step is also written to the running row, so the status poll
   // can show progress before the run finishes.
-  const log = createStepLog((soFar) => persistRunSteps(runId, soFar));
+  const log = createStepLog((soFar) => persistRunSteps(tenantId, runId, soFar));
   const { steps, record } = log;
   const now = new Date();
 
@@ -483,7 +500,9 @@ export const runSync = async (
     // before the analysis reads prices. Keeps the live demo aligned with the
     // marketing figures in demoFigures.ts; never touches non-demo tenants.
     if (tenant.isDemo) {
-      await db.delete(priceBook).where(eq(priceBook.tenantId, tenantId));
+      await withTenant(db, tenantId, (session) =>
+        session.delete(priceBook).where(eq(priceBook.tenantId, tenantId)),
+      );
     }
 
     // --- Pull phase -----------------------------------------------------
@@ -702,14 +721,16 @@ export const runSync = async (
       ) {
         usageRows = report.rows;
       } else {
-        const stored = await db.query.tenantUsers.findMany({
-          where: eq(tenantUsers.tenantId, tenantId),
-          columns: {
-            graphId: true,
-            lastActivity: true,
-            workloadActivity: true,
-          },
-        });
+        const stored = await withTenant(db, tenantId, (session) =>
+          session.query.tenantUsers.findMany({
+            where: eq(tenantUsers.tenantId, tenantId),
+            columns: {
+              graphId: true,
+              lastActivity: true,
+              workloadActivity: true,
+            },
+          }),
+        );
         // Stored dates and counts remain useful even during a long outage.
         // Recent successful report steps also cover reports with only null
         // dates. That evidence expires after 30 days without fresh rows.
@@ -719,18 +740,20 @@ export const runSync = async (
             [w?.exchange, w?.oneDrive, w?.sharePoint, w?.teams].some(Boolean),
           ) ||
           Boolean(
-            await db.query.syncRuns.findFirst({
-              where: and(
-                eq(syncRuns.tenantId, tenantId),
-                inArray(syncRuns.status, ["success", "partial"]),
-                gte(
-                  syncRuns.startedAt,
-                  new Date(now.getTime() - USAGE_REPORT_LOOKBACK_MS),
+            await withTenant(db, tenantId, (session) =>
+              session.query.syncRuns.findFirst({
+                where: and(
+                  eq(syncRuns.tenantId, tenantId),
+                  inArray(syncRuns.status, ["success", "partial"]),
+                  gte(
+                    syncRuns.startedAt,
+                    new Date(now.getTime() - USAGE_REPORT_LOOKBACK_MS),
+                  ),
+                  sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "usageReports" && @.status == "ok" && @.count > 0)')`,
                 ),
-                sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "usageReports" && @.status == "ok" && @.count > 0)')`,
-              ),
-              columns: { id: true },
-            }),
+                columns: { id: true },
+              }),
+            ),
           );
         if (usageReportUnavailable) {
           previousActivity = new Map(
@@ -897,10 +920,12 @@ export const runSync = async (
         !appUsage?.hasHeader ||
         !mailbox?.hasHeader
       ) {
-        const storedProfiles = await db.query.tenantUsers.findMany({
-          where: eq(tenantUsers.tenantId, tenantId),
-          columns: { graphId: true, usageProfile: true },
-        });
+        const storedProfiles = await withTenant(db, tenantId, (session) =>
+          session.query.tenantUsers.findMany({
+            where: eq(tenantUsers.tenantId, tenantId),
+            columns: { graphId: true, usageProfile: true },
+          }),
+        );
         previousUsageProfiles = new Map(
           storedProfiles.map((u) => [u.graphId, u.usageProfile]),
         );
@@ -910,9 +935,11 @@ export const runSync = async (
     // --- Adobe: entitlements for offboarding-leak detection ----------------
     let adobeRows: AdobeUser[] = [];
     let adobeActive = false;
-    const adobeConn = await db.query.adobeConnections.findFirst({
-      where: eq(adobeConnections.tenantId, tenantId),
-    });
+    const adobeConn = await withTenant(db, tenantId, (session) =>
+      session.query.adobeConnections.findFirst({
+        where: eq(adobeConnections.tenantId, tenantId),
+      }),
+    );
     readWith.adobe = adobeToken(adobeConn);
     if (tenant.isDemo || adobeConn) {
       adobeActive = true;
@@ -939,15 +966,17 @@ export const runSync = async (
           durationMs: since(started),
         });
         if (adobeConn) {
-          await db
-            .update(adobeConnections)
-            .set({ lastSyncAt: now, lastSyncStatus: "ok" })
-            .where(
-              and(
-                eq(adobeConnections.tenantId, tenantId),
-                eq(adobeConnections.generation, adobeConn.generation),
+          await withTenant(db, tenantId, (session) =>
+            session
+              .update(adobeConnections)
+              .set({ lastSyncAt: now, lastSyncStatus: "ok" })
+              .where(
+                and(
+                  eq(adobeConnections.tenantId, tenantId),
+                  eq(adobeConnections.generation, adobeConn.generation),
+                ),
               ),
-            );
+          );
         }
       } catch (err) {
         // adobeActive=false skips persistence/pruning; the stored snapshot is
@@ -961,24 +990,28 @@ export const runSync = async (
           message: errText(err, { warning: { tenantId, step: "adobeUsers" } }),
           durationMs: since(started),
         });
-        const stored = await db.query.adobeUsers.findMany({
-          where: eq(adobeUsersTable.tenantId, tenantId),
-        });
+        const stored = await withTenant(db, tenantId, (session) =>
+          session.query.adobeUsers.findMany({
+            where: eq(adobeUsersTable.tenantId, tenantId),
+          }),
+        );
         adobeRows = stored.map((r) => ({
           email: r.email,
           status: r.status,
           products: r.products,
         }));
         if (adobeConn) {
-          await db
-            .update(adobeConnections)
-            .set({ lastSyncAt: now, lastSyncStatus: "failed" })
-            .where(
-              and(
-                eq(adobeConnections.tenantId, tenantId),
-                eq(adobeConnections.generation, adobeConn.generation),
+          await withTenant(db, tenantId, (session) =>
+            session
+              .update(adobeConnections)
+              .set({ lastSyncAt: now, lastSyncStatus: "failed" })
+              .where(
+                and(
+                  eq(adobeConnections.tenantId, tenantId),
+                  eq(adobeConnections.generation, adobeConn.generation),
+                ),
               ),
-            );
+          );
         }
       }
     }
@@ -991,9 +1024,11 @@ export const runSync = async (
     const saasPersist = new Set<SaasProvider>();
     const saasConns = tenant.isDemo
       ? []
-      : await db.query.saasConnections.findMany({
-          where: eq(saasConnections.tenantId, tenantId),
-        });
+      : await withTenant(db, tenantId, (session) =>
+          session.query.saasConnections.findMany({
+            where: eq(saasConnections.tenantId, tenantId),
+          }),
+        );
     const activeSaas: SaasProvider[] = tenant.isDemo
       ? [...SAAS_PROVIDERS]
       : saasConns.map((c) => c.provider);
@@ -1029,12 +1064,14 @@ export const runSync = async (
           }),
           durationMs: since(started),
         });
-        const stored = await db.query.saasSeats.findMany({
-          where: and(
-            eq(saasSeatsTable.tenantId, tenantId),
-            eq(saasSeatsTable.provider, provider),
-          ),
-        });
+        const stored = await withTenant(db, tenantId, (session) =>
+          session.query.saasSeats.findMany({
+            where: and(
+              eq(saasSeatsTable.tenantId, tenantId),
+              eq(saasSeatsTable.provider, provider),
+            ),
+          }),
+        );
         saasRows.set(
           provider,
           stored.map((r) => ({
@@ -1060,16 +1097,18 @@ export const runSync = async (
 
       if (conn) {
         try {
-          await db
-            .update(saasConnections)
-            .set({ lastSyncAt: now, lastSyncStatus: live ? "ok" : "failed" })
-            .where(
-              and(
-                eq(saasConnections.tenantId, tenantId),
-                eq(saasConnections.provider, provider),
-                eq(saasConnections.generation, conn.generation),
+          await withTenant(db, tenantId, (session) =>
+            session
+              .update(saasConnections)
+              .set({ lastSyncAt: now, lastSyncStatus: live ? "ok" : "failed" })
+              .where(
+                and(
+                  eq(saasConnections.tenantId, tenantId),
+                  eq(saasConnections.provider, provider),
+                  eq(saasConnections.generation, conn.generation),
+                ),
               ),
-            );
+          );
         } catch (err) {
           console.warn(
             "[sync] connector status write failed",
@@ -1099,12 +1138,14 @@ export const runSync = async (
       for (const provider of IMPORT_PROVIDERS) {
         if (saasRows.has(provider)) continue;
         const started = Date.now();
-        const stored = await db.query.saasSeats.findMany({
-          where: and(
-            eq(saasSeatsTable.tenantId, tenantId),
-            eq(saasSeatsTable.provider, provider),
-          ),
-        });
+        const stored = await withTenant(db, tenantId, (session) =>
+          session.query.saasSeats.findMany({
+            where: and(
+              eq(saasSeatsTable.tenantId, tenantId),
+              eq(saasSeatsTable.provider, provider),
+            ),
+          }),
+        );
         if (stored.length === 0) continue;
         saasRows.set(
           provider,
@@ -1164,17 +1205,19 @@ export const runSync = async (
       reportUnavailable: usageReportUnavailable,
     });
 
-    const previousSkus = await db.query.tenantSkus.findMany({
-      where: eq(tenantSkus.tenantId, tenantId),
-      columns: {
-        skuId: true,
-        skuPartNumber: true,
-        prepaidEnabled: true,
-        consumedUnits: true,
-        trialUnits: true,
-        nextLifecycleAt: true,
-      },
-    });
+    const previousSkus = await withTenant(db, tenantId, (session) =>
+      session.query.tenantSkus.findMany({
+        where: eq(tenantSkus.tenantId, tenantId),
+        columns: {
+          skuId: true,
+          skuPartNumber: true,
+          prepaidEnabled: true,
+          consumedUnits: true,
+          trialUnits: true,
+          nextLifecycleAt: true,
+        },
+      }),
+    );
 
     // A failed subscriptions read keeps the trial seats and renewal dates of
     // the last successful one.
@@ -1599,9 +1642,11 @@ export const runSync = async (
     const directory =
       graphUsers.length > 0
         ? joined.users
-        : await db.query.tenantUsers.findMany({
-            where: eq(tenantUsers.tenantId, tenantId),
-          });
+        : await withTenant(db, tenantId, (session) =>
+            session.query.tenantUsers.findMany({
+              where: eq(tenantUsers.tenantId, tenantId),
+            }),
+          );
     const entraIdentities = directoryIdentitiesOf(directory);
     const seatExcluded = connectorSeatExclusion(
       tenant.findingExclusions,
@@ -1767,24 +1812,28 @@ export const runSync = async (
       ? "partial"
       : "success";
     await log.settled();
-    await db
-      .update(syncRuns)
-      .set({ status, steps, finishedAt: new Date() })
-      .where(eq(syncRuns.id, runId));
+    await withTenant(db, tenantId, (session) =>
+      session
+        .update(syncRuns)
+        .set({ status, steps, finishedAt: new Date() })
+        .where(eq(syncRuns.id, runId)),
+    );
     // The Microsoft connection authenticated and pulled data: clear any prior
     // credential error and stamp the verification time (no-op for tenants
     // without an msConnections row).
     // Only the connection this run read: a replacement keeps its own state.
     if (client && !tenant.isDemo && msConnAtRead) {
-      await db
-        .update(msConnections)
-        .set({ lastVerifiedAt: new Date(), lastVerifyError: null })
-        .where(
-          and(
-            eq(msConnections.tenantId, tenantId),
-            eq(msConnections.generation, msConnAtRead.generation),
+      await withTenant(db, tenantId, (session) =>
+        session
+          .update(msConnections)
+          .set({ lastVerifiedAt: new Date(), lastVerifyError: null })
+          .where(
+            and(
+              eq(msConnections.tenantId, tenantId),
+              eq(msConnections.generation, msConnAtRead.generation),
+            ),
           ),
-        );
+      );
     }
     // A new workspace's first successful sync starts its reverse trial. Best
     // effort: a trial problem never fails the sync.
@@ -1807,10 +1856,12 @@ export const runSync = async (
         message: err.message,
       });
       await log.settled();
-      await db
-        .update(syncRuns)
-        .set({ status: "partial", steps, finishedAt: new Date() })
-        .where(eq(syncRuns.id, runId));
+      await withTenant(db, tenantId, (session) =>
+        session
+          .update(syncRuns)
+          .set({ status: "partial", steps, finishedAt: new Date() })
+          .where(eq(syncRuns.id, runId)),
+      );
       return { runId, status: "partial", steps };
     }
     const message = errText(err, { log: false });
@@ -1823,44 +1874,50 @@ export const runSync = async (
     let newlyMissing = false;
     if (managedConsentMissing) {
       if (failedConnection.lastVerifyError !== CONSENT_MISSING_VERIFY_ERROR) {
-        const updated = await db
-          .update(msConnections)
-          .set({ lastVerifyError: CONSENT_MISSING_VERIFY_ERROR })
-          .where(
-            and(
-              eq(msConnections.tenantId, tenantId),
-              eq(msConnections.generation, failedConnection.generation),
-              eq(msConnections.mode, "managed"),
-              sql`${msConnections.lastVerifyError} is distinct from ${CONSENT_MISSING_VERIFY_ERROR}`,
-            ),
-          )
-          .returning({ tenantId: msConnections.tenantId });
+        const updated = await withTenant(db, tenantId, (session) =>
+          session
+            .update(msConnections)
+            .set({ lastVerifyError: CONSENT_MISSING_VERIFY_ERROR })
+            .where(
+              and(
+                eq(msConnections.tenantId, tenantId),
+                eq(msConnections.generation, failedConnection.generation),
+                eq(msConnections.mode, "managed"),
+                sql`${msConnections.lastVerifyError} is distinct from ${CONSENT_MISSING_VERIFY_ERROR}`,
+              ),
+            )
+            .returning({ tenantId: msConnections.tenantId }),
+        );
         newlyMissing = updated.length > 0;
       }
     } else if (!tenant.isDemo && msConnAtRead && authError) {
-      await db
-        .update(msConnections)
-        .set({
-          lastVerifyError:
-            "Microsoft rejected the stored credential (it may be expired or revoked). Re-enter it on the Microsoft connector page.",
-        })
-        .where(
-          and(
-            eq(msConnections.tenantId, tenantId),
-            eq(msConnections.generation, msConnAtRead.generation),
+      await withTenant(db, tenantId, (session) =>
+        session
+          .update(msConnections)
+          .set({
+            lastVerifyError:
+              "Microsoft rejected the stored credential (it may be expired or revoked). Re-enter it on the Microsoft connector page.",
+          })
+          .where(
+            and(
+              eq(msConnections.tenantId, tenantId),
+              eq(msConnections.generation, msConnAtRead.generation),
+            ),
           ),
-        );
+      );
     }
     await log.settled();
-    await db
-      .update(syncRuns)
-      .set({
-        status: "failed",
-        steps,
-        error: message,
-        finishedAt: new Date(),
-      })
-      .where(eq(syncRuns.id, runId));
+    await withTenant(db, tenantId, (session) =>
+      session
+        .update(syncRuns)
+        .set({
+          status: "failed",
+          steps,
+          error: message,
+          finishedAt: new Date(),
+        })
+        .where(eq(syncRuns.id, runId)),
+    );
     if (newlyMissing) {
       void notifyOps(
         `Admin consent is missing for workspace ${tenantId}. Nightly sync is paused until consent is granted again, with a weekly re-check.`,

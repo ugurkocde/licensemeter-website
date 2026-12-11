@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { reclaimActions } from "~/server/db/schema";
 import type { GraphSubscribedSku, GraphUser } from "~/server/graph/types";
 
@@ -23,26 +24,28 @@ export async function reclaimedSince(
   tenantId: string,
   since: Date,
 ): Promise<ReclaimChange[]> {
-  const rows = await db
-    .select({
-      graphUserId: reclaimActions.graphUserId,
-      status: reclaimActions.status,
-      removed: reclaimActions.removed,
-      executedAt: reclaimActions.executedAt,
-      undoneAt: reclaimActions.undoneAt,
-    })
-    .from(reclaimActions)
-    .where(
-      and(
-        eq(reclaimActions.tenantId, tenantId),
-        // A restore still in flight has not changed anything yet.
-        inArray(reclaimActions.status, ["removed", "restoring", "restored"]),
-        or(
-          gte(reclaimActions.executedAt, since),
-          gte(reclaimActions.undoneAt, since),
+  const rows = await withTenant(db, tenantId, (session) =>
+    session
+      .select({
+        graphUserId: reclaimActions.graphUserId,
+        status: reclaimActions.status,
+        removed: reclaimActions.removed,
+        executedAt: reclaimActions.executedAt,
+        undoneAt: reclaimActions.undoneAt,
+      })
+      .from(reclaimActions)
+      .where(
+        and(
+          eq(reclaimActions.tenantId, tenantId),
+          // A restore still in flight has not changed anything yet.
+          inArray(reclaimActions.status, ["removed", "restoring", "restored"]),
+          or(
+            gte(reclaimActions.executedAt, since),
+            gte(reclaimActions.undoneAt, since),
+          ),
         ),
       ),
-    );
+  );
   const changes: ReclaimChange[] = [];
   for (const r of rows) {
     const licenses = r.removed ?? [];

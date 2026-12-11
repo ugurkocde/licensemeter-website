@@ -29,6 +29,7 @@ import {
 } from "~/server/consentState";
 import { withSourceLock } from "~/server/connectorPurge";
 import { db } from "~/server/db";
+import { withSystemScope, withTenant } from "~/server/db/tenant";
 import { isUniqueViolation } from "~/server/db/errors";
 import {
   consentStates,
@@ -162,12 +163,14 @@ export const GET = async (req: NextRequest) => {
     }
     // Only an explicit decline from the initiating browser suppresses a stall.
     if (declined && isInitiator) {
-      await db
-        .update(consentStates)
-        .set({ usedAt: new Date() })
-        .where(
-          and(eq(consentStates.state, state), isNull(consentStates.usedAt)),
-        );
+      await withTenant(db, stateRow.tenantId, (session) =>
+        session
+          .update(consentStates)
+          .set({ usedAt: new Date() })
+          .where(
+            and(eq(consentStates.state, state), isNull(consentStates.usedAt)),
+          ),
+      );
     }
     return reject(declined ? "consent_declined" : "consent_incomplete");
   }
@@ -241,11 +244,13 @@ export const GET = async (req: NextRequest) => {
 
   if (!handoff) {
     // Keep the self flow's existing single-use and workspace membership checks.
-    const consumed = await db
-      .update(consentStates)
-      .set({ usedAt: new Date() })
-      .where(consumeConditions())
-      .returning({ state: consentStates.state });
+    const consumed = await withTenant(db, tenantId, (session) =>
+      session
+        .update(consentStates)
+        .set({ usedAt: new Date() })
+        .where(consumeConditions())
+        .returning({ state: consentStates.state }),
+    );
     if (!consumed.length) return fail("invalid_state");
     const ctx = await apiAccess("admin");
     if (!ctx)
@@ -286,24 +291,30 @@ export const GET = async (req: NextRequest) => {
   // Stamped on the consumed handoff row; the completion marker expiry is
   // derived from it.
   const handoffUsedAt = new Date();
+  // The directory binding is unique across workspaces. Check its current
+  // owner in system scope, then rely on the unique index for concurrent binds.
+  const owner = await withSystemScope(() =>
+    db.query.tenants.findFirst({
+      where: eq(sql`lower(${tenants.tid})`, grantedTid),
+    }),
+  );
   try {
-    await withSourceLock(tenantId, async (tx) => {
+    const rejection = await withSourceLock(tenantId, async (tx) => {
       const [target] = await tx
         .select({ tid: tenants.tid, isDemo: tenants.isDemo })
         .from(tenants)
         .where(eq(tenants.id, tenantId))
         .for("no key update");
-      if (!target || (handoff && target.isDemo)) return reject("not_allowed");
+      if (!target || (handoff && target.isDemo))
+        return () => reject("not_allowed");
 
-      const owner = await tx.query.tenants.findFirst({
-        where: eq(sql`lower(${tenants.tid})`, grantedTid),
-      });
       if (owner && owner.id !== tenantId) {
-        return reject(
-          "tenant_taken",
-          "granted tenant belongs to another workspace",
-          handoff ? undefined : `granted ${grantedTid}, owner ${owner.id}`,
-        );
+        return () =>
+          reject(
+            "tenant_taken",
+            "granted tenant belongs to another workspace",
+            handoff ? undefined : `granted ${grantedTid}, owner ${owner.id}`,
+          );
       }
       if (handoff) {
         const [requester] = await tx
@@ -312,28 +323,27 @@ export const GET = async (req: NextRequest) => {
           .where(handoffRequesterAdmin(tenantId, stateRow.oid!))
           .for("share");
         if (!requester)
-          return reject(
-            "not_allowed",
-            "requester is no longer a workspace admin",
-          );
+          return () =>
+            reject("not_allowed", "requester is no longer a workspace admin");
         const conn = await tx.query.msConnections.findFirst({
           where: eq(msConnections.tenantId, tenantId),
         });
         // Holding the workspace lock keeps even a distinct valid callback
         // from replacing a binding. A failed write rolls back consumption.
-        if (target.tid || conn) return reject("already_connected");
+        if (target.tid || conn) return () => reject("already_connected");
         const consumed = await tx
           .update(consentStates)
           .set({ usedAt: handoffUsedAt })
           .where(and(consumeConditions(), eq(consentStates.kind, "handoff")))
           .returning({ state: consentStates.state });
-        if (!consumed.length) return fail("invalid_state");
+        if (!consumed.length) return () => fail("invalid_state");
       } else if (target.tid && target.tid.toLowerCase() !== grantedTid) {
-        return reject(
-          "already_connected",
-          "workspace is bound to a different tenant",
-          `bound ${target.tid}, granted ${grantedTid}`,
-        );
+        return () =>
+          reject(
+            "already_connected",
+            "workspace is bound to a different tenant",
+            `bound ${target.tid}, granted ${grantedTid}`,
+          );
       }
 
       await tx
@@ -350,6 +360,7 @@ export const GET = async (req: NextRequest) => {
           set: { ...managedConnection, generation: sql`gen_random_uuid()` },
         });
     });
+    if (rejection) return rejection();
   } catch (err) {
     // A different workspace can bind the granted tenant during this transaction.
     if (isUniqueViolation(err)) return reject("tenant_taken");

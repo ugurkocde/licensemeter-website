@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, type TenantRow } from "~/server/db/schema";
 import { emailEnabled } from "~/server/email";
 import { deliverOnce } from "~/server/emailDelivery";
@@ -74,16 +75,18 @@ export const sendCurrentFindings = async (
     return { ...EMPTY, reason: "email-off" };
   }
 
-  const rows = await db.query.findings.findMany({
-    where: and(
-      eq(findings.tenantId, tenant.id),
-      // Unresolved, as everywhere else in the app: an acknowledged leak still
-      // bills every month.
-      inArray(findings.status, ["open", "acknowledged"]),
-      inArray(findings.rule, [...LEAK_RULES]),
-    ),
-    columns: { title: true, monthlyImpactCents: true },
-  });
+  const rows = await withTenant(db, tenant.id, (session) =>
+    session.query.findings.findMany({
+      where: and(
+        eq(findings.tenantId, tenant.id),
+        // Unresolved, as everywhere else in the app: an acknowledged leak still
+        // bills every month.
+        inArray(findings.status, ["open", "acknowledged"]),
+        inArray(findings.rule, [...LEAK_RULES]),
+      ),
+      columns: { title: true, monthlyImpactCents: true },
+    }),
+  );
   if (rows.length === 0) return { ...EMPTY, reason: "no-findings" };
 
   const to = await currentFindingsRecipients(tenant.id);

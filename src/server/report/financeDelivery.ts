@@ -130,14 +130,18 @@ const reportForTenant = async (
   // the report itself reads: spend from every connector (Microsoft, Adobe,
   // SaaS seats) and the findings behind open waste.
   const [anySku, anyFinding, inventory] = await Promise.all([
-    db.query.tenantSkus.findFirst({
-      where: eq(tenantSkus.tenantId, tenant.id),
-      columns: { skuId: true },
-    }),
-    db.query.findings.findFirst({
-      where: eq(findings.tenantId, tenant.id),
-      columns: { id: true },
-    }),
+    withTenant(db, tenant.id, (session) =>
+      session.query.tenantSkus.findFirst({
+        where: eq(tenantSkus.tenantId, tenant.id),
+        columns: { skuId: true },
+      }),
+    ),
+    withTenant(db, tenant.id, (session) =>
+      session.query.findings.findFirst({
+        where: eq(findings.tenantId, tenant.id),
+        columns: { id: true },
+      }),
+    ),
     loadLicenseSpend(tenant.id),
   ]);
   if (!anySku && !anyFinding && inventory.spend.totalCents <= 0) return;
@@ -208,6 +212,7 @@ export const runExecReportJob = async (
   const periodKey = reportMonthKey(now);
   // Only workspaces with at least one confirmed, subscribed finance
   // recipient; the demo workspace never emails anyone outside it.
+  // System scope: discover workspaces with verified finance recipients.
   const candidates = await db
     .select()
     .from(tenants)

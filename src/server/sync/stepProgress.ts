@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { syncRuns } from "~/server/db/schema";
 import type { SyncStep } from "~/server/types";
 
@@ -88,10 +89,13 @@ export const createStepLog = (
  * makes a late write a no-op once the run has its final status and steps.
  */
 export const persistRunSteps = (
+  tenantId: string,
   runId: string,
   steps: SyncStep[],
 ): Promise<unknown> =>
-  db
-    .update(syncRuns)
-    .set({ steps })
-    .where(and(eq(syncRuns.id, runId), eq(syncRuns.status, "running")));
+  withTenant(db, tenantId, (session) =>
+    session
+      .update(syncRuns)
+      .set({ steps })
+      .where(and(eq(syncRuns.id, runId), eq(syncRuns.status, "running"))),
+  );

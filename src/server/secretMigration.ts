@@ -22,6 +22,7 @@ export const migrateLegacySecrets = async (): Promise<
   if (!env.DATA_ENCRYPTION_KEY || env.DATA_ENCRYPTION_KEY === env.AUTH_SECRET)
     return { skipped: "noDistinctKey" };
   if (!legacyKeyAllowed()) return { skipped: "legacyKeyNotAllowed" };
+  // System scope: the rotation locks and verifies secrets across workspaces in one transaction.
   return reencryptSecrets(
     db,
     {

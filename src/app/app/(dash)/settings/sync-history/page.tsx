@@ -7,6 +7,7 @@ import { fmtDateTime } from "~/lib/format";
 import { SyncStepList } from "~/components/workspace/SyncStepList";
 import { requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { syncRuns } from "~/server/db/schema";
 
 export const metadata: Metadata = {
@@ -33,11 +34,13 @@ export default async function SyncHistoryPage({
   const ctx = await requireAccess("viewer");
   const sp = await searchParams;
 
-  const total = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(syncRuns)
-    .where(eq(syncRuns.tenantId, ctx.tenant.id))
-    .then((r) => r[0]?.n ?? 0);
+  const total = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .select({ n: sql<number>`count(*)::int` })
+      .from(syncRuns)
+      .where(eq(syncRuns.tenantId, ctx.tenant.id))
+      .then((r) => r[0]?.n ?? 0),
+  );
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageRaw = typeof sp.page === "string" ? parseInt(sp.page, 10) : 1;
@@ -46,12 +49,14 @@ export default async function SyncHistoryPage({
     totalPages,
   );
 
-  const runs = await db.query.syncRuns.findMany({
-    where: eq(syncRuns.tenantId, ctx.tenant.id),
-    orderBy: desc(syncRuns.startedAt),
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
-  });
+  const runs = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.syncRuns.findMany({
+      where: eq(syncRuns.tenantId, ctx.tenant.id),
+      orderBy: desc(syncRuns.startedAt),
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    }),
+  );
 
   const pageHref = (n: number) =>
     `/app/settings/sync-history${n > 1 ? `?page=${n}` : ""}`;

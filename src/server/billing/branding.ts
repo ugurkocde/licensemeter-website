@@ -4,6 +4,7 @@ import { z } from "zod";
 import { workspaceLabel } from "~/lib/format";
 import type { AccessContext } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { mspAccounts, tenants, type TenantRow } from "~/server/db/schema";
 import { hasFeature, type Entitlement } from "~/server/entitlement";
 import {
@@ -132,7 +133,7 @@ const toBranding = (row: BrandColumns): ReportBranding | null =>
 /** The brand columns a workspace itself carries, whichever table stores them. */
 type BrandingTenant = Pick<
   TenantRow,
-  "mspAccountId" | "brandName" | "brandColor" | "brandLogo"
+  "id" | "mspAccountId" | "brandName" | "brandColor" | "brandLogo"
 >;
 
 /**
@@ -151,11 +152,13 @@ export async function getBranding(
   if (!hasFeature(entitlement, "whiteLabel")) return null;
   const accountId = tenant.mspAccountId;
   if (!accountId) return toBranding(tenant);
-  const [row] = await db
-    .select(brandColumns)
-    .from(mspAccounts)
-    .where(and(eq(mspAccounts.id, accountId), hasMarks))
-    .limit(1);
+  const [row] = await withTenant(db, tenant.id, (session) =>
+    session
+      .select(brandColumns)
+      .from(mspAccounts)
+      .where(and(eq(mspAccounts.id, accountId), hasMarks))
+      .limit(1),
+  );
   return row ? toBranding(row) : null;
 }
 
@@ -212,21 +215,25 @@ const writeBranding = async (
         message: "Only a workspace owner or admin can change its branding.",
       };
     }
-    const updated = await db
-      .update(tenants)
-      .set(values)
-      .where(eq(tenants.id, ctx.tenant.id))
-      .returning({ id: tenants.id });
+    const updated = await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .update(tenants)
+        .set(values)
+        .where(eq(tenants.id, ctx.tenant.id))
+        .returning({ id: tenants.id }),
+    );
     return updated.length > 0
       ? { ok: true }
       : { ok: false, reason: "notOwner" };
   }
 
-  const updated = await db
-    .update(mspAccounts)
-    .set(values)
-    .where(and(eq(mspAccounts.id, accountId), ownedByCaller(ctx)))
-    .returning({ id: mspAccounts.id });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(mspAccounts)
+      .set(values)
+      .where(and(eq(mspAccounts.id, accountId), ownedByCaller(ctx)))
+      .returning({ id: mspAccounts.id }),
+  );
   return updated.length > 0 ? { ok: true } : { ok: false, reason: "notOwner" };
 };
 
@@ -313,11 +320,13 @@ export async function getBrandingSettings(
     };
   }
 
-  const [account] = await db
-    .select()
-    .from(mspAccounts)
-    .where(eq(mspAccounts.id, accountId))
-    .limit(1);
+  const [account] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .select()
+      .from(mspAccounts)
+      .where(eq(mspAccounts.id, accountId))
+      .limit(1),
+  );
   if (!account) {
     // Attached to an account that no longer exists: nothing is branded.
     return {
@@ -331,6 +340,7 @@ export async function getBrandingSettings(
   }
 
   const isOwner = isAccountOwner(ctx, account);
+  // System scope: the account owner manages branding across attached workspaces.
   const attached = isOwner
     ? await db
         .select({ tenant: tenants })

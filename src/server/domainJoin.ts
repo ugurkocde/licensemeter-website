@@ -18,6 +18,7 @@ import {
   isConsumerEmailDomain,
 } from "~/lib/domainJoin";
 import type { Db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
   joinRequests,
@@ -58,6 +59,7 @@ export type JoinRequestRow = typeof joinRequests.$inferSelect;
  * including 'off'. Workspaces provisioned later for people from the same
  * domain are created without a domain, so they can never take over this role.
  */
+// System scope: sign-in directory discovery precedes workspace membership.
 export const findDomainWorkspace = async (
   db: Db,
   domain: string,
@@ -214,6 +216,7 @@ export type DomainJoinResult = {
  * before a NEW request would be filed; returning false drops it silently (rate
  * limiting lives with the caller).
  */
+// System scope: domain join provisions membership for a user without workspace access.
 export const applyDomainJoin = async (
   db: Db,
   who: SignInIdentity,
@@ -322,6 +325,7 @@ export const applyDomainJoin = async (
  * lock on the object id serialises them, and the re-check inside the lock makes
  * the second one a no-op, so exactly one workspace is created.
  */
+// System scope: create the workspace and its first membership together.
 export const createOwnedWorkspace = async (
   db: Db,
   who: SignInIdentity,
@@ -479,20 +483,22 @@ export const approveJoinRequestRow = async (
   args: { tenantId: string; requestId: string; decidedByMembershipId: string },
 ): Promise<ApprovalResult> => {
   try {
-    return await db.transaction(async (tx) => {
-      const result = await decide(tx, args, "approved");
-      if (result.status === "done" && result.changed) {
-        const { email, oid, name } = result.request;
-        if (!oid) throw new IdentityMissingError();
-        const linked = await linkViewerMembership(tx, args.tenantId, {
-          email,
-          oid,
-          name,
-        });
-        if (!linked) throw new AddressTakenError();
-      }
-      return result;
-    });
+    return await withTenant(db, args.tenantId, (session) =>
+      session.transaction(async (tx) => {
+        const result = await decide(tx, args, "approved");
+        if (result.status === "done" && result.changed) {
+          const { email, oid, name } = result.request;
+          if (!oid) throw new IdentityMissingError();
+          const linked = await linkViewerMembership(tx, args.tenantId, {
+            email,
+            oid,
+            name,
+          });
+          if (!linked) throw new AddressTakenError();
+        }
+        return result;
+      }),
+    );
   } catch (err) {
     if (err instanceof IdentityMissingError)
       return { status: "identity_missing" };
@@ -505,25 +511,30 @@ export const declineJoinRequestRow = (
   db: Db,
   args: { tenantId: string; requestId: string; decidedByMembershipId: string },
 ): Promise<DecisionResult> =>
-  db.transaction((tx) => decide(tx, args, "declined"));
+  withTenant(db, args.tenantId, (session) =>
+    session.transaction((tx) => decide(tx, args, "declined")),
+  );
 
 /** Pending requests for the Members card, oldest first. */
 export const pendingJoinRequests = (
   db: Db,
   tenantId: string,
 ): Promise<JoinRequestRow[]> =>
-  db
-    .select()
-    .from(joinRequests)
-    .where(
-      and(
-        eq(joinRequests.tenantId, tenantId),
-        eq(joinRequests.status, "pending"),
-      ),
-    )
-    .orderBy(asc(joinRequests.createdAt));
+  withTenant(db, tenantId, (session) =>
+    session
+      .select()
+      .from(joinRequests)
+      .where(
+        and(
+          eq(joinRequests.tenantId, tenantId),
+          eq(joinRequests.status, "pending"),
+        ),
+      )
+      .orderBy(asc(joinRequests.createdAt)),
+  );
 
 /** Workspaces this person is still waiting on, for the dashboard notice. */
+// System scope: a user’s requests and notices span workspaces.
 export const pendingJoinRequestsOf = (
   db: Db,
   oid: string,
@@ -706,14 +717,16 @@ export const acknowledgeAccessDecision = async (
 
 /** Call only after checking owner/admin access to the active workspace. */
 export const pendingJoinRequestCount = async (db: Db, tenantId: string) => {
-  const [row] = await db
-    .select({ total: count() })
-    .from(joinRequests)
-    .where(
-      and(
-        eq(joinRequests.tenantId, tenantId),
-        eq(joinRequests.status, "pending"),
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ total: count() })
+      .from(joinRequests)
+      .where(
+        and(
+          eq(joinRequests.tenantId, tenantId),
+          eq(joinRequests.status, "pending"),
+        ),
       ),
-    );
+  );
   return row?.total ?? 0;
 };

@@ -7,6 +7,7 @@ import { siteUrl } from "~/env";
 import { workspaceLabel } from "~/lib/format";
 import { SUPPORT_EMAIL } from "~/lib/support";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
   notificationAddresses,
@@ -51,9 +52,11 @@ const hashToken = (token: string): string =>
 export const loadSharedAddress = async (
   tenantId: string,
 ): Promise<NotificationAddressRow | null> =>
-  (await db.query.notificationAddresses.findFirst({
-    where: eq(notificationAddresses.tenantId, tenantId),
-  })) ?? null;
+  (await withTenant(db, tenantId, (session) =>
+    session.query.notificationAddresses.findFirst({
+      where: eq(notificationAddresses.tenantId, tenantId),
+    }),
+  )) ?? null;
 
 /**
  * The verified shared address when it takes this job's email, otherwise null.
@@ -94,18 +97,22 @@ export const requestVerification = async (
     tokenExpiresAt: new Date(Date.now() + TOKEN_TTL_MS),
     updatedAt: new Date(),
   };
-  await db
-    .insert(notificationAddresses)
-    .values({ tenantId, ...pending })
-    .onConflictDoUpdate({
-      target: notificationAddresses.tenantId,
-      set: pending,
-    });
+  await withTenant(db, tenantId, (session) =>
+    session
+      .insert(notificationAddresses)
+      .values({ tenantId, ...pending })
+      .onConflictDoUpdate({
+        target: notificationAddresses.tenantId,
+        set: pending,
+      }),
+  );
 
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, tenantId),
-    columns: { name: true, tid: true },
-  });
+  const tenant = await withTenant(db, tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, tenantId),
+      columns: { name: true, tid: true },
+    }),
+  );
   const tenantName = tenant ? workspaceLabel(tenant) : "your workspace";
   try {
     const sent = await sendEmail({
@@ -123,20 +130,22 @@ export const requestVerification = async (
     return true;
   } catch (err) {
     console.error("[notification-address] verification email failed", err);
-    await db
-      .update(notificationAddresses)
-      .set({
-        pendingEmail: null,
-        tokenHash: null,
-        tokenExpiresAt: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(notificationAddresses.tenantId, tenantId),
-          eq(notificationAddresses.tokenHash, tokenHash),
+    await withTenant(db, tenantId, (session) =>
+      session
+        .update(notificationAddresses)
+        .set({
+          pendingEmail: null,
+          tokenHash: null,
+          tokenExpiresAt: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(notificationAddresses.tenantId, tenantId),
+            eq(notificationAddresses.tokenHash, tokenHash),
+          ),
         ),
-      );
+    );
     return false;
   }
 };
@@ -153,7 +162,7 @@ export const confirmAddress = async (
   if (!verificationInput.safeParse({ workspace: tenantId, token }).success) {
     return false;
   }
-  return db.transaction(async (tx) => {
+  return withTenant(db, tenantId, async (tx) => {
     const [pending] = await tx
       .select()
       .from(notificationAddresses)
@@ -196,24 +205,28 @@ export const setSharedJob = async (
   job: SharedEmailJob,
   enabled: boolean,
 ): Promise<void> => {
-  await db
-    .update(notificationAddresses)
-    .set({
-      ...(job === "digest"
-        ? { digest: enabled }
-        : job === "report"
-          ? { report: enabled }
-          : job === "renewal"
-            ? { renewalAlerts: enabled }
-            : { leakAlerts: enabled }),
-      updatedAt: new Date(),
-    })
-    .where(eq(notificationAddresses.tenantId, tenantId));
+  await withTenant(db, tenantId, (session) =>
+    session
+      .update(notificationAddresses)
+      .set({
+        ...(job === "digest"
+          ? { digest: enabled }
+          : job === "report"
+            ? { report: enabled }
+            : job === "renewal"
+              ? { renewalAlerts: enabled }
+              : { leakAlerts: enabled }),
+        updatedAt: new Date(),
+      })
+      .where(eq(notificationAddresses.tenantId, tenantId)),
+  );
 };
 
 /** Drop the address and any pending request; the link dies with the row. */
 export const removeSharedAddress = async (tenantId: string): Promise<void> => {
-  await db
-    .delete(notificationAddresses)
-    .where(eq(notificationAddresses.tenantId, tenantId));
+  await withTenant(db, tenantId, (session) =>
+    session
+      .delete(notificationAddresses)
+      .where(eq(notificationAddresses.tenantId, tenantId)),
+  );
 };

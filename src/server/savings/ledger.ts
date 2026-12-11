@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { db } from "~/server/db";
+import { db, type Db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, savingsLedger, tenants } from "~/server/db/schema";
 import type { ResolutionReason } from "~/server/types";
 
@@ -52,12 +53,7 @@ export const RESOLUTION_LABELS: Record<
   no_seat_released: "No seat released",
 };
 
-function noLongerFlagged(
-  tx: Transaction,
-  tenantId: string,
-  since: Date,
-  now: Date,
-) {
+function noLongerFlagged(tx: Db, tenantId: string, since: Date, now: Date) {
   const reclamation = sql`${findings.resolutionReason} in ('license_removed', 'seats_reduced', 'license_right_sized')`;
   // Match this resolution event. Historical credits from earlier resolutions
   // or from a purchase cut while the finding stayed open do not qualify.
@@ -102,7 +98,9 @@ export async function loadRecentSavings(
 ) {
   const now = cutoff ?? new Date();
   const since = new Date(now.getTime() - days * DAY_MS);
-  const [[active], resolved] = await db.transaction(
+  const [[active], resolved] = await withTenant(
+    db,
+    tenantId,
     async (tx) =>
       [
         await tx
@@ -193,7 +191,9 @@ export async function loadSavingsTotals(
   now = new Date(),
 ): Promise<{ runRate: number; cumulative: number }> {
   const { scope, columns } = ledgerTotals(tenantId, currency, now);
-  const [totals] = await db.select(columns).from(savingsLedger).where(scope);
+  const [totals] = await withTenant(db, tenantId, (session) =>
+    session.select(columns).from(savingsLedger).where(scope),
+  );
   return { runRate: totals?.runRate ?? 0, cumulative: totals?.cumulative ?? 0 };
 }
 
@@ -210,7 +210,9 @@ export async function loadSavingsLedger(
   );
   const since = monthStart(now, -23);
   const { scope, columns } = ledgerTotals(tenantId, currency, now);
-  const [entries, resolved, [totals]] = await db.transaction(
+  const [entries, resolved, [totals]] = await withTenant(
+    db,
+    tenantId,
     async (tx) =>
       [
         await tx.query.savingsLedger.findMany({

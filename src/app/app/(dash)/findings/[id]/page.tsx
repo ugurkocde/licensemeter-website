@@ -25,6 +25,7 @@ import { featureCopy } from "~/lib/featureCopy";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, memberships } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 
@@ -246,15 +247,17 @@ export default async function FindingDetailPage({
   const ctx = await requireAccess("viewer");
   const { id } = await params;
   if (!UUID_PATTERN.test(id)) notFound();
-  const [finding, members] = await Promise.all([
-    db.query.findings.findFirst({
-      where: and(eq(findings.id, id), eq(findings.tenantId, ctx.tenant.id)),
-    }),
-    db.query.memberships.findMany({
-      where: eq(memberships.tenantId, ctx.tenant.id),
-      columns: { id: true, name: true, email: true },
-    }),
-  ]);
+  const [finding, members] = await withTenant(db, ctx.tenant.id, (session) =>
+    Promise.all([
+      session.query.findings.findFirst({
+        where: and(eq(findings.id, id), eq(findings.tenantId, ctx.tenant.id)),
+      }),
+      session.query.memberships.findMany({
+        where: eq(memberships.tenantId, ctx.tenant.id),
+        columns: { id: true, name: true, email: true },
+      }),
+    ]),
+  );
   if (!finding) notFound();
   // Gate right_size details on Free before exposing any user name, title or evidence.
   if (

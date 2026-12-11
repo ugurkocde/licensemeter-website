@@ -4,6 +4,7 @@ import { and, eq, lt, or, sql } from "drizzle-orm";
 
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { emailBlocks, emailDeliveries } from "~/server/db/schema";
 import type { EmailJob } from "~/server/emailPeriods";
 
@@ -58,47 +59,51 @@ export const claimDelivery = async (
 ): Promise<ClaimResult> => {
   const recipient = normalize(key.recipient);
   const staleBefore = new Date(now.getTime() - STALE_CLAIM_MS);
-  const [won] = await db
-    .insert(emailDeliveries)
-    .values({
-      tenantId: key.tenantId,
-      job: key.job,
-      periodKey: key.periodKey,
-      recipient,
-      status: "claimed",
-      claimedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        emailDeliveries.tenantId,
-        emailDeliveries.job,
-        emailDeliveries.periodKey,
-        emailDeliveries.recipient,
-      ],
-      set: { status: "claimed", claimedAt: now, error: null },
-      setWhere: or(
-        and(
-          eq(emailDeliveries.status, "failed"),
-          lt(emailDeliveries.attempts, MAX_ATTEMPTS),
+  const [won] = await withTenant(db, key.tenantId, (session) =>
+    session
+      .insert(emailDeliveries)
+      .values({
+        tenantId: key.tenantId,
+        job: key.job,
+        periodKey: key.periodKey,
+        recipient,
+        status: "claimed",
+        claimedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [
+          emailDeliveries.tenantId,
+          emailDeliveries.job,
+          emailDeliveries.periodKey,
+          emailDeliveries.recipient,
+        ],
+        set: { status: "claimed", claimedAt: now, error: null },
+        setWhere: or(
+          and(
+            eq(emailDeliveries.status, "failed"),
+            lt(emailDeliveries.attempts, MAX_ATTEMPTS),
+          ),
+          and(
+            eq(emailDeliveries.status, "claimed"),
+            lt(emailDeliveries.claimedAt, staleBefore),
+          ),
         ),
-        and(
-          eq(emailDeliveries.status, "claimed"),
-          lt(emailDeliveries.claimedAt, staleBefore),
-        ),
-      ),
-    })
-    .returning({ id: emailDeliveries.id });
+      })
+      .returning({ id: emailDeliveries.id }),
+  );
   if (won) return { won: true, id: won.id };
 
-  const blocking = await db.query.emailDeliveries.findFirst({
-    where: and(
-      eq(emailDeliveries.tenantId, key.tenantId),
-      eq(emailDeliveries.job, key.job),
-      eq(emailDeliveries.periodKey, key.periodKey),
-      eq(emailDeliveries.recipient, recipient),
-    ),
-    columns: { status: true },
-  });
+  const blocking = await withTenant(db, key.tenantId, (session) =>
+    session.query.emailDeliveries.findFirst({
+      where: and(
+        eq(emailDeliveries.tenantId, key.tenantId),
+        eq(emailDeliveries.job, key.job),
+        eq(emailDeliveries.periodKey, key.periodKey),
+        eq(emailDeliveries.recipient, recipient),
+      ),
+      columns: { status: true },
+    }),
+  );
   // The row can only be missing if the tenant was deleted in between; report
   // it as held so the caller sends nothing.
   return { won: false, status: blocking?.status ?? "claimed" };
@@ -109,19 +114,22 @@ export const claimDelivery = async (
  * refer to later; a webhook that got here first has already stored it.
  */
 export const completeDelivery = async (
+  tenantId: string,
   id: string,
   providerId?: string,
   now: Date = new Date(),
 ): Promise<void> => {
-  await db
-    .update(emailDeliveries)
-    .set({
-      status: "sent",
-      sentAt: now,
-      error: null,
-      ...(providerId ? { providerId } : {}),
-    })
-    .where(eq(emailDeliveries.id, id));
+  await withTenant(db, tenantId, (session) =>
+    session
+      .update(emailDeliveries)
+      .set({
+        status: "sent",
+        sentAt: now,
+        error: null,
+        ...(providerId ? { providerId } : {}),
+      })
+      .where(eq(emailDeliveries.id, id)),
+  );
 };
 
 /** Keep the stored reason short and free of addresses or response bodies. */
@@ -131,15 +139,21 @@ const shortError = (err: unknown): string =>
     .slice(0, 200);
 
 /** The claimed delivery failed; later runs may retry it up to MAX_ATTEMPTS. */
-export const failDelivery = async (id: string, err: unknown): Promise<void> => {
-  await db
-    .update(emailDeliveries)
-    .set({
-      status: "failed",
-      attempts: sql`${emailDeliveries.attempts} + 1`,
-      error: shortError(err),
-    })
-    .where(eq(emailDeliveries.id, id));
+export const failDelivery = async (
+  tenantId: string,
+  id: string,
+  err: unknown,
+): Promise<void> => {
+  await withTenant(db, tenantId, (session) =>
+    session
+      .update(emailDeliveries)
+      .set({
+        status: "failed",
+        attempts: sql`${emailDeliveries.attempts} + 1`,
+        error: shortError(err),
+      })
+      .where(eq(emailDeliveries.id, id)),
+  );
 };
 
 /** True when the provider reported a permanent failure for this address. */
@@ -147,16 +161,18 @@ export const isBlocked = async (
   tenantId: string,
   recipient: string,
 ): Promise<boolean> => {
-  const [block] = await db
-    .select({ email: emailBlocks.email })
-    .from(emailBlocks)
-    .where(
-      and(
-        eq(emailBlocks.tenantId, tenantId),
-        eq(emailBlocks.email, normalize(recipient)),
-      ),
-    )
-    .limit(1);
+  const [block] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ email: emailBlocks.email })
+      .from(emailBlocks)
+      .where(
+        and(
+          eq(emailBlocks.tenantId, tenantId),
+          eq(emailBlocks.email, normalize(recipient)),
+        ),
+      )
+      .limit(1),
+  );
   return Boolean(block);
 };
 
@@ -175,6 +191,7 @@ export const deliveryIdempotencyKey = (key: DeliveryKey): string =>
     .digest("hex")}`;
 
 /** Housekeeping: drop rows past the retention window. Returns the row count. */
+// System scope: prune expired delivery records across workspaces.
 export const pruneDeliveries = async (
   now: Date = new Date(),
 ): Promise<number> => {

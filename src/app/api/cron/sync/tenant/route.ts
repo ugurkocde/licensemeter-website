@@ -3,6 +3,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 
 import { requireCronAuth } from "~/server/cronAuth";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { tenants } from "~/server/db/schema";
 import { notifyOps } from "~/server/ops";
 import { requestDeadline } from "~/server/sync/deadline";
@@ -33,10 +34,12 @@ export const POST = async (req: NextRequest) => {
   if (typeof tenantId !== "string" || !UUID.test(tenantId)) {
     return NextResponse.json({ error: "invalid_tenant" }, { status: 400 });
   }
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, tenantId),
-    columns: { id: true, name: true, tid: true },
-  });
+  const tenant = await withTenant(db, tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, tenantId),
+      columns: { id: true, name: true, tid: true },
+    }),
+  );
   if (!tenant) {
     return NextResponse.json({ error: "unknown_tenant" }, { status: 404 });
   }

@@ -71,9 +71,8 @@ const base: Db = globalForDb.db ?? createDb();
 if (env.NODE_ENV !== "production" || !env.DATABASE_URL) globalForDb.db = base;
 
 /**
- * The shared database handle. It routes to the active tenant session when one
- * is set by withTenant(), and to the base connection otherwise, so wiring it
- * in is behavior-preserving until a caller opts into a tenant context.
+ * The shared handle uses the active tenant transaction during withTenant()
+ * and the base connection for system work.
  */
 export const db: Db = createTenantDb(base);
 

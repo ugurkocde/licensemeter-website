@@ -67,6 +67,7 @@ const acknowledge = async (
  * ChangeQuantity, and a 5xx makes Microsoft retry (500 times over eight hours),
  * so persistence errors are left to bubble.
  */
+// System scope: the provider subscription identifies its billing owner.
 export const POST = async (req: NextRequest) => {
   if (!marketplaceEnabled()) {
     return answer({ error: "marketplace not configured" }, 503);

@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, type TenantRow } from "~/server/db/schema";
 import { hasFeature, type Entitlement } from "~/server/entitlement";
 import { loadWasteHistory } from "~/server/historyStore";
@@ -45,18 +46,20 @@ export async function loadExecutiveSummary(
   const full = hasFeature(entitlement, "execReport");
   const inventory = await loadLicenseSpend(tenant.id);
   const [open, plan, history, ledger] = await Promise.all([
-    db
-      .select({
-        rule: findings.rule,
-        monthlyImpactCents: findings.monthlyImpactCents,
-      })
-      .from(findings)
-      .where(
-        and(
-          eq(findings.tenantId, tenant.id),
-          inArray(findings.status, ["open", "acknowledged"]),
+    withTenant(db, tenant.id, (session) =>
+      session
+        .select({
+          rule: findings.rule,
+          monthlyImpactCents: findings.monthlyImpactCents,
+        })
+        .from(findings)
+        .where(
+          and(
+            eq(findings.tenantId, tenant.id),
+            inArray(findings.status, ["open", "acknowledged"]),
+          ),
         ),
-      ),
+    ),
     loadRenewalPlan(tenant, now, inventory),
     loadWasteHistory(tenant.id, entitlement, { now }),
     full && hasFeature(entitlement, "savingsLedger")

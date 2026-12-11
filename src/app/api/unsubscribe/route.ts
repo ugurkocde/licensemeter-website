@@ -166,6 +166,7 @@ const parse = (req: NextRequest): Parsed | null => {
  * only we can mint for a membership, so naming the workspace leaks nothing.
  * A membership that is gone by now falls back to neutral wording.
  */
+// System scope: signed unsubscribe links identify recipients without an active workspace.
 const workspaceNameFor = async (membershipId: string): Promise<string> => {
   const [tenant] = await db
     .select({ name: tenants.name, tid: tenants.tid })

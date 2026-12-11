@@ -37,6 +37,7 @@ export async function createOrReuseCheckout(
   product: PolarProduct,
   create: () => Promise<Checkout>,
 ): Promise<{ url: string; reused: boolean }> {
+  // System scope: pending provider checkouts are keyed by billing owner.
   return db.transaction(async (tx) => {
     // The short rate-limit window may end while a request is still in flight.
     // Hold the owner lock through the provider call and the database commit.

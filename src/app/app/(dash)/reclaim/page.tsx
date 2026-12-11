@@ -24,6 +24,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { memberships } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import {
@@ -209,16 +210,18 @@ export default async function ReclaimPage({
   );
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
-    await db
-      .select({ id: memberships.id })
-      .from(memberships)
-      .where(
-        and(
-          eq(memberships.tenantId, ctx.tenant.id),
-          inArray(memberships.role, ["owner", "admin"]),
-          isNotNull(memberships.oid),
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.tenantId, ctx.tenant.id),
+            inArray(memberships.role, ["owner", "admin"]),
+            isNotNull(memberships.oid),
+          ),
         ),
-      )
+    )
   ).length;
   const isOwner = hasRole(ctx, "owner");
   const isAdmin = hasRole(ctx, "admin");

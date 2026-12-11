@@ -3,7 +3,8 @@ import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
 import { audit } from "~/server/audit";
-import { db } from "~/server/db";
+import { db, type Db } from "~/server/db";
+import { withSystemScope, withTenant } from "~/server/db/tenant";
 import {
   findings,
   reclaimActions,
@@ -131,47 +132,53 @@ export async function runReclaimBatch(
   const staleBefore = new Date(Date.now() - LEASE_MS);
   // Under the workspace lock that disconnecting and filing take, so a run
   // never starts in the middle of a disconnect.
-  const started = await db.transaction(async (tx) => {
-    await lockTenant(tx, ctx.tenant.id);
-    const [row] = await tx
-      .update(reclaimBatches)
-      .set({ status: "running", startedAt: new Date() })
-      .where(
-        and(
-          eq(reclaimBatches.id, batch.id),
-          eq(reclaimBatches.tenantId, ctx.tenant.id),
-          or(
-            eq(reclaimBatches.status, "approved"),
-            and(
-              eq(reclaimBatches.status, "running"),
-              lt(reclaimBatches.startedAt, staleBefore),
+  const started = await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
+      await lockTenant(tx, ctx.tenant.id);
+      const [row] = await tx
+        .update(reclaimBatches)
+        .set({ status: "running", startedAt: new Date() })
+        .where(
+          and(
+            eq(reclaimBatches.id, batch.id),
+            eq(reclaimBatches.tenantId, ctx.tenant.id),
+            or(
+              eq(reclaimBatches.status, "approved"),
+              and(
+                eq(reclaimBatches.status, "running"),
+                lt(reclaimBatches.startedAt, staleBefore),
+              ),
             ),
           ),
-        ),
-      )
-      .returning();
-    return row;
-  });
+        )
+        .returning();
+      return row;
+    }),
+  );
   if (!started) return { ...result, busy: true };
 
   // With the lease held, a user still marked removing belongs to a run that
   // was cut off. Ask Microsoft what happened instead of assuming.
-  const orphans = await db.query.reclaimActions.findMany({
-    where: and(
-      eq(reclaimActions.batchId, batch.id),
-      eq(reclaimActions.status, "removing"),
-    ),
-  });
+  const orphans = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.reclaimActions.findMany({
+      where: and(
+        eq(reclaimActions.batchId, batch.id),
+        eq(reclaimActions.status, "removing"),
+      ),
+    }),
+  );
   for (const orphan of orphans)
     result[await recoverOrphan(ctx, batch, orphan, reader)]++;
 
-  const queued = await db.query.reclaimActions.findMany({
-    where: and(
-      eq(reclaimActions.batchId, batch.id),
-      eq(reclaimActions.tenantId, ctx.tenant.id),
-      eq(reclaimActions.status, "queued"),
-    ),
-  });
+  const queued = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.reclaimActions.findMany({
+      where: and(
+        eq(reclaimActions.batchId, batch.id),
+        eq(reclaimActions.tenantId, ctx.tenant.id),
+        eq(reclaimActions.status, "queued"),
+      ),
+    }),
+  );
   for (const action of queued) {
     if (Date.now() > deadline - RESERVE_MS) {
       result.remaining++;
@@ -190,28 +197,32 @@ export async function runReclaimBatch(
     ]++;
   }
 
-  const open = await db
-    .select({ id: reclaimActions.id })
-    .from(reclaimActions)
-    .where(
-      and(
-        eq(reclaimActions.batchId, batch.id),
-        inArray(reclaimActions.status, ["queued", "removing"]),
+  const open = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .select({ id: reclaimActions.id })
+      .from(reclaimActions)
+      .where(
+        and(
+          eq(reclaimActions.batchId, batch.id),
+          inArray(reclaimActions.status, ["queued", "removing"]),
+        ),
       ),
-    );
-  await db
-    .update(reclaimBatches)
-    .set(
-      open.length === 0
-        ? {
-            status: "done",
-            // A Stop already recorded when it was asked for.
-            finishedAt: sql`coalesce(${reclaimBatches.finishedAt}, now())`,
-          }
-        : // Release the lease so Continue can pick up the rest at once.
-          { startedAt: staleBefore },
-    )
-    .where(eq(reclaimBatches.id, batch.id));
+  );
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(reclaimBatches)
+      .set(
+        open.length === 0
+          ? {
+              status: "done",
+              // A Stop already recorded when it was asked for.
+              finishedAt: sql`coalesce(${reclaimBatches.finishedAt}, now())`,
+            }
+          : // Release the lease so Continue can pick up the rest at once.
+            { startedAt: staleBefore },
+      )
+      .where(eq(reclaimBatches.id, batch.id)),
+  );
   await audit(ctx, "reclaim_executed", {
     batchId: batch.id,
     removed: result.removed,
@@ -223,9 +234,15 @@ export async function runReclaimBatch(
 }
 
 const setAction = (
-  id: string,
+  action: ActionRow,
   values: Partial<typeof reclaimActions.$inferInsert>,
-) => db.update(reclaimActions).set(values).where(eq(reclaimActions.id, id));
+) =>
+  withTenant(db, action.tenantId, (session) =>
+    session
+      .update(reclaimActions)
+      .set(values)
+      .where(eq(reclaimActions.id, action.id)),
+  );
 
 /**
  * Puts a user back in the queue after a try that changed nothing, unless an
@@ -236,23 +253,25 @@ async function requeue(action: ActionRow, error: string): Promise<Outcome> {
   // The batch row is locked first, as Stop does, so a Stop either lands
   // before this (and the user is cancelled) or after it (and Stop cancels
   // the queued user itself).
-  const stopped = await db.transaction(async (tx) => {
-    const [batch] = await tx
-      .select({ finishedAt: reclaimBatches.finishedAt })
-      .from(reclaimBatches)
-      .where(eq(reclaimBatches.id, action.batchId))
-      .for("update");
-    const stop = Boolean(batch?.finishedAt);
-    await tx
-      .update(reclaimActions)
-      .set({
-        status: stop ? "cancelled" : "queued",
-        removed: null,
-        error: stop ? null : error,
-      })
-      .where(eq(reclaimActions.id, action.id));
-    return stop;
-  });
+  const stopped = await withTenant(db, action.tenantId, (session) =>
+    session.transaction(async (tx) => {
+      const [batch] = await tx
+        .select({ finishedAt: reclaimBatches.finishedAt })
+        .from(reclaimBatches)
+        .where(eq(reclaimBatches.id, action.batchId))
+        .for("update");
+      const stop = Boolean(batch?.finishedAt);
+      await tx
+        .update(reclaimActions)
+        .set({
+          status: stop ? "cancelled" : "queued",
+          removed: null,
+          error: stop ? null : error,
+        })
+        .where(eq(reclaimActions.id, action.id));
+      return stop;
+    }),
+  );
   return stopped ? "skipped" : "remaining";
 }
 
@@ -270,7 +289,7 @@ class StoppedRequest extends Error {}
 class StaleFinding extends Error {}
 
 async function revalidateFindings(
-  tx: Tx,
+  tx: Db,
   tenantId: string,
   action: ActionRow,
   live: LiveUser,
@@ -346,35 +365,48 @@ async function fencedWrite(
   ctx: AccessContext,
   connection: ReclaimConnectionRow,
   batchId: string,
-  write: (tx: Tx) => Promise<void>,
+  check: (tx: Db) => Promise<void>,
+  write: () => Promise<void>,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    await lockTenant(tx, ctx.tenant.id);
-    // Holding the request row too: a Stop waits for this write, and a
-    // write never starts after a Stop.
-    const [batch] = await tx
-      .select({ finishedAt: reclaimBatches.finishedAt })
-      .from(reclaimBatches)
-      .where(eq(reclaimBatches.id, batchId))
-      .for("update");
-    if (!batch || batch.finishedAt) throw new StoppedRequest();
-    const [current] = await tx
-      .select({
-        id: reclaimConnections.id,
-        consentedAt: reclaimConnections.consentedAt,
-        tid: tenants.tid,
-      })
-      .from(reclaimConnections)
-      .innerJoin(tenants, eq(tenants.id, reclaimConnections.tenantId))
-      .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
-    if (
-      current?.id !== connection.id ||
-      !current.consentedAt ||
-      current.tid?.toLowerCase() !== connection.tid.toLowerCase()
-    )
-      throw new StaleConnection();
-    await write(tx);
-  });
+  // System scope: the existing fence keeps the workspace and batch locks
+  // until the external write returns. Tenant queries finish in a savepoint
+  // on that connection, so there is no second pool checkout.
+  await withSystemScope(() =>
+    db.transaction(async (fence) => {
+      await withTenant(fence, ctx.tenant.id, async (tx) => {
+        await lockTenant(tx, ctx.tenant.id);
+        // Holding the request row too: a Stop waits for this write, and a
+        // write never starts after a Stop.
+        const [batch] = await tx
+          .select({ finishedAt: reclaimBatches.finishedAt })
+          .from(reclaimBatches)
+          .where(eq(reclaimBatches.id, batchId))
+          .for("update");
+        if (!batch || batch.finishedAt) throw new StoppedRequest();
+        const [current] = await tx
+          .select({
+            id: reclaimConnections.id,
+            consentedAt: reclaimConnections.consentedAt,
+            tid: tenants.tid,
+          })
+          .from(reclaimConnections)
+          .innerJoin(tenants, eq(tenants.id, reclaimConnections.tenantId))
+          .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
+        if (
+          current?.id !== connection.id ||
+          !current.consentedAt ||
+          current.tid?.toLowerCase() !== connection.tid.toLowerCase()
+        )
+          throw new StaleConnection();
+        await check(tx);
+      });
+      // Releasing a savepoint retains its SET LOCAL values until the outer
+      // transaction ends. Clear them before the system fence waits on Graph.
+      await fence.execute(sql`reset role`);
+      await fence.execute(sql`select set_config('app.tenant_id', '', true)`);
+      await write();
+    }),
+  );
 }
 
 async function removeForUser(
@@ -386,19 +418,21 @@ async function removeForUser(
   token: string,
   deadline: number,
 ): Promise<Outcome> {
-  const [claimed] = await db
-    .update(reclaimActions)
-    .set({ status: "removing" })
-    .where(
-      and(
-        eq(reclaimActions.id, action.id),
-        eq(reclaimActions.status, "queued"),
-      ),
-    )
-    .returning();
+  const [claimed] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(reclaimActions)
+      .set({ status: "removing" })
+      .where(
+        and(
+          eq(reclaimActions.id, action.id),
+          eq(reclaimActions.status, "queued"),
+        ),
+      )
+      .returning(),
+  );
   if (!claimed) return "skipped";
   const settle = (status: "skipped" | "failed", error: string) =>
-    setAction(action.id, { status, error, removed: null }).then(() => status);
+    setAction(action, { status, error, removed: null }).then(() => status);
 
   let live: LiveUser | null;
   try {
@@ -447,24 +481,31 @@ async function removeForUser(
     .map((l) => l.skuId);
 
   // Persist the exact write set for recovery if the process stops mid-write.
-  if (remove.length > 0) await setAction(action.id, { removed: remove });
+  if (remove.length > 0) await setAction(action, { removed: remove });
 
   let writeStarted = false;
   try {
-    await fencedWrite(ctx, connection, batch.id, async (tx) => {
-      await revalidateFindings(tx, ctx.tenant.id, action, live, plannedRules);
-      if (remove.length === 0)
-        throw new StaleFinding(
-          "The licenses are no longer covered by another license with the required services enabled.",
+    await fencedWrite(
+      ctx,
+      connection,
+      batch.id,
+      async (tx) => {
+        await revalidateFindings(tx, ctx.tenant.id, action, live, plannedRules);
+        if (remove.length === 0)
+          throw new StaleFinding(
+            "The licenses are no longer covered by another license with the required services enabled.",
+          );
+      },
+      async () => {
+        writeStarted = true;
+        await assignLicense(
+          token,
+          action.graphUserId,
+          { addLicenses: [], removeLicenses: remove.map((l) => l.skuId) },
+          deadline,
         );
-      writeStarted = true;
-      await assignLicense(
-        token,
-        action.graphUserId,
-        { addLicenses: [], removeLicenses: remove.map((l) => l.skuId) },
-        deadline,
-      );
-    });
+      },
+    );
   } catch (err) {
     if (err instanceof StaleFinding)
       return settle("skipped", `${err.message} Nothing was changed.`);
@@ -522,12 +563,17 @@ async function getPlannedRules(tenantId: string, action: ActionRow) {
     ),
   ];
   const legacyFindings = legacyIds.length
-    ? await db
-        .select({ id: findings.id, rule: findings.rule })
-        .from(findings)
-        .where(
-          and(eq(findings.tenantId, tenantId), inArray(findings.id, legacyIds)),
-        )
+    ? await withTenant(db, tenantId, (session) =>
+        session
+          .select({ id: findings.id, rule: findings.rule })
+          .from(findings)
+          .where(
+            and(
+              eq(findings.tenantId, tenantId),
+              inArray(findings.id, legacyIds),
+            ),
+          ),
+      )
     : [];
   const legacyRules = new Map(legacyFindings.map((f) => [f.id, f.rule]));
   return new Map(
@@ -656,57 +702,59 @@ async function finalize(
       : null,
   ].filter(Boolean);
   try {
-    await db.transaction(async (tx) => {
-      await lockTenantForWorkspaceUpdate(tx, ctx.tenant.id);
-      const [tenant] = await tx
-        .select({ currency: tenants.currency })
-        .from(tenants)
-        .where(eq(tenants.id, ctx.tenant.id));
-      // Prices were taken in the request's currency. After a currency
-      // change the sync credits the saving in the new currency instead.
-      const sameCurrency = tenant?.currency === batch.currency;
-      const ledgerIds = sameCurrency
-        ? await creditLedger(tx, ctx.tenant.id, batch, action, priced, now)
-        : [];
-      await tx
-        .update(reclaimActions)
-        .set({
-          status: "removed",
-          error: notes.length > 0 ? notes.join(" ") : null,
-          removed,
-          monthlyCents: priced.reduce((n, l) => n + l.monthlyCents, 0),
-          ledgerEntryIds: ledgerIds,
-          executedAt: now,
-          undoUntil: new Date(now.getTime() + UNDO_DAYS * DAY_MS),
-        })
-        .where(eq(reclaimActions.id, action.id));
-      // Show the change before the next sync re-reads the directory.
-      const where = and(
-        eq(tenantUsers.tenantId, ctx.tenant.id),
-        eq(tenantUsers.graphId, action.graphUserId),
-      );
-      const stored = await tx.query.tenantUsers.findFirst({
-        where,
-        columns: { licenses: true },
-      });
-      if (stored)
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session.transaction(async (tx) => {
+        await lockTenantForWorkspaceUpdate(tx, ctx.tenant.id);
+        const [tenant] = await tx
+          .select({ currency: tenants.currency })
+          .from(tenants)
+          .where(eq(tenants.id, ctx.tenant.id));
+        // Prices were taken in the request's currency. After a currency
+        // change the sync credits the saving in the new currency instead.
+        const sameCurrency = tenant?.currency === batch.currency;
+        const ledgerIds = sameCurrency
+          ? await creditLedger(tx, ctx.tenant.id, batch, action, priced, now)
+          : [];
         await tx
-          .update(tenantUsers)
+          .update(reclaimActions)
           .set({
-            licenses: stored.licenses.filter(
-              (l) => !removedIds.has(l.skuId.toLowerCase()),
-            ),
+            status: "removed",
+            error: notes.length > 0 ? notes.join(" ") : null,
+            removed,
+            monthlyCents: priced.reduce((n, l) => n + l.monthlyCents, 0),
+            ledgerEntryIds: ledgerIds,
+            executedAt: now,
+            undoUntil: new Date(now.getTime() + UNDO_DAYS * DAY_MS),
           })
-          .where(where);
-      if (sameCurrency)
-        await resolveFindings(
-          tx,
-          ctx.tenant.id,
-          action.graphUserId,
-          removedIds,
-          now,
+          .where(eq(reclaimActions.id, action.id));
+        // Show the change before the next sync re-reads the directory.
+        const where = and(
+          eq(tenantUsers.tenantId, ctx.tenant.id),
+          eq(tenantUsers.graphId, action.graphUserId),
         );
-    });
+        const stored = await tx.query.tenantUsers.findFirst({
+          where,
+          columns: { licenses: true },
+        });
+        if (stored)
+          await tx
+            .update(tenantUsers)
+            .set({
+              licenses: stored.licenses.filter(
+                (l) => !removedIds.has(l.skuId.toLowerCase()),
+              ),
+            })
+            .where(where);
+        if (sameCurrency)
+          await resolveFindings(
+            tx,
+            ctx.tenant.id,
+            action.graphUserId,
+            removedIds,
+            now,
+          );
+      }),
+    );
     return "removed";
   } catch (err) {
     console.error(

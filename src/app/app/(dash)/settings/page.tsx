@@ -38,6 +38,7 @@ import { upgradePath } from "~/lib/upgrade";
 import { loadTrial } from "~/server/trialStore";
 import { hasRole, inviteExpiry, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
   emailBlocks,
@@ -123,20 +124,26 @@ export default async function SettingsPage() {
     excludedAccounts,
     financeRecipients,
   ] = await Promise.all([
-    db.query.memberships.findMany({
-      where: eq(memberships.tenantId, ctx.tenant.id),
-    }),
-    db.query.syncRuns.findMany({
-      where: eq(syncRuns.tenantId, ctx.tenant.id),
-      orderBy: desc(syncRuns.startedAt),
-      limit: 8,
-    }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.memberships.findMany({
+        where: eq(memberships.tenantId, ctx.tenant.id),
+      }),
+    ),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.syncRuns.findMany({
+        where: eq(syncRuns.tenantId, ctx.tenant.id),
+        orderBy: desc(syncRuns.startedAt),
+        limit: 8,
+      }),
+    ),
     isAdmin
-      ? db.query.auditLog.findMany({
-          where: eq(auditLog.tenantId, ctx.tenant.id),
-          orderBy: desc(auditLog.createdAt),
-          limit: 30,
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.auditLog.findMany({
+            where: eq(auditLog.tenantId, ctx.tenant.id),
+            orderBy: desc(auditLog.createdAt),
+            limit: 30,
+          }),
+        )
       : Promise.resolve([]),
     // Access requests and the "Who can join" setting are for owners and
     // admins only. Domain join runs for the one workspace colleagues are
@@ -149,17 +156,21 @@ export default async function SettingsPage() {
     isAdmin ? holdsJoinableDomain(db, ctx.tenant) : Promise.resolve(false),
     // Email delivery names recipients, so it is for owners and admins only.
     canEdit
-      ? db.query.emailDeliveries.findMany({
-          where: eq(emailDeliveries.tenantId, ctx.tenant.id),
-          orderBy: desc(emailDeliveries.createdAt),
-          limit: 8,
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.emailDeliveries.findMany({
+            where: eq(emailDeliveries.tenantId, ctx.tenant.id),
+            orderBy: desc(emailDeliveries.createdAt),
+            limit: 8,
+          }),
+        )
       : Promise.resolve([]),
     canEdit
-      ? db.query.emailBlocks.findMany({
-          where: eq(emailBlocks.tenantId, ctx.tenant.id),
-          orderBy: asc(emailBlocks.email),
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.emailBlocks.findMany({
+            where: eq(emailBlocks.tenantId, ctx.tenant.id),
+            orderBy: asc(emailBlocks.email),
+          }),
+        )
       : Promise.resolve([]),
     // The shared notification address names a mailbox, so it stays with the
     // owners and admins of a real workspace.
@@ -171,23 +182,25 @@ export default async function SettingsPage() {
       : Promise.resolve([] as string[]),
     // How many synced accounts the saved exclusions match, counted in SQL.
     ctx.tenant.findingExclusions.length > 0
-      ? db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(tenantUsers)
-          .where(
-            and(
-              eq(tenantUsers.tenantId, ctx.tenant.id),
-              or(
-                ...exclusionLikePatterns(ctx.tenant.findingExclusions).flatMap(
-                  (p) => [
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({ n: sql<number>`count(*)::int` })
+            .from(tenantUsers)
+            .where(
+              and(
+                eq(tenantUsers.tenantId, ctx.tenant.id),
+                or(
+                  ...exclusionLikePatterns(
+                    ctx.tenant.findingExclusions,
+                  ).flatMap((p) => [
                     ilike(tenantUsers.upn, p),
                     ilike(tenantUsers.displayName, p),
-                  ],
+                  ]),
                 ),
               ),
-            ),
-          )
-          .then((rows) => rows[0]?.n ?? 0)
+            )
+            .then((rows) => rows[0]?.n ?? 0),
+        )
       : Promise.resolve(null),
     // Finance recipients are addresses outside the workspace: owners and
     // admins of a real workspace only.

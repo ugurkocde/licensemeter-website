@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { decryptSecret } from "~/server/crypto";
 import { reclaimSecretAad } from "./secret";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { reclaimConnections } from "~/server/db/schema";
 import type { ReclaimCredential } from "./graph";
 
@@ -13,9 +14,11 @@ export { reclaimSecretAad };
 export const loadReclaimConnection = async (
   tenantId: string,
 ): Promise<ReclaimConnectionRow | null> =>
-  (await db.query.reclaimConnections.findFirst({
-    where: eq(reclaimConnections.tenantId, tenantId),
-  })) ?? null;
+  (await withTenant(db, tenantId, (session) =>
+    session.query.reclaimConnections.findFirst({
+      where: eq(reclaimConnections.tenantId, tenantId),
+    }),
+  )) ?? null;
 
 /**
  * Whether the workspace can write licenses right now: consent proven, and for

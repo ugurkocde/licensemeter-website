@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { AccessContext } from "~/server/access";
 import { hasRole } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { meteringDemo } from "./demo";
@@ -27,9 +28,11 @@ export type SetupStep =
 /** Everything the three metering pages need, from one cached live read. */
 export async function loadMetering(ctx: AccessContext, now = new Date()) {
   const connection =
-    (await db.query.meteringConnections.findFirst({
-      where: eq(meteringConnections.tenantId, ctx.tenant.id),
-    })) ?? null;
+    (await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.meteringConnections.findFirst({
+        where: eq(meteringConnections.tenantId, ctx.tenant.id),
+      }),
+    )) ?? null;
   const demo = ctx.tenant.isDemo;
   const allowed = hasFeature(ctx.entitlement, "metering");
   const linked = Boolean(

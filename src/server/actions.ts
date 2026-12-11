@@ -30,6 +30,7 @@ import {
 } from "~/server/domainJoin";
 import { pendingApprovalLinks } from "~/server/consentState";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   adobeConnections,
   emailBlocks,
@@ -167,17 +168,19 @@ export const setFindingStatus = async (
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
 
-  const updated = await db
-    .update(findings)
-    .set({ status })
-    .where(
-      and(
-        eq(findings.id, findingId),
-        eq(findings.tenantId, ctx.tenant.id),
-        inArray(findings.status, ["open", "acknowledged"]),
-      ),
-    )
-    .returning({ id: findings.id });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(findings)
+      .set({ status })
+      .where(
+        and(
+          eq(findings.id, findingId),
+          eq(findings.tenantId, ctx.tenant.id),
+          inArray(findings.status, ["open", "acknowledged"]),
+        ),
+      )
+      .returning({ id: findings.id }),
+  );
   if (updated.length === 0) return fail("Finding not found");
   await audit(ctx, "finding_status_changed", { findingId, status });
   revalidateApp();
@@ -199,17 +202,19 @@ export const bulkSetFindingStatus = async (
     .slice(0, 500);
   if (ids.length === 0) return fail("Nothing selected");
 
-  const updated = await db
-    .update(findings)
-    .set({ status })
-    .where(
-      and(
-        inArray(findings.id, ids),
-        eq(findings.tenantId, ctx.tenant.id),
-        inArray(findings.status, ["open", "acknowledged"]),
-      ),
-    )
-    .returning({ id: findings.id });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(findings)
+      .set({ status })
+      .where(
+        and(
+          inArray(findings.id, ids),
+          eq(findings.tenantId, ctx.tenant.id),
+          inArray(findings.status, ["open", "acknowledged"]),
+        ),
+      )
+      .returning({ id: findings.id }),
+  );
   if (updated.length === 0) return fail("No selected findings can be updated");
   await audit(ctx, "findings_bulk_updated", { count: updated.length, status });
   revalidateApp();
@@ -264,31 +269,35 @@ export const updateFindingWorkflow = async (
     }
   }
   if (assigneeMembershipId) {
-    const assignee = await db.query.memberships.findFirst({
-      where: and(
-        eq(memberships.id, assigneeMembershipId),
-        eq(memberships.tenantId, ctx.tenant.id),
-      ),
-      columns: { id: true },
-    });
+    const assignee = await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.memberships.findFirst({
+        where: and(
+          eq(memberships.id, assigneeMembershipId),
+          eq(memberships.tenantId, ctx.tenant.id),
+        ),
+        columns: { id: true },
+      }),
+    );
     if (!assignee) return fail("Choose a member of this workspace");
   }
 
-  const updated = await db
-    .update(findings)
-    .set({
-      remediationStatus: remediationStatus as RemediationStatus,
-      assigneeMembershipId: assigneeMembershipId || null,
-      dueDate: dueDate || null,
-      workflowNote: workflowNote || null,
-      ticketUrl: ticketUrl || null,
-      remediationRequestedAt:
-        remediationStatus === "requested" ? new Date() : null,
-    })
-    .where(
-      and(eq(findings.id, findingId), eq(findings.tenantId, ctx.tenant.id)),
-    )
-    .returning({ id: findings.id });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(findings)
+      .set({
+        remediationStatus: remediationStatus as RemediationStatus,
+        assigneeMembershipId: assigneeMembershipId || null,
+        dueDate: dueDate || null,
+        workflowNote: workflowNote || null,
+        ticketUrl: ticketUrl || null,
+        remediationRequestedAt:
+          remediationStatus === "requested" ? new Date() : null,
+      })
+      .where(
+        and(eq(findings.id, findingId), eq(findings.tenantId, ctx.tenant.id)),
+      )
+      .returning({ id: findings.id }),
+  );
   if (!updated[0]) return fail("Finding not found");
   await audit(ctx, "finding_workflow_updated", {
     findingId,
@@ -328,13 +337,15 @@ export const saveVendorRenewal = async (
   if (annualValueCents === null)
     return fail("Enter an annual value like 12000");
   if (ownerMembershipId) {
-    const owner = await db.query.memberships.findFirst({
-      where: and(
-        eq(memberships.id, ownerMembershipId),
-        eq(memberships.tenantId, ctx.tenant.id),
-      ),
-      columns: { id: true },
-    });
+    const owner = await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.memberships.findFirst({
+        where: and(
+          eq(memberships.id, ownerMembershipId),
+          eq(memberships.tenantId, ctx.tenant.id),
+        ),
+        columns: { id: true },
+      }),
+    );
     if (!owner) return fail("Choose a member of this workspace");
   }
   // The plan fields belong to the Pro renewal savings plan. Without it the
@@ -350,13 +361,15 @@ export const saveVendorRenewal = async (
     ];
     if (requested.length > 200) return fail("Choose fewer subscriptions");
     const known = requested.length
-      ? await db.query.tenantSkus.findMany({
-          where: and(
-            eq(tenantSkus.tenantId, ctx.tenant.id),
-            inArray(tenantSkus.skuId, requested),
-          ),
-          columns: { skuId: true },
-        })
+      ? await withTenant(db, ctx.tenant.id, (session) =>
+          session.query.tenantSkus.findMany({
+            where: and(
+              eq(tenantSkus.tenantId, ctx.tenant.id),
+              inArray(tenantSkus.skuId, requested),
+            ),
+            columns: { skuId: true },
+          }),
+        )
       : [];
     if (known.length !== requested.length)
       return fail("Choose subscriptions from this workspace");
@@ -381,23 +394,27 @@ export const saveVendorRenewal = async (
     updatedAt: new Date(),
   };
   if (id) {
-    const changed = await db
-      .update(vendorRenewals)
-      .set(values)
-      .where(
-        and(
-          eq(vendorRenewals.id, id),
-          eq(vendorRenewals.tenantId, ctx.tenant.id),
-        ),
-      )
-      .returning({ id: vendorRenewals.id });
+    const changed = await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .update(vendorRenewals)
+        .set(values)
+        .where(
+          and(
+            eq(vendorRenewals.id, id),
+            eq(vendorRenewals.tenantId, ctx.tenant.id),
+          ),
+        )
+        .returning({ id: vendorRenewals.id }),
+    );
     if (!changed[0]) return fail("Renewal not found");
     await audit(ctx, "renewal_updated", { id, vendor, renewalDate });
   } else {
-    const [created] = await db
-      .insert(vendorRenewals)
-      .values({ tenantId: ctx.tenant.id, ...values })
-      .returning({ id: vendorRenewals.id });
+    const [created] = await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .insert(vendorRenewals)
+        .values({ tenantId: ctx.tenant.id, ...values })
+        .returning({ id: vendorRenewals.id }),
+    );
     await audit(ctx, "renewal_created", {
       id: created?.id,
       vendor,
@@ -414,15 +431,17 @@ export const deleteVendorRenewal = async (
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  const [deleted] = await db
-    .delete(vendorRenewals)
-    .where(
-      and(
-        eq(vendorRenewals.id, id),
-        eq(vendorRenewals.tenantId, ctx.tenant.id),
-      ),
-    )
-    .returning({ id: vendorRenewals.id, vendor: vendorRenewals.vendor });
+  const [deleted] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .delete(vendorRenewals)
+      .where(
+        and(
+          eq(vendorRenewals.id, id),
+          eq(vendorRenewals.tenantId, ctx.tenant.id),
+        ),
+      )
+      .returning({ id: vendorRenewals.id, vendor: vendorRenewals.vendor }),
+  );
   if (!deleted) return fail("Renewal not found");
   await audit(ctx, "renewal_deleted", { id, vendor: deleted.vendor });
   revalidateApp();
@@ -445,13 +464,19 @@ export const updatePrice = async (
     return fail("Enter a price like 12,50 or 14.90");
   }
 
-  const updated = await db
-    .update(priceBook)
-    .set({ monthlyPriceCents: cents, source: "custom", updatedAt: new Date() })
-    .where(
-      and(eq(priceBook.tenantId, ctx.tenant.id), eq(priceBook.skuId, skuId)),
-    )
-    .returning({ skuId: priceBook.skuId });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(priceBook)
+      .set({
+        monthlyPriceCents: cents,
+        source: "custom",
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(priceBook.tenantId, ctx.tenant.id), eq(priceBook.skuId, skuId)),
+      )
+      .returning({ skuId: priceBook.skuId }),
+  );
   if (updated.length === 0) return fail("Unknown SKU");
 
   await audit(ctx, "price_updated", { skuId, monthlyPriceCents: cents });
@@ -496,16 +521,18 @@ export const importPrices = async (
   // Resolve keys case-insensitively to the canonical price book skuId:
   // existing price book keys (GUIDs and provider:product) plus the tenant's
   // SKU part numbers. Two reads, one write, no per-row queries.
-  const [bookRows, skuRows] = await Promise.all([
-    db.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, ctx.tenant.id),
-      columns: { skuId: true },
-    }),
-    db.query.tenantSkus.findMany({
-      where: eq(tenantSkus.tenantId, ctx.tenant.id),
-      columns: { skuId: true, skuPartNumber: true },
-    }),
-  ]);
+  const [bookRows, skuRows] = await withTenant(db, ctx.tenant.id, (session) =>
+    Promise.all([
+      session.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, ctx.tenant.id),
+        columns: { skuId: true },
+      }),
+      session.query.tenantSkus.findMany({
+        where: eq(tenantSkus.tenantId, ctx.tenant.id),
+        columns: { skuId: true, skuPartNumber: true },
+      }),
+    ]),
+  );
   const canonical = new Map<string, string>();
   for (const r of bookRows) canonical.set(r.skuId.toLowerCase(), r.skuId);
   for (const s of skuRows) {
@@ -538,25 +565,27 @@ export const importPrices = async (
     };
   }
 
-  await db
-    .insert(priceBook)
-    .values(
-      [...bySku.entries()].map(([skuId, cents]) => ({
-        tenantId: ctx.tenant.id,
-        skuId,
-        monthlyPriceCents: cents,
-        source: "custom" as const,
-        updatedAt: new Date(),
-      })),
-    )
-    .onConflictDoUpdate({
-      target: [priceBook.tenantId, priceBook.skuId],
-      set: {
-        monthlyPriceCents: sql`excluded.monthly_price_cents`,
-        source: sql`excluded.source`,
-        updatedAt: sql`excluded.updated_at`,
-      },
-    });
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .insert(priceBook)
+      .values(
+        [...bySku.entries()].map(([skuId, cents]) => ({
+          tenantId: ctx.tenant.id,
+          skuId,
+          monthlyPriceCents: cents,
+          source: "custom" as const,
+          updatedAt: new Date(),
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [priceBook.tenantId, priceBook.skuId],
+        set: {
+          monthlyPriceCents: sql`excluded.monthly_price_cents`,
+          source: sql`excluded.source`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      }),
+  );
   await audit(ctx, "prices_imported", {
     applied: bySku.size,
     skipped: skipped.length,
@@ -604,12 +633,14 @@ export const addMember = async (formData: FormData): Promise<ActionResult> => {
   // in (that would bypass the owner-removal rule below); only an UNCLAIMED
   // invite may be re-sent with a corrected role, restarting its expiry.
   // Case-insensitive match: import-created memberships can store mixed case.
-  const existing = await db.query.memberships.findFirst({
-    where: and(
-      eq(memberships.tenantId, ctx.tenant.id),
-      eq(sql`lower(${memberships.email})`, email),
-    ),
-  });
+  const existing = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.memberships.findFirst({
+      where: and(
+        eq(memberships.tenantId, ctx.tenant.id),
+        eq(sql`lower(${memberships.email})`, email),
+      ),
+    }),
+  );
   // An object id means the person has signed in. An invite must not re-role a member.
   if (existing?.oid) {
     return fail("That address is already a member of this workspace");
@@ -618,16 +649,20 @@ export const addMember = async (formData: FormData): Promise<ActionResult> => {
     return fail("Only owners can change an owner invite");
   }
   if (existing) {
-    await db
-      .update(memberships)
-      .set({ role, createdAt: new Date() })
-      .where(eq(memberships.id, existing.id));
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .update(memberships)
+        .set({ role, createdAt: new Date() })
+        .where(eq(memberships.id, existing.id)),
+    );
   } else {
     // onConflictDoNothing: a concurrent identical invite wins harmlessly.
-    await db
-      .insert(memberships)
-      .values({ tenantId: ctx.tenant.id, email, role })
-      .onConflictDoNothing();
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .insert(memberships)
+        .values({ tenantId: ctx.tenant.id, email, role })
+        .onConflictDoNothing(),
+    );
   }
   await audit(ctx, "member_added", { email, role });
 
@@ -666,12 +701,14 @@ export const resendInvite = async (
     );
   }
 
-  const target = await db.query.memberships.findFirst({
-    where: and(
-      eq(memberships.id, membershipId),
-      eq(memberships.tenantId, ctx.tenant.id),
-    ),
-  });
+  const target = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.memberships.findFirst({
+      where: and(
+        eq(memberships.id, membershipId),
+        eq(memberships.tenantId, ctx.tenant.id),
+      ),
+    }),
+  );
   if (!target) return fail("Invite not found");
   if (target.oid) return fail("This member has already signed in");
   if (
@@ -685,10 +722,12 @@ export const resendInvite = async (
     return fail("Too many resends this hour");
   }
 
-  await db
-    .update(memberships)
-    .set({ createdAt: new Date() })
-    .where(eq(memberships.id, target.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(memberships)
+      .set({ createdAt: new Date() })
+      .where(eq(memberships.id, target.id)),
+  );
   await audit(ctx, "invite_resent", { email: target.email });
 
   if (!ctx.tenant.isDemo && emailEnabled()) {
@@ -722,12 +761,14 @@ export const removeMember = async (
     );
   }
 
-  const target = await db.query.memberships.findFirst({
-    where: and(
-      eq(memberships.id, membershipId),
-      eq(memberships.tenantId, ctx.tenant.id),
-    ),
-  });
+  const target = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.memberships.findFirst({
+      where: and(
+        eq(memberships.id, membershipId),
+        eq(memberships.tenantId, ctx.tenant.id),
+      ),
+    }),
+  );
   if (!target) return fail("Member not found");
   if (target.role === "owner" && ctx.membership.role !== "owner") {
     return fail("Only owners can remove owners");
@@ -735,14 +776,16 @@ export const removeMember = async (
   if (target.id === ctx.membership.id)
     return fail("You cannot remove yourself");
 
-  await db.transaction(async (tx) => {
-    await tx.delete(memberships).where(eq(memberships.id, target.id));
-    if (target.oid) {
-      await tx
-        .delete(consentStates)
-        .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
-    }
-  });
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
+      await tx.delete(memberships).where(eq(memberships.id, target.id));
+      if (target.oid) {
+        await tx
+          .delete(consentStates)
+          .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
+      }
+    }),
+  );
   await audit(ctx, "member_removed", {
     email: target.email,
     role: target.role,
@@ -773,12 +816,14 @@ export const changeMemberRole = async (
     return fail("Invalid role");
   }
 
-  const target = await db.query.memberships.findFirst({
-    where: and(
-      eq(memberships.id, membershipId),
-      eq(memberships.tenantId, ctx.tenant.id),
-    ),
-  });
+  const target = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.memberships.findFirst({
+      where: and(
+        eq(memberships.id, membershipId),
+        eq(memberships.tenantId, ctx.tenant.id),
+      ),
+    }),
+  );
   if (!target) return fail("Member not found");
   if (target.id === ctx.membership.id) {
     return fail("You cannot change your own role");
@@ -792,17 +837,19 @@ export const changeMemberRole = async (
   }
   if (target.role === newRole) return ok();
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(memberships)
-      .set({ role: newRole })
-      .where(eq(memberships.id, target.id));
-    if (target.oid && (newRole === "viewer" || target.role === "owner")) {
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
       await tx
-        .delete(consentStates)
-        .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
-    }
-  });
+        .update(memberships)
+        .set({ role: newRole })
+        .where(eq(memberships.id, target.id));
+      if (target.oid && (newRole === "viewer" || target.role === "owner")) {
+        await tx
+          .delete(consentStates)
+          .where(pendingApprovalLinks(ctx.tenant.id, target.oid));
+      }
+    }),
+  );
   await audit(ctx, "member_role_changed", {
     email: target.email,
     from: target.role,
@@ -837,10 +884,12 @@ export const setDomainJoinMode = async (
   }
   if (ctx.tenant.domainJoinMode === parsed.data) return ok();
 
-  await db
-    .update(tenants)
-    .set({ domainJoinMode: parsed.data })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ domainJoinMode: parsed.data })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "domain_join_mode_changed", {
     from: ctx.tenant.domainJoinMode,
     to: parsed.data,
@@ -947,10 +996,12 @@ export const setInactiveDays = async (
   if (!Number.isInteger(days) || days < 7 || days > 365) {
     return fail("Threshold must be between 7 and 365 days");
   }
-  await db
-    .update(tenants)
-    .set({ inactiveDays: days })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ inactiveDays: days })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "threshold_changed", { inactiveDays: days });
   return refreshAnalysis(ctx.tenant.id, {
     previousInactiveDays: ctx.tenant.inactiveDays,
@@ -975,10 +1026,12 @@ export const setFindingExclusions = async (
   }
   const parsed = parseExclusions(raw);
   if (!parsed.ok) return fail(parsed.error);
-  await db
-    .update(tenants)
-    .set({ findingExclusions: parsed.patterns })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ findingExclusions: parsed.patterns })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "finding_exclusions_changed", {
     patterns: parsed.patterns.length,
   });
@@ -1011,10 +1064,12 @@ export const setRightSizeUnusedFeatures = async (
   const ordered = RIGHT_SIZE_CAPABILITY_KEYS.filter((k) =>
     normalized.includes(k),
   );
-  await db
-    .update(tenants)
-    .set({ rightSizeUnusedFeatures: ordered })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ rightSizeUnusedFeatures: ordered })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "right_size_statement_changed", {
     features: ordered,
     count: ordered.length,
@@ -1029,10 +1084,12 @@ export const setLeakAlerts = async (
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  await db
-    .update(tenants)
-    .set({ leakAlerts: enabled === true })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ leakAlerts: enabled === true })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "leak_alerts_changed", { enabled: enabled === true });
   revalidateApp();
   return ok();
@@ -1061,10 +1118,12 @@ export const setRenewalAlerts = async (
   if (typeof enabled !== "boolean") return fail("Invalid value");
   const refused = renewalRemindersRefused(ctx, enabled);
   if (refused) return refused;
-  await db
-    .update(tenants)
-    .set({ renewalAlerts: enabled })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ renewalAlerts: enabled })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "renewal_alerts_changed", { enabled });
   revalidateApp();
   return ok();
@@ -1077,10 +1136,12 @@ export const setMonthlyReport = async (
   const ctx = await apiAccess("admin");
   if (!ctx) return fail("Not allowed");
   if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
-  await db
-    .update(tenants)
-    .set({ monthlyReport: enabled === true })
-    .where(eq(tenants.id, ctx.tenant.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(tenants)
+      .set({ monthlyReport: enabled === true })
+      .where(eq(tenants.id, ctx.tenant.id)),
+  );
   await audit(ctx, "monthly_report_changed", { enabled: enabled === true });
   revalidateApp();
   return ok();
@@ -1112,18 +1173,20 @@ export const setMyEmailPreference = async (
     if (refused) return refused;
   }
 
-  await db
-    .update(memberships)
-    .set(
-      job === "digest"
-        ? { digestOptOut: !enabled }
-        : job === "report"
-          ? { reportOptOut: !enabled }
-          : job === "trial"
-            ? { trialOptOut: !enabled }
-            : { renewalOptOut: !enabled },
-    )
-    .where(eq(memberships.id, ctx.membership.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(memberships)
+      .set(
+        job === "digest"
+          ? { digestOptOut: !enabled }
+          : job === "report"
+            ? { reportOptOut: !enabled }
+            : job === "trial"
+              ? { trialOptOut: !enabled }
+              : { renewalOptOut: !enabled },
+      )
+      .where(eq(memberships.id, ctx.membership.id)),
+  );
   await audit(ctx, "email_preference_changed", { email: job, enabled });
   revalidateApp();
   return ok();
@@ -1282,15 +1345,17 @@ export const removeEmailBlock = async (
   const address = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!address) return fail("Unknown address");
 
-  const [removed] = await db
-    .delete(emailBlocks)
-    .where(
-      and(
-        eq(emailBlocks.tenantId, ctx.tenant.id),
-        eq(emailBlocks.email, address),
-      ),
-    )
-    .returning({ email: emailBlocks.email });
+  const [removed] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .delete(emailBlocks)
+      .where(
+        and(
+          eq(emailBlocks.tenantId, ctx.tenant.id),
+          eq(emailBlocks.email, address),
+        ),
+      )
+      .returning({ email: emailBlocks.email }),
+  );
   if (!removed) return fail("That address is not blocked");
   await audit(ctx, "email_block_removed", { email: address });
   revalidateApp();
@@ -1305,14 +1370,16 @@ export const markTourDone = async (
   if (!ctx) return fail("Not allowed");
   if (phase !== "welcome" && phase !== "data") return fail("Unknown tour");
 
-  await db
-    .update(memberships)
-    .set(
-      phase === "welcome"
-        ? { welcomeTourAt: new Date() }
-        : { dataTourAt: new Date() },
-    )
-    .where(eq(memberships.id, ctx.membership.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(memberships)
+      .set(
+        phase === "welcome"
+          ? { welcomeTourAt: new Date() }
+          : { dataTourAt: new Date() },
+      )
+      .where(eq(memberships.id, ctx.membership.id)),
+  );
   await audit(ctx, "tour_done", { phase });
   revalidateApp();
   return ok();
@@ -1323,10 +1390,12 @@ export const resetTour = async (): Promise<ActionResult> => {
   const ctx = await apiAccess("viewer");
   if (!ctx) return fail("Not allowed");
 
-  await db
-    .update(memberships)
-    .set({ welcomeTourAt: null, dataTourAt: null })
-    .where(eq(memberships.id, ctx.membership.id));
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(memberships)
+      .set({ welcomeTourAt: null, dataTourAt: null })
+      .where(eq(memberships.id, ctx.membership.id)),
+  );
   await audit(ctx, "tour_reset");
   revalidateApp();
   return ok();
@@ -1361,13 +1430,15 @@ export const setCurrency = async (
   let rate = 1;
   let targetPerEur = 1;
   if (from !== currency) {
-    const running = await db.query.syncRuns.findFirst({
-      where: and(
-        eq(syncRuns.tenantId, ctx.tenant.id),
-        eq(syncRuns.status, "running"),
-      ),
-      columns: { id: true },
-    });
+    const running = await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, ctx.tenant.id),
+          eq(syncRuns.status, "running"),
+        ),
+        columns: { id: true },
+      }),
+    );
     if (running) return fail("Wait for the current sync to finish, then retry");
 
     try {
@@ -1381,62 +1452,67 @@ export const setCurrency = async (
   }
 
   try {
-    const result = await db.transaction(async (tx) => {
-      const [lockedTenant] = await tx
-        .select({ currency: tenants.currency })
-        .from(tenants)
-        .where(eq(tenants.id, ctx.tenant.id))
-        .for("update");
-      if (lockedTenant?.currency === currency) return "unchanged";
-      if (lockedTenant?.currency !== from) return "stale";
-      const convertedPrice = sql<number>`round(${priceBook.monthlyPriceCents}::numeric * ${rate})::integer`;
-      const convertedSavings = sql<number>`round(${savingsLedger.monthlyCents}::numeric * ${rate})::integer`;
-      const convertedImpact = sql<number>`round(${findings.monthlyImpactCents}::numeric * ${rate})::integer`;
-      const convertedSpend = sql<number>`round(${snapshots.totalMonthlySpendCents}::numeric * ${rate})::integer`;
-      const convertedWaste = sql<number>`round(${snapshots.totalMonthlyWasteCents}::numeric * ${rate})::integer`;
-      const convertedRightSize = sql<
-        number | null
-      >`case when ${snapshots.rightSizeMonthlyCents} is null then null else round(${snapshots.rightSizeMonthlyCents}::numeric * ${rate})::integer end`;
-      const convertedAnnualValue = sql<number>`round(${vendorRenewals.annualValueCents}::numeric * ${rate})::integer`;
+    const result = await withTenant(db, ctx.tenant.id, (session) =>
+      session.transaction(async (tx) => {
+        const [lockedTenant] = await tx
+          .select({ currency: tenants.currency })
+          .from(tenants)
+          .where(eq(tenants.id, ctx.tenant.id))
+          .for("update");
+        if (lockedTenant?.currency === currency) return "unchanged";
+        if (lockedTenant?.currency !== from) return "stale";
+        const convertedPrice = sql<number>`round(${priceBook.monthlyPriceCents}::numeric * ${rate})::integer`;
+        const convertedSavings = sql<number>`round(${savingsLedger.monthlyCents}::numeric * ${rate})::integer`;
+        const convertedImpact = sql<number>`round(${findings.monthlyImpactCents}::numeric * ${rate})::integer`;
+        const convertedSpend = sql<number>`round(${snapshots.totalMonthlySpendCents}::numeric * ${rate})::integer`;
+        const convertedWaste = sql<number>`round(${snapshots.totalMonthlyWasteCents}::numeric * ${rate})::integer`;
+        const convertedRightSize = sql<
+          number | null
+        >`case when ${snapshots.rightSizeMonthlyCents} is null then null else round(${snapshots.rightSizeMonthlyCents}::numeric * ${rate})::integer end`;
+        const convertedAnnualValue = sql<number>`round(${vendorRenewals.annualValueCents}::numeric * ${rate})::integer`;
 
-      await tx
-        .update(priceBook)
-        .set({ monthlyPriceCents: convertedPrice, updatedAt: new Date() })
-        .where(eq(priceBook.tenantId, ctx.tenant.id));
-      await tx
-        .update(findings)
-        .set({ monthlyImpactCents: convertedImpact })
-        .where(eq(findings.tenantId, ctx.tenant.id));
-      await tx
-        .update(savingsLedger)
-        .set({ monthlyCents: convertedSavings, currency })
-        .where(
-          and(
-            eq(savingsLedger.tenantId, ctx.tenant.id),
-            eq(savingsLedger.currency, from),
-          ),
-        );
-      await tx
-        .update(snapshots)
-        .set({
-          totalMonthlySpendCents: convertedSpend,
-          totalMonthlyWasteCents: convertedWaste,
-          rightSizeMonthlyCents: convertedRightSize,
-        })
-        .where(eq(snapshots.tenantId, ctx.tenant.id));
-      await tx
-        .update(vendorRenewals)
-        .set({ annualValueCents: convertedAnnualValue, updatedAt: new Date() })
-        .where(eq(vendorRenewals.tenantId, ctx.tenant.id));
-      await tx
-        .update(tenants)
-        .set({
-          currency,
-          currencyRatePpm: Math.round(targetPerEur * 1_000_000),
-        })
-        .where(eq(tenants.id, ctx.tenant.id));
-      return "converted";
-    });
+        await tx
+          .update(priceBook)
+          .set({ monthlyPriceCents: convertedPrice, updatedAt: new Date() })
+          .where(eq(priceBook.tenantId, ctx.tenant.id));
+        await tx
+          .update(findings)
+          .set({ monthlyImpactCents: convertedImpact })
+          .where(eq(findings.tenantId, ctx.tenant.id));
+        await tx
+          .update(savingsLedger)
+          .set({ monthlyCents: convertedSavings, currency })
+          .where(
+            and(
+              eq(savingsLedger.tenantId, ctx.tenant.id),
+              eq(savingsLedger.currency, from),
+            ),
+          );
+        await tx
+          .update(snapshots)
+          .set({
+            totalMonthlySpendCents: convertedSpend,
+            totalMonthlyWasteCents: convertedWaste,
+            rightSizeMonthlyCents: convertedRightSize,
+          })
+          .where(eq(snapshots.tenantId, ctx.tenant.id));
+        await tx
+          .update(vendorRenewals)
+          .set({
+            annualValueCents: convertedAnnualValue,
+            updatedAt: new Date(),
+          })
+          .where(eq(vendorRenewals.tenantId, ctx.tenant.id));
+        await tx
+          .update(tenants)
+          .set({
+            currency,
+            currencyRatePpm: Math.round(targetPerEur * 1_000_000),
+          })
+          .where(eq(tenants.id, ctx.tenant.id));
+        return "converted";
+      }),
+    );
     if (result === "stale")
       return fail("The workspace currency changed. Refresh and retry.");
     if (result === "unchanged" || !reference) return ok();
@@ -1729,10 +1805,12 @@ export const connectMicrosoftByo = async (
   if (credType !== "secret" && credType !== "cert")
     return { ok: false, error: "Choose a credential type" };
   // The connector stays read-only: never the app that holds license write.
-  const reclaimApp = await db.query.reclaimConnections.findFirst({
-    where: eq(reclaimConnections.tenantId, ctx.tenant.id),
-    columns: { appClientId: true },
-  });
+  const reclaimApp = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.reclaimConnections.findFirst({
+      where: eq(reclaimConnections.tenantId, ctx.tenant.id),
+      columns: { appClientId: true },
+    }),
+  );
   if (
     [env.RECLAIM_CLIENT_ID, reclaimApp?.appClientId].some(
       (id) => id?.toLowerCase() === appClientId.toLowerCase(),
@@ -1754,6 +1832,7 @@ export const connectMicrosoftByo = async (
 
   // A given Microsoft tenant belongs to exactly one workspace (the partial-
   // unique tid index); refuse to silently steal it from another workspace.
+  // System scope: a directory binding can already belong to another workspace.
   const tidOwner = await db.query.tenants.findFirst({
     where: eq(sql`lower(${tenants.tid})`, tid),
   });
@@ -2022,16 +2101,18 @@ export const importSeats = async (
     syncedAt: now,
   }));
 
-  const previousSeats = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(saasSeats)
-    .where(
-      and(
-        eq(saasSeats.tenantId, ctx.tenant.id),
-        eq(saasSeats.provider, provider),
-      ),
-    )
-    .then((r) => r[0]?.n ?? 0);
+  const previousSeats = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .select({ n: sql<number>`count(*)::int` })
+      .from(saasSeats)
+      .where(
+        and(
+          eq(saasSeats.tenantId, ctx.tenant.id),
+          eq(saasSeats.provider, provider),
+        ),
+      )
+      .then((r) => r[0]?.n ?? 0),
+  );
   const verified = importEarnsCredits({
     invalidRows: parsed.invalid.length,
     previousSeats,
@@ -2156,6 +2237,7 @@ export const captureEmail = async (
   // this, unsubscribedAt stays set and maybeSendWelcome early-returns forever.
   // The xmax=0 trick distinguishes a genuine INSERT from an UPDATE so the ops
   // ping still fires only for brand-new addresses.
+  // System scope: landing-page signups are independent of workspaces.
   const [row] = await db
     .insert(emailSignups)
     .values({ email, source: "landing" })

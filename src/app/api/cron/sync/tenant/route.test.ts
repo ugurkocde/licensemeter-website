@@ -16,7 +16,19 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 vi.mock("~/env", () => ({ env: { CRON_SECRET: "s3cret-s3cret-s3cret" } }));
 vi.mock("~/server/ops", () => ({ notifyOps }));
-vi.mock("~/server/db", () => ({ db: { query: { tenants: { findFirst } } } }));
+vi.mock("~/server/db", () => {
+  const session = {
+    execute: async () => undefined,
+    query: { tenants: { findFirst } },
+  };
+  return {
+    db: {
+      ...session,
+      transaction: async (run: (tx: typeof session) => Promise<unknown>) =>
+        run(session),
+    },
+  };
+});
 vi.mock("~/server/sync/runSync", () => ({ runSync }));
 
 const { POST } = await import("./route");

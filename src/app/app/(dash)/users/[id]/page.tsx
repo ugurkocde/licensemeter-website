@@ -13,6 +13,7 @@ import { skuDisplayName } from "~/server/graph/skuCatalog";
 import { requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findings,
   priceBook,
@@ -28,12 +29,14 @@ import { userLicensePricing } from "~/server/waste/engine";
  */
 const loadUser = cache(async (id: string) => {
   const ctx = await requireAccess("viewer");
-  const user = await db.query.tenantUsers.findFirst({
-    where: and(
-      eq(tenantUsers.tenantId, ctx.tenant.id),
-      eq(tenantUsers.graphId, id),
-    ),
-  });
+  const user = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.tenantUsers.findFirst({
+      where: and(
+        eq(tenantUsers.tenantId, ctx.tenant.id),
+        eq(tenantUsers.graphId, id),
+      ),
+    }),
+  );
   return { ctx, user };
 });
 
@@ -70,39 +73,45 @@ export default async function UserDetailPage({
   const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
 
   const [userFindings, prices, skus] = await Promise.all([
-    db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, ctx.tenant.id),
-        eq(findings.graphUserId, id),
-        canRightSize ? undefined : ne(findings.rule, "right_size"),
-      ),
-      orderBy: desc(findings.monthlyImpactCents),
-      // A user's findings are bounded by the rule set, but cap defensively.
-      limit: 100,
-    }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.findings.findMany({
+        where: and(
+          eq(findings.tenantId, ctx.tenant.id),
+          eq(findings.graphUserId, id),
+          canRightSize ? undefined : ne(findings.rule, "right_size"),
+        ),
+        orderBy: desc(findings.monthlyImpactCents),
+        // A user's findings are bounded by the rule set, but cap defensively.
+        limit: 100,
+      }),
+    ),
     userSkuIds.length > 0
-      ? db.query.priceBook.findMany({
-          where: and(
-            eq(priceBook.tenantId, ctx.tenant.id),
-            inArray(priceBook.skuId, userSkuIds),
-          ),
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.priceBook.findMany({
+            where: and(
+              eq(priceBook.tenantId, ctx.tenant.id),
+              inArray(priceBook.skuId, userSkuIds),
+            ),
+          }),
+        )
       : Promise.resolve([]),
     // Seat counts of the same SKUs: on a SKU with trial seats one assignment
     // costs its share of the paid spend, exactly as the findings price it.
     userSkuIds.length > 0
-      ? db.query.tenantSkus.findMany({
-          where: and(
-            eq(tenantSkus.tenantId, ctx.tenant.id),
-            inArray(tenantSkus.skuId, userSkuIds),
-          ),
-          columns: {
-            skuId: true,
-            prepaidEnabled: true,
-            consumedUnits: true,
-            trialUnits: true,
-          },
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.tenantSkus.findMany({
+            where: and(
+              eq(tenantSkus.tenantId, ctx.tenant.id),
+              inArray(tenantSkus.skuId, userSkuIds),
+            ),
+            columns: {
+              skuId: true,
+              prepaidEnabled: true,
+              consumedUnits: true,
+              trialUnits: true,
+            },
+          }),
+        )
       : Promise.resolve([]),
   ]);
   const pricing = userLicensePricing(

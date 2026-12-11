@@ -39,6 +39,7 @@ export type SigninRecord = {
  * column is missing, so statistics and first-sign-in notes keep working and
  * only the attribution is lost.
  */
+// System scope: record sign-in statistics before resolving workspace access.
 export const recordSignin = async (
   db: Db,
   record: SigninRecord,

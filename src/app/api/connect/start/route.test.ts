@@ -13,9 +13,19 @@ vi.mock("~/server/auth", () => ({
 vi.mock("~/server/access", () => ({
   apiAccess: async () => ({ tenant: { id: "workspace" } }),
 }));
-vi.mock("~/server/db", () => ({
-  db: { insert: () => ({ values: async () => undefined }) },
-}));
+vi.mock("~/server/db", () => {
+  const session = {
+    execute: async () => undefined,
+    insert: () => ({ values: async () => undefined }),
+  };
+  return {
+    db: {
+      ...session,
+      transaction: async (run: (tx: typeof session) => Promise<unknown>) =>
+        run(session),
+    },
+  };
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

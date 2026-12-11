@@ -6,6 +6,7 @@ import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { isSameOrigin } from "~/server/auth/origin";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { syncRuns } from "~/server/db/schema";
 import { rateLimitDurable } from "~/server/rateLimit";
 import { requestDeadline } from "~/server/sync/deadline";
@@ -19,10 +20,12 @@ export const GET = async () => {
   if (!ctx)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const latest = await db.query.syncRuns.findFirst({
-    where: eq(syncRuns.tenantId, ctx.tenant.id),
-    orderBy: desc(syncRuns.startedAt),
-  });
+  const latest = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.syncRuns.findFirst({
+      where: eq(syncRuns.tenantId, ctx.tenant.id),
+      orderBy: desc(syncRuns.startedAt),
+    }),
+  );
   return NextResponse.json({
     run: latest
       ? {
