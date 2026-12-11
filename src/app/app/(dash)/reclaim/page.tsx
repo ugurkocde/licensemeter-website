@@ -303,6 +303,12 @@ export default async function ReclaimPage({
           and uses its own Microsoft app, so connecting it is a separate
           decision from connecting Microsoft 365.
         </p>
+        <Link
+          href="/app/reclaim/policies"
+          className="text-brand-deep w-fit text-sm font-medium underline"
+        >
+          Reclaim policies
+        </Link>
         {isComingSoon("reclaim") && (
           <p className="bg-gold-soft text-ink rounded-xl p-3 text-sm">
             Coming soon: you can connect write access now. Requesting, approving

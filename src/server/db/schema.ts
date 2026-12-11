@@ -548,6 +548,59 @@ export const reclaimConsentStates = pgTable(
  * rule. The execution and undo columns of reclaim_actions are filled by the
  * removal and undo steps.
  */
+export const reclaimPolicies = pgTable(
+  "reclaim_policies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    rule: text("rule").$type<WasteRuleId>().notNull(),
+    skuIds: text("sku_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    excludedUserIds: text("excluded_user_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    excludedGroupIds: text("excluded_group_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    mode: text("mode", { enum: ["dry_run", "request"] })
+      .notNull()
+      .default("dry_run"),
+    maxUsers: integer("max_users").notNull(),
+    createdByOid: text("created_by_oid").notNull(),
+    updatedByOid: text("updated_by_oid").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastDryRunAt: timestamp("last_dry_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("reclaim_policies_tenant_idx").on(t.tenantId),
+    check(
+      "reclaim_policies_rule_check",
+      sql`${t.rule} in ('disabled_account_with_license', 'never_active', 'inactive_90d', 'copilot_unused', 'licensed_guest', 'overlapping_licenses')`,
+    ),
+    check(
+      "reclaim_policies_mode_check",
+      sql`${t.mode} in ('dry_run', 'request')`,
+    ),
+    check(
+      "reclaim_policies_max_users_check",
+      sql`${t.maxUsers} between 1 and 50`,
+    ),
+  ],
+).enableRLS();
+
 export const reclaimBatches = pgTable(
   "reclaim_batches",
   {
@@ -555,6 +608,9 @@ export const reclaimBatches = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id").references(() => reclaimPolicies.id, {
+      onDelete: "set null",
+    }),
     status: text("status")
       .$type<ReclaimBatchStatus>()
       .notNull()
@@ -582,6 +638,7 @@ export const reclaimBatches = pgTable(
   },
   (t) => [
     index("reclaim_batches_tenant_idx").on(t.tenantId, t.createdAt),
+    index("reclaim_batches_policy_idx").on(t.policyId),
     check(
       "reclaim_batches_status_check",
       sql`${t.status} in ('pending_approval', 'approved', 'rejected', 'cancelled', 'running', 'done')`,
@@ -597,6 +654,50 @@ export const reclaimBatches = pgTable(
     check(
       "reclaim_batches_approver_check",
       sql`${t.status} in ('pending_approval', 'rejected', 'cancelled') or (${t.decidedByOid} is not null and (${t.approvalMode} = 'single_admin' or ${t.decidedByOid} <> ${t.requestedByOid}))`,
+    ),
+  ],
+).enableRLS();
+
+export const reclaimPolicyRuns = pgTable(
+  "reclaim_policy_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id")
+      .notNull()
+      .references(() => reclaimPolicies.id, { onDelete: "cascade" }),
+    syncRunId: uuid("sync_run_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+    outcome: text("outcome", {
+      enum: ["dry_run", "requested", "nothing_to_do", "skipped", "failed"],
+    }).notNull(),
+    reasonCode: text("reason_code"),
+    matchedUsers: integer("matched_users").notNull().default(0),
+    readyUsers: integer("ready_users").notNull().default(0),
+    seats: integer("seats").notNull().default(0),
+    monthlyCents: integer("monthly_cents").notNull().default(0),
+    batchId: uuid("batch_id").references(() => reclaimBatches.id, {
+      onDelete: "set null",
+    }),
+    preview: jsonb("preview")
+      .$type<
+        { graphUserId: string; skuIds: string[]; findingIds: string[] }[]
+      >()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+  },
+  (t) => [
+    index("reclaim_policy_runs_tenant_idx").on(t.tenantId),
+    index("reclaim_policy_runs_policy_started_idx").on(t.policyId, t.startedAt),
+    index("reclaim_policy_runs_batch_idx").on(t.batchId),
+    index("reclaim_policy_runs_finished_idx").on(t.finishedAt),
+    uniqueIndex("reclaim_policy_runs_sync_idx").on(t.policyId, t.syncRunId),
+    check(
+      "reclaim_policy_runs_outcome_check",
+      sql`${t.outcome} in ('dry_run', 'requested', 'nothing_to_do', 'skipped', 'failed')`,
     ),
   ],
 ).enableRLS();

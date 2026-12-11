@@ -48,7 +48,9 @@ export type LicenseState =
   /** The last sync could not tell direct from group assignment. */
   | "unknown";
 
-export type LicenseCheck = ReclaimLicense & {
+type PlannedLicense = ReclaimLicense & { name: string };
+
+export type LicenseCheck = PlannedLicense & {
   state: LicenseState;
   /** Object ids of the groups that assign it. */
   groups: string[];
@@ -89,7 +91,7 @@ export type ReclaimCandidate = {
   findingIds: string[];
   licenses: LicenseCheck[];
   /** The direct licenses the request will remove. */
-  reclaimable: ReclaimLicense[];
+  reclaimable: PlannedLicense[];
   monthlyCents: number;
   blocked: BlockReason | null;
 };
@@ -130,6 +132,7 @@ export function planReclaim(input: {
   excluded: (user: { upn: string; displayName: string | null }) => boolean;
   openUsers: ReadonlySet<string>;
   skuName: (skuId: string) => string;
+  skuIds?: ReadonlySet<string>;
 }): ReclaimPlan {
   const rejected: ReclaimPlan["rejected"] = [];
   const byUser = new Map<string, ReclaimFinding[]>();
@@ -178,6 +181,7 @@ export function planReclaim(input: {
     >();
     for (const f of list)
       for (const [skuId, cents] of findingLicenses(f)) {
+        if (input.skuIds && !input.skuIds.has(skuId.toLowerCase())) continue;
         const seen = wanted.get(skuId);
         if (!seen || cents > seen.cents)
           wanted.set(skuId, { cents, findingId: f.id, rule: f.rule });

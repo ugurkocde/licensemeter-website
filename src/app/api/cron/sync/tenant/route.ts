@@ -46,7 +46,7 @@ export const POST = async (req: NextRequest) => {
 
   after(async () => {
     try {
-      await runSync(tenant.id, { deadline });
+      await runSync(tenant.id, { deadline, nightly: true });
     } catch (err) {
       // runSync records and alerts on failures it catches; this covers what
       // still throws (credential resolution, lock bookkeeping).

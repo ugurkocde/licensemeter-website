@@ -21,6 +21,7 @@ import {
   findings,
   rateLimits,
   reclaimActions,
+  reclaimPolicyRuns,
   seenSignins,
 } from "~/server/db/schema";
 import { cancelPendingWithoutReclaim } from "~/server/reclaim/planEnded";
@@ -245,6 +246,24 @@ export const settleReclaimRequests = (now = new Date()): Promise<number> =>
     new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
   );
 
+/** Keep the run totals and drop user-level previews after the request window. */
+export async function clearReclaimPolicyPreviews(now = new Date()) {
+  const rows = await db
+    .update(reclaimPolicyRuns)
+    .set({ preview: [] })
+    .where(
+      and(
+        lt(
+          reclaimPolicyRuns.finishedAt,
+          new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
+        ),
+        sql`${reclaimPolicyRuns.preview} <> '[]'::jsonb`,
+      ),
+    )
+    .returning({ id: reclaimPolicyRuns.id });
+  return rows.length;
+}
+
 export type RetentionResult = {
   seenSignins: number;
   rateLimits: number;
@@ -254,6 +273,7 @@ export type RetentionResult = {
   /** Pending requests of workspaces whose plan no longer includes reclaim. */
   reclaimRequestsPlanEnded: number;
   reclaimUsersHashed: number;
+  reclaimPolicyPreviewsCleared: number;
 };
 
 export const runRetention = async (
@@ -266,4 +286,5 @@ export const runRetention = async (
   reclaimRequestsExpired: await settleReclaimRequests(now),
   reclaimRequestsPlanEnded: await cancelPendingWithoutReclaim(now),
   reclaimUsersHashed: await hashSettledReclaimUsers(now),
+  reclaimPolicyPreviewsCleared: await clearReclaimPolicyPreviews(now),
 });

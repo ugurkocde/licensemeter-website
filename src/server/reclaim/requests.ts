@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
-import { db } from "~/server/db";
+import { db, type Db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { isUniqueViolation } from "~/server/db/errors";
 import {
@@ -23,6 +23,7 @@ import {
   planTotals,
   type ReclaimFinding,
   type ReclaimPlan,
+  type ReclaimUser,
 } from "./plan";
 
 export type BatchRow = typeof reclaimBatches.$inferSelect;
@@ -42,8 +43,9 @@ const OPEN_ACTIONS = ["queued", "removing", "restoring"] as const;
  */
 export async function loadSkuNames(
   tenantId: string,
+  database?: Db,
 ): Promise<(skuId: string, stored?: string) => string> {
-  const rows = await withTenant(db, tenantId, (session) =>
+  const selectNames = (session: Db) =>
     session
       .select({
         skuId: tenantSkus.skuId,
@@ -51,8 +53,10 @@ export async function loadSkuNames(
         displayName: tenantSkus.displayName,
       })
       .from(tenantSkus)
-      .where(eq(tenantSkus.tenantId, tenantId)),
-  );
+      .where(eq(tenantSkus.tenantId, tenantId));
+  const rows = database
+    ? await selectNames(database)
+    : await withTenant(db, tenantId, selectNames);
   const byId = new Map(
     rows.map((r) => [
       r.skuId.toLowerCase(),
@@ -73,8 +77,8 @@ export async function loadReclaimPlan(
   const tenantId = tenant.id;
   const ids = [...new Set(findingIds)];
   if (ids.length === 0) return { candidates: [], rejected: [] };
-  const rows: ReclaimFinding[] = await withTenant(db, tenantId, (session) =>
-    session
+  return withTenant(db, tenantId, async (session) => {
+    const rows = await session
       .select({
         id: findings.id,
         rule: findings.rule,
@@ -85,55 +89,63 @@ export async function loadReclaimPlan(
         detail: findings.detail,
       })
       .from(findings)
-      .where(and(eq(findings.tenantId, tenant.id), inArray(findings.id, ids))),
-  );
+      .where(and(eq(findings.tenantId, tenant.id), inArray(findings.id, ids)));
+    return planStoredFindings(session, tenant, rows);
+  });
+}
+
+export async function planStoredFindings(
+  database: Db,
+  tenant: AccessContext["tenant"],
+  rows: ReclaimFinding[],
+  skuIds?: ReadonlySet<string>,
+): Promise<ReclaimPlan> {
   const userIds = [
     ...new Set(rows.flatMap((f) => (f.graphUserId ? [f.graphUserId] : []))),
   ];
-  const users =
-    userIds.length === 0
-      ? []
-      : await withTenant(db, tenantId, (session) =>
-          session
-            .select({
-              graphId: tenantUsers.graphId,
-              upn: tenantUsers.upn,
-              displayName: tenantUsers.displayName,
-              licenses: tenantUsers.licenses,
-            })
-            .from(tenantUsers)
-            .where(
-              and(
-                eq(tenantUsers.tenantId, tenant.id),
-                inArray(tenantUsers.graphId, userIds),
-              ),
-            ),
-        );
-  const open =
-    userIds.length === 0
-      ? []
-      : await withTenant(db, tenantId, (session) =>
-          session
-            .select({ graphUserId: reclaimActions.graphUserId })
-            .from(reclaimActions)
-            .where(
-              and(
-                eq(reclaimActions.tenantId, tenant.id),
-                inArray(reclaimActions.graphUserId, userIds),
-                inArray(reclaimActions.status, [...OPEN_ACTIONS]),
-              ),
-            ),
-        );
+  const users: ReclaimUser[] = [];
+  const openUsers = new Set<string>();
+  // A nightly policy can match the entire directory. Keep each lookup below
+  // PostgreSQL's bind-parameter limit while calculating totals for all matches.
+  for (let offset = 0; offset < userIds.length; offset += 1000) {
+    const ids = userIds.slice(offset, offset + 1000);
+    users.push(
+      ...(await database
+        .select({
+          graphId: tenantUsers.graphId,
+          upn: tenantUsers.upn,
+          displayName: tenantUsers.displayName,
+          licenses: tenantUsers.licenses,
+        })
+        .from(tenantUsers)
+        .where(
+          and(
+            eq(tenantUsers.tenantId, tenant.id),
+            inArray(tenantUsers.graphId, ids),
+          ),
+        )),
+    );
+    const open = await database
+      .select({ graphUserId: reclaimActions.graphUserId })
+      .from(reclaimActions)
+      .where(
+        and(
+          eq(reclaimActions.tenantId, tenant.id),
+          inArray(reclaimActions.graphUserId, ids),
+          inArray(reclaimActions.status, [...OPEN_ACTIONS]),
+        ),
+      );
+    for (const row of open) openUsers.add(row.graphUserId);
+  }
   return planReclaim({
     findings: rows,
     users: new Map(users.map((u) => [u.graphId, u])),
     excluded: exclusionMatcher(tenant.findingExclusions),
-    openUsers: new Set(open.map((o) => o.graphUserId)),
-    skuName: await loadSkuNames(tenant.id),
+    openUsers,
+    skuName: await loadSkuNames(tenant.id, database),
+    skuIds,
   });
 }
-
-class ConnectionChanged extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -154,6 +166,40 @@ export async function createReclaimRequest(
   input: { findingIds: string[]; confirmSeats: number | null },
 ): Promise<CreateResult> {
   const plan = await loadReclaimPlan(ctx.tenant, input.findingIds);
+  try {
+    return await withTenant(db, ctx.tenant.id, (session) =>
+      session.transaction(async (tx) => {
+        // Serialize request creation with disconnect and policy evaluation.
+        await lockTenant(tx, ctx.tenant.id);
+        return insertReclaimRequest(
+          tx,
+          ctx,
+          connection,
+          plan,
+          input.confirmSeats,
+        );
+      }),
+    );
+  } catch (err) {
+    if (isUniqueViolation(err))
+      return {
+        ok: false,
+        error:
+          "One of these users was just added to another open request. Reload and try again.",
+      };
+    throw err;
+  }
+}
+
+/** Call inside the locked workspace transaction. Policies always queue. */
+export async function insertReclaimRequest(
+  tx: Db,
+  ctx: { tenant: AccessContext["tenant"]; user: { oid: string } },
+  connection: ReclaimConnectionRow,
+  plan: ReclaimPlan,
+  confirmSeats: number | null,
+  policyId?: string,
+): Promise<CreateResult> {
   const ready = plan.candidates.filter((c) => c.blocked === null);
   if (ready.length === 0)
     return {
@@ -167,74 +213,60 @@ export async function createReclaimRequest(
       error: `Select at most ${MAX_RECLAIM_USERS} users per request.`,
     };
   const totals = planTotals(plan);
-  const single = connection.approvalMode === "single_admin";
-  if (single && input.confirmSeats !== totals.seats)
+  const [current] = await tx
+    .select()
+    .from(reclaimConnections)
+    .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+    .for("share");
+  if (current?.id !== connection.id || !current.consentedAt)
+    return {
+      ok: false,
+      error: "Reclaim was disconnected meanwhile. Nothing was requested.",
+    };
+  const single = !policyId && current.approvalMode === "single_admin";
+  if (single && confirmSeats !== totals.seats)
     return {
       ok: false,
       error: `Type ${totals.seats} to confirm removing ${totals.seats} license${totals.seats === 1 ? "" : "s"}.`,
     };
   const now = new Date();
-  try {
-    const batch = await withTenant(db, ctx.tenant.id, (session) =>
-      session.transaction(async (tx) => {
-        // The workspace lock disconnect takes too: a request is either saved
-        // before a disconnect (and then cancelled by it) or refused after it.
-        await lockTenant(tx, ctx.tenant.id);
-        const [current] = await tx
-          .select({
-            id: reclaimConnections.id,
-            consentedAt: reclaimConnections.consentedAt,
-          })
-          .from(reclaimConnections)
-          .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
-        if (current?.id !== connection.id || !current.consentedAt)
-          throw new ConnectionChanged();
-        const [created] = await tx
-          .insert(reclaimBatches)
-          .values({
-            tenantId: ctx.tenant.id,
-            status: single ? "approved" : "pending_approval",
-            approvalMode: connection.approvalMode,
-            requestedByOid: ctx.user.oid,
-            ...(single && { decidedByOid: ctx.user.oid, decidedAt: now }),
-            seats: totals.seats,
-            monthlyCents: totals.monthlyCents,
-            currency: ctx.tenant.currency,
-          })
-          .returning();
-        await tx.insert(reclaimActions).values(
-          ready.map((c) => ({
-            tenantId: ctx.tenant.id,
-            batchId: created!.id,
-            findingId: c.findingId,
-            graphUserId: c.graphUserId,
-            licenses: c.reclaimable,
-            monthlyCents: c.monthlyCents,
-          })),
-        );
-        return created!;
-      }),
-    );
-    return {
-      ok: true,
-      batchId: batch.id,
-      status: batch.status,
-      users: ready.length,
-    };
-  } catch (err) {
-    if (err instanceof ConnectionChanged)
-      return {
-        ok: false,
-        error: "Reclaim was disconnected meanwhile. Nothing was requested.",
-      };
-    if (isUniqueViolation(err))
-      return {
-        ok: false,
-        error:
-          "One of these users was just added to another open request. Reload and try again.",
-      };
-    throw err;
-  }
+  const [created] = await tx
+    .insert(reclaimBatches)
+    .values({
+      tenantId: ctx.tenant.id,
+      status: single ? "approved" : "pending_approval",
+      approvalMode: current.approvalMode,
+      policyId,
+      requestedByOid: ctx.user.oid,
+      ...(single && { decidedByOid: ctx.user.oid, decidedAt: now }),
+      seats: totals.seats,
+      monthlyCents: totals.monthlyCents,
+      currency: ctx.tenant.currency,
+    })
+    .returning();
+  await tx.insert(reclaimActions).values(
+    ready.map((c) => ({
+      tenantId: ctx.tenant.id,
+      batchId: created!.id,
+      findingId: c.findingId,
+      graphUserId: c.graphUserId,
+      licenses: c.reclaimable.map(
+        ({ skuId, monthlyCents, findingId, rule }) => ({
+          skuId,
+          monthlyCents,
+          findingId,
+          rule,
+        }),
+      ),
+      monthlyCents: c.monthlyCents,
+    })),
+  );
+  return {
+    ok: true,
+    batchId: created!.id,
+    status: created!.status,
+    users: ready.length,
+  };
 }
 
 export type DecisionResult =
@@ -248,6 +280,7 @@ export type DecisionResult =
 export async function approveReclaimRequest(
   ctx: AccessContext,
   batchId: string,
+  confirmSeats?: number,
 ): Promise<DecisionResult> {
   const batch = await loadBatch(ctx.tenant.id, batchId);
   if (batch?.status !== "pending_approval")
@@ -255,7 +288,15 @@ export async function approveReclaimRequest(
       ok: false,
       error: "This request is no longer waiting for approval.",
     };
-  if (batch.requestedByOid === ctx.user.oid)
+  if (batch.approvalMode === "single_admin" && confirmSeats !== batch.seats)
+    return {
+      ok: false,
+      error: `Type ${batch.seats} to confirm the number of licenses.`,
+    };
+  if (
+    batch.approvalMode === "two_person" &&
+    batch.requestedByOid === ctx.user.oid
+  )
     return {
       ok: false,
       error: "A different admin or owner must approve your request.",
@@ -520,6 +561,7 @@ export async function reclaimNames(
   tenantId: string,
   graphUserIds: readonly string[],
   memberOids: readonly string[],
+  showMissingUserId = false,
 ): Promise<{
   user: (graphUserId: string) => { name: string; upn: string | null };
   member: (oid: string | null) => string | null;
@@ -571,7 +613,7 @@ export async function reclaimNames(
       const u = byUser.get(graphUserId);
       return u
         ? { name: u.displayName ?? u.upn, upn: u.displayName ? u.upn : null }
-        : { name: "Former user", upn: null };
+        : { name: showMissingUserId ? graphUserId : "Former user", upn: null };
     },
     member: (oid) => (oid ? (byMember.get(oid) ?? "A former member") : null),
   };

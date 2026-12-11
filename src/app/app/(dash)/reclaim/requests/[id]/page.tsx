@@ -79,6 +79,7 @@ export default async function ReclaimRequestPage({
   const isRequester = batch.requestedByOid === ctx.user.oid;
   const planIncludesReclaim = hasFeature(ctx.entitlement, "reclaim");
   const pending = batch.status === "pending_approval";
+  const needsDifferentApprover = batch.approvalMode === "two_person";
   const now = Date.now();
   const undoReady = reclaimReady(
     await loadReclaimConnection(ctx.tenant.id),
@@ -151,7 +152,7 @@ export default async function ReclaimRequestPage({
                     ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
                     : !planIncludesReclaim
                       ? "Paused on Free: this request can no longer be approved and is cancelled within a day. You can cancel it now."
-                      : isRequester
+                      : isRequester && needsDifferentApprover
                         ? "A different admin or owner approves this request. You can cancel it until then."
                         : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
               </p>
@@ -161,7 +162,12 @@ export default async function ReclaimRequestPage({
                 cancelLabel={
                   batch.status === "running" ? "Stop the rest" : undefined
                 }
-                canApprove={pending && planIncludesReclaim}
+                canApprove={
+                  pending &&
+                  planIncludesReclaim &&
+                  (!needsDifferentApprover || !isRequester)
+                }
+                confirmSeats={needsDifferentApprover ? undefined : batch.seats}
               />
             </div>
           )}
