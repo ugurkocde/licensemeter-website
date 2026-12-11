@@ -10,14 +10,14 @@ export const DEMO_FIGURES = {
   orgName: "Meridian Industries GmbH",
   users: 155,
   /** Sum of monthlyImpactCents over all findings of the demo tenant. */
-  monthlyWasteCents: 313_461,
+  monthlyWasteCents: 321_891,
   /** Monthly impact of findings from Microsoft rules. */
-  microsoftMonthlyWasteCents: 248_570,
+  microsoftMonthlyWasteCents: 257_000,
   /** Monthly Microsoft 365 spend for 298 billed seats at default list prices. */
   monthlySpendCents: 776_660,
   /** Microsoft assignments, excluding free and capacity SKUs. */
   assignedSeats: 263,
-  findingsCount: 82,
+  findingsCount: 85,
   /** Disabled accounts still holding Microsoft 365 licenses. */
   leaverCount: 8,
   /** Disabled accounts also holding seats or console access in connected apps. */
@@ -33,8 +33,8 @@ export const DEMO_FIGURES = {
     copilotUnused: 39340,
     shelfware: 81870,
     guests: 11010,
-    /** Users who fit a smaller Microsoft 365 license. */
-    rightSizing: 15120,
+    /** Suite downgrades and paid Copilot seats used only for Chat. */
+    rightSizing: 23550,
   },
   /**
    * The sample Software Metering report at the default 60-day period:

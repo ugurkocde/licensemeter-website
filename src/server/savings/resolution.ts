@@ -33,7 +33,13 @@ type Finding = Pick<
 
 type WorkspaceState = {
   users: readonly (DirectoryRow &
-    Pick<WasteUser, "licenses" | "lastActivity" | "copilotLastActivity">)[];
+    Pick<
+      WasteUser,
+      | "licenses"
+      | "lastActivity"
+      | "copilotLastActivity"
+      | "copilotInAppLastActivity"
+    >)[];
   skus: readonly WasteSku[];
   previousSkus?: readonly WasteSku[];
   adobe: readonly AdobeUser[];
@@ -353,7 +359,9 @@ export function resolutionOf(state: WorkspaceState) {
       (f.rule === "disabled_account_with_license" && user?.accountEnabled) ||
       (f.rule === "never_active" && user?.lastActivity) ||
       (f.rule === "copilot_unused" &&
-        within(user?.copilotLastActivity, COPILOT_INACTIVE_DAYS))
+        within(user?.copilotLastActivity, COPILOT_INACTIVE_DAYS)) ||
+      (f.rule === "copilot_chat_only" &&
+        within(user?.copilotInAppLastActivity, COPILOT_INACTIVE_DAYS))
     ) {
       return { reason: "activity_resumed" };
     }

@@ -260,6 +260,7 @@ describe("joinSignals", () => {
 
   it("uses unknown coverage and preserves the Copilot date during an outage without P1", () => {
     const previousCopilot = "2026-05-01";
+    const previousCopilotInApp = "2026-04-15";
     const result = joinSignals({
       hasP1: false,
       graphUsers: [graphUser({})],
@@ -277,6 +278,8 @@ describe("joinSignals", () => {
               sharePoint: null,
               teams: null,
               copilot: previousCopilot,
+              copilotInApp: previousCopilotInApp,
+              copilotHasPerAppSignal: true,
             },
           },
         ],
@@ -284,6 +287,13 @@ describe("joinSignals", () => {
     });
     expect(result.activitySignal).toBe("unknown");
     expect(result.users[0]?.workloadActivity.copilot).toBe(previousCopilot);
+    expect(result.users[0]?.workloadActivity.copilotInApp).toBe(
+      previousCopilotInApp,
+    );
+    expect(result.users[0]?.copilotInAppLastActivity).toEqual(
+      new Date(previousCopilotInApp),
+    );
+    expect(result.users[0]?.hasCopilotPerAppSignal).toBe(false);
     expect(result.users[0]?.copilotLastActivity).toEqual(
       new Date(previousCopilot),
     );

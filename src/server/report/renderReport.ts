@@ -2,7 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { fmtDate, fmtMoney, workspaceLabel } from "~/lib/format";
-import { RULE_META } from "~/lib/rules";
+import { isRightSizingRule, RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { findings, tenants } from "~/server/db/schema";
@@ -93,7 +93,7 @@ export const renderWasteReportPdf = async (
             : undefined,
         topFindings: (includeRightSizeDetails
           ? open
-          : open.filter((f) => f.rule !== "right_size")
+          : open.filter((f) => !isRightSizingRule(f.rule))
         )
           .slice(0, 12)
           .map((f) => ({

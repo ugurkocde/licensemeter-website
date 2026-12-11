@@ -361,6 +361,15 @@ export const joinSignals = (args: {
         null,
       teams: usage?.teamsLastActivityDate ?? storedWorkloads?.teams ?? null,
       copilot: copilot?.lastActivityDate ?? storedWorkloads?.copilot ?? null,
+      copilotInApp: copilot?.hasPerAppSignal
+        ? (copilot.inAppLastActivityDate ??
+          storedWorkloads?.copilotInApp ??
+          null)
+        : storedWorkloads?.copilotInApp,
+      copilotChat: copilot?.hasPerAppSignal
+        ? (copilot.chatLastActivityDate ?? null)
+        : undefined,
+      copilotHasPerAppSignal: copilot?.hasPerAppSignal ?? false,
     };
 
     const lastInteractiveSignIn = toDate(g.signInActivity?.lastSignInDateTime);
@@ -382,6 +391,9 @@ export const joinSignals = (args: {
             assignedByGroup: s.assignedByGroup,
             disabledPlans: s.disabledPlans ?? [],
             state: s.state,
+            ...(s.lastUpdatedDateTime && {
+              assignmentUpdatedAt: s.lastUpdatedDateTime,
+            }),
           }))
         : g.assignedLicenses.map((l) => ({
             skuId: l.skuId,
@@ -402,6 +414,9 @@ export const joinSignals = (args: {
       createdDateTime: toDate(g.createdDateTime),
       lastActivity,
       copilotLastActivity: toDate(workloadActivity.copilot),
+      copilotInAppLastActivity: toDate(workloadActivity.copilotInApp),
+      copilotChatLastActivity: toDate(copilot?.chatLastActivityDate),
+      hasCopilotPerAppSignal: workloadActivity.copilotHasPerAppSignal,
       licenses,
       lastInteractiveSignIn,
       lastNonInteractiveSignIn,

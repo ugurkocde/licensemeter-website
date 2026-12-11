@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { isRightSizingRule, RIGHT_SIZING_RULES } from "~/lib/rules";
 import type { findings } from "~/server/db/schema";
 import { entitlementOf, hasFeature } from "./entitlement";
 import { generateRemediationScript } from "./waste/remediation";
@@ -51,6 +52,9 @@ describe("rightSizing entitlement gating", () => {
     expect(hasFeature(free, "rightSizing")).toBe(false);
     expect(hasFeature(pro, "rightSizing")).toBe(true);
     expect(hasFeature(msp, "rightSizing")).toBe(true);
+    expect(RIGHT_SIZING_RULES).toEqual(["right_size", "copilot_chat_only"]);
+    expect(isRightSizingRule("copilot_chat_only")).toBe(true);
+    expect(isRightSizingRule("copilot_unused")).toBe(false);
   });
 });
 

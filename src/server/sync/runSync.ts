@@ -138,6 +138,7 @@ import {
   vendorLabel,
   type SeatSource,
 } from "~/server/waste/spend";
+import { isRightSizingRule } from "~/lib/rules";
 import { loadLicenseSpend } from "~/server/waste/spendStore";
 
 const chunk = <T>(arr: T[], size: number): T[][] => {
@@ -1740,7 +1741,7 @@ export const runSync = async (
         0,
       );
       const rawRightSizeCents = openRows
-        .filter((f) => f.rule === "right_size")
+        .filter((f) => isRightSizingRule(f.rule))
         .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
       const totalMonthlyWasteCents = comparableWaste(
         rawTotalWasteCents,
@@ -2171,6 +2172,13 @@ async function analyzeStoredInventory(
     copilotLastActivity: r.workloadActivity?.copilot
       ? new Date(r.workloadActivity.copilot)
       : null,
+    copilotInAppLastActivity: r.workloadActivity?.copilotInApp
+      ? new Date(r.workloadActivity.copilotInApp)
+      : null,
+    copilotChatLastActivity: r.workloadActivity?.copilotChat
+      ? new Date(r.workloadActivity.copilotChat)
+      : null,
+    hasCopilotPerAppSignal: r.workloadActivity?.copilotHasPerAppSignal,
     usageProfile: r.usageProfile,
     licenses: r.licenses,
   }));
@@ -2281,7 +2289,7 @@ async function analyzeStoredInventory(
     0,
   );
   const rawRightSizeCents = openRows
-    .filter((f) => f.rule === "right_size")
+    .filter((f) => isRightSizingRule(f.rule))
     .reduce((sum, f) => sum + f.monthlyImpactCents, 0);
   const totalMonthlyWasteCents = comparableWaste(
     rawTotalWasteCents,

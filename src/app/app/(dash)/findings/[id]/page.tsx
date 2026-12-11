@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { isRightSizingRule } from "~/lib/rules";
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -45,6 +46,8 @@ const DETAIL_LABELS: Record<string, string> = {
   idleDays: "Days without activity",
   inactiveThreshold: "Inactivity threshold",
   copilotLastActivity: "Last Copilot activity",
+  copilotInAppLastActivity: "Last in-app Copilot activity",
+  copilotChatLastActivity: "Last Copilot Chat activity",
   inactiveDays: "Inactive for",
   inactiveThresholdDays: "Inactivity threshold",
   accountAgeDays: "Account age",
@@ -259,9 +262,9 @@ export default async function FindingDetailPage({
     ]),
   );
   if (!finding) notFound();
-  // Gate right_size details on Free before exposing any user name, title or evidence.
+  // Gate right-sizing details on Free before exposing any user name, title or evidence.
   if (
-    finding.rule === "right_size" &&
+    isRightSizingRule(finding.rule) &&
     !hasFeature(ctx.entitlement, "rightSizing")
   ) {
     return (

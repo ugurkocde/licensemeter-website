@@ -32,6 +32,11 @@ export const RULE_META: Record<
     short: "Copilot idle",
     badgeClass: "bg-plum-soft text-plum",
   },
+  copilot_chat_only: {
+    label: "Copilot seat used only for Chat",
+    short: "Copilot Chat only",
+    badgeClass: "bg-plum-soft text-plum",
+  },
   licensed_guest: {
     label: "Licensed guest account",
     short: "Guest",
@@ -79,6 +84,13 @@ export const RULE_META: Record<
   },
 };
 
+export const RIGHT_SIZING_RULES = ["right_size", "copilot_chat_only"] as const;
+
+export const isRightSizingRule = (
+  rule: string,
+): rule is (typeof RIGHT_SIZING_RULES)[number] =>
+  RIGHT_SIZING_RULES.some((candidate) => candidate === rule);
+
 export const ALL_RULES = Object.keys(RULE_META) as WasteRuleId[];
 
 export const isWasteRule = (value: string): value is WasteRuleId =>
@@ -91,6 +103,10 @@ export const isWasteRule = (value: string): value is WasteRuleId =>
  */
 export const MICROSOFT_RULES: WasteRuleId[] = ALL_RULES.filter(
   (rule) => !rule.startsWith("saas_") && !rule.startsWith("adobe_"),
+);
+
+export const MICROSOFT_REMOVAL_RULES = MICROSOFT_RULES.filter(
+  (rule) => !isRightSizingRule(rule),
 );
 
 /** Chip suffix per generic SaaS rule, prefixed with the provider name when known. */

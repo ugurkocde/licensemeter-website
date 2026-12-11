@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { ALL_RULES, RULE_META } from "~/lib/rules";
+import { ALL_RULES, RIGHT_SIZING_RULES, RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
 import {
   findings,
@@ -247,7 +247,9 @@ const listFindings: Tool = {
         ? eq(findings.status, status)
         : inArray(findings.status, ACTIVE_STATUSES),
       category ? eq(findings.rule, category) : undefined,
-      canRightSize ? undefined : ne(findings.rule, "right_size"),
+      canRightSize
+        ? undefined
+        : notInArray(findings.rule, [...RIGHT_SIZING_RULES]),
     );
     const [rows, totals] = await Promise.all([
       db.query.findings.findMany({
