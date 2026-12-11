@@ -1,6 +1,13 @@
 import { fmtMoney } from "~/lib/format";
 import type { SavingsReportData } from "~/server/report/savingsReport";
 
+const reportDate = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 export function savingsReportCopy(report: SavingsReportData) {
   const money = (cents: number) => fmtMoney(cents, report.currency);
   return {
@@ -9,15 +16,15 @@ export function savingsReportCopy(report: SavingsReportData) {
     metrics: [
       {
         amount: money(report.toDateCents),
-        label: "Monthly savings to date through the reported month",
+        label: "Saved to date",
       },
       {
         amount: money(report.annualCents),
-        label: "Annualized savings at that monthly rate",
+        label: "Annualized at the current monthly savings rate",
       },
       {
         amount: money(report.wasteCents),
-        label: `Remaining monthly waste as of ${report.asOf}`,
+        label: `Remaining monthly waste as of ${reportDate.format(new Date(report.asOf))}`,
       },
     ],
     actions: report.actions.map((action) => ({

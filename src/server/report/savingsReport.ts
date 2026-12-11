@@ -1,11 +1,15 @@
-import { and, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { workspaceLabel } from "~/lib/format";
 import { checkLogo, getBranding } from "~/server/billing/branding";
 import { db } from "~/server/db";
 import { findings, savingsLedger, type TenantRow } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
 import type { Entitlement } from "~/server/entitlement";
-import { savingsMeasures, savingsScope } from "./savingsMeasures";
+import {
+  loadRealizedSavingsTotal,
+  loadSavingsTotals,
+  realizedSavingsScope,
+} from "~/server/savings/ledger";
 
 export async function loadSavingsReport(
   tenant: TenantRow,
@@ -20,8 +24,9 @@ export async function loadSavingsReport(
   end.setUTCMonth(end.getUTCMonth() + 1);
 
   return withTenant(db, tenant.id, async () => {
-    const [totals, [waste], actions, branding] = await Promise.all([
-      savingsMeasures(tenant, start, end),
+    const [monthCents, totals, [waste], actions, branding] = await Promise.all([
+      loadRealizedSavingsTotal(tenant.id, tenant.currency, start, end),
+      loadSavingsTotals(tenant.id, tenant.currency, end),
       db
         .select({
           cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::float8`,
@@ -43,8 +48,7 @@ export async function loadSavingsReport(
         .from(savingsLedger)
         .where(
           and(
-            savingsScope(tenant, end),
-            gte(savingsLedger.realizedAt, start),
+            realizedSavingsScope(tenant.id, tenant.currency, start, end),
             gt(savingsLedger.monthlyCents, 0),
           ),
         )
@@ -62,8 +66,9 @@ export async function loadSavingsReport(
       asOf: now.toISOString().slice(0, 10),
       workspace: workspaceLabel(tenant),
       currency: tenant.currency,
-      ...totals,
-      annualCents: totals.toDateCents * 12,
+      monthCents,
+      toDateCents: totals.cumulative,
+      annualCents: totals.runRate * 12,
       wasteCents: waste?.cents ?? 0,
       actions: actions.map(({ product, vendor, seats, monthlyCents }) => ({
         product: product?.trim() ? product : vendor,

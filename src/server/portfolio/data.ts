@@ -12,7 +12,10 @@ import {
 } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { LEAK_RULES } from "~/server/leakAlerts";
-import { savingsMeasures } from "~/server/report/savingsMeasures";
+import {
+  loadRealizedSavingsTotal,
+  loadSavingsTotals,
+} from "~/server/savings/ledger";
 import { portfolioAlerts, scanHealth } from "./health";
 import { forEachTenant, portfolioTenantIds } from "./scope";
 
@@ -24,6 +27,9 @@ export async function loadPortfolio(ctx: AccessContext, now = new Date()) {
   const showAlerts = hasFeature(ctx.entitlement, "portfolioAlerts");
   const monthStart = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth()),
+  );
+  const monthEnd = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1),
   );
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
   const rows = await forEachTenant(ids, async (id) => {
@@ -39,43 +45,51 @@ export async function loadPortfolio(ctx: AccessContext, now = new Date()) {
     });
     if (!tenant) return null;
     const isImported = !tenant.consentedAt && !ws.isDemo;
-    const [snapshot, run, lastImport, counts, savings] = await Promise.all([
-      db.query.snapshots.findFirst({
-        where: eq(snapshots.tenantId, id),
-        orderBy: desc(snapshots.day),
-        columns: {
-          day: true,
-          purchasedSeats: true,
-          totalMonthlySpendCents: true,
-          totalMonthlyWasteCents: true,
-        },
-      }),
-      db.query.syncRuns.findFirst({
-        where: eq(syncRuns.tenantId, id),
-        orderBy: desc(syncRuns.startedAt),
-        columns: { status: true, finishedAt: true },
-      }),
-      isImported
-        ? db.query.tenantUsers.findFirst({
-            where: eq(tenantUsers.tenantId, id),
-            orderBy: desc(tenantUsers.syncedAt),
-            columns: { syncedAt: true },
+    const [snapshot, run, lastImport, counts, monthCents, savings] =
+      await Promise.all([
+        db.query.snapshots.findFirst({
+          where: eq(snapshots.tenantId, id),
+          orderBy: desc(snapshots.day),
+          columns: {
+            day: true,
+            purchasedSeats: true,
+            totalMonthlySpendCents: true,
+            totalMonthlyWasteCents: true,
+          },
+        }),
+        db.query.syncRuns.findFirst({
+          where: eq(syncRuns.tenantId, id),
+          orderBy: desc(syncRuns.startedAt),
+          columns: { status: true, finishedAt: true },
+        }),
+        isImported
+          ? db.query.tenantUsers.findFirst({
+              where: eq(tenantUsers.tenantId, id),
+              orderBy: desc(tenantUsers.syncedAt),
+              columns: { syncedAt: true },
+            })
+          : null,
+        db
+          .select({
+            open: sql<number>`count(*)::int`,
+            newLeaks: sql<number>`count(*) filter (where ${inArray(findings.rule, [...LEAK_RULES])} and ${findings.firstSeenAt} >= ${weekAgo.toISOString()}::timestamptz and ${findings.firstSeenAt} <= ${now.toISOString()}::timestamptz)::int`,
           })
-        : null,
-      db
-        .select({
-          open: sql<number>`count(*)::int`,
-          newLeaks: sql<number>`count(*) filter (where ${inArray(findings.rule, [...LEAK_RULES])} and ${findings.firstSeenAt} >= ${weekAgo.toISOString()}::timestamptz and ${findings.firstSeenAt} <= ${now.toISOString()}::timestamptz)::int`,
-        })
-        .from(findings)
-        .where(
-          and(
-            eq(findings.tenantId, id),
-            inArray(findings.status, ["open", "acknowledged"]),
+          .from(findings)
+          .where(
+            and(
+              eq(findings.tenantId, id),
+              inArray(findings.status, ["open", "acknowledged"]),
+            ),
           ),
+        loadRealizedSavingsTotal(
+          id,
+          tenant.currency,
+          monthStart,
+          monthEnd,
+          now,
         ),
-      savingsMeasures(tenant, monthStart, now),
-    ]);
+        loadSavingsTotals(id, tenant.currency, now),
+      ]);
     const compatibleBaseline =
       showAlerts && snapshot
         ? await db.query.snapshots.findFirst({
@@ -126,8 +140,8 @@ export async function loadPortfolio(ctx: AccessContext, now = new Date()) {
       reportingWasteCents: snapshot
         ? normalize(snapshot.totalMonthlyWasteCents)
         : null,
-      monthCents: normalize(savings.monthCents),
-      toDateCents: normalize(savings.toDateCents),
+      monthCents: normalize(monthCents),
+      toDateCents: normalize(savings.cumulative),
       alerts: showAlerts
         ? portfolioAlerts(
             health,

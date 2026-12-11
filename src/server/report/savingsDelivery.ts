@@ -149,7 +149,7 @@ export async function runSavingsReportJob(
           entitlement,
           now,
         );
-        if (report.toDateCents === 0) {
+        if (report.monthCents === 0 && report.toDateCents === 0) {
           totals.skippedNoSavings++;
           return null;
         }

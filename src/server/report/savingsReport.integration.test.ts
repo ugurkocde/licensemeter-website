@@ -66,6 +66,8 @@ vi.mock("~/server/auth", () => ({
 const { db: scopedDb } = await import("~/server/db");
 const { tenantSession } = await import("~/server/db/tenant");
 const { loadPortfolio } = await import("~/server/portfolio/data");
+const { loadSavingsLedger, loadSavingsTotals } =
+  await import("~/server/savings/ledger");
 const { assertInPortfolio, forEachTenant, portfolioTenantIds } =
   await import("~/server/portfolio/scope");
 const { runSavingsReportJob } = await import("./savingsDelivery");
@@ -123,20 +125,27 @@ async function ledger(
   tenant: schema.TenantRow,
   cents: number,
   realized: string,
-  reversedAt?: Date,
+  options: Pick<
+    typeof schema.savingsLedger.$inferInsert,
+    "reversedAt" | "replacesEntryId" | "createdAt"
+  > = {},
 ) {
-  await db.insert(schema.savingsLedger).values({
-    tenantId: tenant.id,
-    rule: "shelfware",
-    vendor: "Microsoft",
-    product: "Microsoft 365 Business Premium",
-    seats: 2,
-    monthlyCents: cents,
-    currency: tenant.currency,
-    reason: "seats_reduced",
-    realizedAt: new Date(realized),
-    reversedAt,
-  });
+  const [entry] = await db
+    .insert(schema.savingsLedger)
+    .values({
+      tenantId: tenant.id,
+      rule: "shelfware",
+      vendor: "Microsoft",
+      product: "Microsoft 365 Business Premium",
+      seats: 2,
+      monthlyCents: cents,
+      currency: tenant.currency,
+      reason: "seats_reduced",
+      realizedAt: new Date(realized),
+      ...options,
+    })
+    .returning({ id: schema.savingsLedger.id });
+  return entry!.id;
 }
 
 async function recipient(
@@ -224,6 +233,14 @@ describe("portfolio membership and tenant sessions", () => {
     expect(seen).toEqual(ids);
     expect(tenantSession()).toBeUndefined();
     const rows = await loadPortfolio(ctx, now);
+    const active = rows.find((row) => row.ws.id === ctx.tenant.id);
+    const totals = await loadSavingsTotals(
+      ctx.tenant.id,
+      ctx.tenant.currency,
+      now,
+    );
+    expect(totals.cumulative).toBe(75);
+    expect(active?.toDateCents).toBe(totals.cumulative);
     expect(
       rows.map((row) => [
         row.ws.id,
@@ -239,17 +256,19 @@ describe("portfolio membership and tenant sessions", () => {
 });
 
 describe("monthly savings report", () => {
-  it("uses UTC month boundaries, excludes reversals and returns only report fields", async () => {
+  it("uses UTC realization buckets and values cumulative savings and run-rate at the cutoff", async () => {
     await ledger(ctx.tenant, 100, "2026-10-31T23:59:59Z");
-    await ledger(ctx.tenant, 1000, "2026-11-01T00:00:00Z");
-    await ledger(ctx.tenant, 500, "2026-11-30T23:59:59Z");
-    await ledger(ctx.tenant, 9000, "2026-12-01T00:00:00Z");
-    await ledger(
-      ctx.tenant,
-      9000,
-      "2026-11-01T00:00:00Z",
-      new Date("2026-11-02T00:00:00Z"),
-    );
+    const original = await ledger(ctx.tenant, 1200, "2026-11-01T00:00:00Z", {
+      reversedAt: new Date("2026-11-16T00:00:00Z"),
+    });
+    await ledger(ctx.tenant, 2400, "2026-11-01T00:00:00Z", {
+      replacesEntryId: original,
+      createdAt: new Date("2026-11-16T00:00:00Z"),
+    });
+    await ledger(ctx.tenant, 500, "2026-11-30T23:59:59Z", {
+      reversedAt: new Date("2026-12-02T00:00:00Z"),
+    });
+    await ledger(ctx.tenant, 9000, "2026-12-01T00:00:01Z");
     await db.insert(schema.findings).values([
       {
         tenantId: ctx.tenant.id,
@@ -274,18 +293,26 @@ describe("monthly savings report", () => {
       now,
     );
     expect(report).toMatchObject({
-      monthCents: 1500,
-      toDateCents: 1600,
-      annualCents: 19200,
+      monthCents: 1700,
+      toDateCents: 1900,
+      annualCents: 36000,
       wasteCents: 740,
       branding: { footer: "Questions? reports@example.com" },
     });
     expect(report.actions).toEqual(
-      [1000, 500].map((monthlyCents) => ({
+      [1200, 500].map((monthlyCents) => ({
         seats: 2,
         monthlyCents,
         product: "Microsoft 365 Business Premium",
       })),
+    );
+    const savings = await loadSavingsLedger(
+      ctx.tenant.id,
+      ctx.tenant.currency,
+      now,
+    );
+    expect(savings.series.find(({ month }) => month === "2026-11")?.cents).toBe(
+      report.monthCents,
     );
   });
 
@@ -295,7 +322,9 @@ describe("monthly savings report", () => {
     const free = await seedTenant(db, 3);
     await pro(tenant);
     await pro(zero);
-    await ledger(tenant, 1000, "2026-11-01");
+    await ledger(tenant, 1000, "2026-11-01", {
+      reversedAt: new Date("2026-11-01"),
+    });
     await ledger(free, 1000, "2026-11-01");
     const confirmed = await recipient(tenant, "confirmed@example.com");
     await recipient(tenant, "pending@example.com", { verifiedAt: null });

@@ -149,7 +149,12 @@ const toBranding = (row: BrandColumns): ReportBranding | null =>
 /** The brand columns a workspace itself carries, whichever table stores them. */
 type BrandingTenant = Pick<
   TenantRow,
-  "id" | "mspAccountId" | "brandName" | "brandColor" | "brandLogo" | "brandFooter"
+  | "id"
+  | "mspAccountId"
+  | "brandName"
+  | "brandColor"
+  | "brandLogo"
+  | "brandFooter"
 >;
 
 /**
