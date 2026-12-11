@@ -222,10 +222,18 @@ test("pricing page renders the three plans and is linked from the header", async
   await expect(page.locator('[data-plan="msp"]')).toContainText("€299");
   await expect(page.locator('[data-plan="free"]')).toContainText("No support");
 
+  const portfolioAlerts = page
+    .locator('[data-group="msp"]')
+    .getByRole("row", { name: /Portfolio alerts/ });
+  await expect(portfolioAlerts).toBeVisible();
+  await expect(
+    portfolioAlerts.getByText("Included", { exact: true }),
+  ).toHaveCount(1);
+
   /* Unbuilt features sit in their own group and never carry a checkmark. */
   const soon = page.locator('[data-group="soon"]');
   await expect(soon).toContainText("Coming soon");
-  await expect(soon).toContainText("Portfolio alerts");
+  await expect(soon).toContainText("One team across all client tenants");
   await expect(soon.getByText("Included", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Team roles and delegation")).toHaveCount(0);
 

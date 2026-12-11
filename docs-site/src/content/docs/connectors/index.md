@@ -18,6 +18,7 @@ Open **Connectors** in the workspace sidebar. Select a provider to see its conne
 | [Microsoft 365](/connectors/microsoft/) | Provider API | Directory, license inventory and available activity reports |
 | [Adobe](/connectors/adobe/) | Provider API | Members, entitlements and activity where available |
 | [Zoom](/connectors/zoom/) | Provider API | Members, entitlements and activity where available |
+| [Slack](/connectors/slack/) | Provider API | Paid members and latest sign-in where available |
 | [Atlassian](/connectors/atlassian/) | Provider API | Members, entitlements and activity where available |
 | [Salesforce](/connectors/salesforce/) | Provider API | Members, entitlements and activity where available |
 | [OpenAI](/connectors/openai/) | Provider API | Console membership and daily API costs |

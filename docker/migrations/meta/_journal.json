@@ -253,6 +253,13 @@
       "when": 1796413678707,
       "tag": "0035_right_sizing",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796993603015,
+      "tag": "0036_savings_reports",
+      "breakpoints": true
     }
   ]
 }

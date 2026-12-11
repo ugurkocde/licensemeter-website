@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db, type Db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { findings, savingsLedger, tenants } from "~/server/db/schema";
@@ -195,6 +195,42 @@ export async function loadSavingsTotals(
     session.select(columns).from(savingsLedger).where(scope),
   );
   return { runRate: totals?.runRate ?? 0, cumulative: totals?.cumulative ?? 0 };
+}
+
+/** UTC monthly buckets credit the original realization, even after reversal. */
+export function realizedSavingsScope(
+  tenantId: string,
+  currency: string,
+  start: Date,
+  end: Date,
+  through?: Date,
+) {
+  return and(
+    eq(savingsLedger.tenantId, tenantId),
+    eq(savingsLedger.currency, currency),
+    isNull(savingsLedger.replacesEntryId),
+    gte(savingsLedger.realizedAt, start),
+    lt(savingsLedger.realizedAt, end),
+    through && lte(savingsLedger.realizedAt, through),
+  );
+}
+
+export async function loadRealizedSavingsTotal(
+  tenantId: string,
+  currency: string,
+  start: Date,
+  end: Date,
+  through?: Date,
+): Promise<number> {
+  const [total] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({
+        cents: sql<number>`coalesce(sum(${savingsLedger.monthlyCents}), 0)::float8`,
+      })
+      .from(savingsLedger)
+      .where(realizedSavingsScope(tenantId, currency, start, end, through)),
+  );
+  return total?.cents ?? 0;
 }
 
 /** Call only after checking the workspace's savingsLedger entitlement. */

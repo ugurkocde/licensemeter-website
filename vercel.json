@@ -34,6 +34,10 @@
       "schedule": "0 8 1 * *"
     },
     {
+      "path": "/api/cron/savings-report",
+      "schedule": "0 8 3 * *"
+    },
+    {
       "path": "/api/cron/trial-emails",
       "schedule": "30 6 * * *"
     }
