@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { isUniqueViolation } from "~/server/db/errors";
 import {
   adobeConnections,
@@ -76,15 +77,18 @@ export const resolveScanTenant = async (
 
   const matchActor = eq(memberships.oid, actor.oid);
 
+  // System scope: resolve the directory globally before choosing or creating a workspace.
   const existing = await db.query.tenants.findFirst({
     where: eq(tenants.tid, tid),
   });
 
   if (existing) {
     if (existing.isDemo) return { ok: false, error: "scan_demo" };
-    const membership = await db.query.memberships.findFirst({
-      where: and(eq(memberships.tenantId, existing.id), matchActor),
-    });
+    const membership = await withTenant(db, existing.id, (session) =>
+      session.query.memberships.findFirst({
+        where: and(eq(memberships.tenantId, existing.id), matchActor),
+      }),
+    );
     if (existing.consentedAt) {
       return {
         ok: false,
@@ -236,20 +240,22 @@ const bindOwnEmptyWorkspace = async (
   try {
     // The guards are repeated in the update, so a workspace that changed since
     // the read (connected, imported into) is never bound.
-    const [bound] = await db
-      .update(tenants)
-      .set({
-        tid,
-        // Same placeholder as a fresh scan workspace when sign-in left no name;
-        // the scan replaces it with the name from /organization.
-        name: sql`coalesce(${tenants.name}, ${upn.split("@")[1] ?? null})`,
-        concealedNames: null,
-        hasP1: false,
-        activitySignal: "none",
-        copilotSignal: "none",
-      })
-      .where(and(eq(tenants.id, candidate.id), empty))
-      .returning({ id: tenants.id });
+    const [bound] = await withTenant(db, candidate.id, (session) =>
+      session
+        .update(tenants)
+        .set({
+          tid,
+          // Same placeholder as a fresh scan workspace when sign-in left no name;
+          // the scan replaces it with the name from /organization.
+          name: sql`coalesce(${tenants.name}, ${upn.split("@")[1] ?? null})`,
+          concealedNames: null,
+          hasP1: false,
+          activitySignal: "none",
+          copilotSignal: "none",
+        })
+        .where(and(eq(tenants.id, candidate.id), empty))
+        .returning({ id: tenants.id }),
+    );
     return bound ? { ok: true, tenantId: bound.id } : null;
   } catch (err) {
     // A colleague bound the tenant to their workspace between our lookup and

@@ -5,6 +5,7 @@ import { pendingApprovalLinks } from "~/server/consentState";
 import { cancelOpenRequestsIn } from "~/server/reclaim/requests";
 import { reverseDisconnectedSavings } from "~/server/savings/ledger";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   adobeConnections,
   adobeUsers,
@@ -64,10 +65,12 @@ export const withSourceLock = <T>(
   tenantId: string,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> =>
-  db.transaction(async (tx) => {
-    await lockSources(tx, tenantId);
-    return fn(tx);
-  });
+  withTenant(db, tenantId, (session) =>
+    session.transaction(async (tx) => {
+      await lockSources(tx, tenantId);
+      return fn(tx);
+    }),
+  );
 
 /**
  * The identity of each connected source; null (Microsoft, Adobe) or absent

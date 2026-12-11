@@ -63,6 +63,7 @@ import { loadRenewalPlan } from "~/server/renewals/loadPlan";
 import { nextRenewalAction } from "~/server/renewals/plan";
 import { auth } from "~/server/auth";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findOrganizationWorkspaceHint,
   accessRequestNoticesOf,
@@ -195,47 +196,60 @@ export default async function OverviewPage({
     // Headline figures come from the grouped aggregate below, so a large
     // tenant never streams every finding row into the page.
     // Free workspaces never see per-user right-sizing rows here.
-    db.query.findings.findMany({
-      where: canRightSize
-        ? openFindingsWhere
-        : and(openFindingsWhere, ne(findings.rule, "right_size")),
-      orderBy: desc(findings.monthlyImpactCents),
-      limit: 6,
-    }),
+    withTenant(db, tenantId, (session) =>
+      session.query.findings.findMany({
+        where: canRightSize
+          ? openFindingsWhere
+          : and(openFindingsWhere, ne(findings.rule, "right_size")),
+        orderBy: desc(findings.monthlyImpactCents),
+        limit: 6,
+      }),
+    ),
     // Per-rule count + impact, summed in Postgres. Drives the metric cards
     // and every breakdown table without loading individual finding rows.
-    db
-      .select({
-        rule: findings.rule,
-        provider: sql<string | null>`${findings.detail}->>'provider'`,
-        count: sql<number>`count(*)::int`,
-        cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-      })
-      .from(findings)
-      .where(openFindingsWhere)
-      .groupBy(findings.rule, sql`${findings.detail}->>'provider'`),
-    db.query.syncRuns.findFirst({
-      where: eq(syncRuns.tenantId, tenantId),
-      orderBy: desc(syncRuns.startedAt),
-    }),
-    isImported
-      ? db.query.tenantUsers.findFirst({
-          where: eq(tenantUsers.tenantId, tenantId),
-          orderBy: desc(tenantUsers.syncedAt),
+    withTenant(db, tenantId, (session) =>
+      session
+        .select({
+          rule: findings.rule,
+          provider: sql<string | null>`${findings.detail}->>'provider'`,
+          count: sql<number>`count(*)::int`,
+          cents: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
         })
+        .from(findings)
+        .where(openFindingsWhere)
+        .groupBy(findings.rule, sql`${findings.detail}->>'provider'`),
+    ),
+    withTenant(db, tenantId, (session) =>
+      session.query.syncRuns.findFirst({
+        where: eq(syncRuns.tenantId, tenantId),
+        orderBy: desc(syncRuns.startedAt),
+      }),
+    ),
+    isImported
+      ? withTenant(db, tenantId, (session) =>
+          session.query.tenantUsers.findFirst({
+            where: eq(tenantUsers.tenantId, tenantId),
+            orderBy: desc(tenantUsers.syncedAt),
+          }),
+        )
       : Promise.resolve(undefined),
     // Every day inside the plan's history window, newest first, reversed
     // below into ascending order for the chart.
     loadWasteHistory(tenantId, ctx.entitlement),
     loadRecentSavings(tenantId, currency),
-    db.query.vendorRenewals.findMany({
-      where: and(
-        eq(vendorRenewals.tenantId, tenantId),
-        gte(vendorRenewals.renewalDate, new Date().toISOString().slice(0, 10)),
-      ),
-      orderBy: asc(vendorRenewals.renewalDate),
-      limit: 3,
-    }),
+    withTenant(db, tenantId, (session) =>
+      session.query.vendorRenewals.findMany({
+        where: and(
+          eq(vendorRenewals.tenantId, tenantId),
+          gte(
+            vendorRenewals.renewalDate,
+            new Date().toISOString().slice(0, 10),
+          ),
+        ),
+        orderBy: asc(vendorRenewals.renewalDate),
+        limit: 3,
+      }),
+    ),
   ]);
 
   const history = [...wasteHistory.rows].reverse();

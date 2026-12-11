@@ -137,6 +137,7 @@ const attachIfAllowed = async (
 };
 
 /** The caller's MSP account, or null when they never started one. */
+// System scope: an account owner can create, attach, and view multiple workspaces.
 export async function getMspAccount(
   ctx: AccessContext,
 ): Promise<MspAccountSummary | null> {

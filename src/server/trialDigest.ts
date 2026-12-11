@@ -12,6 +12,7 @@ import {
 const DAY_MS = 86_400_000;
 
 /** Any entitlements row, current or ended, of the workspace or its MSP account. */
+// System scope: the workspace can inherit a paid plan from its MSP account.
 export const tenantHasPaid = async (
   tenant: Pick<TenantRow, "id" | "mspAccountId">,
 ): Promise<boolean> => {

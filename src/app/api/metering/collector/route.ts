@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { generateCollector } from "~/server/metering/collector";
@@ -19,9 +20,11 @@ export async function GET() {
   if (!ctx || ctx.tenant.isDemo) return fail("Not allowed", 403);
   if (!hasFeature(ctx.entitlement, "metering"))
     return fail("Software Metering is included in the Pro plan.", 402);
-  const connection = await db.query.meteringConnections.findFirst({
-    where: eq(meteringConnections.tenantId, ctx.tenant.id),
-  });
+  const connection = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.meteringConnections.findFirst({
+      where: eq(meteringConnections.tenantId, ctx.tenant.id),
+    }),
+  );
   if (
     !connection?.consentedAt ||
     connection.tid.toLowerCase() !== ctx.tenant.tid?.toLowerCase()

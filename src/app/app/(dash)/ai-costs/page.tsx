@@ -15,6 +15,7 @@ import { fmtAgo, fmtDate, fmtMoney } from "~/lib/format";
 import { syncStatusRun } from "~/lib/syncStatusRun";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   aiSpendDaily,
   saasConnections,
@@ -51,30 +52,43 @@ export default async function AiCostsPage({
   const isImported = !ctx.tenant.consentedAt && !ctx.tenant.isDemo;
 
   const [storedRows, aiConns, lastRun, importedUser] = await Promise.all([
-    db.query.aiSpendDaily.findMany({
-      where: and(
-        eq(aiSpendDaily.tenantId, tenantId),
-        gte(aiSpendDaily.day, dayAgo(90)),
-      ),
-      orderBy: aiSpendDaily.day,
-      // Only the fields the page reduces over; skip ids/timestamps.
-      columns: { provider: true, day: true, category: true, amountCents: true },
-    }),
-    db.query.saasConnections.findMany({
-      where: and(
-        eq(saasConnections.tenantId, tenantId),
-        inArray(saasConnections.provider, AI_PROVIDERS),
-      ),
-    }),
-    db.query.syncRuns.findFirst({
-      where: eq(syncRuns.tenantId, tenantId),
-      orderBy: desc(syncRuns.startedAt),
-    }),
+    withTenant(db, tenantId, (session) =>
+      session.query.aiSpendDaily.findMany({
+        where: and(
+          eq(aiSpendDaily.tenantId, tenantId),
+          gte(aiSpendDaily.day, dayAgo(90)),
+        ),
+        orderBy: aiSpendDaily.day,
+        // Only the fields the page reduces over; skip ids/timestamps.
+        columns: {
+          provider: true,
+          day: true,
+          category: true,
+          amountCents: true,
+        },
+      }),
+    ),
+    withTenant(db, tenantId, (session) =>
+      session.query.saasConnections.findMany({
+        where: and(
+          eq(saasConnections.tenantId, tenantId),
+          inArray(saasConnections.provider, AI_PROVIDERS),
+        ),
+      }),
+    ),
+    withTenant(db, tenantId, (session) =>
+      session.query.syncRuns.findFirst({
+        where: eq(syncRuns.tenantId, tenantId),
+        orderBy: desc(syncRuns.startedAt),
+      }),
+    ),
     isImported
-      ? db.query.tenantUsers.findFirst({
-          where: eq(tenantUsers.tenantId, tenantId),
-          orderBy: desc(tenantUsers.syncedAt),
-        })
+      ? withTenant(db, tenantId, (session) =>
+          session.query.tenantUsers.findFirst({
+            where: eq(tenantUsers.tenantId, tenantId),
+            orderBy: desc(tenantUsers.syncedAt),
+          }),
+        )
       : Promise.resolve(undefined),
   ]);
 

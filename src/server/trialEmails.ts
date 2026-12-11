@@ -5,6 +5,7 @@ import { emailAppUrl } from "~/lib/emailLayout";
 import { fmtDate, workspaceLabel } from "~/lib/format";
 import { BILLING_EMAIL } from "~/lib/support";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   emailDeliveries,
   syncRuns,
@@ -227,21 +228,23 @@ const sentForTrial = async (
   trial: TrialRecord,
   now: Date,
 ): Promise<{ sentKeys: Set<string>; lastSentAt: Date | null }> => {
-  const rows = await db
-    .select({
-      key: emailDeliveries.periodKey,
-      at: emailDeliveries.claimedAt,
-      status: emailDeliveries.status,
-    })
-    .from(emailDeliveries)
-    .where(
-      and(
-        eq(emailDeliveries.tenantId, tenantId),
-        eq(emailDeliveries.job, "trial"),
-        like(emailDeliveries.periodKey, `${trialKeyPrefix(trial)}:%`),
-        inArray(emailDeliveries.status, ["sent", "claimed"]),
+  const rows = await withTenant(db, tenantId, (session) =>
+    session
+      .select({
+        key: emailDeliveries.periodKey,
+        at: emailDeliveries.claimedAt,
+        status: emailDeliveries.status,
+      })
+      .from(emailDeliveries)
+      .where(
+        and(
+          eq(emailDeliveries.tenantId, tenantId),
+          eq(emailDeliveries.job, "trial"),
+          like(emailDeliveries.periodKey, `${trialKeyPrefix(trial)}:%`),
+          inArray(emailDeliveries.status, ["sent", "claimed"]),
+        ),
       ),
-    );
+  );
   const staleBefore = now.getTime() - STALE_CLAIM_MS;
   const live = rows.filter(
     (r) => r.status === "sent" || r.at.getTime() >= staleBefore,
@@ -328,6 +331,7 @@ export const runTrialEmailJob = async (
   };
   if (!reverseTrialEnabled()) return totals;
   // Real Microsoft tenants that synced at least once.
+  // System scope: discover trial email candidates across workspaces.
   const candidates = await db
     .selectDistinct({ tenant: tenants })
     .from(tenants)

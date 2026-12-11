@@ -221,6 +221,7 @@ export const GET = async (req: NextRequest) => {
   }
 
   const identity = sessionIdentityOf(claims);
+  // System scope: sign-in statistics and trial enrollment can span workspaces.
   // Label for the sign-in statistics and the ops note only.
   const upn = identity.upn || (claims.email ?? "");
 

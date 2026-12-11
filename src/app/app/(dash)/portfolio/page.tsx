@@ -1,4 +1,4 @@
-import { and, desc, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -8,6 +8,7 @@ import { normalizeCurrencyCents } from "~/lib/currency";
 import { fmtAgo, fmtDate, fmtMoney, fmtNumber } from "~/lib/format";
 import { requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findings,
   snapshots,
@@ -55,60 +56,79 @@ export default async function PortfolioPage() {
     );
   }
 
-  const ids = ctx.workspaces.map((w) => w.id);
+  const portfolio = await Promise.all(
+    ctx.workspaces.map(({ id }) =>
+      withTenant(db, id, (session) =>
+        Promise.all([
+          session.query.tenants.findMany({ where: eq(tenants.id, id) }),
+          session
+            .select({
+              tenantId: findings.tenantId,
+              n: sql<number>`count(*)::int`,
+            })
+            .from(findings)
+            .where(
+              and(
+                eq(findings.tenantId, id),
+                inArray(findings.status, ["open", "acknowledged"]),
+              ),
+            )
+            .groupBy(findings.tenantId),
+          session
+            .selectDistinctOn([snapshots.tenantId], {
+              tenantId: snapshots.tenantId,
+              seats: snapshots.purchasedSeats,
+              spendCents: snapshots.totalMonthlySpendCents,
+              wasteCents: snapshots.totalMonthlyWasteCents,
+            })
+            .from(snapshots)
+            .where(eq(snapshots.tenantId, id))
+            .orderBy(snapshots.tenantId, desc(snapshots.day)),
+          session
+            .selectDistinctOn([syncRuns.tenantId], {
+              tenantId: syncRuns.tenantId,
+              status: syncRuns.status,
+              finishedAt: syncRuns.finishedAt,
+            })
+            .from(syncRuns)
+            .where(eq(syncRuns.tenantId, id))
+            .orderBy(syncRuns.tenantId, desc(syncRuns.startedAt)),
+          session
+            .selectDistinctOn([tenantUsers.tenantId], {
+              tenantId: tenantUsers.tenantId,
+              syncedAt: tenantUsers.syncedAt,
+            })
+            .from(tenantUsers)
+            .where(eq(tenantUsers.tenantId, id))
+            .orderBy(tenantUsers.tenantId, desc(tenantUsers.syncedAt)),
+        ]),
+      ),
+    ),
+  );
 
-  // All per-workspace data is fetched set-based (one query each, distinct-on the
-  // latest row per tenant) rather than three queries per workspace; the old
-  // shape was ~3N round-trips for an MSP with N clients.
-  const [tenantRows, findingCounts, snaps, runs, imports] = await Promise.all([
-    db.query.tenants.findMany({ where: inArray(tenants.id, ids) }),
-    db
-      .select({
-        tenantId: findings.tenantId,
-        n: sql<number>`count(*)::int`,
-      })
-      .from(findings)
-      .where(
-        and(
-          inArray(findings.tenantId, ids),
-          inArray(findings.status, ["open", "acknowledged"]),
-        ),
-      )
-      .groupBy(findings.tenantId),
-    db
-      .selectDistinctOn([snapshots.tenantId], {
-        tenantId: snapshots.tenantId,
-        seats: snapshots.purchasedSeats,
-        spendCents: snapshots.totalMonthlySpendCents,
-        wasteCents: snapshots.totalMonthlyWasteCents,
-      })
-      .from(snapshots)
-      .where(inArray(snapshots.tenantId, ids))
-      .orderBy(snapshots.tenantId, desc(snapshots.day)),
-    db
-      .selectDistinctOn([syncRuns.tenantId], {
-        tenantId: syncRuns.tenantId,
-        status: syncRuns.status,
-        finishedAt: syncRuns.finishedAt,
-      })
-      .from(syncRuns)
-      .where(inArray(syncRuns.tenantId, ids))
-      .orderBy(syncRuns.tenantId, desc(syncRuns.startedAt)),
-    db
-      .selectDistinctOn([tenantUsers.tenantId], {
-        tenantId: tenantUsers.tenantId,
-        syncedAt: tenantUsers.syncedAt,
-      })
-      .from(tenantUsers)
-      .where(inArray(tenantUsers.tenantId, ids))
-      .orderBy(tenantUsers.tenantId, desc(tenantUsers.syncedAt)),
-  ]);
-
-  const tenantById = new Map(tenantRows.map((t) => [t.id, t]));
-  const findingsById = new Map(findingCounts.map((c) => [c.tenantId, c.n]));
-  const snapById = new Map(snaps.map((s) => [s.tenantId, s]));
-  const runById = new Map(runs.map((r) => [r.tenantId, r]));
-  const importById = new Map(imports.map((i) => [i.tenantId, i.syncedAt]));
+  const tenantById = new Map(
+    portfolio.flatMap(([rows]) => rows.map((row) => [row.id, row] as const)),
+  );
+  const findingsById = new Map(
+    portfolio.flatMap(([, counts]) =>
+      counts.map((row) => [row.tenantId, row.n] as const),
+    ),
+  );
+  const snapById = new Map(
+    portfolio.flatMap(([, , snapshots]) =>
+      snapshots.map((row) => [row.tenantId, row] as const),
+    ),
+  );
+  const runById = new Map(
+    portfolio.flatMap(([, , , runs]) =>
+      runs.map((row) => [row.tenantId, row] as const),
+    ),
+  );
+  const importById = new Map(
+    portfolio.flatMap(([, , , , imports]) =>
+      imports.map((row) => [row.tenantId, row.syncedAt] as const),
+    ),
+  );
 
   const rows = ctx.workspaces.map((ws) => {
     const tenant = tenantById.get(ws.id);

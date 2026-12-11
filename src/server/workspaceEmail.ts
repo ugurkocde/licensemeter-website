@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { siteUrl } from "~/env";
 import { workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { memberships, type TenantRow } from "~/server/db/schema";
 import { SUPPORT_EMAIL } from "~/lib/support";
 import {
@@ -43,22 +44,24 @@ export const workspaceEmailRecipients = async (
   tenantId: string,
   job?: SharedEmailJob | "trial",
 ): Promise<{ recipients: EmailRecipient[]; optedOut: number }> => {
-  const rows = await db.query.memberships.findMany({
-    where: and(
-      eq(memberships.tenantId, tenantId),
-      inArray(memberships.role, ["owner", "admin"]),
-      // Only signed-in members receive workspace notices; exclude pending invites.
-      isNotNull(memberships.oid),
-    ),
-    columns: {
-      id: true,
-      email: true,
-      digestOptOut: true,
-      reportOptOut: true,
-      renewalOptOut: true,
-      trialOptOut: true,
-    },
-  });
+  const rows = await withTenant(db, tenantId, (session) =>
+    session.query.memberships.findMany({
+      where: and(
+        eq(memberships.tenantId, tenantId),
+        inArray(memberships.role, ["owner", "admin"]),
+        // Only signed-in members receive workspace notices; exclude pending invites.
+        isNotNull(memberships.oid),
+      ),
+      columns: {
+        id: true,
+        email: true,
+        digestOptOut: true,
+        reportOptOut: true,
+        renewalOptOut: true,
+        trialOptOut: true,
+      },
+    }),
+  );
   const seen = new Set<string>();
   const recipients: EmailRecipient[] = [];
   let optedOut = 0;

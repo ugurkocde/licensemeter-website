@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections } from "~/server/db/schema";
 import { catalogId, catalogPrograms, collectorScript } from "./catalog";
 import { MeteringError } from "./graph";
@@ -25,14 +26,16 @@ export async function generateCollector(
     { id, programs, at: new Date().toISOString() },
     ...connection.collectors.filter((version) => version.id !== id),
   ].slice(0, 10);
-  await db
-    .update(meteringConnections)
-    .set({ collectors: versions })
-    .where(
-      and(
-        eq(meteringConnections.tenantId, connection.tenantId),
-        eq(meteringConnections.id, connection.id),
+  await withTenant(db, connection.tenantId, (session) =>
+    session
+      .update(meteringConnections)
+      .set({ collectors: versions })
+      .where(
+        and(
+          eq(meteringConnections.tenantId, connection.tenantId),
+          eq(meteringConnections.id, connection.id),
+        ),
       ),
-    );
+  );
   return { id, programs, script: await collectorScript(programs) };
 }

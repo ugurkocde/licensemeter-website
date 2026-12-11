@@ -7,6 +7,7 @@ import { emailAppUrl } from "~/lib/emailLayout";
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import { fmtMoney, workspaceLabel } from "~/lib/format";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   aiSpendDaily,
   findings,
@@ -236,6 +237,7 @@ const runJob = async (
 export const runDigestJob = async (
   opts: JobOptions = {},
 ): Promise<JobTotals> => {
+  // System scope: list candidates for the scheduled email job.
   const candidates = await db.query.tenants.findMany({
     where: eq(tenants.isDemo, false),
   });
@@ -256,44 +258,54 @@ const digestForTenant = async (
   const [audience, open, latest, firstRightSizeSnap, aiSpendRows, renewals] =
     await Promise.all([
       workspaceEmailRecipients(tenant.id, "digest"),
-      db.query.findings.findMany({
-        where: and(
-          eq(findings.tenantId, tenant.id),
-          inArray(findings.status, ["open", "acknowledged"]),
-        ),
-        orderBy: desc(findings.monthlyImpactCents),
-      }),
-      db.query.snapshots.findFirst({
-        where: eq(snapshots.tenantId, tenant.id),
-        orderBy: desc(snapshots.day),
-      }),
-      db.query.snapshots.findFirst({
-        where: and(
-          eq(snapshots.tenantId, tenant.id),
-          isNotNull(snapshots.rightSizeMonthlyCents),
-        ),
-        orderBy: asc(snapshots.day),
-        columns: { day: true },
-      }),
-      db.query.aiSpendDaily.findMany({
-        where: and(
-          eq(aiSpendDaily.tenantId, tenant.id),
-          gte(aiSpendDaily.day, aiSpendSince),
-        ),
-        columns: { day: true, amountCents: true },
-      }),
-      db.query.vendorRenewals.findMany({
-        where: and(
-          eq(vendorRenewals.tenantId, tenant.id),
-          gte(vendorRenewals.renewalDate, now.toISOString().slice(0, 10)),
-        ),
-        columns: {
-          vendor: true,
-          contractName: true,
-          renewalDate: true,
-          noticeDays: true,
-        },
-      }),
+      withTenant(db, tenant.id, (session) =>
+        session.query.findings.findMany({
+          where: and(
+            eq(findings.tenantId, tenant.id),
+            inArray(findings.status, ["open", "acknowledged"]),
+          ),
+          orderBy: desc(findings.monthlyImpactCents),
+        }),
+      ),
+      withTenant(db, tenant.id, (session) =>
+        session.query.snapshots.findFirst({
+          where: eq(snapshots.tenantId, tenant.id),
+          orderBy: desc(snapshots.day),
+        }),
+      ),
+      withTenant(db, tenant.id, (session) =>
+        session.query.snapshots.findFirst({
+          where: and(
+            eq(snapshots.tenantId, tenant.id),
+            isNotNull(snapshots.rightSizeMonthlyCents),
+          ),
+          orderBy: asc(snapshots.day),
+          columns: { day: true },
+        }),
+      ),
+      withTenant(db, tenant.id, (session) =>
+        session.query.aiSpendDaily.findMany({
+          where: and(
+            eq(aiSpendDaily.tenantId, tenant.id),
+            gte(aiSpendDaily.day, aiSpendSince),
+          ),
+          columns: { day: true, amountCents: true },
+        }),
+      ),
+      withTenant(db, tenant.id, (session) =>
+        session.query.vendorRenewals.findMany({
+          where: and(
+            eq(vendorRenewals.tenantId, tenant.id),
+            gte(vendorRenewals.renewalDate, now.toISOString().slice(0, 10)),
+          ),
+          columns: {
+            vendor: true,
+            contractName: true,
+            renewalDate: true,
+            noticeDays: true,
+          },
+        }),
+      ),
     ]);
 
   if (audience.recipients.length === 0 && audience.optedOut === 0) return;
@@ -333,16 +345,18 @@ const digestForTenant = async (
   if (open.length === 0) {
     // All clear, but only for tenants that actually synced recently.
     // A stale tenant with no data would get a hollow "all clear" forever.
-    const recentSync = await db.query.syncRuns.findFirst({
-      where: and(
-        eq(syncRuns.tenantId, tenant.id),
-        // "partial" counts: connector hiccups still leave the M365 data
-        // fresh, and a flaky connector must not mute the all-clear forever.
-        inArray(syncRuns.status, ["success", "partial"]),
-        isNotNull(syncRuns.finishedAt),
-        gte(syncRuns.finishedAt, new Date(now.getTime() - RECENT_SYNC_MS)),
-      ),
-    });
+    const recentSync = await withTenant(db, tenant.id, (session) =>
+      session.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenant.id),
+          // "partial" counts: connector hiccups still leave the M365 data
+          // fresh, and a flaky connector must not mute the all-clear forever.
+          inArray(syncRuns.status, ["success", "partial"]),
+          isNotNull(syncRuns.finishedAt),
+          gte(syncRuns.finishedAt, new Date(now.getTime() - RECENT_SYNC_MS)),
+        ),
+      }),
+    );
     if (!recentSync) return;
 
     message = {
@@ -425,10 +439,12 @@ const digestForTenant = async (
   );
   // The announcement goes out once: mark it after a digest carrying it went out.
   if (trialLine?.announcement && totals.sent > sentBefore) {
-    await db
-      .update(tenants)
-      .set({ trialAnnouncedAt: now })
-      .where(eq(tenants.id, tenant.id));
+    await withTenant(db, tenant.id, (session) =>
+      session
+        .update(tenants)
+        .set({ trialAnnouncedAt: now })
+        .where(eq(tenants.id, tenant.id)),
+    );
   }
 };
 
@@ -524,6 +540,7 @@ const trialLineFor = async (
 export const runReportJob = async (
   opts: JobOptions = {},
 ): Promise<JobTotals> => {
+  // System scope: list candidates for the scheduled email job.
   const candidates = await db.query.tenants.findMany({
     where: and(eq(tenants.isDemo, false), eq(tenants.monthlyReport, true)),
   });
@@ -545,14 +562,18 @@ const reportForTenant = async (
   const [audience, anySku, anyFinding] = await Promise.all([
     workspaceEmailRecipients(tenant.id, "report"),
     // Cheap emptiness probes: never render a PDF of nothing but zeros.
-    db.query.tenantSkus.findFirst({
-      where: eq(tenantSkus.tenantId, tenant.id),
-      columns: { skuId: true },
-    }),
-    db.query.findings.findFirst({
-      where: eq(findings.tenantId, tenant.id),
-      columns: { id: true },
-    }),
+    withTenant(db, tenant.id, (session) =>
+      session.query.tenantSkus.findFirst({
+        where: eq(tenantSkus.tenantId, tenant.id),
+        columns: { skuId: true },
+      }),
+    ),
+    withTenant(db, tenant.id, (session) =>
+      session.query.findings.findFirst({
+        where: eq(findings.tenantId, tenant.id),
+        columns: { id: true },
+      }),
+    ),
   ]);
 
   if (!anySku && !anyFinding) return;

@@ -1,6 +1,7 @@
 import { and, count, eq, inArray } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections, reclaimBatches } from "~/server/db/schema";
 import type { DowngradeSetup } from "~/server/downgrade";
 import { listTokens } from "~/server/mcp/tokens";
@@ -28,29 +29,33 @@ export async function loadDowngradeSetup(
     metering,
   ] = await Promise.all([
     loadReclaimConnection(tenant.id),
-    db
-      .select({ status: reclaimBatches.status, n: count() })
-      .from(reclaimBatches)
-      .where(
-        and(
-          eq(reclaimBatches.tenantId, tenant.id),
-          inArray(reclaimBatches.status, [
-            "pending_approval",
-            "approved",
-            "running",
-          ]),
-        ),
-      )
-      .groupBy(reclaimBatches.status),
+    withTenant(db, tenant.id, (session) =>
+      session
+        .select({ status: reclaimBatches.status, n: count() })
+        .from(reclaimBatches)
+        .where(
+          and(
+            eq(reclaimBatches.tenantId, tenant.id),
+            inArray(reclaimBatches.status, [
+              "pending_approval",
+              "approved",
+              "running",
+            ]),
+          ),
+        )
+        .groupBy(reclaimBatches.status),
+    ),
     listUndoable(tenant.id, now),
     loadSavingsTotals(tenant.id, tenant.currency, now),
     listShareLinks(tenant.id),
     deliverableRecipients(tenant.id, "finance"),
     listTokens(tenant.id),
-    db.query.meteringConnections.findFirst({
-      where: eq(meteringConnections.tenantId, tenant.id),
-      columns: { tenantId: true },
-    }),
+    withTenant(db, tenant.id, (session) =>
+      session.query.meteringConnections.findFirst({
+        where: eq(meteringConnections.tenantId, tenant.id),
+        columns: { tenantId: true },
+      }),
+    ),
   ]);
   const batchCount = (...statuses: string[]) =>
     batches

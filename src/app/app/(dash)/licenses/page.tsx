@@ -16,6 +16,7 @@ import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import { adobePriceKey } from "~/server/adobe/analyze";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
 import {
   assignedSeatsOf,
@@ -78,35 +79,45 @@ export default async function LicensesPage({
 
   const [skus, prices, adobeSeats, saasSeatRows, rightSizeRows] =
     await Promise.all([
-      db.query.tenantSkus.findMany({
-        where: eq(tenantSkus.tenantId, ctx.tenant.id),
-      }),
-      db.query.priceBook.findMany({
-        where: eq(priceBook.tenantId, ctx.tenant.id),
-      }),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.tenantSkus.findMany({
+          where: eq(tenantSkus.tenantId, ctx.tenant.id),
+        }),
+      ),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.priceBook.findMany({
+          where: eq(priceBook.tenantId, ctx.tenant.id),
+        }),
+      ),
       // Only the product arrays are needed to tally seat counts; don't pull the
       // full per-user rows.
-      db.query.adobeUsers.findMany({
-        where: eq(adobeUsers.tenantId, ctx.tenant.id),
-        columns: { products: true },
-      }),
-      db.query.saasSeats.findMany({
-        where: eq(saasSeats.tenantId, ctx.tenant.id),
-        columns: { provider: true, products: true },
-      }),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.adobeUsers.findMany({
+          where: eq(adobeUsers.tenantId, ctx.tenant.id),
+          columns: { products: true },
+        }),
+      ),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.saasSeats.findMany({
+          where: eq(saasSeats.tenantId, ctx.tenant.id),
+          columns: { provider: true, products: true },
+        }),
+      ),
       canRightSize
-        ? db.query.findings.findMany({
-            where: and(
-              eq(findings.tenantId, ctx.tenant.id),
-              eq(findings.rule, "right_size"),
-              inArray(findings.status, ["open", "acknowledged"]),
-            ),
-            columns: {
-              skuId: true,
-              monthlyImpactCents: true,
-              detail: true,
-            },
-          })
+        ? withTenant(db, ctx.tenant.id, (session) =>
+            session.query.findings.findMany({
+              where: and(
+                eq(findings.tenantId, ctx.tenant.id),
+                eq(findings.rule, "right_size"),
+                inArray(findings.status, ["open", "acknowledged"]),
+              ),
+              columns: {
+                skuId: true,
+                monthlyImpactCents: true,
+                detail: true,
+              },
+            }),
+          )
         : Promise.resolve([]),
     ]);
   const priceRows = new Map(prices.map((p) => [p.skuId, p]));

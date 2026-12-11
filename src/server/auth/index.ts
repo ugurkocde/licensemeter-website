@@ -8,6 +8,7 @@ import { eq, lt } from "drizzle-orm";
 
 import { isDemoMode } from "~/env";
 import { db } from "~/server/db";
+import { withSystemScope } from "~/server/db/tenant";
 import { sessionRevocations } from "~/server/db/schema";
 
 import * as entra from "./session";
@@ -22,12 +23,15 @@ export const auth = async (): Promise<Session | null> => {
   // Server-side revocation: signing out records the token's jti, so a stolen
   // cookie stops working immediately instead of at its 30-day expiry. Tokens
   // minted before this table existed carry no jti and stay valid.
-  if (session.jti) {
-    const [revoked] = await db
-      .select({ jti: sessionRevocations.jti })
-      .from(sessionRevocations)
-      .where(eq(sessionRevocations.jti, session.jti))
-      .limit(1);
+  const { jti } = session;
+  if (jti) {
+    const [revoked] = await withSystemScope(() =>
+      db
+        .select({ jti: sessionRevocations.jti })
+        .from(sessionRevocations)
+        .where(eq(sessionRevocations.jti, jti))
+        .limit(1),
+    );
     if (revoked) return null;
   }
   return session;
@@ -39,17 +43,20 @@ const SESSION_FALLBACK_MS = 30 * 24 * 60 * 60 * 1000;
 /** Revokes one session server-side. A session with no jti is a legacy token. */
 export const revokeSession = async (session: Session | null): Promise<void> => {
   if (!session?.jti) return;
+  const { jti } = session;
   const expiresAt = session.expiresAt
     ? new Date(session.expiresAt * 1000)
     : new Date(Date.now() + SESSION_FALLBACK_MS);
-  await db
-    .insert(sessionRevocations)
-    .values({ jti: session.jti, expiresAt })
-    .onConflictDoNothing();
-  // Lazy housekeeping: drop rows whose tokens have already expired.
-  await db
-    .delete(sessionRevocations)
-    .where(lt(sessionRevocations.expiresAt, new Date()));
+  await withSystemScope(async () => {
+    await db
+      .insert(sessionRevocations)
+      .values({ jti, expiresAt })
+      .onConflictDoNothing();
+    // Lazy housekeeping: drop rows whose tokens have already expired.
+    await db
+      .delete(sessionRevocations)
+      .where(lt(sessionRevocations.expiresAt, new Date()));
+  });
 };
 
 /** Revokes the session in the current request, for sign-out paths. */

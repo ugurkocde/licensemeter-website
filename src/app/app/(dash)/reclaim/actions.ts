@@ -18,6 +18,7 @@ import {
 import { audit } from "~/server/audit";
 import { encryptSecret } from "~/server/crypto";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
   msConnections,
@@ -96,29 +97,34 @@ export async function verifyReclaimConsent(): Promise<ReclaimActionResult> {
   try {
     await verifyReclaimCredential({ mode: "managed", tid }, []);
   } catch (err) {
-    await db
-      .update(reclaimConnections)
-      .set({
-        lastVerifyError: err instanceof ReclaimError ? err.code : "unavailable",
-      })
-      .where(eq(reclaimConnections.id, connection.id));
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .update(reclaimConnections)
+        .set({
+          lastVerifyError:
+            err instanceof ReclaimError ? err.code : "unavailable",
+        })
+        .where(eq(reclaimConnections.id, connection.id)),
+    );
     return fail(reclaimErrorText(err));
   }
   const now = new Date();
-  const [updated] = await db
-    .update(reclaimConnections)
-    .set({
-      consentedAt: sql`coalesce(${reclaimConnections.consentedAt}, ${now.toISOString()}::timestamptz)`,
-      lastVerifiedAt: now,
-      lastVerifyError: null,
-    })
-    .where(
-      and(
-        eq(reclaimConnections.id, connection.id),
-        eq(reclaimConnections.tid, tid),
-      ),
-    )
-    .returning();
+  const [updated] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(reclaimConnections)
+      .set({
+        consentedAt: sql`coalesce(${reclaimConnections.consentedAt}, ${now.toISOString()}::timestamptz)`,
+        lastVerifiedAt: now,
+        lastVerifyError: null,
+      })
+      .where(
+        and(
+          eq(reclaimConnections.id, connection.id),
+          eq(reclaimConnections.tid, tid),
+        ),
+      )
+      .returning(),
+  );
   if (!updated) return fail("The connection changed. Reload and try again.");
   if (!connection.consentedAt)
     await audit(ctx, "reclaim_connected", {
@@ -165,9 +171,11 @@ export async function connectReclaimByo(
     return fail(
       "Use a separate app registration, not the sign-in, connector or metering app.",
     );
-  const ms = await db.query.msConnections.findFirst({
-    where: eq(msConnections.tenantId, ctx.tenant.id),
-  });
+  const ms = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.msConnections.findFirst({
+      where: eq(msConnections.tenantId, ctx.tenant.id),
+    }),
+  );
   if (ms?.appClientId?.toLowerCase() === appClientId)
     return fail(
       "Use a separate app registration, not the one your Microsoft 365 connector uses. The connector stays read-only.",
@@ -246,8 +254,8 @@ export async function connectReclaimByo(
   };
   // Everything checked before the Microsoft round trip is checked again
   // under the workspace lock that Microsoft connect and disconnect take.
-  const saved = await db
-    .transaction(async (tx) => {
+  const saved = await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
       await lockTenant(tx, ctx.tenant.id);
       const [bound] = await tx
         .select({ tid: tenants.tid })
@@ -300,14 +308,14 @@ export async function connectReclaimByo(
         },
       });
       return null;
-    })
-    .catch((err: unknown) => {
-      console.error(
-        "[reclaim] saving the own app failed:",
-        err instanceof Error ? err.message : String(err),
-      );
-      return "Could not save the app. Nothing was saved. Try again.";
-    });
+    }),
+  ).catch((err: unknown) => {
+    console.error(
+      "[reclaim] saving the own app failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+    return "Could not save the app. Nothing was saved. Try again.";
+  });
   if (saved) return fail(saved);
   return done();
 }
@@ -324,11 +332,13 @@ export async function setReclaimApprovalMode(
   if (!reclaimReady(connection, ctx.tenant.tid))
     return fail("Connect reclaim first.");
   if (connection.approvalMode === mode) return done();
-  const [changed] = await db
-    .update(reclaimConnections)
-    .set({ approvalMode: mode })
-    .where(eq(reclaimConnections.id, connection.id))
-    .returning({ id: reclaimConnections.id });
+  const [changed] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(reclaimConnections)
+      .set({ approvalMode: mode })
+      .where(eq(reclaimConnections.id, connection.id))
+      .returning({ id: reclaimConnections.id }),
+  );
   if (!changed) return fail("The connection changed. Reload and try again.");
   await audit(ctx, "reclaim_approval_mode_changed", {
     from: connection.approvalMode,
@@ -348,16 +358,18 @@ export async function disconnectReclaim(): Promise<ReclaimActionResult> {
   if (ctx.tenant.isDemo || ctx.user.isDemo) return fail(DEMO_ERROR);
   // Under the workspace lock that filing a request takes: a request lands
   // either before this (and is cancelled here) or is refused after it.
-  const removed = await db.transaction(async (tx) => {
-    await lockTenant(tx, ctx.tenant.id);
-    const [row] = await tx
-      .delete(reclaimConnections)
-      .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
-      .returning({ mode: reclaimConnections.mode });
-    // Nothing approved under the old connection runs after a reconnect.
-    await cancelOpenRequestsIn(tx, ctx.tenant.id);
-    return row;
-  });
+  const removed = await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
+      await lockTenant(tx, ctx.tenant.id);
+      const [row] = await tx
+        .delete(reclaimConnections)
+        .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+        .returning({ mode: reclaimConnections.mode });
+      // Nothing approved under the old connection runs after a reconnect.
+      await cancelOpenRequestsIn(tx, ctx.tenant.id);
+      return row;
+    }),
+  );
   if (removed) await audit(ctx, "reclaim_disconnected", { mode: removed.mode });
   return done();
 }

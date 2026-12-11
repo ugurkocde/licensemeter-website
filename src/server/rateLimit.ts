@@ -24,6 +24,7 @@ export class RateLimitUnavailableError extends Error {
  * sending when the limiter is unavailable, or "throw" to distinguish a service
  * failure from an exhausted quota.
  */
+// System scope: throttles also apply before authentication and workspace resolution.
 export const rateLimitDurable = async (
   key: string,
   max: number,

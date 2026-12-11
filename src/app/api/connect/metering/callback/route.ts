@@ -6,6 +6,7 @@ import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { withSourceLock } from "~/server/connectorPurge";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections, meteringConsentStates } from "~/server/db/schema";
 import { MeteringError, verifyMeteringConsent } from "~/server/metering/graph";
 
@@ -27,7 +28,9 @@ export async function GET(req: NextRequest) {
     eq(meteringConsentStates.oid, ctx.user.oid),
     gt(meteringConsentStates.createdAt, new Date(Date.now() - 900_000)),
   );
-  const state = await db.query.meteringConsentStates.findFirst({ where });
+  const state = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.meteringConsentStates.findFirst({ where }),
+  );
   if (!state) return back("invalid_state");
   if (params.get("error")) return back("consent_declined");
   if (

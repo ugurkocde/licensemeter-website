@@ -27,6 +27,7 @@ import { hasFeature, planFor } from "~/server/entitlement";
 import { planName } from "~/lib/planLabel";
 import { bulkSetFindingStatus } from "~/server/actions";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, priceBook } from "~/server/db/schema";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import type { FindingStatus } from "~/server/types";
@@ -133,46 +134,54 @@ export default async function FindingsPage({
   // Per-rule active counts drive the filter chips (which always link to the
   // active view), and the headline total/impact for the current filtered set.
   const [activeAgg, totals, rightSizeAgg, prices] = await Promise.all([
-    db
-      .select({ rule: findings.rule, count: sql<number>`count(*)::int` })
-      .from(findings)
-      .where(
-        and(
-          eq(findings.tenantId, ctx.tenant.id),
-          inArray(findings.status, ["open", "acknowledged"]),
-          scopeWhere,
-        ),
-      )
-      .groupBy(findings.rule),
-    db
-      .select({
-        total: sql<number>`count(*)::int`,
-        impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-      })
-      .from(findings)
-      .where(listWhere)
-      .then((r) => r[0] ?? { total: 0, impact: 0 }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({ rule: findings.rule, count: sql<number>`count(*)::int` })
+        .from(findings)
+        .where(
+          and(
+            eq(findings.tenantId, ctx.tenant.id),
+            inArray(findings.status, ["open", "acknowledged"]),
+            scopeWhere,
+          ),
+        )
+        .groupBy(findings.rule),
+    ),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({
+          total: sql<number>`count(*)::int`,
+          impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
+        })
+        .from(findings)
+        .where(listWhere)
+        .then((r) => r[0] ?? { total: 0, impact: 0 }),
+    ),
     !canRightSize && !showResolved
-      ? db
-          .select({
-            count: sql<number>`count(*)::int`,
-            impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-          })
-          .from(findings)
-          .where(
-            and(
-              eq(findings.tenantId, ctx.tenant.id),
-              inArray(findings.status, ["open", "acknowledged"]),
-              eq(findings.rule, "right_size"),
-              scopeWhere,
-            ),
-          )
-          .then((r) => r[0] ?? { count: 0, impact: 0 })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({
+              count: sql<number>`count(*)::int`,
+              impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
+            })
+            .from(findings)
+            .where(
+              and(
+                eq(findings.tenantId, ctx.tenant.id),
+                inArray(findings.status, ["open", "acknowledged"]),
+                eq(findings.rule, "right_size"),
+                scopeWhere,
+              ),
+            )
+            .then((r) => r[0] ?? { count: 0, impact: 0 }),
+        )
       : Promise.resolve({ count: 0, impact: 0 }),
-    db.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, ctx.tenant.id),
-      columns: { source: true, monthlyPriceCents: true },
-    }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, ctx.tenant.id),
+        columns: { source: true, monthlyPriceCents: true },
+      }),
+    ),
   ]);
 
   const priceCoverage = calculatePriceCoverage(
@@ -205,22 +214,24 @@ export default async function FindingsPage({
   );
   const pageRows = rightSizeLockedView
     ? []
-    : await db.query.findings.findMany({
-        where: listWhere,
-        orderBy:
-          sort === "newest"
-            ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-            : sort === "oldest"
-              ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-              : sort === "status"
-                ? [asc(findings.status), desc(findings.monthlyImpactCents)]
-                : [
-                    desc(findings.monthlyImpactCents),
-                    desc(findings.firstSeenAt),
-                  ],
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
-      });
+    : await withTenant(db, ctx.tenant.id, (session) =>
+        session.query.findings.findMany({
+          where: listWhere,
+          orderBy:
+            sort === "newest"
+              ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+              : sort === "oldest"
+                ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+                : sort === "status"
+                  ? [asc(findings.status), desc(findings.monthlyImpactCents)]
+                  : [
+                      desc(findings.monthlyImpactCents),
+                      desc(findings.firstSeenAt),
+                    ],
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        }),
+      );
 
   const filterHref = (
     rule: string | null,

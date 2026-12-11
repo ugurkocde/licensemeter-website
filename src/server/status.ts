@@ -43,6 +43,7 @@ export type StatusOverview = {
   checkedAt: string;
 };
 
+// System scope: check database connectivity without workspace access.
 async function checkDatabase(): Promise<StatusLevel> {
   try {
     await db.execute(sql`select 1`);

@@ -69,6 +69,7 @@ export const labelWorkspaces = (
   return { text: labelled, ids: [...context.values()] };
 };
 
+// System scope: alert labels and deduplication can span multiple workspaces.
 const loadWorkspaces = async (
   text: string,
 ): Promise<Map<string, WorkspaceFacts>> => {
@@ -116,6 +117,7 @@ export type NotifyOptions = {
  * DB-backed cooldown dedup keeps incident storms from flooding either channel.
  * Never throws: alerting must not take down the thing it alerts about.
  */
+// System scope: alert deduplication is shared across workspaces.
 export const notifyOps = (
   text: string,
   opts: NotifyOptions = {},

@@ -4,6 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { fmtDate, fmtMoney, workspaceLabel } from "~/lib/format";
 import { RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, tenants } from "~/server/db/schema";
 import type { ReportBranding } from "~/server/report/brandStyle";
 import { reportFilename } from "~/server/report/filename";
@@ -34,21 +35,25 @@ export const renderWasteReportPdf = async (
   options: { includeRightSizeDetails?: boolean } = {},
 ): Promise<WasteReportPdf> => {
   const includeRightSizeDetails = options.includeRightSizeDetails ?? false;
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, tenantId),
-  });
+  const tenant = await withTenant(db, tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, tenantId),
+    }),
+  );
   if (!tenant) throw new Error(`unknown tenant ${tenantId}`);
   const currency = tenant.currency;
 
   const [{ spend }, open] = await Promise.all([
     loadLicenseSpend(tenantId),
-    db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, tenantId),
-        inArray(findings.status, ["open", "acknowledged"]),
-      ),
-      orderBy: desc(findings.monthlyImpactCents),
-    }),
+    withTenant(db, tenantId, (session) =>
+      session.query.findings.findMany({
+        where: and(
+          eq(findings.tenantId, tenantId),
+          inArray(findings.status, ["open", "acknowledged"]),
+        ),
+        orderBy: desc(findings.monthlyImpactCents),
+      }),
+    ),
   ]);
 
   const monthlySpend = spend.totalCents;

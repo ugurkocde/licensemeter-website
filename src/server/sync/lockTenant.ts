@@ -23,12 +23,17 @@ export async function lockTenant(tx: Db, tenantId: string, skipLocked = false) {
 }
 
 export async function lockTenantForWorkspaceUpdate(tx: Db, tenantId: string) {
-  await tx.execute(sql`set local lock_timeout = '5s'`);
-  const locked = await lockTenant(tx, tenantId).catch((error: unknown) => {
-    if (sqlState(error) === "55P03")
-      throw new WorkspaceUpdateInProgressError(error);
-    throw error;
-  });
+  const locked = await tx
+    .transaction(async (savepoint) => {
+      await savepoint.execute(sql`set local lock_timeout = '5s'`);
+      const locked = await lockTenant(savepoint, tenantId);
+      await savepoint.execute(sql`set local lock_timeout = '0'`);
+      return locked;
+    })
+    .catch((error: unknown) => {
+      if (sqlState(error) === "55P03")
+        throw new WorkspaceUpdateInProgressError(error);
+      throw error;
+    });
   if (!locked) throw new Error(`Unknown tenant ${tenantId}`);
-  await tx.execute(sql`set local lock_timeout = '0'`);
 }

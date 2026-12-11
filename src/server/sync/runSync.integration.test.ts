@@ -503,26 +503,20 @@ describe("runSync concurrency lock (sync_runs_one_running_idx)", () => {
   }) => {
     const tenant = await seedTenant();
     currentCtx = makeCtx(tenant, "admin");
-    const transaction = currentDb.transaction.bind(currentDb);
-    // PGlite has one connection. Assert the transaction's timeout and
-    // simulate the PostgreSQL error raised by the competing lock.
-    const transactionSpy = vi
-      .spyOn(currentDb, "transaction")
-      .mockImplementation((run, config) =>
-        transaction(async (tx) => {
-          vi.spyOn(tx, "select").mockImplementationOnce(() => {
-            throw Object.assign(
-              new Error("canceling statement due to lock timeout"),
-              {
-                code: "55P03",
-              },
-            );
-          });
-          return run(tx);
-        }, config),
-      );
+    // PGlite has one connection. Simulate the PostgreSQL error at the
+    // locking statement, regardless of which savepoint issues it.
+    logQuery.mockImplementation((query) => {
+      if (/from "tenants".*for no key update/.test(query)) {
+        throw Object.assign(
+          new Error("canceling statement due to lock timeout"),
+          {
+            code: "55P03",
+          },
+        );
+      }
+    });
     onTestFinished(() => {
-      transactionSpy.mockRestore();
+      logQuery.mockReset();
     });
     const client = makeGraphClient();
     logQuery.mockClear();
@@ -656,12 +650,10 @@ describe("runSync when Microsoft is disconnected mid-flight", () => {
     // The owner disconnects Microsoft and an admin imports a CSV directory
     // right after the run has loaded the tenant row (tid still set), before
     // it reads anything else.
-    const findTenant = currentDb.query.tenants.findFirst.bind(
-      currentDb.query.tenants,
-    );
-    vi.spyOn(currentDb.query.tenants, "findFirst").mockImplementationOnce(
-      (async (...args: Parameters<typeof findTenant>) => {
-        const row = await findTenant(...args);
+    const transaction = currentDb.transaction.bind(currentDb);
+    vi.spyOn(currentDb, "transaction").mockImplementationOnce(
+      async (run, config) => {
+        const row = await transaction(run, config);
         await purgeMicrosoftSource(TENANT_ID);
         await currentDb.insert(schema.tenantSkus).values({
           tenantId: TENANT_ID,
@@ -671,10 +663,10 @@ describe("runSync when Microsoft is disconnected mid-flight", () => {
         await currentDb.insert(schema.tenantUsers).values({
           tenantId: TENANT_ID,
           graphId: "csv-user-1",
-          upn: "csv@contoso.test",
+          upn: "csv@example.com",
         });
         return row;
-      }) as unknown as typeof findTenant,
+      },
     );
     const client = makeGraphClient();
 
@@ -1123,7 +1115,7 @@ describe("runSync live step progress", () => {
     const { persistRunSteps } = await import("~/server/sync/stepProgress");
 
     expect(result.runId).not.toBeNull();
-    await persistRunSteps(result.runId!, [
+    await persistRunSteps(TENANT_ID, result.runId!, [
       { step: "subscribedSkus", status: "ok" },
     ]);
 
@@ -1137,19 +1129,14 @@ describe("runSync live step progress", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     // Reject every progress write (a steps-only update of sync_runs); the
     // final write, which also sets the status, goes through.
-    const realUpdate = currentDb.update.bind(currentDb);
-    const update = vi
-      .spyOn(currentDb, "update")
-      .mockImplementation((table: PgTable) => {
-        const builder = realUpdate(table);
-        if (table !== schema.syncRuns) return builder;
-        const realSet = builder.set.bind(builder);
-        builder.set = (values: Record<string, unknown>) => {
-          if (!("status" in values)) throw new Error("progress write refused");
-          return realSet(values);
-        };
-        return builder;
-      });
+    logQuery.mockImplementation((query) => {
+      if (
+        query.startsWith('update "sync_runs" set "steps" =') &&
+        !query.includes('"finished_at"')
+      ) {
+        throw new Error("progress write refused");
+      }
+    });
 
     const result = await runSync(TENANT_ID, { client: makeGraphClient() });
 
@@ -1161,7 +1148,7 @@ describe("runSync live step progress", () => {
       "[sync] progress write failed",
       "progress write refused",
     );
-    update.mockRestore();
+    logQuery.mockReset();
     warn.mockRestore();
   });
 });

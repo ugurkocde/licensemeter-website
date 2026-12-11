@@ -29,6 +29,7 @@ export const applyDeliveryEvent = async (input: unknown): Promise<void> => {
   // The tag covers an event that arrives before the provider id was stored.
   const tagged = z.guid().safeParse(data.tags?.[DELIVERY_TAG]);
 
+  // System scope: the delivery provider identifies the ledger row without a workspace ID.
   await db.transaction(async (tx) => {
     const rows = await tx
       .select()

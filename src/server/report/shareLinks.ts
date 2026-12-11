@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   reportShareLinks,
   tenants,
@@ -135,45 +136,47 @@ export const createShareLink = async (
     return { ok: false, error: "snapshotMissing" };
   }
   const token = generateShareToken();
-  return db.transaction(async (tx) => {
-    await tx
-      .select({ id: tenants.id })
-      .from(tenants)
-      .where(eq(tenants.id, input.tenantId))
-      // Serializes the count and insert against other writers without
-      // blocking foreign-key checks (an audit insert) on the tenant row.
-      .for("no key update");
-    const [active] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(reportShareLinks)
-      .where(
-        and(
-          eq(reportShareLinks.tenantId, input.tenantId),
-          isNull(reportShareLinks.revokedAt),
-          gt(reportShareLinks.expiresAt, now),
-        ),
-      );
-    if ((active?.count ?? 0) >= MAX_ACTIVE_LINKS) {
-      return { ok: false, error: "limit" } as const;
-    }
-    const [link] = await tx
-      .insert(reportShareLinks)
-      .values({
-        tenantId: input.tenantId,
-        tokenHash: hashShareToken(token),
-        tokenPrefix: token.slice(0, DISPLAY_PREFIX_LENGTH),
-        label: input.label,
-        mode: input.mode,
-        periodKey: sharePeriodKey(now),
-        snapshotPayload: input.mode === "snapshot" ? input.snapshot : null,
-        createdByKey: input.createdByKey,
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + input.ttlDays * DAY_MS),
-      })
-      .returning(summaryColumns);
-    if (!link) throw new Error("share link insert returned no row");
-    return { ok: true, token, link } as const;
-  });
+  return withTenant(db, input.tenantId, (session) =>
+    session.transaction(async (tx) => {
+      await tx
+        .select({ id: tenants.id })
+        .from(tenants)
+        .where(eq(tenants.id, input.tenantId))
+        // Serializes the count and insert against other writers without
+        // blocking foreign-key checks (an audit insert) on the tenant row.
+        .for("no key update");
+      const [active] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(reportShareLinks)
+        .where(
+          and(
+            eq(reportShareLinks.tenantId, input.tenantId),
+            isNull(reportShareLinks.revokedAt),
+            gt(reportShareLinks.expiresAt, now),
+          ),
+        );
+      if ((active?.count ?? 0) >= MAX_ACTIVE_LINKS) {
+        return { ok: false, error: "limit" } as const;
+      }
+      const [link] = await tx
+        .insert(reportShareLinks)
+        .values({
+          tenantId: input.tenantId,
+          tokenHash: hashShareToken(token),
+          tokenPrefix: token.slice(0, DISPLAY_PREFIX_LENGTH),
+          label: input.label,
+          mode: input.mode,
+          periodKey: sharePeriodKey(now),
+          snapshotPayload: input.mode === "snapshot" ? input.snapshot : null,
+          createdByKey: input.createdByKey,
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + input.ttlDays * DAY_MS),
+        })
+        .returning(summaryColumns);
+      if (!link) throw new Error("share link insert returned no row");
+      return { ok: true, token, link } as const;
+    }),
+  );
 };
 
 /**
@@ -181,16 +184,18 @@ export const createShareLink = async (
  * they can be shown as expired. Never returns a hash or a payload.
  */
 export const listShareLinks = (tenantId: string): Promise<ShareLinkSummary[]> =>
-  db
-    .select(summaryColumns)
-    .from(reportShareLinks)
-    .where(
-      and(
-        eq(reportShareLinks.tenantId, tenantId),
-        isNull(reportShareLinks.revokedAt),
-      ),
-    )
-    .orderBy(desc(reportShareLinks.createdAt));
+  withTenant(db, tenantId, (session) =>
+    session
+      .select(summaryColumns)
+      .from(reportShareLinks)
+      .where(
+        and(
+          eq(reportShareLinks.tenantId, tenantId),
+          isNull(reportShareLinks.revokedAt),
+        ),
+      )
+      .orderBy(desc(reportShareLinks.createdAt)),
+  );
 
 /**
  * Revokes a link of this workspace. The workspace id is part of the match, so
@@ -203,17 +208,19 @@ export const revokeShareLink = async (
   linkId: string,
   now: Date = new Date(),
 ): Promise<ShareLinkSummary | null> => {
-  const [link] = await db
-    .update(reportShareLinks)
-    .set({ revokedAt: now, snapshotPayload: null })
-    .where(
-      and(
-        eq(reportShareLinks.tenantId, tenantId),
-        eq(reportShareLinks.id, linkId),
-        isNull(reportShareLinks.revokedAt),
-      ),
-    )
-    .returning(summaryColumns);
+  const [link] = await withTenant(db, tenantId, (session) =>
+    session
+      .update(reportShareLinks)
+      .set({ revokedAt: now, snapshotPayload: null })
+      .where(
+        and(
+          eq(reportShareLinks.tenantId, tenantId),
+          eq(reportShareLinks.id, linkId),
+          isNull(reportShareLinks.revokedAt),
+        ),
+      )
+      .returning(summaryColumns),
+  );
   return link ?? null;
 };
 
@@ -232,6 +239,7 @@ export type ActiveShareLink = {
  * 404, so the response never tells these cases apart. The plan check for
  * live links happens in the caller, which also answers it with that 404.
  */
+// System scope: look up the workspace by its public share token.
 export const findActiveShareLink = async (
   token: string,
   now: Date = new Date(),
@@ -268,17 +276,20 @@ export const findActiveShareLink = async (
 
 /** Counts a view. Best effort: a failed counter never blocks the report. */
 export const recordShareView = async (
+  tenantId: string,
   linkId: string,
   now: Date = new Date(),
 ): Promise<void> => {
   try {
-    await db
-      .update(reportShareLinks)
-      .set({
-        viewCount: sql`${reportShareLinks.viewCount} + 1`,
-        lastViewedAt: now,
-      })
-      .where(eq(reportShareLinks.id, linkId));
+    await withTenant(db, tenantId, (session) =>
+      session
+        .update(reportShareLinks)
+        .set({
+          viewCount: sql`${reportShareLinks.viewCount} + 1`,
+          lastViewedAt: now,
+        })
+        .where(eq(reportShareLinks.id, linkId)),
+    );
   } catch (err) {
     console.error("[share-link] view count failed", err);
   }

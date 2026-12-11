@@ -111,7 +111,7 @@ describe("claimDelivery", () => {
   it("never re-claims a sent row", async () => {
     const claim = await claimDelivery(KEY);
     if (!claim.won) throw new Error("expected to win");
-    await completeDelivery(claim.id);
+    await completeDelivery(TENANT_ID, claim.id);
 
     const later = new Date(Date.now() + 10 * STALE_CLAIM_MS);
     expect(await claimDelivery(KEY, later)).toEqual({
@@ -127,7 +127,11 @@ describe("claimDelivery", () => {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const claim = await claimDelivery(KEY);
       if (!claim.won) throw new Error(`expected to win attempt ${attempt}`);
-      await failDelivery(claim.id, new Error("Resend responded 500"));
+      await failDelivery(
+        TENANT_ID,
+        claim.id,
+        new Error("Resend responded 500"),
+      );
       const row = await rowFor();
       expect(row?.status).toBe("failed");
       expect(row?.attempts).toBe(attempt);
@@ -140,7 +144,7 @@ describe("claimDelivery", () => {
   it("clears the error on a re-claim and keeps the same row", async () => {
     const first = await claimDelivery(KEY);
     if (!first.won) throw new Error("expected to win");
-    await failDelivery(first.id, "boom");
+    await failDelivery(TENANT_ID, first.id, "boom");
     const second = await claimDelivery(KEY);
     expect(second).toEqual({ won: true, id: first.id });
     const row = await rowFor();
@@ -169,6 +173,7 @@ describe("claimDelivery", () => {
     const claim = await claimDelivery(KEY);
     if (!claim.won) throw new Error("expected to win");
     await failDelivery(
+      TENANT_ID,
       claim.id,
       new Error(`rejected admin@contoso.test ${"x".repeat(500)}`),
     );
@@ -182,12 +187,12 @@ describe("completeDelivery", () => {
   it("stores the provider id, and keeps a stored one when none is given", async () => {
     const claim = await claimDelivery(KEY);
     if (!claim.won) throw new Error("expected the claim to win");
-    await completeDelivery(claim.id, "re_123");
+    await completeDelivery(TENANT_ID, claim.id, "re_123");
     expect(await rowFor()).toMatchObject({
       status: "sent",
       providerId: "re_123",
     });
-    await completeDelivery(claim.id);
+    await completeDelivery(TENANT_ID, claim.id);
     expect((await rowFor())?.providerId).toBe("re_123");
   });
 

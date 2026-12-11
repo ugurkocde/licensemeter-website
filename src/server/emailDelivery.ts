@@ -42,12 +42,14 @@ export const deliverOnce = async (
       idempotencyKey: deliveryIdempotencyKey(key),
     });
     if (!receipt) throw new Error("email is not configured");
-    await completeDelivery(claim.id, receipt.id);
+    await completeDelivery(key.tenantId, claim.id, receipt.id);
     return "sent";
   } catch (err) {
-    await failDelivery(claim.id, err).catch((ledgerErr: unknown) => {
-      console.error("[email] ledger update failed", ledgerErr);
-    });
+    await failDelivery(key.tenantId, claim.id, err).catch(
+      (ledgerErr: unknown) => {
+        console.error("[email] ledger update failed", ledgerErr);
+      },
+    );
     return "failed";
   }
 };

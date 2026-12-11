@@ -21,6 +21,7 @@ import {
   handoffConfigured,
 } from "~/server/consentState";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { auditLog, msConnections } from "~/server/db/schema";
 import { loadAccessLoss, type AccessLossCause } from "~/server/msAccessLoss";
 
@@ -256,22 +257,26 @@ export default async function MicrosoftConnectorPage({
   const status = typeof sp.status === "string" ? sp.status : null;
   const error = typeof sp.error === "string" ? sp.error : null;
 
-  const conn = await db.query.msConnections.findFirst({
-    where: eq(msConnections.tenantId, ctx.tenant.id),
-  });
+  const conn = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.msConnections.findFirst({
+      where: eq(msConnections.tenantId, ctx.tenant.id),
+    }),
+  );
   const latestDisconnect =
     !conn && !ctx.tenant.isDemo
-      ? await db.query.auditLog.findFirst({
-          where: and(
-            eq(auditLog.tenantId, ctx.tenant.id),
-            inArray(auditLog.action, [
-              "microsoft_auto_disconnected",
-              "microsoft_disconnected",
-            ]),
-          ),
-          orderBy: desc(auditLog.createdAt),
-          columns: { action: true, createdAt: true },
-        })
+      ? await withTenant(db, ctx.tenant.id, (session) =>
+          session.query.auditLog.findFirst({
+            where: and(
+              eq(auditLog.tenantId, ctx.tenant.id),
+              inArray(auditLog.action, [
+                "microsoft_auto_disconnected",
+                "microsoft_disconnected",
+              ]),
+            ),
+            orderBy: desc(auditLog.createdAt),
+            columns: { action: true, createdAt: true },
+          }),
+        )
       : undefined;
   const usageReportUnavailable =
     ctx.tenant.usageReportUnavailable ??

@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 
 import { DEMO_FIGURES } from "~/lib/demoFigures";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findings,
   memberships,
@@ -35,6 +36,7 @@ export const ensureDemoWorkspace = (): Promise<void> => {
 };
 
 const seedDemoWorkspace = async (): Promise<void> => {
+  // System scope: resolve or bootstrap the shared demo workspace.
   let tenant = await db.query.tenants.findFirst({
     where: eq(tenants.tid, DEMO_TID),
   });
@@ -60,25 +62,31 @@ const seedDemoWorkspace = async (): Promise<void> => {
   }
   if (!tenant) throw new Error("Failed to create demo tenant");
 
-  const member = await db.query.memberships.findFirst({
-    where: eq(memberships.tenantId, tenant.id),
-  });
+  const member = await withTenant(db, tenant.id, (session) =>
+    session.query.memberships.findFirst({
+      where: eq(memberships.tenantId, tenant.id),
+    }),
+  );
   if (!member) {
-    await db
-      .insert(memberships)
-      .values({
-        tenantId: tenant.id,
-        oid: DEMO_OID,
-        email: DEMO_EMAIL,
-        name: "Demo Admin",
-        role: "owner",
-      })
-      .onConflictDoNothing();
+    await withTenant(db, tenant.id, (session) =>
+      session
+        .insert(memberships)
+        .values({
+          tenantId: tenant.id,
+          oid: DEMO_OID,
+          email: DEMO_EMAIL,
+          name: "Demo Admin",
+          role: "owner",
+        })
+        .onConflictDoNothing(),
+    );
   }
 
-  const anyRun = await db.query.syncRuns.findFirst({
-    where: eq(syncRuns.tenantId, tenant.id),
-  });
+  const anyRun = await withTenant(db, tenant.id, (session) =>
+    session.query.syncRuns.findFirst({
+      where: eq(syncRuns.tenantId, tenant.id),
+    }),
+  );
   if (!anyRun) {
     await seedDemoHistory(tenant.id);
     await runSync(tenant.id);
@@ -92,9 +100,11 @@ const seedDemoWorkspace = async (): Promise<void> => {
  * Every insert/update is idempotent so it is safe on each demo access.
  */
 const seedDemoShowcase = async (tenantId: string): Promise<void> => {
-  const owner = await db.query.memberships.findFirst({
-    where: eq(memberships.tenantId, tenantId),
-  });
+  const owner = await withTenant(db, tenantId, (session) =>
+    session.query.memberships.findFirst({
+      where: eq(memberships.tenantId, tenantId),
+    }),
+  );
 
   const scenarios: {
     daysAgo: number;
@@ -113,121 +123,133 @@ const seedDemoShowcase = async (tenantId: string): Promise<void> => {
     { daysAgo: 6, reason: "license_right_sized", amount: 2_080 },
   ];
   const skuId = "05e9a617-0261-4cee-bb44-138d3ef5d965";
-  await db.transaction(async (tx) => {
-    for (const [index, scenario] of scenarios.entries()) {
-      const { daysAgo, reason, amount } = scenario;
-      const rule =
-        reason === "seats_reduced"
-          ? "shelfware"
-          : reason === "license_right_sized"
-            ? "right_size"
-            : "inactive_90d";
-      const date = new Date(Date.now() - daysAgo * 86_400_000);
-      const entrySkuId =
-        reason === "license_right_sized"
-          ? "06ebc4ee-1bb5-47dd-8120-11324bc54e06"
-          : skuId;
-      const [finding] = await tx
-        .insert(findings)
-        .values({
-          tenantId,
-          dedupeKey: `demo|savings-ledger|${index}`,
-          rule,
-          title:
-            rule === "shelfware"
-              ? "Unassigned seats reviewed"
-              : rule === "right_size"
-                ? "Moved from Microsoft 365 E5 to E3"
-                : "Inactive license reviewed",
-          skuId: entrySkuId,
-          monthlyImpactCents: amount,
-          status: "resolved",
-          resolutionReason: reason,
-          resolvedAt: date,
-          firstSeenAt: date,
-          lastSeenAt: date,
-        })
-        .onConflictDoNothing()
-        .returning({ id: findings.id });
-      if (
-        finding &&
-        (reason === "license_removed" ||
-          reason === "seats_reduced" ||
-          reason === "license_right_sized")
-      ) {
-        await tx.insert(savingsLedger).values({
-          tenantId,
-          findingId: finding.id,
-          rule,
-          vendor: "Microsoft",
-          skuId: entrySkuId,
-          reason,
-          monthlyCents: amount,
-          seats:
-            reason === "license_right_sized"
-              ? 1
-              : Math.max(1, Math.round(amount / 3670)),
-          currency: "EUR",
-          realizedAt: date,
-          reversedAt:
-            index === 6 ? new Date(date.getTime() + 14 * 86_400_000) : null,
-        });
+  await withTenant(db, tenantId, (session) =>
+    session.transaction(async (tx) => {
+      for (const [index, scenario] of scenarios.entries()) {
+        const { daysAgo, reason, amount } = scenario;
+        const rule =
+          reason === "seats_reduced"
+            ? "shelfware"
+            : reason === "license_right_sized"
+              ? "right_size"
+              : "inactive_90d";
+        const date = new Date(Date.now() - daysAgo * 86_400_000);
+        const entrySkuId =
+          reason === "license_right_sized"
+            ? "06ebc4ee-1bb5-47dd-8120-11324bc54e06"
+            : skuId;
+        const [finding] = await tx
+          .insert(findings)
+          .values({
+            tenantId,
+            dedupeKey: `demo|savings-ledger|${index}`,
+            rule,
+            title:
+              rule === "shelfware"
+                ? "Unassigned seats reviewed"
+                : rule === "right_size"
+                  ? "Moved from Microsoft 365 E5 to E3"
+                  : "Inactive license reviewed",
+            skuId: entrySkuId,
+            monthlyImpactCents: amount,
+            status: "resolved",
+            resolutionReason: reason,
+            resolvedAt: date,
+            firstSeenAt: date,
+            lastSeenAt: date,
+          })
+          .onConflictDoNothing()
+          .returning({ id: findings.id });
+        if (
+          finding &&
+          (reason === "license_removed" ||
+            reason === "seats_reduced" ||
+            reason === "license_right_sized")
+        ) {
+          await tx.insert(savingsLedger).values({
+            tenantId,
+            findingId: finding.id,
+            rule,
+            vendor: "Microsoft",
+            skuId: entrySkuId,
+            reason,
+            monthlyCents: amount,
+            seats:
+              reason === "license_right_sized"
+                ? 1
+                : Math.max(1, Math.round(amount / 3670)),
+            currency: "EUR",
+            realizedAt: date,
+            reversedAt:
+              index === 6 ? new Date(date.getTime() + 14 * 86_400_000) : null,
+          });
+        }
       }
-    }
-  });
-  await db
-    .update(priceBook)
-    .set({ source: "custom" })
-    .where(and(eq(priceBook.tenantId, tenantId), eq(priceBook.skuId, skuId)));
+    }),
+  );
+  await withTenant(db, tenantId, (session) =>
+    session
+      .update(priceBook)
+      .set({ source: "custom" })
+      .where(and(eq(priceBook.tenantId, tenantId), eq(priceBook.skuId, skuId))),
+  );
 
-  const planned = await db.query.findings.findFirst({
-    where: and(eq(findings.tenantId, tenantId), eq(findings.status, "open")),
-    orderBy: desc(findings.monthlyImpactCents),
-  });
+  const planned = await withTenant(db, tenantId, (session) =>
+    session.query.findings.findFirst({
+      where: and(eq(findings.tenantId, tenantId), eq(findings.status, "open")),
+      orderBy: desc(findings.monthlyImpactCents),
+    }),
+  );
   if (planned?.remediationStatus === "unassigned") {
     const due = new Date(Date.now() + 14 * 86_400_000)
       .toISOString()
       .slice(0, 10);
-    await db
-      .update(findings)
-      .set({
-        remediationStatus: "planned",
-        assigneeMembershipId: owner?.id ?? null,
-        dueDate: due,
-        workflowNote:
-          "Confirm the owner and downstream mailbox retention before reclaiming.",
-      })
-      .where(eq(findings.id, planned.id));
+    await withTenant(db, tenantId, (session) =>
+      session
+        .update(findings)
+        .set({
+          remediationStatus: "planned",
+          assigneeMembershipId: owner?.id ?? null,
+          dueDate: due,
+          workflowNote:
+            "Confirm the owner and downstream mailbox retention before reclaiming.",
+        })
+        .where(eq(findings.id, planned.id)),
+    );
   }
 
-  const existingRenewal = await db.query.vendorRenewals.findFirst({
-    where: eq(vendorRenewals.tenantId, tenantId),
-  });
+  const existingRenewal = await withTenant(db, tenantId, (session) =>
+    session.query.vendorRenewals.findFirst({
+      where: eq(vendorRenewals.tenantId, tenantId),
+    }),
+  );
   if (!existingRenewal) {
     const dateAfter = (days: number) =>
       new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-    await db.insert(vendorRenewals).values([
-      {
-        tenantId,
-        vendor: "Microsoft",
-        contractName: "Microsoft Customer Agreement",
-        renewalDate: dateAfter(74),
-        noticeDays: 45,
-        annualValueCents: DEMO_FIGURES.monthlySpendCents * 12,
-        ownerMembershipId: owner?.id ?? null,
-        notes: "Review Copilot adoption and shelfware before the true-up.",
-      },
-      {
-        tenantId,
-        vendor: "Adobe",
-        contractName: "Creative Cloud for teams",
-        renewalDate: dateAfter(132),
-        noticeDays: 30,
-        annualValueCents: 1_248_000,
-        ownerMembershipId: owner?.id ?? null,
-        notes: "Validate leaver removals with the design operations lead.",
-      },
-    ]);
+    await withTenant(db, tenantId, (session) =>
+      session.insert(vendorRenewals).values([
+        {
+          tenantId,
+          vendor: "Microsoft",
+          contractName: "Microsoft Customer Agreement",
+          renewalDate: dateAfter(74),
+          noticeDays: 45,
+          annualValueCents: DEMO_FIGURES.monthlySpendCents * 12,
+          ownerMembershipId: owner?.id ?? null,
+          notes: "Review Copilot adoption and shelfware before the true-up.",
+        },
+        {
+          tenantId,
+          vendor: "Adobe",
+          contractName: "Creative Cloud for teams",
+          renewalDate: dateAfter(132),
+          noticeDays: 30,
+          annualValueCents: 1_248_000,
+          ownerMembershipId: owner?.id ?? null,
+          notes: "Validate leaver removals with the design operations lead.",
+        },
+      ]),
+    );
   }
 };
 
@@ -259,5 +281,7 @@ const seedDemoHistory = async (tenantId: string): Promise<void> => {
       bySku: {},
     };
   });
-  await db.insert(snapshots).values(rows).onConflictDoNothing();
+  await withTenant(db, tenantId, (session) =>
+    session.insert(snapshots).values(rows).onConflictDoNothing(),
+  );
 };
