@@ -331,7 +331,7 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     expect(html.match(/Buy on Microsoft Marketplace/g)).toHaveLength(2);
     expect(html.match(/Pay by card/g)).toHaveLength(2);
     expect(html).toContain(`href="${OFFER_URL}"`);
-    expect(html.match(/Coming soon/g)).toHaveLength(2);
+    expect(html.match(/Coming soon/g)).toHaveLength(1);
     expect(html).not.toContain("Manage subscription");
   });
 
@@ -458,8 +458,11 @@ describe.skipIf(BillingPage === null)("billing page", () => {
   });
 
   it("labels an unbuilt feature as coming soon in its explanation", async () => {
-    const html = await render({ feature: "portfolioAlerts" });
-    expect(html.match(/Coming soon/g)).toHaveLength(3);
+    const html = await render({ feature: "mspTeam" });
+    expect(html.match(/Coming soon/g)).toHaveLength(2);
+    const alerts = await render({ feature: "portfolioAlerts" });
+    expect(alerts).toContain("Included in MSP");
+    expect(alerts.match(/Coming soon/g)).toHaveLength(1);
   });
 
   it("confirms a purchase and says activation can take a minute", async () => {

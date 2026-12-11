@@ -10,6 +10,7 @@ import { hasFeature, type Entitlement } from "~/server/entitlement";
 import {
   BRAND_COLOR_PATTERN,
   BRAND_NAME_MAX,
+  BRAND_FOOTER_MAX,
   LOGO_MAX_BYTES,
   LOGO_MEDIA_TYPES,
   type LogoMediaType,
@@ -90,6 +91,15 @@ export const brandingInputSchema = z.object({
     .regex(BRAND_COLOR_PATTERN, "Use a colour in the form #RRGGBB.")
     .transform((c) => c.toLowerCase())
     .nullable(),
+  footer: z
+    .string()
+    .trim()
+    .max(
+      BRAND_FOOTER_MAX,
+      `Use at most ${BRAND_FOOTER_MAX} characters for the footer.`,
+    )
+    .transform((value) => value || null)
+    .nullish(),
   logo: z
     .string()
     .superRefine((value, issue) => {
@@ -110,13 +120,14 @@ export type BrandingInput = z.infer<typeof brandingInputSchema>;
 
 type BrandColumns = Pick<
   typeof mspAccounts.$inferSelect,
-  "brandName" | "brandColor" | "brandLogo"
+  "brandName" | "brandColor" | "brandLogo" | "brandFooter"
 >;
 
 const brandColumns = {
   brandName: mspAccounts.brandName,
   brandColor: mspAccounts.brandColor,
   brandLogo: mspAccounts.brandLogo,
+  brandFooter: mspAccounts.brandFooter,
 };
 
 /** An account counts as branded once it has a name or a logo. */
@@ -127,13 +138,18 @@ const hasMarks = or(
 
 const toBranding = (row: BrandColumns): ReportBranding | null =>
   row.brandName || row.brandLogo
-    ? { name: row.brandName, color: row.brandColor, logo: row.brandLogo }
+    ? {
+        name: row.brandName,
+        color: row.brandColor,
+        logo: row.brandLogo,
+        ...(row.brandFooter ? { footer: row.brandFooter } : {}),
+      }
     : null;
 
 /** The brand columns a workspace itself carries, whichever table stores them. */
 type BrandingTenant = Pick<
   TenantRow,
-  "id" | "mspAccountId" | "brandName" | "brandColor" | "brandLogo"
+  "id" | "mspAccountId" | "brandName" | "brandColor" | "brandLogo" | "brandFooter"
 >;
 
 /**
@@ -254,11 +270,12 @@ export async function saveBranding(
       message: parsed.error.issues[0]?.message,
     };
   }
-  const { name, color, logo } = parsed.data;
+  const { name, color, logo, footer } = parsed.data;
   return writeBranding(ctx, {
     brandName: name,
     brandColor: color,
     brandLogo: logo,
+    brandFooter: footer ?? null,
   });
 }
 
@@ -270,6 +287,7 @@ export async function clearBranding(
     brandName: null,
     brandColor: null,
     brandLogo: null,
+    brandFooter: null,
   });
 }
 
@@ -313,6 +331,7 @@ export async function getBrandingSettings(
         name: ctx.tenant.brandName,
         color: ctx.tenant.brandColor,
         logo: ctx.tenant.brandLogo,
+        ...(ctx.tenant.brandFooter ? { footer: ctx.tenant.brandFooter } : {}),
       },
       workspaces: canEdit
         ? [{ id: ctx.tenant.id, name: workspaceLabel(ctx.tenant) }]
@@ -358,6 +377,7 @@ export async function getBrandingSettings(
       name: account.brandName,
       color: account.brandColor,
       logo: account.brandLogo,
+      ...(account.brandFooter ? { footer: account.brandFooter } : {}),
     },
     workspaces: attached.map(({ tenant }) => ({
       id: tenant.id,

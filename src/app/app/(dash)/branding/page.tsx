@@ -43,9 +43,8 @@ export default async function BrandingPage() {
           Report branding
         </h1>
         <p className="text-ink-soft mt-2 max-w-2xl text-sm leading-relaxed">
-          PDF waste reports carry your logo, name and colour instead of the
-          LicenseMeter marks, both the report you download and the monthly
-          report sent by email.
+          Add your logo, name and colour to downloaded and emailed reports. The
+          savings report also carries your footer.
         </p>
       </header>
 

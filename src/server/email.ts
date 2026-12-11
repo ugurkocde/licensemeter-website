@@ -614,16 +614,21 @@ export const reportRecipientVerifyHtml = (args: {
   confirmUrl: string;
   appUrl: string;
   hours: number;
-}): string =>
-  emailShell({
+  savings?: boolean;
+}): string => {
+  const title = args.savings
+    ? "Confirm the monthly savings report"
+    : "Confirm the monthly executive report";
+  const details = args.savings
+    ? "monthly savings report, a PDF with realized license savings and remaining waste."
+    : "monthly executive savings report: a one-page PDF with license spend, open waste, realized savings and the renewal actions due in the next 90 days.";
+  return emailShell({
     baseUrl: args.appUrl,
-    title: "Confirm the monthly executive report",
-    preheader: `Confirm that ${args.tenantName} may send you its monthly executive report.`,
-    body: `${emailHeading("Confirm the monthly executive report")}
+    title,
+    preheader: `Confirm that ${args.tenantName} may send you its ${args.savings ? "monthly savings report" : "monthly executive report"}.`,
+    body: `${emailHeading(title)}
 ${emailText(`An administrator of ${emailStrong(args.tenantName)} asked LicenseMeter
-to email this address the workspace's monthly executive savings report: a
-one-page PDF with license spend, open waste, realized savings and the renewal
-actions due in the next 90 days. It names no employees.`)}
+to email this address the workspace's ${details} It names no employees.`)}
 ${emailText(
   `Opening the link changes nothing: you confirm on the page it opens. The link
 expires in ${args.hours} hours and works once. Every report carries a one-click
@@ -634,6 +639,7 @@ ${emailButton(escapeHtml(args.confirmUrl), "Confirm and receive the report")}`,
     footer: `If you did not expect this, ignore this email and nothing is sent
 here. Never forward this email.`,
   });
+};
 
 /**
  * The monthly executive report to a confirmed finance recipient: a short

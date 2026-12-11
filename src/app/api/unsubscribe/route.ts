@@ -34,7 +34,7 @@ import {
  *    for that one workspace;
  *  - ?w=&j=&t=  the same three emails to a workspace's shared notification
  *    address, which has no membership, so the switch sits on the workspace;
- *  - ?r=&k=&t=  the monthly executive report to a finance recipient outside
+ *  - ?r=&k=&t=  a monthly report to a recipient outside
  *    the workspace, which only ever sets that recipient's unsubscribed_at.
  *    Its token comes from a key of its own, so none of the other links can
  *    switch it off and it can switch off none of them.
@@ -209,9 +209,9 @@ export const GET = async (req: NextRequest): Promise<Response> => {
   if (parsed.kind === "recipient") {
     const workspace = await recipientWorkspaceName(parsed.recipientId);
     return page(
-      "Unsubscribe from the executive report",
+      `Unsubscribe from the ${parsed.recipientKind === "client" ? "savings report" : "executive report"}`,
       `<p style="${TEXT}">
-      No more monthly executive reports from
+      No more monthly ${parsed.recipientKind === "client" ? "savings" : "executive"} reports from
       <strong style="color:#171b23;font-weight:600">${escapeHtml(workspace)}</strong>
       to this address. Confirm below.
     </p>
@@ -262,7 +262,7 @@ export const POST = async (req: NextRequest): Promise<Response> => {
     return page(
       "You are unsubscribed",
       `<p style="${TEXT}">
-      This address gets no further executive reports from
+      This address gets no further ${parsed.recipientKind === "client" ? "savings" : "executive"} reports from
       ${escapeHtml(workspace)}. An administrator of the workspace can send a
       new confirmation email if you want them again.
     </p>`,
