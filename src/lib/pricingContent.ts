@@ -531,7 +531,7 @@ const en: PricingContent = {
       uptime: "Uptime target",
       onboarding: "Onboarding call",
       euData: "Data stored in the EU (Frankfurt)",
-      readOnly: "Read-only access to your tenant",
+      readOnly: "Read-only scan; write access only if you opt in",
       standardDpa: "Standard DPA (AVV), accepted online",
       signedDpa: "Signed DPA (AVV) with your company",
       subProcessorDpa: "DPA covers client tenants as sub-processor",
@@ -896,7 +896,7 @@ const de: PricingContent = {
       uptime: "Verfügbarkeitsziel",
       onboarding: "Onboarding-Gespräch",
       euData: "Datenspeicherung in der EU (Frankfurt)",
-      readOnly: "Nur lesender Zugriff auf Ihren Tenant",
+      readOnly: "Nur lesender Scan; Schreibzugriff nur nach Opt-in",
       standardDpa: "Standard-AVV, online akzeptiert",
       signedDpa: "Unterzeichneter AVV mit Ihrem Unternehmen",
       subProcessorDpa:

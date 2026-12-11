@@ -108,7 +108,7 @@ export const inviteHtml = (args: {
 ${emailText(`You have been added to the workspace ${emailStrong(args.tenantName)}
 as ${emailStrong(args.role)}. LicenseMeter shows which Microsoft 365 licenses
 the organization pays for but nobody uses, with read-only access to license
-metadata, never content.`)}
+metadata by default, never content.`)}
 ${emailButton(emailAppLink(args.appUrl, "/app"), "Sign in to LicenseMeter")}`,
     footer: `Sign in with the account that uses this email address. If you did
 not expect this invitation, you can ignore this email. Nothing is shared
