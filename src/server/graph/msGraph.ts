@@ -5,7 +5,7 @@ import { ConfidentialClientApplication } from "@azure/msal-node";
 import { env } from "~/env";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
 import { requestDeadline, withinDeadline } from "~/server/sync/deadline";
-import { parseCopilotUsage } from "./copilotUsage";
+import { parseCopilotUsage, type CopilotUsageResponse } from "./copilotUsage";
 import {
   parseActivationsUserDetail,
   parseActiveUserDetail,
@@ -713,7 +713,9 @@ const fetchCopilotUsage = async (
   );
   const contentType = res.headers.get("content-type") ?? "";
   return parseCopilotUsage(
-    contentType.includes("json") ? await res.json() : await res.text(),
+    contentType.includes("json")
+      ? ((await res.json()) as CopilotUsageResponse)
+      : await res.text(),
   );
 };
 

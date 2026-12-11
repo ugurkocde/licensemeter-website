@@ -30,6 +30,8 @@ const CHAT_FIELDS = [
 
 type ReportRow = Record<string, string | null | undefined>;
 
+export type CopilotUsageResponse = { value?: ReportRow[] };
+
 const latestDate = (values: (string | null)[]): string | null =>
   values.reduce<string | null>((latest, value) => {
     if (!value || !Number.isFinite(Date.parse(value))) return latest;
@@ -37,7 +39,7 @@ const latestDate = (values: (string | null)[]): string | null =>
   }, null);
 
 export function parseCopilotUsage(
-  payload: string | { value?: ReportRow[] },
+  payload: string | CopilotUsageResponse,
 ): CopilotUsageRow[] {
   const csv = typeof payload === "string";
   let rows: ReportRow[];
