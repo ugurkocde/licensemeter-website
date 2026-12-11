@@ -6,12 +6,12 @@
 
 ## What LicenseMeter does
 
-Read-only analysis of Microsoft 365 license waste: seats on disabled accounts,
-never-active and long-inactive users, unassigned paid seats, unused Copilot
-seats, licensed guests, each priced per month. Optional connectors for Adobe,
-Zoom, Atlassian, Salesforce, OpenAI and Anthropic, plus CSV imports for
-ChatGPT and Claude workspace seats, correlate those seats and API spend with
-Entra account state (offboarding leaks).
+Analysis of Microsoft 365 license waste, read-only by default: seats on
+disabled accounts, never-active and long-inactive users, unassigned paid
+seats, unused Copilot seats, licensed guests, each priced per month. Optional
+connectors for Adobe, Zoom, Atlassian, Salesforce, OpenAI and Anthropic, plus
+CSV imports for ChatGPT and Claude workspace seats, correlate those seats and
+API spend with Entra account state (offboarding leaks).
 
 ## Access model
 
@@ -23,7 +23,13 @@ Entra account state (offboarding leaks).
   `DeviceManagementScripts.ReadWrite.All`, used solely to create, assign and
   update LicenseMeter's own Intune Remediation script for software usage
   metering. It requires separate admin consent and is inactive unless the
-  customer enables it. No other write permissions are used
+  customer enables it
+- Optional one-click reclaim (Pro and MSP) uses another separate app
+  registration with one permission, `LicenseAssignment.ReadWrite.All`, used
+  solely to remove directly assigned licenses after an approved request and
+  to restore them on undo within 14 days. It requires separate admin consent
+  and is off until a workspace Owner connects it. No other write permissions
+  are used
 - **Never accessible**: mailbox content, files, Teams messages, credentials.
   The granted scopes cannot read content
 - Sign-in is a separate app with only `openid profile email`

@@ -31,7 +31,7 @@ export default function TermsPage() {
         Terms and Conditions
       </h1>
       <p className="text-ink-faint mt-3 text-xs">
-        Last updated: 5 December 2026
+        Last updated: 11 December 2026
       </p>
 
       <Section title="1. Scope and provider">
@@ -53,12 +53,12 @@ export default function TermsPage() {
         <p>
           LicenseMeter is an analytics service that surfaces unused and
           oversized software licenses. Once the Customer grants access, the
-          Service connects via read-only permissions to the Customer&rsquo;s
-          Microsoft 365 tenant and, optionally, to further source systems
-          (including Adobe, Zoom, Atlassian, Salesforce, OpenAI and Anthropic)
-          or to member lists the Customer imports by CSV (ChatGPT, Claude),
-          evaluates license, seat and activity information, and presents it as
-          analyses, reports and exports.
+          Service connects, by default with read-only permissions, to the
+          Customer&rsquo;s Microsoft 365 tenant and, optionally, to further
+          source systems (including Adobe, Zoom, Atlassian, Salesforce, OpenAI
+          and Anthropic) or to member lists the Customer imports by CSV
+          (ChatGPT, Claude), evaluates license, seat and activity information,
+          and presents it as analyses, reports and exports.
         </p>
         <p>
           The Provider owes no particular economic outcome. Analyses and savings
@@ -104,6 +104,10 @@ export default function TermsPage() {
           permissions. The optional Software Metering module, if the Customer
           enables it, uses a separate application with one write permission,
           used solely for the Service&rsquo;s own Intune Remediation script.
+          Optional one-click reclaim on the Pro and MSP plans, if the Customer
+          connects it, uses another separate application with one write
+          permission, used solely to remove licenses assigned directly to a user
+          after an approved request and to restore them on undo.
         </p>
       </Section>
 
