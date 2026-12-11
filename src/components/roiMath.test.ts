@@ -38,7 +38,7 @@ describe("input parsing", () => {
 });
 
 describe("DEMO_WASTE_PCT", () => {
-  it("matches the Microsoft-only share of demo spend (32 percent)", () => {
-    expect(DEMO_WASTE_PCT).toBe(32);
+  it("matches the Microsoft-only share of demo spend (33 percent)", () => {
+    expect(DEMO_WASTE_PCT).toBe(33);
   });
 });
