@@ -4,6 +4,7 @@ import { decryptWithKeys, encryptWithKey, secretAad } from "./cryptoCore";
 import type { Db } from "./db";
 import {
   adobeConnections,
+  chatIntegrations,
   msConnections,
   reclaimConnections,
   saasConnections,
@@ -44,6 +45,13 @@ export const SECRET_COLUMNS = [
     aadColumn: "secretEnc",
     provider: "reclaim",
     keyColumns: ["tenant_id"],
+  },
+  {
+    table: "chat_integrations",
+    column: "webhook_url_enc",
+    aadColumn: "webhookUrlEnc",
+    provider: { fromColumn: "provider" },
+    keyColumns: ["tenant_id", "provider"],
   },
 ] as const;
 
@@ -237,6 +245,33 @@ const TARGETS: SecretTarget[] = [
             ),
           )
           .returning({ tenantId: reclaimConnections.tenantId })
+      ).length,
+  },
+  {
+    column: SECRET_COLUMNS[4],
+    read: async (tx, lock) => {
+      const q = tx
+        .select({
+          tenantId: chatIntegrations.tenantId,
+          provider: chatIntegrations.provider,
+          value: chatIntegrations.webhookUrlEnc,
+        })
+        .from(chatIntegrations);
+      return lock ? await q.for("update") : await q;
+    },
+    write: async (tx, row, value) =>
+      (
+        await tx
+          .update(chatIntegrations)
+          .set({ webhookUrlEnc: value })
+          .where(
+            and(
+              eq(chatIntegrations.tenantId, row.tenantId),
+              eq(chatIntegrations.provider, row.provider as "teams" | "slack"),
+              eq(chatIntegrations.webhookUrlEnc, row.value),
+            ),
+          )
+          .returning({ tenantId: chatIntegrations.tenantId })
       ).length,
   },
 ];

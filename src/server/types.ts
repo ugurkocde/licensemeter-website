@@ -297,6 +297,7 @@ export type AuditAction =
   | "export_renewal_ics"
   | "export_audit_log_csv"
   | "leak_alerts_changed"
+  | "chat_integration_changed"
   | "monthly_report_changed"
   | "email_preference_changed"
   | "tour_done"

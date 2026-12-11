@@ -91,6 +91,7 @@ import {
   CONSENT_MISSING_VERIFY_ERROR,
 } from "~/lib/msAuthError";
 import { notifyOps } from "~/server/ops";
+import { dispatchChatEvent } from "~/server/chat/dispatch";
 import { maybeAutoDisconnectMicrosoft } from "~/server/sync/autoOffboard";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
@@ -1719,6 +1720,7 @@ export const runSync = async (
     });
 
     await sendLeakAlert(tenant, inserted, now);
+    await dispatchChatEvent(tenant, { kind: "waste", findings: inserted }, now);
 
     const microsoftCurrent = await withSourceLock(tenantId, async (tx) => {
       await lockTenantForWorkspaceUpdate(tx, tenantId);

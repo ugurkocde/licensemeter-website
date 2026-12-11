@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import Link from "next/link";
 
+import { ChatAlertsSettings } from "~/components/workspace/ChatAlertsSettings";
+
 import { CurrencySelect } from "~/components/workspace/CurrencySelect";
 import { DangerZone } from "~/components/workspace/DangerZone";
 import { DomainJoinControl } from "~/components/workspace/DomainJoinControl";
@@ -15,7 +17,10 @@ import { JoinRequestActions } from "~/components/workspace/JoinRequestActions";
 import { LeakAlertsToggle } from "~/components/workspace/LeakAlertsToggle";
 import { MemberActions } from "~/components/workspace/MemberActions";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
-import { PlanBadge } from "~/components/workspace/FeatureLock";
+import {
+  FeatureLockPanel,
+  PlanBadge,
+} from "~/components/workspace/FeatureLock";
 import { RenewalAlertsToggle } from "~/components/workspace/RenewalAlertsToggle";
 import { RightSizeStatementForm } from "~/components/workspace/RightSizeStatementForm";
 import { RemoveEmailBlock } from "~/components/workspace/RemoveEmailBlock";
@@ -41,6 +46,7 @@ import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
+  chatIntegrations,
   emailBlocks,
   emailDeliveries,
   memberships,
@@ -110,6 +116,7 @@ export default async function SettingsPage() {
   // Renewal reminders belong to the renewal savings plan.
   const renewalReminders = hasFeature(ctx.entitlement, "renewalPlans");
   const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
+  const canChat = hasFeature(ctx.entitlement, "chatAlerts");
 
   const [
     members,
@@ -123,6 +130,7 @@ export default async function SettingsPage() {
     findingsRecipients,
     excludedAccounts,
     financeRecipients,
+    chatDestinations,
   ] = await Promise.all([
     withTenant(db, ctx.tenant.id, (session) =>
       session.query.memberships.findMany({
@@ -205,6 +213,24 @@ export default async function SettingsPage() {
     // Finance recipients are addresses outside the workspace: owners and
     // admins of a real workspace only.
     canEdit ? listRecipients(ctx.tenant.id, "finance") : Promise.resolve([]),
+    canChat && !ctx.tenant.isDemo
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.chatIntegrations.findMany({
+            where: eq(chatIntegrations.tenantId, ctx.tenant.id),
+            columns: {
+              provider: true,
+              urlHint: true,
+              enabled: true,
+              wasteAlerts: true,
+              reclaimApprovals: true,
+              wasteMinMonthlyCents: true,
+              lastDeliveryAt: true,
+              lastDeliveryOk: true,
+              lastDeliveryError: true,
+            },
+          }),
+        )
+      : Promise.resolve([]),
   ]);
   // The monthly executive report to finance belongs to the executive report.
   const execReport = hasFeature(ctx.entitlement, "execReport");
@@ -475,6 +501,24 @@ export default async function SettingsPage() {
             )}
           </dl>
         </Card>
+
+        <div id="chat-alerts" className="scroll-mt-6">
+          {canChat ? (
+            <Card title="Teams & Slack alerts">
+              <ChatAlertsSettings
+                key={ctx.tenant.id}
+                destinations={chatDestinations}
+                canEdit={canEdit && !ctx.user.isDemo}
+                currency={ctx.tenant.currency}
+              />
+            </Card>
+          ) : (
+            <FeatureLockPanel
+              feature="chatAlerts"
+              overQuantity={ctx.entitlement.state === "overQuantity"}
+            />
+          )}
+        </div>
 
         {canEdit && (
           <Card title="Shared notification address">
