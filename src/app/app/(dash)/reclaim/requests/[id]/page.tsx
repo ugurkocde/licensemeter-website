@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { Card } from "~/components/ui";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
+import { ReclaimGroupAssignment } from "~/components/workspace/ReclaimGroupAssignment";
 import {
   ReclaimContinue,
   ReclaimDecision,
@@ -22,6 +23,7 @@ import {
 import {
   loadBatch,
   loadBatchActions,
+  loadRequestGroupAssignments,
   loadSkuNames,
   reclaimNames,
 } from "~/server/reclaim/requests";
@@ -74,6 +76,10 @@ export default async function ReclaimRequestPage({
     [batch.requestedByOid, batch.decidedByOid ?? ""].filter(Boolean),
   );
   const skuName = await loadSkuNames(ctx.tenant.id);
+  const assignments = await loadRequestGroupAssignments(
+    ctx.tenant.id,
+    actions.map((action) => action.graphUserId),
+  );
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
@@ -233,6 +239,17 @@ export default async function ReclaimRequestPage({
                     .map((l) => skuName(l.skuId, l.name))
                     .join(", ")}
                 </p>
+                {assignments.get(a.graphUserId)?.map((license) => (
+                  <div key={license.skuId} className="mt-2 space-y-1">
+                    <p className="text-ink-soft text-xs">
+                      {skuName(license.skuId)} · Current group assignment
+                    </p>
+                    <ReclaimGroupAssignment
+                      groupKinds={license.groupKinds}
+                      directAndGroup={license.directAndGroup}
+                    />
+                  </div>
+                ))}
                 {a.error && (
                   <p
                     className={`mt-1 text-xs ${a.status === "failed" || a.status === "restore_failed" ? "text-danger-text" : "text-ink-soft"}`}

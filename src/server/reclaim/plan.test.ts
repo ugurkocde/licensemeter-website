@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { UserLicense } from "~/server/types";
 import {
+  assignmentCheck,
   BLOCK_REASONS,
   licenseState,
   planLicenseCounts,
@@ -75,6 +76,18 @@ const plan = (
   });
 
 describe("licenseState", () => {
+  it("adds a kind to each group path and marks licenses with a direct path too", () => {
+    expect(
+      assignmentCheck(viaGroup(E3, true), new Map([[GROUP, "dynamic"]])),
+    ).toMatchObject({
+      state: "group",
+      directAndGroup: true,
+      groupKinds: [{ groupId: GROUP, kind: "dynamic" }],
+    });
+    expect(assignmentCheck(viaGroup(E3)).groupKinds).toEqual([
+      { groupId: GROUP, kind: "unknown" },
+    ]);
+  });
   it("only a purely direct assignment frees a seat", () => {
     expect(licenseState(direct(E3)).state).toBe("direct");
     expect(licenseState(viaGroup(E3))).toEqual({

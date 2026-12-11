@@ -280,6 +280,64 @@ async function seedTenant(
   return row!;
 }
 
+it("preserves synced group kinds on lookup failure and marks them unknown when consent is missing", async () => {
+  await seedTenant({ tid: TID, consentedAt: new Date() });
+  const groupId = "00000000-0000-4000-8000-000000000033";
+  const assignment = {
+    skuId: SKU.skuId,
+    assignedByGroup: groupId,
+    disabledPlans: [],
+    state: "Active",
+  };
+  const listUsers = () =>
+    Promise.resolve([
+      {
+        ...GRAPH_USER,
+        licenseAssignmentStates: [
+          assignment,
+          { ...assignment, assignedByGroup: null },
+          assignment,
+        ],
+      },
+    ]);
+  const getLicenseGroupKinds = vi
+    .fn<NonNullable<GraphClient["getLicenseGroupKinds"]>>()
+    .mockResolvedValueOnce({
+      granted: true,
+      kinds: new Map([[groupId, "dynamic"]]),
+    })
+    .mockRejectedValueOnce(new Error("Group metadata lookup failed"))
+    .mockResolvedValueOnce({ granted: false, kinds: new Map() });
+  const client = makeGraphClient({ listUsers, getLicenseGroupKinds });
+  const first = await runSync(TENANT_ID, { client });
+  expect(first.steps).toContainEqual(
+    expect.objectContaining({ step: "groupClassification", status: "ok" }),
+  );
+  expect(getLicenseGroupKinds).toHaveBeenCalledWith(
+    [groupId],
+    expect.any(Number),
+  );
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "dynamic" }],
+  );
+  const second = await runSync(TENANT_ID, { client });
+  expect(second.status).toBe("success");
+  expect(second.steps).toContainEqual(
+    expect.objectContaining({ step: "groupClassification", status: "warning" }),
+  );
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "dynamic" }],
+  );
+  const third = await runSync(TENANT_ID, { client });
+  expect(third.status).toBe("success");
+  expect(third.steps).toContainEqual(
+    expect.objectContaining({ step: "groupClassification", status: "skipped" }),
+  );
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "unknown" }],
+  );
+});
+
 /** Insert a syncRuns row in status "running" and return its id. */
 async function seedRunningRun(startedAt = new Date()): Promise<string> {
   const [row] = await currentDb

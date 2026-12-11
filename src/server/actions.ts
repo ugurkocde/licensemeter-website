@@ -56,6 +56,7 @@ import {
 } from "~/app/app/(dash)/licenses/parsePrices";
 import { UmapiClient } from "~/server/adobe/client";
 import { verifyMsCredential, type MsCredential } from "~/server/graph/msGraph";
+import { GROUP_READ_SCOPE } from "~/lib/licenseGroups";
 import {
   buildSaasClient,
   isImportProvider,
@@ -1909,7 +1910,7 @@ export const connectMicrosoftByo = async (
   if (!verify.ok) return { ok: false, error: verify.error };
   if (!verify.complete) {
     const missing = verify.checklist
-      .filter((c) => !c.granted)
+      .filter((c) => !c.granted && c.scope !== GROUP_READ_SCOPE)
       .map((c) => c.scope)
       .join(", ");
     return {

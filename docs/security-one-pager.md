@@ -18,7 +18,7 @@ API spend with Entra account state (offboarding leaks).
 - The core LicenseMeter application uses read-only Microsoft Graph
   permissions, granted by one-time admin consent: `User.Read.All`,
   `AuditLog.Read.All`, `Reports.Read.All`, `LicenseAssignment.Read.All`,
-  `ReportSettings.Read.All`
+  `ReportSettings.Read.All`, `GroupMember.Read.All`
 - The optional Software Metering module uses a separate app registration with
   `DeviceManagementScripts.ReadWrite.All`, used solely to create, assign and
   update LicenseMeter's own Intune Remediation script for software usage

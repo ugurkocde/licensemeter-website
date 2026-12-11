@@ -152,6 +152,7 @@ export type SyncStep = {
     | "subscriptions"
     | "reportSettings"
     | "users"
+    | "groupClassification"
     | "signInActivity"
     | "usageReports"
     | "copilotUsage"

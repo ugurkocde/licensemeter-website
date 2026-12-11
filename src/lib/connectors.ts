@@ -313,7 +313,7 @@ export const MICROSOFT_CONNECTOR = {
   managedHint:
     "Recommended. A Global Administrator or Privileged Role Administrator grants LicenseMeter read-only application permissions once. No credentials are stored on your side, and this connector never writes to your tenant.",
   byoHint:
-    "Advanced. Create your own Entra app registration with exactly the read-only permissions below, then paste its credentials. They are stored encrypted and used only for the nightly read-only sync.",
+    "Advanced. Create your own Entra app registration with the required read-only permissions, then paste its credentials. They are stored encrypted and used only for the nightly read-only sync.",
   detects: [
     "Licenses assigned to accounts that are disabled in Entra ID.",
     "Licenses nobody has signed into for your inactivity threshold.",

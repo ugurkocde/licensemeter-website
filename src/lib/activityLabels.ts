@@ -3,6 +3,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   subscriptions: "Trials and renewal dates",
   reportSettings: "Report privacy settings",
   signInActivity: "Sign-in activity",
+  groupClassification: "License-assigning groups",
   users: "Directory users",
   usageReports: "Microsoft usage reports",
   copilotUsage: "Copilot usage",

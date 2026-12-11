@@ -17,7 +17,9 @@ import {
 import { lockTenant } from "~/server/sync/lockTenant";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import type { ReclaimConnectionRow } from "./connection";
+import { groupIdsIn, loadGroupKinds } from "./licenseGroups";
 import {
+  assignmentCheck,
   MAX_RECLAIM_USERS,
   planReclaim,
   planTotals,
@@ -25,6 +27,7 @@ import {
   type ReclaimPlan,
   type ReclaimUser,
 } from "./plan";
+import { uniqueLicenses } from "~/server/waste/engine";
 
 export type BatchRow = typeof reclaimBatches.$inferSelect;
 export type ActionRow = typeof reclaimActions.$inferSelect;
@@ -90,7 +93,7 @@ export async function loadReclaimPlan(
       })
       .from(findings)
       .where(and(eq(findings.tenantId, tenant.id), inArray(findings.id, ids)));
-    return planStoredFindings(session, tenant, rows);
+    return planStoredFindings(session, tenant, rows, undefined, true);
   });
 }
 
@@ -99,6 +102,7 @@ export async function planStoredFindings(
   tenant: AccessContext["tenant"],
   rows: ReclaimFinding[],
   skuIds?: ReadonlySet<string>,
+  includeGroupKinds = false,
 ): Promise<ReclaimPlan> {
   const userIds = [
     ...new Set(rows.flatMap((f) => (f.graphUserId ? [f.graphUserId] : []))),
@@ -144,6 +148,40 @@ export async function planStoredFindings(
     openUsers,
     skuName: await loadSkuNames(tenant.id, database),
     skuIds,
+    groupKinds: includeGroupKinds
+      ? await loadGroupKinds(database, tenant.id, groupIdsIn(users))
+      : undefined,
+  });
+}
+
+export async function loadRequestGroupAssignments(
+  tenantId: string,
+  userIds: string[],
+) {
+  if (!userIds.length) return new Map<string, ReturnType<typeof forUser>>();
+  function forUser(
+    licenses: (typeof tenantUsers.$inferSelect)["licenses"],
+    kinds: Awaited<ReturnType<typeof loadGroupKinds>>,
+  ) {
+    return uniqueLicenses(licenses).flatMap((license) => {
+      const assignment = assignmentCheck(license, kinds);
+      return assignment.state === "group"
+        ? [{ skuId: license.skuId, ...assignment }]
+        : [];
+    });
+  }
+  return withTenant(db, tenantId, async (session) => {
+    const users = await session.query.tenantUsers.findMany({
+      columns: { graphId: true, licenses: true },
+      where: and(
+        eq(tenantUsers.tenantId, tenantId),
+        inArray(tenantUsers.graphId, userIds),
+      ),
+    });
+    const kinds = await loadGroupKinds(session, tenantId, groupIdsIn(users));
+    return new Map(
+      users.map((user) => [user.graphId, forUser(user.licenses, kinds)]),
+    );
   });
 }
 

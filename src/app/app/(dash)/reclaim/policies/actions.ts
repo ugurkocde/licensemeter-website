@@ -41,6 +41,7 @@ export async function changePolicy(
     );
     if (!run) return "The dry-run could not be completed.";
     revalidatePath("/app/reclaim/policies");
+    revalidatePath(`/app/reclaim/policies/${policyId}`);
     return run.outcome === "dry_run"
       ? ""
       : "The dry-run was skipped. See run history.";
