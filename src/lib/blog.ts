@@ -7051,9 +7051,9 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "remove-license-from-disabled-user",
     title: "How to remove licenses from disabled Microsoft 365 users",
     description:
-      "Remove a license from a disabled Microsoft 365 user in Active users, or at the group if a group grants it. Check holds and 30-day data retention first.",
+      "Remove direct and group-based licenses from disabled Microsoft 365 users. Check Exchange and OneDrive retention before you free a seat.",
     excerpt:
-      "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, clear the product under Licenses and Apps and save. If a group grants the license, remove the user from the group instead. Check holds and the 30-day data retention first.",
+      "Remove a direct license in Users > Active users. For a group-based license, review the user's membership in the group that grants it. Check holds and retention before making either change.",
     publishedOn: "2026-11-25",
     updatedOn: "2026-12-11",
     author: {
@@ -7078,7 +7078,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, open Licenses and Apps, clear the product and select Save changes. If a group grants the license, remove it at the group instead, and check holds and the 30-day data retention before you remove anything.",
+          "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, open Licenses and Apps, clear the product and select Save changes. For an inherited license, change the user's membership in the group that grants it. Check holds and retention before making either change.",
         ],
       },
       {
@@ -7104,22 +7104,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
-        type: "p",
-        text: [
-          "For Adobe seats held by disabled accounts, see ",
-          {
-            text: "how to audit Adobe and Microsoft licenses in the same review",
-            href: "/blog/audit-adobe-and-microsoft-licenses",
-          },
-          ".",
-        ],
-      },
-      {
         type: "list",
         items: [
           [
             { strong: "Holds and legal access." },
-            " Check whether a hold still needs to be in place before proceeding. Microsoft's former employee guidance requires clearing holds before license removal. If authorized staff still need eDiscovery access for compliance or legal reasons, keep the required Exchange license while you arrange preservation. Microsoft specifies Exchange Online Plan 2 or Plan 1 with the Exchange Online Archiving add-on to apply a hold before deleting the mailbox. See ",
+            " Check with the compliance owner before changing any hold. Microsoft's standard offboarding procedure calls for clearing holds before license removal. If the mailbox still needs to be preserved for eDiscovery, keep the required license while you arrange preservation. Microsoft's offboarding guide lists Exchange Online Plan 2 or Plan 1 with Exchange Online Archiving for applying the hold before deletion. See ",
             {
               text: "Microsoft's offboarding guidance on holds",
               href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee-step-6?view=o365-worldwide",
@@ -7128,14 +7117,19 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "Exchange data and search." },
-            " Exchange Online holds the user's mailbox data for 30 days after license removal. After that grace period, the data is permanently deleted, with content covered by retention labels kept for discovery. Once the license is removed, the user's mailbox is no longer searchable through Content Search or eDiscovery (Premium). If you plan to delete the account and need to preserve mailbox data, review inactive mailboxes for eligible Enterprise subscriptions.",
+            " Removing the Exchange Online license from a regular mailbox without a hold disconnects it immediately. Reassign an Exchange Online license within 30 days to reconnect it. After 30 days, Exchange permanently deletes the disconnected mailbox. Microsoft documents separate discovery retention for content covered by retention labels. If you need to preserve mailbox data before deleting the user, review ",
+            {
+              text: "Microsoft's inactive mailbox guidance",
+              href: "https://learn.microsoft.com/en-us/purview/create-and-manage-inactive-mailboxes",
+            },
+            " while the mailbox is still licensed.",
           ],
           [
             { strong: "OneDrive files." },
             " Before removing the license, identify and preserve the OneDrive files your organization still needs, even if you plan to keep the user account. Check retention requirements and who needs continued access. See ",
             {
-              text: "Microsoft's guidance for former employee data",
-              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee?view=o365-worldwide",
+              text: "Microsoft's guidance on unlicensed OneDrive accounts",
+              href: "https://learn.microsoft.com/en-us/sharepoint/unlicensed-onedrive-accounts",
             },
             ".",
           ],
@@ -7236,12 +7230,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Connect to your tenant using the permissions in ",
+          "Connect to your tenant with Microsoft Graph PowerShell using the LicenseAssignment.ReadWrite.All delegated scope and an appropriate role, such as License Administrator. Use ",
           {
-            text: "Microsoft's PowerShell license removal guide",
-            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/remove-licenses-from-user-accounts-with-microsoft-365-powershell?view=o365-worldwide",
+            text: "Microsoft's beta license cmdlet",
+            href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.users.actions/set-mgbetauserlicense?view=graph-powershell-beta",
           },
-          ". Use the reviewed account and the SKU ID of the license you intend to remove.",
+          " from the Microsoft.Graph.Beta.Users.Actions module with the reviewed account and the SKU ID of the license you intend to remove.",
         ],
       },
       {
@@ -7254,7 +7248,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          'Set-MgUserLicense -UserId "<Account>" -RemoveLicenses @("<AccountSkuId1>") -AddLicenses @{}',
+          'Set-MgBetaUserLicense -UserId "<Account>" -RemoveLicenses @("<SkuId>") -AddLicenses @()',
         ],
       },
       {
@@ -7267,7 +7261,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             { strong: "Remove the assignment for one user." },
-            " Remove the user from the group that grants the license. Review the group's other assigned products and any access the user still needs before changing membership.",
+            " Review the group's other products and access first. For an assigned-membership group, remove the user from the group. For a dynamic group, review the ",
+            {
+              text: "membership rule and the attributes it evaluates",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership",
+            },
+            " before making a change. Dynamic members are managed by the rule.",
           ],
           [
             { strong: "Remove the assignment for the whole group." },
@@ -7275,7 +7274,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "Billing > Licenses" },
             ", select the product, and find the group's row. Open the three-dot menu and select ",
             { strong: "Unassign" },
-            ". Use this option only if the group should stop granting that product to its members. See ",
+            ". Confirm the unassignment. Use this option only if the group should stop granting that product to its members. See ",
             {
               text: "Microsoft's group license instructions",
               href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
@@ -7303,13 +7302,18 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Unassigning a license frees it for reassignment. To stop paying for a seat you no longer need, reduce the purchased quantity. In ",
+          "Removing the user's last assignment of the product frees a seat for reassignment. Reducing what you pay requires a separate subscription quantity change. For subscriptions you manage directly in the admin center, go to ",
           { strong: "Billing > Your products" },
           ", select the subscription and choose ",
           { strong: "Remove licenses" },
           ". Specify when the change can take effect and the new total quantity, then select ",
           { strong: "Save" },
-          ".",
+          ". Check ",
+          {
+            text: "Microsoft's billing guidance",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " for restrictions and when the change will appear on your invoice. For a subscription bought through a Cloud Solution Provider, work with that provider.",
         ],
       },
       {
@@ -7320,7 +7324,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Reopen the user's ",
+          "After the change has processed, reopen the user's ",
           { strong: "Licenses and Apps" },
           " pane and confirm the target product is gone. If it still appears, check for another group assignment or a remaining direct assignment. If you reduced the subscription quantity, verify the new total in ",
           { strong: "Billing > Your products" },
@@ -7364,7 +7368,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "Do I have to delete the account to stop paying for the license?",
             },
-            " Microsoft's guidance for a former employee is to unassign the license and then delete it from your subscription, so that you stop paying for it. See ",
+            " You can keep the disabled account. Unassign the license, then reduce the subscription quantity if you want to stop paying for the seat. See ",
             {
               text: "how to reduce the subscription quantity",
               href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
@@ -7375,11 +7379,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             {
               strong: "How long is data kept after I remove the license?",
             },
-            " Microsoft holds the user's data for 30 days after you remove the license. You can access the data or restore the account in that time. After 30 days the content, except documents stored in SharePoint, is permanently deleted and can't be recovered. If you remove the license but don't delete the account, the content in the user's OneDrive remains accessible to you even after 30 days.",
+            " For a regular Exchange Online mailbox without a hold, you have 30 days to reassign the license and reconnect the mailbox. OneDrive has its own lifecycle. Under Microsoft's standard commercial policy, an unlicensed OneDrive goes into read-only mode on day 60 and is archived on day 93 when the user account is kept. Unpaid storage can be subject to deletion after 365 cumulative unpaid days. SharePoint site documents follow their ",
+            {
+              text: "applicable SharePoint retention settings",
+              href: "https://learn.microsoft.com/en-us/purview/retention-policies-sharepoint",
+            },
+            ".",
           ],
           [
             { strong: "What if the license comes from a group?" },
-            " Remove it at the group that grants it. Removing a direct assignment does not free the seat while the group still grants the license. See ",
+            " Review the user's membership in every group that grants the product. If the user also has a direct assignment, clear that assignment as well to free the seat. See ",
             {
               text: "how to remove a group-based license at its source",
               href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
@@ -7388,7 +7397,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "Does LicenseMeter remove licenses?" },
-            " The Microsoft 365 connector is read-only and never gains write access. Pro and MSP plans can enable Reclaim, a separate opt-in app that removes unused licenses with approval and a 14-day undo. Reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable.",
+            " The Microsoft 365 connector is read-only. On Pro and MSP, a workspace Owner can connect ",
+            {
+              text: "Reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            ", a separate opt-in app. It removes eligible direct assignments after approval. Undo is available for 14 days while Reclaim stays connected and requires a free seat. Group-based licenses are shown as not reclaimable, including products that the user also has directly.",
           ],
         ],
       },
