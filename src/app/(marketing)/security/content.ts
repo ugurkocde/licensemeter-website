@@ -190,6 +190,8 @@ const DE: SecurityContent = {
       "Reports.Read.All": "Nutzungs- und Copilot-Aktivitätsberichte",
       "LicenseAssignment.Read.All": "gekaufte vs. zugewiesene Lizenzplätze",
       "ReportSettings.Read.All": "ob Namen in Berichten verborgen sind",
+      "GroupMember.Read.All":
+        "Typen lizenzzuweisender Gruppen und Gruppenausschlüsse für Rückholrichtlinien",
     },
     consentNote:
       "Die Einwilligung wird im Audit-Log Ihres Tenants protokolliert. Die Anmeldung am Dashboard selbst erfolgt über Microsoft Entra ID mit einem Geschäfts-, Schul- oder Unikonto, über eine separate App-Registrierung mit lediglich openid, profile und email. Microsoft erhält die Anmeldeanfrage und authentifiziert die Person nach Ihren eigenen Regeln, einschließlich Multi-Faktor-Authentifizierung. LicenseMeter erhält Name, E-Mail-Adresse, Objekt-ID und Tenant-ID, niemals ein Passwort. Die Anmeldung erfordert keine Administratorrechte und liest nichts in Ihrem Tenant.",

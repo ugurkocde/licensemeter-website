@@ -1034,7 +1034,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "Microsoft 365 connector",
             href: "/connectors/microsoft",
           },
-          " is read-only. It reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, and report-privacy settings, through five application permissions: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All and ReportSettings.Read.All. None of them is an access review permission. Findings are review candidates, not instructions.",
+          " is read-only. It reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, report-privacy settings and license group metadata through six application permissions: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All, ReportSettings.Read.All and GroupMember.Read.All. None of them is an access review permission. Findings are review candidates, not instructions.",
         ],
       },
       {
@@ -6376,12 +6376,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "ReportSettings.Read.All" },
             ' ("Read all admin report settings"): whether reports conceal user identities.',
           ],
+          [
+            { strong: "GroupMember.Read.All" },
+            ' ("Read all group memberships"): license-assigning group types and reclaim policy exclusions.',
+          ],
         ],
       },
       {
         type: "p",
         text: [
-          "Microsoft lists all five application permissions as requiring admin consent. Read access is tenant-wide for the approved data, not limited to the person who signs in. The connector does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content. See ",
+          "Microsoft lists all six application permissions as requiring admin consent. Read access is tenant-wide for the approved data, not limited to the person who signs in. The connector does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content. See ",
           {
             text: "the connector's data and permission table",
             href: "https://docs.licensemeter.com/connectors/microsoft/#data-used",
@@ -6473,7 +6477,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           { strong: "LicenseMeter Connector" },
           " in your tenant. Its publisher is Ugurlabs UG (haftungsbeschränkt) as a Microsoft verified publisher, and its application ID is ",
           { strong: "1a1a346a-05d5-4f54-87a5-5b5e63f9c610" },
-          ". In Enterprise applications, clear the application type filter or search by name or application ID, then open Permissions. The Admin consent tab lists the five Microsoft Graph application permissions. No client secret or certificate is created in your tenant.",
+          ". In Enterprise applications, clear the application type filter or search by name or application ID, then open Permissions. The Admin consent tab lists the six Microsoft Graph application permissions. No client secret or certificate is created in your tenant.",
         ],
       },
       {

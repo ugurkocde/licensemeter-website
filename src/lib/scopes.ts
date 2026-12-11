@@ -1,3 +1,5 @@
+import { GROUP_READ_SCOPE } from "./licenseGroups";
+
 /** The connector app's Graph application permissions, all read-only. */
 export const CONNECTOR_SCOPES = [
   {
@@ -19,5 +21,9 @@ export const CONNECTOR_SCOPES = [
   {
     scope: "ReportSettings.Read.All",
     why: "whether report names are concealed",
+  },
+  {
+    scope: GROUP_READ_SCOPE,
+    why: "license-assigning group types and reclaim policy exclusions",
   },
 ] as const;

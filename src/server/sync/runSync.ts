@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runNightlyReclaimPolicies } from "~/server/reclaim/policyRuns";
+import { readAssigningGroups } from "~/server/reclaim/licenseGroups";
 import {
   and,
   asc,
@@ -43,6 +44,7 @@ import {
   snapshots,
   savingsLedger,
   syncRuns,
+  licenseAssigningGroups,
   tenantSkus,
   tenants,
   tenantUsers,
@@ -1725,12 +1727,37 @@ export const runSync = async (
     await sendLeakAlert(tenant, inserted, now);
     await dispatchChatEvent(tenant, { kind: "waste", findings: inserted }, now);
 
+    const groupDeadline = Math.min(Date.now() + 10_000, deadline ?? Infinity);
+    const assigningGroups =
+      client &&
+      (!clientOverride || client.getLicenseGroupKinds) &&
+      !tenant.isDemo
+        ? await readAssigningGroups(client, joined.users, groupDeadline)
+        : null;
+
     const microsoftCurrent = await withSourceLock(tenantId, async (tx) => {
       await lockTenantForWorkspaceUpdate(tx, tenantId);
       if (
         (await readSourceTokens(tx, tenantId)).microsoft !== readWith.microsoft
       )
         return false;
+      if (
+        assigningGroups &&
+        (graphUsers.length || assigningGroups.step.status === "skipped")
+      ) {
+        await tx
+          .delete(licenseAssigningGroups)
+          .where(eq(licenseAssigningGroups.tenantId, tenantId));
+        for (const batch of chunk(assigningGroups.groups, 250)) {
+          await tx.insert(licenseAssigningGroups).values(
+            batch.map((group) => ({
+              ...group,
+              tenantId,
+              syncedAt: now,
+            })),
+          );
+        }
+      }
       // --- Snapshot + tenant capabilities ------------------------------------
       const { spend, skus: storedSkus } = await loadLicenseSpend(tenantId, tx);
       const totalMonthlySpendCents = spend.totalCents;
@@ -1813,6 +1840,7 @@ export const runSync = async (
       return true;
     });
 
+    if (microsoftCurrent && assigningGroups) record(assigningGroups.step);
     const status: SyncRunStatus = steps.some((s) => s.status === "failed")
       ? "partial"
       : "success";
@@ -1857,9 +1885,9 @@ export const runSync = async (
         await runNightlyReclaimPolicies(
           tenantId,
           runId,
-          microsoftCurrent &&
-            steps.some((s) => s.step === "users" && s.status === "ok"),
+          microsoftCurrent && verifiedMicrosoft,
           deadline,
+          readWith.microsoft,
         );
       } catch {
         console.error("[sync] reclaim policy evaluation failed");

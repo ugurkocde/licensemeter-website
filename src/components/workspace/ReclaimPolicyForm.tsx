@@ -74,7 +74,7 @@ export function PolicyForm({
               [
                 "excludedGroupIds",
                 "Excluded group object IDs",
-                "Policies with group exclusions wait until membership can be verified.",
+                "Up to 10 groups. Members are skipped when the connector can verify every group.",
               ],
             ] as const
           ).map(([field, title, hint]) => (

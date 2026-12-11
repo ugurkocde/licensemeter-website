@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 
 import { ConsentApprovalPanel } from "~/components/workspace/ConsentApprovalPanel";
@@ -12,6 +12,7 @@ import { ButtonAnchor, ButtonLink, Card } from "~/components/ui";
 import { connectErrorText } from "~/lib/connectErrors";
 import { MICROSOFT_CONNECTOR } from "~/lib/connectors";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
+import { GROUP_READ_MISSING, GROUP_READ_SCOPE } from "~/lib/licenseGroups";
 import { fmtDate } from "~/lib/format";
 import { hasRole, requireAccess } from "~/server/access";
 import {
@@ -22,7 +23,7 @@ import {
 } from "~/server/consentState";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
-import { auditLog, msConnections } from "~/server/db/schema";
+import { auditLog, msConnections, syncRuns } from "~/server/db/schema";
 import { loadAccessLoss, type AccessLossCause } from "~/server/msAccessLoss";
 
 import { requestApprovalLink, revokeApprovalLink } from "./approvalAction";
@@ -262,6 +263,28 @@ export default async function MicrosoftConnectorPage({
       where: eq(msConnections.tenantId, ctx.tenant.id),
     }),
   );
+  const consentCheck =
+    ctx.tenant.consentedAt && !ctx.tenant.isDemo
+      ? await withTenant(db, ctx.tenant.id, (session) =>
+          session.query.syncRuns.findFirst({
+            columns: { steps: true },
+            where: and(
+              eq(syncRuns.tenantId, ctx.tenant.id),
+              sql`jsonb_path_exists(${syncRuns.steps}, '$[*] ? (@.step == "groupClassification" && (@.status == "ok" || @.status == "skipped"))')`,
+            ),
+            orderBy: desc(syncRuns.startedAt),
+          }),
+        )
+      : undefined;
+  const groupReadNeedsConsent =
+    ctx.tenant.consentedAt &&
+    !ctx.tenant.isDemo &&
+    (!consentCheck ||
+      consentCheck.steps.some(
+        (step) =>
+          step.step === "groupClassification" &&
+          step.message === GROUP_READ_MISSING,
+      ));
   const latestDisconnect =
     !conn && !ctx.tenant.isDemo
       ? await withTenant(db, ctx.tenant.id, (session) =>
@@ -364,6 +387,33 @@ export default async function MicrosoftConnectorPage({
       )}
 
       <div className="rise rise-3 flex flex-col gap-6">
+        {groupReadNeedsConsent && !lostAccess && (
+          <Card title="Update admin consent for license groups">
+            <div className="text-ink-soft space-y-3 text-sm">
+              <p>
+                Grant <code>{GROUP_READ_SCOPE}</code> to the read-only connector
+                to identify license-assigning groups and check group exclusions
+                in reclaim policies. Sync continues with group types shown as
+                unknown until consent is granted.
+              </p>
+              {conn?.mode === "byo" ? (
+                <p>
+                  Add the application permission to your app registration, then
+                  grant admin consent in Microsoft Entra.
+                </p>
+              ) : isAdmin && connectorConfigured ? (
+                <ButtonAnchor href="/api/connect/start">
+                  Grant admin consent again
+                </ButtonAnchor>
+              ) : (
+                <p>
+                  Ask a Microsoft tenant administrator to grant the updated
+                  connector consent.
+                </p>
+              )}
+            </div>
+          </Card>
+        )}
         {showApproval && (stalled || approvalToken) && (
           <ConsentApprovalPanel
             initialLink={

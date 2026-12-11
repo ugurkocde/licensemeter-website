@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { GROUP_KINDS } from "~/lib/licenseGroups";
 import {
   boolean,
   check,
@@ -698,6 +699,25 @@ export const reclaimPolicyRuns = pgTable(
     check(
       "reclaim_policy_runs_outcome_check",
       sql`${t.outcome} in ('dry_run', 'requested', 'nothing_to_do', 'skipped', 'failed')`,
+    ),
+  ],
+).enableRLS();
+
+export const licenseAssigningGroups = pgTable(
+  "license_assigning_groups",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    groupId: text("group_id").notNull(),
+    kind: text("kind", { enum: GROUP_KINDS }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId] }),
+    check(
+      "license_assigning_groups_kind_check",
+      sql`${t.kind} in ('security', 'microsoft365', 'dynamic', 'on_premises', 'role_assignable', 'mail_enabled', 'unknown')`,
     ),
   ],
 ).enableRLS();

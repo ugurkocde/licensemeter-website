@@ -12,6 +12,7 @@ import {
   aiSpendDaily,
   consentStates,
   findings,
+  licenseAssigningGroups,
   meteringConnections,
   msConnections,
   reclaimConnections,
@@ -186,6 +187,9 @@ export const purgeMicrosoftSource = (
         ),
       );
     await tx.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId));
+    await tx
+      .delete(licenseAssigningGroups)
+      .where(eq(licenseAssigningGroups.tenantId, tenantId));
     await tx.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId));
     await tx.delete(snapshots).where(eq(snapshots.tenantId, tenantId));
     // The usage signals and aggregates are Microsoft data too; left behind,

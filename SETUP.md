@@ -54,7 +54,7 @@ LicenseMeter checks the `wids` claim in the approver's ID token for an eligible 
 
 ## Microsoft registrations
 
-[scripts/setup-entra.ps1](scripts/setup-entra.ps1) creates two multi-tenant app registrations in the tenant you select, each with a service principal and a client secret that expires after 12 months. "LicenseMeter Sign-in" gets the sign-in redirect URI and declares no Microsoft Graph permissions. "LicenseMeter Connector" gets the connector redirect URI and the five read-only application permissions listed below. The script prints the four environment values once. Review the script and its requested permissions before running it.
+[scripts/setup-entra.ps1](scripts/setup-entra.ps1) creates two multi-tenant app registrations in the tenant you select, each with a service principal and a client secret that expires after 12 months. "LicenseMeter Sign-in" gets the sign-in redirect URI and declares no Microsoft Graph permissions. "LicenseMeter Connector" gets the connector redirect URI and the six read-only application permissions listed below. The script prints the four environment values once. Review the script and its requested permissions before running it.
 
 ```powershell
 Install-Module Microsoft.Graph.Applications -Scope CurrentUser
@@ -69,7 +69,7 @@ Register these Web redirect URIs for your deployment:
 
 Store the generated IDs and secrets in deployment environment variables. The connector uses `CONNECTOR_CLIENT_ID` and `CONNECTOR_CLIENT_SECRET`, independently of sign-in. Its setup page also supports bringing your own app registration. `scripts/add-redirect-uris.ps1` requires your own sign-in and connector app IDs explicitly.
 
-The managed connector requests `User.Read.All`, `AuditLog.Read.All`, `Reports.Read.All`, `LicenseAssignment.Read.All`, and `ReportSettings.Read.All`. Consent and publisher requirements depend on the target tenant's policies. See Microsoft's [admin-consent documentation](https://learn.microsoft.com/entra/identity-platform/v2-admin-consent) and [publisher verification overview](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview).
+The managed connector requests `User.Read.All`, `AuditLog.Read.All`, `Reports.Read.All`, `LicenseAssignment.Read.All`, `ReportSettings.Read.All`, and `GroupMember.Read.All`. Consent and publisher requirements depend on the target tenant's policies. See Microsoft's [admin-consent documentation](https://learn.microsoft.com/entra/identity-platform/v2-admin-consent) and [publisher verification overview](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview).
 
 ## Shared environment
 

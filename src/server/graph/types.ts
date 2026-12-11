@@ -1,3 +1,5 @@
+import type { GroupKind } from "~/lib/licenseGroups";
+
 /** Raw shapes returned by Microsoft Graph plus the client interface the sync pipeline uses. */
 
 export type GraphSubscribedSku = {
@@ -165,6 +167,20 @@ export interface GraphClient {
   getReportConcealment(): Promise<boolean | null>;
   /** Throws PremiumLicenseRequiredError when includeSignInActivity is true on a non-P1 tenant. */
   listUsers(opts: { includeSignInActivity: boolean }): Promise<GraphUser[]>;
+  getLicenseGroupKinds?(
+    ids: readonly string[],
+    deadline: number,
+  ): Promise<{
+    granted: boolean;
+    kinds: Map<string, GroupKind>;
+  }>;
+  getExcludedGroupMembers?(
+    ids: readonly string[],
+    deadline: number,
+  ): Promise<
+    | { users: Set<string> }
+    | { reason: "group_scope_missing" | "group_member_limit" }
+  >;
   getActiveUserDetail(period: "D90"): Promise<ActiveUserDetailReport>;
   getCopilotUsage(period: "D90"): Promise<CopilotUsageRow[]>;
   /** Per-user Microsoft 365 Apps activation counts; optional on test mocks. */

@@ -158,7 +158,7 @@ ${fact("EU data residency.", `Hosted in Frankfurt; deleting the workspace remove
 <p style="margin:14px 0 0 0;font-size:14px;line-height:22px;color:${C.brandStrong}">
 Microsoft requires a Global Administrator or Privileged Role Administrator for
 these application permissions; larger organizations can delegate consent for
-exactly these five permissions. The security overview shows how.
+exactly these permissions. The security overview shows how.
 </p>
 <p style="margin:14px 0 0 0;font-size:14px;line-height:22px;color:${C.soft}">
 ${inlineLink(securityUrl, "Full security overview")}

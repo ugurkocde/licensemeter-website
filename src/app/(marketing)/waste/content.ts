@@ -77,7 +77,7 @@ Get-MgUser @p | Select-Object DisplayName, UserPrincipalName`,
     automatic: {
       heading: "How LicenseMeter detects it",
       paragraphs: [
-        "The nightly read-only sync pulls every directory user with its enabled state and license assignments (the User.Read.All application permission, read-only like all five scopes). The rule fires when accountEnabled is false and the account holds at least one license, and the finding is priced at the sum of every SKU the account still carries.",
+        "The nightly read-only sync pulls every directory user with its enabled state and license assignments (the User.Read.All application permission, read-only like the other connector scopes). The rule fires when accountEnabled is false and the account holds at least one license, and the finding is priced at the sum of every SKU the account still carries.",
         "The engine evaluates this rule first and then skips the account, so a disabled leaver is never double-counted by the inactivity rules. Because the signal is pure directory data, this detection works in every tenant: it needs no Entra ID P1 and is unaffected by concealed report names, Microsoft's default since 2021.",
       ],
     },

@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
 const TABLES = [
+  "license_assigning_groups",
   "reclaim_actions",
   "reclaim_batches",
   "reclaim_policies",
@@ -44,6 +45,8 @@ const rlsOf = async (client) =>
   ).rows.map((r) => r.relrowsecurity);
 
 const EXPECTED_POLICIES = [
+  "license_assigning_groups.app_all",
+  "license_assigning_groups.tenant_isolation",
   "reclaim_actions.app_all",
   "reclaim_actions.tenant_isolation",
   "reclaim_batches.app_all",
@@ -72,7 +75,7 @@ test("self-host migration and hosted script produce the same reclaim request sch
   const dockerColumns = await columnsOf(docker);
   const dockerConstraints = await constraintsOf(docker);
   const dockerIndexes = await indexesOf(docker);
-  assert.equal(dockerColumns.length, 59);
+  assert.equal(dockerColumns.length, 63);
   assert.deepEqual(await policiesOf(docker), EXPECTED_POLICIES);
   assert.deepEqual(
     await rlsOf(docker),
@@ -86,9 +89,11 @@ test("self-host migration and hosted script produce the same reclaim request sch
     "\n" +
     (await readFile("scripts/db-reclaim-ids-only.sql", "utf8")) +
     "\n" +
-    (await readFile("scripts/db-add-reclaim-policies.sql", "utf8"));
+    (await readFile("scripts/db-add-reclaim-policies.sql", "utf8")) +
+    "\n" +
+    (await readFile("scripts/db-add-license-assigning-groups.sql", "utf8"));
   await docker.exec(
-    "DROP TABLE reclaim_policy_runs; DROP TABLE reclaim_actions; DROP TABLE reclaim_batches; DROP TABLE reclaim_policies;",
+    "DROP TABLE license_assigning_groups; DROP TABLE reclaim_policy_runs; DROP TABLE reclaim_actions; DROP TABLE reclaim_batches; DROP TABLE reclaim_policies;",
   );
   await docker.exec(hosted);
   await docker.exec(hosted);
@@ -171,7 +176,7 @@ test("the two-person rule and one open request per user are database rules", asy
   await client.exec("SET ROLE licensemeter_tenant");
   for (const table of TABLES)
     assert.equal(
-      (await client.query(`SELECT id FROM ${table}`)).rows.length,
+      (await client.query(`SELECT tenant_id FROM ${table}`)).rows.length,
       0,
       `${table} hidden without a tenant`,
     );
@@ -206,7 +211,7 @@ test("existing 0026 installation upgrades cleanly to 0028", async (t) => {
   await client.query("INSERT INTO tenants (name) VALUES ('Existing')");
   await migrate(db, { migrationsFolder: folder });
   await migrate(db, { migrationsFolder: folder });
-  assert.equal((await columnsOf(client)).length, 59);
+  assert.equal((await columnsOf(client)).length, 63);
   assert.equal(
     (await client.query("SELECT name FROM tenants")).rows[0].name,
     "Existing",

@@ -1,4 +1,5 @@
 import type { ReclaimLicense, UserLicense, WasteRuleId } from "~/server/types";
+import type { GroupKind } from "~/lib/licenseGroups";
 import { findingLicenses } from "~/server/savings/resolution";
 import { uniqueLicenses } from "~/server/waste/engine";
 
@@ -54,6 +55,8 @@ export type LicenseCheck = PlannedLicense & {
   state: LicenseState;
   /** Object ids of the groups that assign it. */
   groups: string[];
+  groupKinds: { groupId: string; kind: GroupKind }[];
+  directAndGroup: boolean;
 };
 
 export type BlockReason =
@@ -119,6 +122,23 @@ export function licenseState(license: UserLicense | undefined): {
   return { state: groups.length > 0 ? "group" : "direct", groups };
 }
 
+export function assignmentCheck(
+  license: UserLicense | undefined,
+  kinds?: ReadonlyMap<string, GroupKind>,
+) {
+  const assignment = licenseState(license);
+  return {
+    ...assignment,
+    groupKinds: assignment.groups.map((groupId) => ({
+      groupId,
+      kind: kinds?.get(groupId.toLowerCase()) ?? ("unknown" as const),
+    })),
+    directAndGroup:
+      assignment.state === "group" &&
+      Boolean(license?.assignedVia?.includes(null)),
+  };
+}
+
 /**
  * Turns selected findings into per-user reclaim candidates against the
  * current directory. Pure: the caller loads findings, users, exclusions and
@@ -133,6 +153,7 @@ export function planReclaim(input: {
   openUsers: ReadonlySet<string>;
   skuName: (skuId: string) => string;
   skuIds?: ReadonlySet<string>;
+  groupKinds?: ReadonlyMap<string, GroupKind>;
 }): ReclaimPlan {
   const rejected: ReclaimPlan["rejected"] = [];
   const byUser = new Map<string, ReclaimFinding[]>();
@@ -197,7 +218,7 @@ export function planReclaim(input: {
       monthlyCents: w.cents,
       findingId: w.findingId,
       rule: w.rule,
-      ...licenseState(held.get(skuId)),
+      ...assignmentCheck(held.get(skuId), input.groupKinds),
     }));
     const reclaimable = licenses
       .filter((l) => l.state === "direct")

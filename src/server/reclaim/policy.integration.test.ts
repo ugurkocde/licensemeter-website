@@ -6,11 +6,14 @@ import type { AccessContext } from "~/server/access";
 import * as schema from "~/server/db/schema";
 import { entitlementOf } from "~/server/entitlement";
 import { freshDb, seedTenant, type TestDb } from "~/server/mcp/testHarness";
+import type { GraphClient } from "~/server/graph/types";
 
 let database: TestDb;
 let workspace: schema.TenantRow;
 let policyId: string;
 let billingEnabled: boolean;
+const getExcludedGroupMembers =
+  vi.fn<NonNullable<GraphClient["getExcludedGroupMembers"]>>();
 const actorOid = "00000000-0000-4000-8000-000000000001";
 const directoryId = "00000000-0000-4000-8000-000000000002";
 const userId = "00000000-0000-4000-8000-000000000003";
@@ -41,6 +44,9 @@ vi.mock("~/server/entitlementStore", () => ({
       }),
     ),
 }));
+vi.mock("~/server/graph/msConnection", () => ({
+  msGraphClientForTenant: () => Promise.resolve({ getExcludedGroupMembers }),
+}));
 
 const { runReclaimPolicy } = await import("./policyRuns");
 const { approveReclaimRequest } = await import("./requests");
@@ -50,6 +56,9 @@ const run = () => ({ syncRunId: crypto.randomUUID(), directoryFresh: true });
 beforeEach(async () => {
   database = await freshDb();
   billingEnabled = false;
+  getExcludedGroupMembers
+    .mockReset()
+    .mockRejectedValue(new Error("Group read failed"));
   workspace = await seedTenant(database, 1, { tid: directoryId });
   const tenantId = workspace.id;
   await database.insert(schema.reclaimConnections).values({
@@ -195,6 +204,36 @@ describe("reclaim policy runs", () => {
       },
     );
   });
+
+  it("only evaluates group exclusions after every group is read", async () => {
+    await database
+      .update(schema.reclaimPolicies)
+      .set({ excludedGroupIds: [userId] });
+    getExcludedGroupMembers
+      .mockResolvedValueOnce({ reason: "group_scope_missing" })
+      .mockResolvedValueOnce({ reason: "group_member_limit" })
+      .mockResolvedValueOnce({ users: new Set([userId]) });
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      {
+        outcome: "skipped",
+        reasonCode: "group_scope_missing",
+      },
+    );
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      {
+        outcome: "skipped",
+        reasonCode: "group_member_limit",
+      },
+    );
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      {
+        outcome: "dry_run",
+        matchedUsers: 0,
+        preview: [],
+      },
+    );
+    expect(await database.query.reclaimBatches.findMany()).toEqual([]);
+  });
 });
 
 it("validates the policy limits, rule and ID lists", () => {
@@ -226,6 +265,7 @@ it("limits new reclaim columns to IDs and operational data", () => {
     schema.reclaimPolicyRuns,
     schema.reclaimBatches,
     schema.reclaimActions,
+    schema.licenseAssigningGroups,
   ]) {
     for (const column of getTableConfig(table).columns) {
       expect(column.name).not.toMatch(/upn|email|mail|name|display/i);

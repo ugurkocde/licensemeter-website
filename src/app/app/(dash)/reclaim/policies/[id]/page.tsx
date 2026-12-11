@@ -34,6 +34,10 @@ const REASONS: Record<string, string> = {
   dry_run_required: "Run a preview for the current settings",
   requester_unavailable: "The requester is no longer an admin or owner",
   group_exclusions_unavailable: "Group exclusions could not be checked",
+  group_scope_missing:
+    "Grant the connector permission to read group membership",
+  group_member_limit: "Excluded groups exceed 20,000 members",
+  group_limit: "A policy can exclude up to 10 groups",
   request_failed: "Could not file the request",
   evaluation_failed: "Could not evaluate the policy",
 };
