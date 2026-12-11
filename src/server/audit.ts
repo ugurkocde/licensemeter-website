@@ -2,6 +2,7 @@ import { db, type Db } from "~/server/db";
 import { auditLog } from "~/server/db/schema";
 import type { AccessContext } from "~/server/access";
 import type { AuditAction } from "~/server/types";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * Who performed an application action. The approver of a consent handoff has
@@ -62,6 +63,6 @@ export async function audit(
       detail,
     });
   } catch (err) {
-    console.error("[audit] write failed", err);
+    console.error("[audit] write failed", withoutQueryParams(err));
   }
 }

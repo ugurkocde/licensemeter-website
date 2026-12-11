@@ -12,6 +12,7 @@ import {
 import type { ReportBranding } from "~/server/report/brandStyle";
 import type { ExecutiveSummary } from "~/server/report/executiveSummary";
 import type { ShareLinkMode } from "~/server/types";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * Read-only share links to the executive savings report, for a CFO or a board
@@ -280,6 +281,6 @@ export const recordShareView = async (
       })
       .where(eq(reportShareLinks.id, linkId));
   } catch (err) {
-    console.error("[share-link] view count failed", err);
+    console.error("[share-link] view count failed", withoutQueryParams(err));
   }
 };

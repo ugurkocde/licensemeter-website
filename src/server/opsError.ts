@@ -43,7 +43,7 @@ const fromPostgres = (e: Record<string, unknown>): boolean =>
 
 /**
  * Carries already-validated database fields on a rebuilt error (see
- * withoutQueryParams in instrumentation.ts), which has no server fields left.
+ * withoutQueryParams), which has no server fields left.
  */
 const DB_FIELDS = Symbol("dbErrorFields");
 
@@ -98,6 +98,41 @@ export const dbErrorSummary = (fields: DbErrorFields): string =>
   ]
     .filter(Boolean)
     .join(", ");
+
+/**
+ * Drizzle query errors carry the bound parameters in their message and stack
+ * ("params: ..."), and a Postgres error can echo the value it rejected, in
+ * its own message or as the cause of a query error. Such an error is rebuilt
+ * from allowlisted fields (the query text, SQLSTATE, constraint, table and
+ * column; see opsError.ts) with no cause attached, and its message is
+ * replaced verbatim in the stack, so frames survive and no parameter or
+ * value text reaches the log or the alert. A stack that does not contain the
+ * message verbatim is dropped.
+ */
+export const withoutQueryParams = (err: unknown): unknown => {
+  if (!(err instanceof Error)) return err;
+  const db = dbErrorFields(err);
+  if (!isQueryError(err) && !db) return err;
+  const message = [
+    isQueryError(err) ? `Failed query: ${err.query}` : null,
+    db ? dbErrorSummary(db) : null,
+    isQueryError(err) ? "params: <redacted>" : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  // Only allowlisted fields travel with the rebuilt error, so the alert can
+  // still name the SQLSTATE and the failed query; no message or cause does.
+  const safe = Object.assign(
+    new Error(message),
+    isQueryError(err) ? { query: err.query, params: "<redacted>" } : {},
+  );
+  if (db) withDbFields(safe, db);
+  safe.name = err.name;
+  safe.stack = err.stack?.includes(err.message)
+    ? err.stack.replace(err.message, message)
+    : `${err.name}: ${message}`;
+  return safe;
+};
 
 /**
  * A provider-supplied value for an alert: shown only when it is one of the

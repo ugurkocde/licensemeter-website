@@ -8,6 +8,7 @@ import {
   isBlocked,
   type DeliveryKey,
 } from "~/server/emailLedger";
+import { withoutQueryParams } from "~/server/opsError";
 
 /** Named like the JobTotals counters, so a job can count an outcome directly. */
 export type DeliveryOutcome =
@@ -46,7 +47,10 @@ export const deliverOnce = async (
     return "sent";
   } catch (err) {
     await failDelivery(claim.id, err).catch((ledgerErr: unknown) => {
-      console.error("[email] ledger update failed", ledgerErr);
+      console.error(
+        "[email] ledger update failed",
+        withoutQueryParams(ledgerErr),
+      );
     });
     return "failed";
   }

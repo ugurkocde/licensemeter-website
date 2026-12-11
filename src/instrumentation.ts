@@ -5,12 +5,9 @@
  * Uses raw process.env: instrumentation runs before env validation.
  */
 import {
-  dbErrorFields,
-  dbErrorSummary,
-  isQueryError,
   isDatabaseOutageError,
   opsErrorText,
-  withDbFields,
+  withoutQueryParams,
 } from "~/server/opsError";
 
 export function register(): void {
@@ -52,41 +49,6 @@ export const crashSignature = (firstLine: string): string =>
     .replace(/[^\s@()"'<>]+@[^\s@()"'<>]+/g, "<email>")
     .replace(/\b[0-9a-f]*\d[0-9a-f]*\b/gi, "<n>")
     .slice(0, 120);
-
-/**
- * Drizzle query errors carry the bound parameters in their message and stack
- * ("params: ..."), and a Postgres error can echo the value it rejected, in
- * its own message or as the cause of a query error. Such an error is rebuilt
- * from allowlisted fields (the query text, SQLSTATE, constraint, table and
- * column; see opsError.ts) with no cause attached, and its message is
- * replaced verbatim in the stack, so frames survive and no parameter or
- * value text reaches the log or the alert. A stack that does not contain the
- * message verbatim is dropped.
- */
-export const withoutQueryParams = (err: unknown): unknown => {
-  if (!(err instanceof Error)) return err;
-  const db = dbErrorFields(err);
-  if (!isQueryError(err) && !db) return err;
-  const message = [
-    isQueryError(err) ? `Failed query: ${err.query}` : null,
-    db ? dbErrorSummary(db) : null,
-    isQueryError(err) ? "params: <redacted>" : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  // Only allowlisted fields travel with the rebuilt error, so the alert can
-  // still name the SQLSTATE and the failed query; no message or cause does.
-  const safe = Object.assign(
-    new Error(message),
-    isQueryError(err) ? { query: err.query, params: "<redacted>" } : {},
-  );
-  if (db) withDbFields(safe, db);
-  safe.name = err.name;
-  safe.stack = err.stack?.includes(err.message)
-    ? err.stack.replace(err.message, message)
-    : `${err.name}: ${message}`;
-  return safe;
-};
 
 /**
  * The stack frames of an error without its message: the frames that follow

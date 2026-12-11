@@ -3,6 +3,7 @@ import {
   TOOL_DEFINITIONS,
   type ToolContext,
 } from "~/server/mcp/tools";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * JSON-RPC 2.0 handling for the MCP endpoint, per the Model Context Protocol
@@ -186,7 +187,10 @@ export const handleMessage = async (
         };
     }
   } catch (err) {
-    console.error(`[mcp] ${method} failed for workspace ${ctx.tenant.id}`, err);
+    console.error(
+      `[mcp] ${method} failed for workspace ${ctx.tenant.id}`,
+      withoutQueryParams(err),
+    );
     return {
       status: 200,
       body: rpcError(id, RPC_ERROR.internal, "Internal error"),

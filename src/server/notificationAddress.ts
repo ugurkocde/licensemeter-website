@@ -15,6 +15,7 @@ import {
 } from "~/server/db/schema";
 import { notificationAddressHtml, sendEmail } from "~/server/email";
 import type { EmailJob } from "~/server/emailPeriods";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * The workspace's one shared notification address: a team mailbox that gets
@@ -122,7 +123,10 @@ export const requestVerification = async (
     if (!sent) throw new Error("email is not configured");
     return true;
   } catch (err) {
-    console.error("[notification-address] verification email failed", err);
+    console.error(
+      "[notification-address] verification email failed",
+      withoutQueryParams(err),
+    );
     await db
       .update(notificationAddresses)
       .set({

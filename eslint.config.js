@@ -46,6 +46,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ["**/*.ts", "**/*.tsx"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='console'][callee.property.name=/^(error|warn|log|info|debug)$/] > Identifier.arguments[name=/^(err|error|e|cause|reason|rawErr)$/]",
+          message:
+            "Log withoutQueryParams(err) from ~/server/opsError: a raw database error carries bound query parameters.",
+        },
+      ],
+    },
+  },
+  {
     linterOptions: {
       reportUnusedDisableDirectives: true,
     },
