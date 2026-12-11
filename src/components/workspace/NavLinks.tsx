@@ -110,6 +110,13 @@ const GROUPS: NavGroup[] = [
         feature: "execReport",
         teaser: true,
       },
+      {
+        href: "/app/reports/savings",
+        label: "Savings report",
+        icon: FileText,
+        feature: "savingsLedger",
+        teaser: true,
+      },
       { href: "/app/connectors", label: "Connectors", icon: Plug },
       { href: "/app/mcp", label: "MCP server", icon: Server, feature: "mcp" },
       {

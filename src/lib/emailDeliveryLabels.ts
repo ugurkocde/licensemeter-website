@@ -3,7 +3,13 @@ import type { DeliveryStatus, EmailBlockReason } from "~/server/types";
 /** Plain words for the delivery ledger, shown under Settings, Email delivery. */
 
 export const EMAIL_JOB_LABELS: Record<
-  "digest" | "report" | "leak" | "renewal" | "exec_report" | "trial",
+  | "digest"
+  | "report"
+  | "leak"
+  | "renewal"
+  | "exec_report"
+  | "trial"
+  | "savings_report",
   string
 > = {
   digest: "Weekly digest",
@@ -12,6 +18,7 @@ export const EMAIL_JOB_LABELS: Record<
   renewal: "Renewal reminder",
   exec_report: "Executive report to finance",
   trial: "Pro trial email",
+  savings_report: "Monthly savings report",
 };
 
 const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {

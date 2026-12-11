@@ -9,9 +9,11 @@ import { switchWorkspace } from "~/server/actions";
 export const OpenWorkspaceButton = ({
   tenantId,
   name,
+  label = "Open",
 }: {
   tenantId: string;
   name: string;
+  label?: string;
 }) => {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -28,7 +30,7 @@ export const OpenWorkspaceButton = ({
         })
       }
     >
-      {pending ? "…" : "Open"}
+      {pending ? "…" : label}
     </Button>
   );
 };

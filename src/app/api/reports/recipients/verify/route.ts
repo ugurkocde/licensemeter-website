@@ -7,7 +7,7 @@ import {
 } from "~/server/report/recipients";
 
 /**
- * Confirm page for a finance recipient of the monthly executive report. GET
+ * Confirm page for a monthly report recipient. GET
  * only renders the page: mail scanners and link prefetchers follow GETs, so
  * the address is only confirmed on POST. The token in the link is the entire
  * authorization, it works once, and every refusal reads the same whether the
@@ -93,12 +93,10 @@ export const GET = (req: Request): Response => {
   );
   if (!parsed.success) return invalid();
   return page(
-    "Confirm the executive report",
+    "Confirm the monthly report",
     `<p style="${TEXT}">
       An administrator asked LicenseMeter to email this address a workspace's
-      monthly executive savings report: a one-page PDF with license spend,
-      open waste, realized savings and upcoming renewal actions. It names no
-      employees.
+      monthly report. Your invitation email identifies the report you are signing up for.
     </p>
     <p style="${TEXT}">
       Nothing is sent here until you confirm. The link works once and expires
@@ -132,11 +130,9 @@ export const POST = async (req: Request): Promise<Response> => {
     return invalid();
   }
   return page(
-    "You will receive the executive report",
+    "Your report subscription is confirmed",
     `<p style="${TEXT}">
-      The monthly executive savings report now arrives here on the first of
-      each month, as a one-page PDF. Every email carries a one-click
-      unsubscribe link.
+      Reports will be delivered to this address as PDFs. Every report has a one-click unsubscribe link.
     </p>`,
   );
 };

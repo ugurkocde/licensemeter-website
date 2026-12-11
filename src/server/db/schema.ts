@@ -83,6 +83,7 @@ export const mspAccounts = pgTable(
     brandName: text("brand_name"),
     brandColor: text("brand_color"),
     brandLogo: text("brand_logo"),
+    brandFooter: text("brand_footer"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -93,6 +94,10 @@ export const mspAccounts = pgTable(
       sql`${t.brandColor} is null or ${t.brandColor} ~ '^#[0-9a-fA-F]{6}$'`,
     ),
     // Keeps an uploaded logo small enough to inline into every PDF render.
+    check(
+      "msp_accounts_brand_footer_size",
+      sql`${t.brandFooter} is null or length(${t.brandFooter}) <= 280`,
+    ),
     check(
       "msp_accounts_brand_logo_size",
       sql`${t.brandLogo} is null or length(${t.brandLogo}) <= 400000`,
@@ -241,6 +246,7 @@ export const tenants = pgTable(
     brandName: text("brand_name"),
     brandColor: text("brand_color"),
     brandLogo: text("brand_logo"),
+    brandFooter: text("brand_footer"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -277,6 +283,10 @@ export const tenants = pgTable(
       sql`${t.brandColor} is null or ${t.brandColor} ~ '^#[0-9a-fA-F]{6}$'`,
     ),
     // Keeps an uploaded logo small enough to inline into every PDF render.
+    check(
+      "tenants_brand_footer_size",
+      sql`${t.brandFooter} is null or length(${t.brandFooter}) <= 280`,
+    ),
     check(
       "tenants_brand_logo_size",
       sql`${t.brandLogo} is null or length(${t.brandLogo}) <= 400000`,
@@ -1552,7 +1562,13 @@ export const emailDeliveries = pgTable(
       .references(() => tenants.id, { onDelete: "cascade" }),
     job: text("job")
       .$type<
-        "digest" | "report" | "leak" | "renewal" | "exec_report" | "trial"
+        | "digest"
+        | "report"
+        | "leak"
+        | "renewal"
+        | "exec_report"
+        | "trial"
+        | "savings_report"
       >()
       .notNull(),
     /**
@@ -1597,7 +1613,7 @@ export const emailDeliveries = pgTable(
     uniqueIndex("email_deliveries_provider_id_idx").on(t.providerId),
     check(
       "email_deliveries_job_check",
-      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial')`,
+      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial', 'savings_report')`,
     ),
     check(
       "email_deliveries_status_check",
@@ -1752,7 +1768,7 @@ export type ReportShareLinkRow = typeof reportShareLinks.$inferSelect;
  * most five per workspace and kind. An address receives nothing until
  * somebody reading it confirms the emailed link (only the sha256 of that
  * token is stored), and its own one-click unsubscribe sets unsubscribedAt.
- * "finance" gets the monthly executive report; "client" is reserved.
+ * "finance" gets the monthly executive report; "client" gets the monthly savings report.
  */
 export const reportRecipients = pgTable(
   "report_recipients",

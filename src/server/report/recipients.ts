@@ -27,7 +27,7 @@ import { makeRecipientUnsubToken } from "~/server/unsubToken";
  * address has its own one-click unsubscribe that only ever touches its own
  * row. At most MAX_RECIPIENTS_PER_KIND per workspace and kind.
  *
- * Only kind "finance" has a product surface; "client" is reserved.
+ * Finance and client confirmations apply to their own report only.
  */
 
 export const MAX_RECIPIENTS_PER_KIND = 5;
@@ -226,7 +226,7 @@ export const upsertRecipient = async (
  * the five places taken by an address that was never asked.
  */
 export const sendRecipientVerification = async (
-  recipient: Pick<ReportRecipientRow, "id" | "tenantId" | "email">,
+  recipient: Pick<ReportRecipientRow, "id" | "tenantId" | "email" | "kind">,
   token: string,
 ): Promise<boolean> => {
   const tenant = await withTenant(db, recipient.tenantId, (session) =>
@@ -237,15 +237,17 @@ export const sendRecipientVerification = async (
   );
   const tenantName = tenant ? workspaceLabel(tenant) : "a workspace";
   try {
+    const savings = recipient.kind === "client";
     const sent = await sendEmail({
       to: [recipient.email],
       replyTo: SUPPORT_EMAIL,
-      subject: `Confirm the monthly executive report from ${tenantName}`,
+      subject: `Confirm the monthly ${savings ? "savings" : "executive"} report from ${tenantName}`,
       html: reportRecipientVerifyHtml({
         tenantName,
         confirmUrl: `${siteUrl()}/api/reports/recipients/verify?r=${recipient.id}&token=${token}`,
         appUrl: siteUrl(),
         hours: RECIPIENT_TOKEN_TTL_HOURS,
+        savings,
       }),
     });
     if (!sent) throw new Error("email is not configured");
