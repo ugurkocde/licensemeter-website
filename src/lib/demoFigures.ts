@@ -10,26 +10,26 @@ export const DEMO_FIGURES = {
   orgName: "Meridian Industries GmbH",
   users: 155,
   /** Sum of monthlyImpactCents over all findings of the demo tenant. */
-  monthlyWasteCents: 310_986,
+  monthlyWasteCents: 313_461,
   /** Monthly impact of findings from Microsoft rules. */
   microsoftMonthlyWasteCents: 248_570,
   /** Monthly Microsoft 365 spend for 298 billed seats at default list prices. */
   monthlySpendCents: 776_660,
   /** Microsoft assignments, excluding free and capacity SKUs. */
   assignedSeats: 263,
-  findingsCount: 79,
+  findingsCount: 82,
   /** Disabled accounts still holding Microsoft 365 licenses. */
   leaverCount: 8,
-  /** Of those, people also holding Adobe, Zoom, Atlassian, Salesforce, AI console or AI seat access. */
-  crossVendorLeaverCount: 7,
+  /** Disabled accounts also holding seats or console access in connected apps. */
+  crossVendorLeaverCount: 8,
   /** Waste grouped for the landing ledger card; sums to monthlyWasteCents. */
   byCategory: {
     /** Disabled in Entra but still licensed: M365 and connected apps. */
-    leavers: 78669,
+    leavers: 79494,
     /** Connected-app seats with no directory account at all. */
-    orphaned: 4599,
+    orphaned: 5424,
     /** Inactivity and never-used seats across connected apps and Microsoft 365. */
-    idle: 80378,
+    idle: 81203,
     copilotUnused: 39340,
     shelfware: 81870,
     guests: 11010,

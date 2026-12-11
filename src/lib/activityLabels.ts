@@ -11,6 +11,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   mailboxUsage: "Mailbox usage",
   adobeUsers: "Adobe users",
   githubSeats: "GitHub Copilot seats",
+  slackSeats: "Slack seats",
   wasteAnalysis: "Waste analysis",
 };
 

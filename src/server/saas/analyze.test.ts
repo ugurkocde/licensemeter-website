@@ -40,12 +40,39 @@ const ENTRA = [
 
 const PRICES = {
   "zoom:Licensed": 1399,
+  "slack:Slack": 825,
   "atlassian:Jira Software": 800,
   "atlassian:Confluence": 600,
   "salesforce:Salesforce": 16500,
 };
 
 describe("analyzeSaasWaste", () => {
+  it("prices paid Slack seats in the shared waste ledger", () => {
+    const findings = analyzeSaasWaste(
+      "slack",
+      [
+        seat({ email: "gone@example.com", products: ["Slack"] }),
+        seat({
+          email: "active@example.com",
+          products: ["Slack"],
+          lastActiveAt: daysAgo(120),
+        }),
+        seat({ email: "external@collaboration.example", products: ["Slack"] }),
+      ],
+      ENTRA,
+      PRICES,
+      { inactiveDays: 90, now: NOW },
+    );
+    expect(findings.map(({ rule }) => rule).sort()).toEqual([
+      "saas_disabled_in_entra",
+      "saas_inactive",
+      "saas_orphaned",
+    ]);
+    expect(
+      findings.every((finding) => finding.monthlyImpactCents === 825),
+    ).toBe(true);
+  });
+
   it("flags seats whose Entra account is disabled, with summed product prices", () => {
     const findings = analyzeSaasWaste(
       "atlassian",

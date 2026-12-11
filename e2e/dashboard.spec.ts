@@ -80,11 +80,14 @@ test("connectors are discoverable from the sidebar with branded cards and mobile
   await expect(
     nav.getByRole("link", { name: "Connectors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".connector-tile")).toHaveCount(10);
+  await expect(page.locator(".connector-tile")).toHaveCount(11);
   await expect(
     page.locator(".connector-tile-logo > :is(img, svg)"),
-  ).toHaveCount(10);
-  await expect(page.getByText("Sample data", { exact: true })).toHaveCount(10);
+  ).toHaveCount(11);
+  await expect(page.getByText("Sample data", { exact: true })).toHaveCount(11);
+  await expect(
+    page.getByRole("link", { name: "Explore connector: Slack", exact: true }),
+  ).toHaveAttribute("href", "/app/connectors/slack");
   await page.getByRole("button", { name: "AI & usage", exact: true }).click();
   await expect(page.locator(".connector-tile")).toHaveCount(5);
   await expect(
@@ -106,7 +109,7 @@ test("connectors are discoverable from the sidebar with branded cards and mobile
     page.getByRole("heading", { name: "No connectors found" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Show all connectors" }).click();
-  await expect(page.locator(".connector-tile")).toHaveCount(10);
+  await expect(page.locator(".connector-tile")).toHaveCount(11);
   await page
     .getByRole("link", { name: "Explore connector: Adobe", exact: true })
     .click();
