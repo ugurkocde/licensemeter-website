@@ -34,6 +34,12 @@ test.skipIf(!ownerUrl)(
     const app = postgres(appUrl.toString(), { max: 1, prepare: false });
     const db = createTenantDb(drizzle(app, { schema }));
     const prices = () => db.select().from(schema.priceBook);
+    const chatTenantIds = async () =>
+      (
+        await db
+          .select({ tenantId: schema.chatIntegrations.tenantId })
+          .from(schema.chatIntegrations)
+      ).map((row) => row.tenantId);
     const workspaceIds = async () =>
       (await db.select({ id: schema.tenants.id }).from(schema.tenants)).map(
         (row) => row.id,
@@ -77,6 +83,14 @@ test.skipIf(!ownerUrl)(
         { tenantId: tenantA, skuId: "a" },
         { tenantId: tenantB, skuId: "b" },
       ]);
+      await seed.insert(schema.chatIntegrations).values(
+        [tenantA, tenantB].map((tenantId) => ({
+          tenantId,
+          provider: "teams" as const,
+          webhookUrlEnc: "example",
+          urlHint: "example",
+        })),
+      );
       await seed.insert(schema.memberships).values([
         { tenantId: tenantA, email: "alpha@example.com" },
         { tenantId: tenantB, email: "beta@example.com" },
@@ -92,17 +106,22 @@ test.skipIf(!ownerUrl)(
         expect.arrayContaining([tenantA, tenantB]),
       );
       expect(await prices()).toHaveLength(2);
+      expect(await chatTenantIds()).toEqual(
+        expect.arrayContaining([tenantA, tenantB]),
+      );
       expect(await db.select().from(schema.emailSignups)).toHaveLength(1);
       // Check an unset setting before the first scoped transaction and an empty
       // setting after it, including on the same connection the pool reuses.
       await app.begin(async (tx) => {
         await tx`set local role licensemeter_tenant`;
         expect(await tx`select * from price_book`).toEqual([]);
+        expect(await tx`select * from chat_integrations`).toEqual([]);
         expect(await tx`select * from tenants`).toEqual([]);
       });
 
       await withTenant(db, tenantA, async () => {
         expect((await prices()).map((row) => row.skuId)).toEqual(["a"]);
+        expect(await chatTenantIds()).toEqual([tenantA]);
         expect(await workspaceIds()).toEqual([tenantA]);
         expect(
           (await db.select().from(schema.memberships)).map((row) => row.email),
@@ -189,6 +208,7 @@ test.skipIf(!ownerUrl)(
 
       role.TENANT_DB_ROLE = "";
       expect(await withTenant(db, tenantB, workspaceIds)).toEqual([tenantB]);
+      expect(await withTenant(db, tenantB, chatTenantIds)).toEqual([tenantB]);
       expect(
         (await withTenant(db, tenantB, prices)).map((row) => row.skuId),
       ).toEqual(["b"]);

@@ -260,6 +260,13 @@
       "when": 1796993603015,
       "tag": "0036_savings_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797005003887,
+      "tag": "0037_chat_integrations",
+      "breakpoints": true
     }
   ]
 }

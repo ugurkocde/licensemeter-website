@@ -16,6 +16,7 @@ import {
   type AccessContext,
 } from "~/server/access";
 import { audit } from "~/server/audit";
+import { dispatchChatEvent } from "~/server/chat/dispatch";
 import { encryptSecret } from "~/server/crypto";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
@@ -458,16 +459,28 @@ export async function requestReclaim(
     });
     const run = await runSafely(ctx, connection, batch);
     if (!run.ok) runError = run.error;
-  } else if (batch)
-    after(() =>
-      sendReclaimRequestNotice(ctx.tenant, {
+  } else if (batch && result.status === "pending_approval") {
+    after(async () => {
+      const counts = {
         id: batch.id,
-        requesterEmail: ctx.membership.email,
         users: result.users,
         seats: batch.seats,
         monthly: fmtMoney(batch.monthlyCents, batch.currency),
-      }),
-    );
+      };
+      const [email] = await Promise.allSettled([
+        sendReclaimRequestNotice(ctx.tenant, {
+          ...counts,
+          requesterEmail: ctx.membership.email,
+        }),
+        dispatchChatEvent(ctx.tenant, { kind: "reclaim", ...counts }),
+      ]);
+      if (email.status === "rejected") {
+        throw email.reason instanceof Error
+          ? email.reason
+          : new Error("Reclaim request email failed");
+      }
+    });
+  }
   revalidatePath("/app/reclaim");
   revalidatePath("/app/findings");
   return { ok: true, batchId: result.batchId, runError };

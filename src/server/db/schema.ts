@@ -297,6 +297,46 @@ export const tenants = pgTable(
 /** A full tenant row, for code that passes tenants around by value. */
 export type TenantRow = typeof tenants.$inferSelect;
 
+export const chatIntegrations = pgTable(
+  "chat_integrations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    provider: text("provider", { enum: ["teams", "slack"] }).notNull(),
+    webhookUrlEnc: text("webhook_url_enc").notNull(),
+    urlHint: text("url_hint").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    wasteAlerts: boolean("waste_alerts").default(true).notNull(),
+    reclaimApprovals: boolean("reclaim_approvals").default(true).notNull(),
+    wasteMinMonthlyCents: integer("waste_min_monthly_cents"),
+    lastDeliveryAt: timestamp("last_delivery_at", { withTimezone: true }),
+    lastDeliveryOk: boolean("last_delivery_ok"),
+    lastDeliveryError: text("last_delivery_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("chat_integrations_tenant_provider_unique").on(
+      t.tenantId,
+      t.provider,
+    ),
+    check(
+      "chat_integrations_provider_check",
+      sql`${t.provider} in ('teams', 'slack')`,
+    ),
+    check(
+      "chat_integrations_waste_min_nonneg",
+      sql`${t.wasteMinMonthlyCents} >= 0`,
+    ),
+  ],
+).enableRLS();
+
 /**
  * One row per workspace that has a Microsoft 365 connection. Decouples the
  * Microsoft tenant (the Graph data connector) from the workspace identity:
