@@ -158,8 +158,9 @@ export type DpaDoc = {
 // the data subject assistance text to distinguish disconnecting a source
 // system from deleting a workspace.
 // 2.7: describes automatic Microsoft disconnection and deletion after consent loss.
-export const DPA_VERSION = "2.7";
-export const DPA_EFFECTIVE_ISO = "2026-12-05";
+// 2.8: adds read-only GroupMember.Read.All and clarifies admin confirmation of policy-filed requests.
+export const DPA_VERSION = "2.8";
+export const DPA_EFFECTIVE_ISO = "2026-12-11";
 const effectiveDate = new Date(DPA_EFFECTIVE_ISO);
 const effectiveDateFormat = {
   dateStyle: "long",

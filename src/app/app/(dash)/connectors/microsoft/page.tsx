@@ -32,7 +32,7 @@ export const metadata = { title: "Microsoft 365 connector" };
 // BYO connect action syncs in after(); same 300s budget as other sync paths.
 export const maxDuration = 300;
 
-/** Required application permissions, the single source of truth for both paths. */
+/** Application permissions for both connection paths. */
 const ScopeList = () => (
   <ul className="border-line bg-card border">
     {CONNECTOR_SCOPES.map((s) => (
@@ -277,14 +277,11 @@ export default async function MicrosoftConnectorPage({
         )
       : undefined;
   const groupReadNeedsConsent =
-    ctx.tenant.consentedAt &&
-    !ctx.tenant.isDemo &&
-    (!consentCheck ||
-      consentCheck.steps.some(
-        (step) =>
-          step.step === "groupClassification" &&
-          step.message === GROUP_READ_MISSING,
-      ));
+    consentCheck?.steps.some(
+      (step) =>
+        step.step === "groupClassification" &&
+        step.message === GROUP_READ_MISSING,
+    ) ?? false;
   const latestDisconnect =
     !conn && !ctx.tenant.isDemo
       ? await withTenant(db, ctx.tenant.id, (session) =>
@@ -493,7 +490,7 @@ export default async function MicrosoftConnectorPage({
               </p>
               <details className="border-line border-t pt-3">
                 <summary className="text-ink-soft hover:text-ink inline-flex min-h-11 cursor-pointer touch-manipulation items-center text-sm font-medium">
-                  Preview consent and required permissions
+                  Preview consent and application permissions
                 </summary>
                 <div className="mt-2 flex flex-col gap-3">
                   <p className="text-ink-soft text-sm">

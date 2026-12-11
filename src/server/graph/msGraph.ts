@@ -473,7 +473,7 @@ export const verifyMsCredential = async (
   return {
     ok: true,
     checklist,
-    complete: checklist.every((c) => c.granted),
+    complete: checklist.every((c) => c.scope === GROUP_READ_SCOPE || c.granted),
     reportsProbe,
   };
 };

@@ -24,6 +24,6 @@ export const CONNECTOR_SCOPES = [
   },
   {
     scope: GROUP_READ_SCOPE,
-    why: "license-assigning group types and reclaim policy exclusions",
+    why: "optional, recommended for license-assigning group types and reclaim policy exclusions",
   },
 ] as const;

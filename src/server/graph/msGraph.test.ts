@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GROUP_READ_SCOPE } from "~/lib/licenseGroups";
+import { CONNECTOR_SCOPES } from "~/lib/scopes";
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -647,6 +649,30 @@ describe("Graph HTTP retries", () => {
 });
 
 describe("immediate paths before the sync", () => {
+  it("accepts BYO credentials missing only the optional group read permission", async () => {
+    const roles = CONNECTOR_SCOPES.map(({ scope }) => scope).filter(
+      (scope) => scope !== GROUP_READ_SCOPE,
+    );
+    mocks.mint.mockResolvedValue({
+      accessToken: appJwt({ oid: "service-principal-oid", roles }),
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response()));
+
+    const result = await verifyMsCredential({
+      mode: "byo",
+      credType: "secret",
+      tid: "22222222-2222-2222-2222-222222222222",
+      clientId: "test-client",
+      secret: "test-secret",
+    });
+
+    expect(result).toMatchObject({ ok: true, complete: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.checklist.filter(({ granted }) => !granted)).toEqual([
+      { scope: GROUP_READ_SCOPE, granted: false },
+    ]);
+  });
+
   it("answers a test connection now with the service principal message", async () => {
     mocks.mint.mockResolvedValue({ accessToken: withoutOid() });
 

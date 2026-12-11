@@ -1743,7 +1743,8 @@ export const runSync = async (
         return false;
       if (
         assigningGroups &&
-        (graphUsers.length || assigningGroups.step.status === "skipped")
+        ((graphUsers.length && assigningGroups.step.status === "ok") ||
+          assigningGroups.step.status === "skipped")
       ) {
         await tx
           .delete(licenseAssigningGroups)
