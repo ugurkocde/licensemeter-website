@@ -7051,10 +7051,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "remove-license-from-disabled-user",
     title: "How to remove licenses from disabled Microsoft 365 users",
     description:
-      "Check mailbox retention, remove direct or group-based licenses from disabled Microsoft 365 users, and verify the assignment and billing changes.",
+      "Remove a license from a disabled Microsoft 365 user in Active users, or at the group if a group grants it. Check holds and 30-day data retention first.",
     excerpt:
-      "To remove a direct license from a disabled Microsoft 365 user, open Users > Active users, select the account, then clear the license under Licenses and Apps and save. Check mailbox holds and retention first, and remove any inherited assignment through the group that grants it.",
+      "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, clear the product under Licenses and Apps and save. If a group grants the license, remove the user from the group instead. Check holds and the 30-day data retention first.",
     publishedOn: "2026-11-25",
+    updatedOn: "2026-12-11",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -7074,6 +7075,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, open Licenses and Apps, clear the product and select Save changes. If a group grants the license, remove it at the group instead, and check holds and the 30-day data retention before you remove anything.",
+        ],
+      },
       {
         type: "p",
         text: [
@@ -7336,12 +7343,53 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "LicenseMeter connectors are read-only and do not remove licenses. After you make the change in Microsoft 365, run another sync. LicenseMeter resolves the finding when the condition is gone. See ",
+          "LicenseMeter's Microsoft 365 connector is read-only and does not remove licenses. After you make the change in Microsoft 365, run another sync. LicenseMeter resolves the finding when the condition is gone. See ",
           {
             text: "the detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
           },
           " for what the finding checks.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Do I have to delete the account to stop paying for the license?",
+            },
+            " Microsoft's guidance for a former employee is to unassign the license and then delete it from your subscription, so that you stop paying for it. See ",
+            {
+              text: "how to reduce the subscription quantity",
+              href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
+            },
+            ".",
+          ],
+          [
+            {
+              strong: "How long is data kept after I remove the license?",
+            },
+            " Microsoft holds the user's data for 30 days after you remove the license. You can access the data or restore the account in that time. After 30 days the content, except documents stored in SharePoint, is permanently deleted and can't be recovered. If you remove the license but don't delete the account, the content in the user's OneDrive remains accessible to you even after 30 days.",
+          ],
+          [
+            { strong: "What if the license comes from a group?" },
+            " Remove it at the group that grants it. Removing a direct assignment does not free the seat while the group still grants the license. See ",
+            {
+              text: "how to remove a group-based license at its source",
+              href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Does LicenseMeter remove licenses?" },
+            " The Microsoft 365 connector is read-only and never gains write access. Pro and MSP plans can enable Reclaim, a separate opt-in app that removes unused licenses with approval and a 14-day undo. Reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing is shown as not reclaimable.",
+          ],
         ],
       },
     ],
