@@ -77,7 +77,6 @@ describe("POST /api/cron/sync/tenant", () => {
     expect(runSync).toHaveBeenCalledWith(TENANT, {
       deadline: expect.any(Number) as number,
       nightly: true,
-      nightly: true,
     });
   });
 
