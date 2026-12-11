@@ -235,7 +235,7 @@ describe("requestReclaim", () => {
     expect(plan.candidates[0]!.reclaimable[0]!.name).toBe("Developerpack E5");
     expect((await requestReclaim(form([f1]))).ok).toBe(true);
     const [action] = await currentDb.query.reclaimActions.findMany();
-    expect(action!.licenses[0]!.name).toBe("Developerpack E5");
+    expect(action!.licenses[0]).not.toHaveProperty("name");
 
     // An older removal stored the raw id as its name: it is named when shown.
     const skuName = await loadSkuNames(tenant.id);

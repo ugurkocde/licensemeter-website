@@ -129,15 +129,18 @@ export function ReclaimDecision({
   isRequester,
   canApprove,
   cancelLabel,
+  confirmSeats,
 }: {
   batchId: string;
   isRequester: boolean;
   canApprove: boolean;
   cancelLabel?: string;
+  confirmSeats?: number;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState("");
+  const [typed, setTyped] = useState("");
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       setMessage("");
@@ -148,12 +151,34 @@ export function ReclaimDecision({
     });
   return (
     <div className="flex flex-col gap-3">
+      {canApprove && confirmSeats !== undefined && (
+        <label className="text-ink-soft flex flex-wrap items-center gap-2 text-sm">
+          Type {confirmSeats} to confirm
+          <input
+            className="border-line bg-surface rounded-lg border px-3 py-2"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            inputMode="numeric"
+          />
+        </label>
+      )}
       <div className="flex flex-wrap gap-3">
-        {canApprove && !isRequester && (
+        {canApprove && (
           <Button
             variant="primary"
-            disabled={pending}
-            onClick={() => run(() => approveReclaim(batchId))}
+            disabled={
+              pending ||
+              (confirmSeats !== undefined &&
+                typed.trim() !== String(confirmSeats))
+            }
+            onClick={() =>
+              run(() =>
+                approveReclaim(
+                  batchId,
+                  confirmSeats === undefined ? undefined : Number(typed),
+                ),
+              )
+            }
           >
             {pending ? "Removing licenses…" : "Approve and remove"}
           </Button>

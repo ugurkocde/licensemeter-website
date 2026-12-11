@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { runNightlyReclaimPolicies } from "~/server/reclaim/policyRuns";
 import {
   and,
   asc,
@@ -372,7 +373,8 @@ export const runSync = async (
   {
     client: clientOverride,
     deadline,
-  }: { client?: GraphClient; deadline?: number } = {},
+    nightly = false,
+  }: { client?: GraphClient; deadline?: number; nightly?: boolean } = {},
 ): Promise<SyncResult> => {
   const tenant = await withTenant(db, tenantId, (session) =>
     session.query.tenants.findFirst({
@@ -1848,6 +1850,19 @@ export const runSync = async (
           "[sync] reverse trial start failed:",
           err instanceof Error ? err.message : String(err),
         );
+      }
+    }
+    if (nightly && status === "success") {
+      try {
+        await runNightlyReclaimPolicies(
+          tenantId,
+          runId,
+          microsoftCurrent &&
+            steps.some((s) => s.step === "users" && s.status === "ok"),
+          deadline,
+        );
+      } catch {
+        console.error("[sync] reclaim policy evaluation failed");
       }
     }
     return { runId, status, steps };

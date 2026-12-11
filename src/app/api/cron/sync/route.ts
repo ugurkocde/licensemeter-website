@@ -118,7 +118,7 @@ export const GET = async (req: NextRequest) => {
       if (Date.now() - start > DEQUEUE_BUDGET_MS) return;
       const tenant = queue[cursor++]!;
       try {
-        const result = await runSync(tenant.id, { deadline });
+        const result = await runSync(tenant.id, { deadline, nightly: true });
         results.push({
           tenantId: tenant.id,
           status: result.runId === null ? "tenant_lock_timeout" : result.status,

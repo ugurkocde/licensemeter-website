@@ -488,12 +488,13 @@ export async function requestReclaim(
 
 export async function approveReclaim(
   batchId: string,
+  confirmSeats?: number,
 ): Promise<ReclaimActionResult> {
   if (!GUID.test(batchId)) return fail("Unknown request.");
   const gate = await readyGate();
   if ("error" in gate) return fail(gate.error);
   const { ctx } = gate;
-  const result = await approveReclaimRequest(ctx, batchId);
+  const result = await approveReclaimRequest(ctx, batchId, confirmSeats);
   if (!result.ok) return fail(result.error);
   await audit(ctx, "reclaim_approved", {
     batchId,

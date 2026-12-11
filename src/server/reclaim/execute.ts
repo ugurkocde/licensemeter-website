@@ -38,7 +38,12 @@ import {
   ReclaimWriteError,
 } from "./graph";
 import { BLOCK_REASONS, isOpenReclaimFinding, RECLAIM_RULES } from "./plan";
-import { REQUEST_TTL_DAYS, type ActionRow, type BatchRow } from "./requests";
+import {
+  loadSkuNames,
+  REQUEST_TTL_DAYS,
+  type ActionRow,
+  type BatchRow,
+} from "./requests";
 
 export const UNDO_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -680,13 +685,16 @@ async function finalize(
 ): Promise<Outcome> {
   const now = new Date();
   const removedIds = new Set(removed.map((l) => l.skuId.toLowerCase()));
+  const skuName = action.licenses.some((l) => !l.name)
+    ? await loadSkuNames(ctx.tenant.id)
+    : (skuId: string) => skuId;
   const priced = action.licenses.filter((l) =>
     removedIds.has(l.skuId.toLowerCase()),
   );
   const namesOf = (ids: string[]) =>
     action.licenses
       .filter((l) => ids.some((s) => same(s, l.skuId)))
-      .map((l) => l.name);
+      .map((l) => l.name ?? skuName(l.skuId));
   const leftNames = namesOf(leftOut);
   const stillNames = namesOf(stillAssigned);
   const uncoveredNames = namesOf(uncovered);
@@ -713,7 +721,15 @@ async function finalize(
         // change the sync credits the saving in the new currency instead.
         const sameCurrency = tenant?.currency === batch.currency;
         const ledgerIds = sameCurrency
-          ? await creditLedger(tx, ctx.tenant.id, batch, action, priced, now)
+          ? await creditLedger(
+              tx,
+              ctx.tenant.id,
+              batch,
+              action,
+              priced,
+              now,
+              skuName,
+            )
           : [];
         await tx
           .update(reclaimActions)
@@ -782,6 +798,7 @@ async function creditLedger(
   action: ActionRow,
   priced: ActionRow["licenses"],
   now: Date,
+  skuName: (skuId: string) => string,
 ): Promise<string[]> {
   const subjectKey = savingsSubjectKey(
     tenantId,
@@ -844,7 +861,7 @@ async function creditLedger(
       rule: l.rule ?? fallback?.rule ?? ("inactive_90d" as const),
       vendor,
       skuId: l.skuId,
-      product: l.name,
+      product: l.name ?? skuName(l.skuId),
       seats: 1,
       subjectKey,
       reason: "license_removed" as const,

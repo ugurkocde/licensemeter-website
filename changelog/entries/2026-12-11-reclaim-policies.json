@@ -1,0 +1,7 @@
+{
+  "title": "Reclaim policies and dry-runs",
+  "summary": "Preview which Microsoft 365 users and licenses match a reclaim policy. After an owner enables requests, nightly sync can add matches to the approval queue. An admin must still approve every removal.",
+  "type": "new",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:reclaim-policies"
+}

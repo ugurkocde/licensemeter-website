@@ -121,6 +121,12 @@ describe("GET /api/cron/sync", () => {
     };
     expect(dispatchTenantSyncs).not.toHaveBeenCalled();
     expect(runSync).toHaveBeenCalledTimes(3);
+    for (const id of ["t1", "t2", "t3"]) {
+      expect(runSync).toHaveBeenCalledWith(id, {
+        deadline: expect.any(Number) as number,
+        nightly: true,
+      });
+    }
     expect(body).toMatchObject({ dispatched: 0, synced: 3 });
   });
 

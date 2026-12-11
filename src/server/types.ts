@@ -94,7 +94,7 @@ export type ReclaimActionStatus =
 /** A license a reclaim request asks to remove, priced when requested. */
 export type ReclaimLicense = {
   skuId: string;
-  name: string;
+  name?: string;
   monthlyCents: number;
   /** The finding that priced this license, for the savings ledger. */
   findingId?: string;
@@ -277,6 +277,10 @@ export type AuditAction =
   | "reclaim_disconnected"
   | "reclaim_approval_mode_changed"
   | "reclaim_requested"
+  | "reclaim_policy_created"
+  | "reclaim_policy_updated"
+  | "reclaim_policy_deleted"
+  | "reclaim_policy_dry_run"
   | "reclaim_approved"
   | "reclaim_rejected"
   | "reclaim_cancelled"

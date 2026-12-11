@@ -27,6 +27,11 @@ const codeOf = (fn: () => void) => {
 };
 
 describe("reclaimRoles", () => {
+  it("refuses a group membership write permission", () => {
+    expect(
+      reclaimRoles([RECLAIM_ROLE, "GroupMember.ReadWrite.All"]),
+    ).toMatchObject({ ok: false });
+  });
   it("accepts exactly the license write permission", () => {
     expect(reclaimRoles([RECLAIM_ROLE])).toEqual({ ok: true });
   });
