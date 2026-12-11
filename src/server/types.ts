@@ -154,6 +154,7 @@ export type SyncStep = {
     | "mailboxUsage"
     | "adobeUsers"
     | "zoomSeats"
+    | "slackSeats"
     | "atlassianSeats"
     | "githubSeats"
     | "salesforceSeats"
@@ -194,6 +195,7 @@ export type WasteRuleId =
  */
 export type SaasProvider =
   | "zoom"
+  | "slack"
   | "atlassian"
   | "github"
   | "salesforce"

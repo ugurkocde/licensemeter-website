@@ -9,6 +9,7 @@ import type { SaasProvider } from "~/server/types";
 
 export const CONNECTOR_LABELS: Record<SaasProvider, string> = {
   zoom: "Zoom",
+  slack: "Slack",
   atlassian: "Atlassian",
   github: "GitHub Copilot",
   salesforce: "Salesforce",
@@ -74,6 +75,43 @@ export const CONNECTORS: ConnectorSpec[] = [
     ],
     hasActivity: true,
     connectCta: "Connect Zoom",
+  },
+  {
+    provider: "slack",
+    label: "Slack",
+    kind: "api",
+    seatNoun: "paid Slack seats",
+    fields: [
+      {
+        name: "secret",
+        label: "User OAuth token",
+        placeholder: "xoxp-…",
+        secret: true,
+      },
+    ],
+    setupHint:
+      "A Slack workspace owner or admin creates and installs a Slack app with the admin, users:read and users:read.email user scopes. LicenseMeter stores the token encrypted and uses it to read the member list, billing status and available sign-in activity.",
+    setupSteps: [
+      {
+        title: "Create an internal Slack app",
+        body: "As a workspace owner or admin, create a Slack app for the workspace you want to connect.",
+      },
+      {
+        title: "Add user scopes and install",
+        body: "Under OAuth & Permissions, add admin, users:read and users:read.email to User Token Scopes. Install the app to your workspace and approve the permissions.",
+      },
+      {
+        title: "Paste the user token",
+        body: "Copy the User OAuth Token from OAuth & Permissions and paste it here. It starts with xoxp-.",
+      },
+    ],
+    detects: [
+      "Paid Slack seats held by accounts that are disabled in Entra ID.",
+      "Paid seats with no matching directory account.",
+      "Paid seats past your inactivity threshold when Slack reports a last sign-in.",
+    ],
+    hasActivity: true,
+    connectCta: "Connect Slack",
   },
   {
     provider: "atlassian",

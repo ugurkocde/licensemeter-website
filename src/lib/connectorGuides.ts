@@ -160,6 +160,42 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     settingsPath: "/app/connectors/zoom",
   },
   {
+    slug: "slack",
+    name: "Slack",
+    kind: "api",
+    summary:
+      "Find paid Slack seats held by inactive members and former employees using a workspace user token.",
+    intro:
+      "LicenseMeter matches billable Slack members to Microsoft Entra ID by email and checks their latest sign-in where Slack makes access logs available.",
+    steps: [
+      ...(connectorSpec("slack").setupSteps ?? []).map((step, index) => ({
+        ...step,
+        doc: [
+          {
+            label: "Slack member list and email scopes",
+            href: "https://docs.slack.dev/reference/methods/users.list",
+          },
+          {
+            label: "Slack billing permissions",
+            href: "https://docs.slack.dev/reference/methods/team.billableInfo",
+          },
+          {
+            label: "Slack access logs and token requirements",
+            href: "https://docs.slack.dev/reference/methods/team.accessLogs",
+          },
+        ][index],
+      })),
+    ],
+    reads: [
+      "Workspace members, including email addresses and names",
+      "Whether billing is active for each member",
+      "Latest sign-in time per member where access logs are available",
+    ],
+    neverReads: ["Messages, channels or files"],
+    detects: detectsOf("slack"),
+    settingsPath: "/app/connectors/slack",
+  },
+  {
     slug: "atlassian",
     name: "Atlassian",
     kind: "api",

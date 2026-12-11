@@ -130,6 +130,8 @@ export const generateRemediationScript = (
       if (f.rule.startsWith("saas_")) {
         const consoles: Record<string, string> = {
           zoom: "Zoom web portal (admin.zoom.us > User Management): downgrade to Basic or remove",
+          slack:
+            "Slack workspace admin (Manage members): deactivate the member",
           atlassian:
             "Atlassian admin (admin.atlassian.com > Directory): remove product access",
           salesforce:
