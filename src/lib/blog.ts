@@ -63,9 +63,9 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "review-unused-saas-seats-microsoft-365",
     title: "How to review unused seats across Microsoft 365 and other SaaS",
     description:
-      "Connect Slack, Zoom, Atlassian, Salesforce and Adobe read-only, match members to Microsoft Entra ID, and review disabled, unmatched and inactive seats.",
+      "Review Microsoft 365, Slack, Zoom, Atlassian, Salesforce and Adobe seats using directory matches and available activity data.",
     excerpt:
-      "To review unused seats across Microsoft 365 and other SaaS tools in one place, connect each provider to LicenseMeter read-only. LicenseMeter matches each provider's members to Microsoft Entra ID and reports seats held by disabled accounts, seats with no Entra match and, where the provider reports activity, inactive seats, all priced from one price book.",
+      "Start with a live Microsoft 365 connection, then add Slack, Zoom, Atlassian, Salesforce or Adobe. Review Microsoft 365 assignments alongside connected seats flagged by directory matches or available activity dates.",
     publishedOn: "2026-12-12",
     author: {
       name: "Ugur Koc",
@@ -74,8 +74,8 @@ export const BLOG_POSTS: BlogPost[] = [
     },
     tag: "Guide",
     cta: {
-      title: "Review every provider's seats in one workspace",
-      body: "LicenseMeter's provider connectors are read-only and cross-check each seat against Microsoft Entra ID. Connect Microsoft 365 first, add the other providers, then set your contract prices.",
+      title: "Review Microsoft 365 and connected SaaS seats",
+      body: "LicenseMeter reads seat data from the connected providers and matches it against Microsoft Entra ID. Connect Microsoft 365 first, add the other providers, then set your contract prices.",
       primary: {
         label: "See the Adobe connector",
         href: "/connectors/adobe",
@@ -89,7 +89,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "To review unused seats across Microsoft 365 and other SaaS tools in one place, connect each provider to LicenseMeter read-only. LicenseMeter matches each provider's members to Microsoft Entra ID and reports, per provider, seats held by accounts that are disabled in Entra, seats with no Entra match and seats that are inactive, with every finding priced from one price book.",
+          "Use LicenseMeter to review Microsoft 365 licenses and connected SaaS seats in the same workspace. For Microsoft 365, compare purchased seats with assignments and check licensed users for disabled accounts or stale activity. For the other providers, LicenseMeter checks for seats assigned to disabled or unmatched Entra accounts and flags inactivity where an activity date is available.",
         ],
       },
       {
@@ -143,7 +143,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Verify before you reclaim.",
             body: [
-              "Confirm each seat with its owner, then deactivate it in the vendor's own admin console.",
+              "Confirm each seat with its owner, then remove the assignment or deactivate the account as appropriate.",
             ],
           },
         ],
@@ -156,10 +156,10 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "A live Microsoft 365 connection is a prerequisite for the additional provider connectors. CSV-only assessments and instant scans do not unlock them. If a connector page tells you to connect or reconnect Microsoft, do that first. See the ",
+          "A live Microsoft 365 connection is a prerequisite for the additional provider connectors. CSV-only assessments and instant scans do not unlock them. In Connectors > Microsoft 365, use managed consent or your own app registration if available. Check the first sync before connecting the other providers. See the ",
           {
-            text: "connectors overview",
-            href: "https://docs.licensemeter.com/connectors/",
+            text: "Microsoft 365 connector setup",
+            href: "https://docs.licensemeter.com/connectors/microsoft/",
           },
           ".",
         ],
@@ -173,18 +173,18 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "h2",
         id: "what-each-connector-reads",
-        text: "What each connector reads and what it cannot",
+        text: "What each connector reads",
       },
       {
         type: "p",
         text: [
-          "Every connector below is read-only. What differs is the access you create and the signals the provider exposes. The table summarizes each connector's documented setup and limit, and the connector docs have the full steps.",
+          "The connectors below read seat data. Follow the setup guide for each provider when creating credentials.",
         ],
       },
       {
         type: "table",
         caption: "Provider connectors at a glance",
-        head: ["Provider", "Access you create", "What it cannot tell you"],
+        head: ["Provider", "Access you create", "Activity and coverage"],
         rows: [
           [
             [
@@ -222,10 +222,10 @@ export const BLOG_POSTS: BlogPost[] = [
               },
             ],
             [
-              "An organization API key created by an organization admin, plus the organization ID. The key needs read:accounts:admin if it offers scopes.",
+              "An organization API key created by an organization admin, plus the organization ID. For a scoped key, grant read:accounts:admin.",
             ],
             [
-              "Managed accounts depend on verified domains, and unverified accounts are not returned. Activity is used where Atlassian reports it. Issues and pages are outside the connector.",
+              "Coverage is limited to managed accounts. The connector uses the latest activity Atlassian reports across their products. Issues and pages are outside the connector.",
             ],
           ],
           [
@@ -239,7 +239,7 @@ export const BLOG_POSTS: BlogPost[] = [
               "A Connected App with the Client Credentials Flow and the api OAuth scope, run as a dedicated integration user with API Enabled and View All Users.",
             ],
             [
-              "CRM records are outside the connector. The api scope can cover more than the user query LicenseMeter performs, so restrict the execution user.",
+              "The connector lists active standard users. CRM records are outside its scope.",
             ],
           ],
           [
@@ -253,7 +253,7 @@ export const BLOG_POSTS: BlogPost[] = [
               "A User Management API project with OAuth Server-to-Server credentials, created by an Adobe System Administrator.",
             ],
             [
-              "Adobe's API exposes entitlements only, so there is no inactivity signal. Files and libraries are outside the connector.",
+              "The connector reads product-profile entitlements and has no Creative Cloud activity signal. Files and libraries are outside its scope.",
             ],
           ],
         ],
@@ -261,7 +261,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Each connector validates the credential before storing it and stores it encrypted. The sections below add the detail that most often trips up a setup.",
+          "LicenseMeter tests the credential before saving the connection and encrypts the stored secret.",
         ],
       },
       {
@@ -283,7 +283,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Seat checks still run when Slack reports that access logs require a paid plan. In that case you get the disabled and unmatched findings but not the inactivity finding.",
+          "Seat checks still run when Slack reports that access logs require a paid plan. Disabled-account and unmatched-seat checks still apply to the billable members the connector returns.",
         ],
       },
       {
@@ -305,7 +305,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "h2",
         id: "atlassian",
-        text: "Atlassian: verified domains decide coverage",
+        text: "Atlassian: managed accounts and product activity",
       },
       {
         type: "p",
@@ -315,13 +315,13 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "Atlassian connector",
             href: "https://docs.licensemeter.com/connectors/atlassian/",
           },
-          " reads managed users and their Jira and Confluence access through the organization admin API. Because it reads managed accounts, your organization needs at least one verified domain, and unverified accounts are not returned.",
+          " reads managed users and their Jira and Confluence access through the organization admin API. Atlassian requires organizations to verify the email domain and claim an account for it to be managed. Check access for external or unclaimed accounts separately.",
         ],
       },
       {
         type: "p",
         text: [
-          "That makes a partial user list the main risk. A successful connection that returns fewer people than you expect should be investigated before you treat absent users as offboarded.",
+          "The inactivity date is the latest reported activity across the user's products. To review a Jira seat for someone active only in Confluence, check the Jira activity separately.",
         ],
       },
       {
@@ -337,19 +337,19 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "Salesforce connector",
             href: "https://docs.licensemeter.com/connectors/salesforce/",
           },
-          " queries the user list with license type, active flag and last login. Add the Manage user data via APIs (api) scope to the Connected App. Without it the token issues but the user query is rejected, so the connection validates yet reads nothing.",
+          " reads active standard users, their license type and last login. Grant Manage user data via APIs (api). LicenseMeter tests the user query during setup, so a rejected query prevents the connection from being saved.",
         ],
       },
       {
         type: "p",
         text: [
-          "Set the Client Credentials Flow execution user to a dedicated integration user with API Enabled and View All Users. View All Users is what lets the query return every active user when User Sharing is on. Without it the list comes back empty or partial. LicenseMeter's only query is the user list, but the api scope can cover more than that, so review the granted access in Salesforce.",
+          "Set the Client Credentials Flow execution user to a dedicated integration user with API Enabled and View All Users. User sharing can limit which users the query returns. The api scope covers more than this query, so give the execution user only the permissions it needs. If your org has restricted creation of Connected Apps, check Salesforce's current client credentials setup options.",
         ],
       },
       {
         type: "h2",
         id: "adobe",
-        text: "Adobe: entitlements, not activity",
+        text: "Adobe: product-profile entitlements",
       },
       {
         type: "p",
@@ -380,7 +380,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "price book",
             href: "https://docs.licensemeter.com/licenses-and-prices/",
           },
-          ". The findings for every provider are then priced from the same place.",
+          ". Enter the monthly equivalent per seat in the workspace currency. Check price coverage before relying on the totals, since missing prices can understate estimated waste.",
         ],
       },
       {
@@ -396,7 +396,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
           },
-          " name three finding types for providers other than Microsoft. Each one is a question to investigate, not a conclusion.",
+          " list these three findings for connected apps. Use the evidence in each finding to decide what to verify.",
         ],
       },
       {
@@ -430,7 +430,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Adobe has its own two findings, Adobe seat with the user disabled in Entra and Adobe seat without an Entra account, because it has no activity date to compare. Inactivity applies only to providers that supply an activity date: Slack where access logs are available, Zoom, Atlassian and Salesforce where they report one.",
+          "Adobe has its own two findings, Adobe seat with the user disabled in Entra and Adobe seat without an Entra account, because it has no activity date to compare. For Slack, Zoom, Atlassian and Salesforce, an inactivity finding requires a reported activity date older than the configured inactivity window. Review seats with missing dates separately.",
         ],
       },
       {
@@ -442,12 +442,12 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "list",
         items: [
           [
-            { strong: "A partial list is not proof of departure." },
+            { strong: "Check the directory match." },
             " A person with no Entra match may be an external collaborator or use a different email address. Investigate before treating them as departed.",
           ],
           [
-            { strong: "Zero findings is not proof." },
-            " A zero finding count does not show that every possible source of waste was assessed. A provider that supplies only entitlements cannot support the same inactivity checks as one that supplies activity dates.",
+            { strong: "Check the sync coverage." },
+            " Check for missing accounts or activity dates before interpreting a zero finding count.",
           ],
           [
             { strong: "Sign-in data depends on the provider." },
@@ -487,15 +487,15 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           },
           {
-            title: "Deactivate in the vendor's admin console.",
+            title: "Remove the assignment in the provider.",
             body: [
-              "LicenseMeter's provider connectors are read-only, so the change happens in the provider. For Slack, the docs say to deactivate the member in Slack workspace administration after you review the finding.",
+              "For these connected SaaS tools, use the provider's admin console to remove access. In Slack, deactivate the member after approval. Check retention requirements and whether your contract lets you reduce billed seats now or at renewal.",
             ],
           },
           {
             title: "Check the next sync.",
             body: [
-              "After the next refresh, confirm that the finding no longer appears. See the ",
+              "After the next sync, confirm the assignment is gone and the finding is resolved. See the ",
               {
                 text: "remediation workflow",
                 href: "https://docs.licensemeter.com/findings/workflow/",
@@ -524,7 +524,7 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Does LicenseMeter show inactive Adobe users?",
             },
-            " No. Adobe's API exposes entitlements only, so the connector has no inactivity signal. It reports seats held by accounts disabled in Entra ID and seats with no Entra account.",
+            " The Adobe connector reports seats held by accounts disabled in Entra ID and seats with no Entra match. Review Creative Cloud usage separately.",
           ],
           [
             {
@@ -536,13 +536,14 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Why is my Atlassian user list shorter than I expected?",
             },
-            " The connector reads managed accounts, which depend on verified domains. Unverified accounts are not returned, so check your verified domains before treating absent users as offboarded.",
+            " The connector reads managed accounts. Check which domains your organization has verified and which accounts it has claimed.",
           ],
           [
             {
-              strong: "Why does Salesforce validate but return no users?",
+              strong:
+                "What should I check if Salesforce setup fails or the user list is incomplete?",
             },
-            " The Connected App is probably missing the api scope, or the execution user lacks View All Users. Without the scope the user query is rejected, and without View All Users the list can come back empty or partial.",
+            " Check the app's api scope and the execution user's API Enabled and View All Users permissions. The query only includes active standard users.",
           ],
           [
             {
@@ -554,7 +555,7 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Can LicenseMeter remove a seat in these tools?",
             },
-            " No. The provider connectors are read-only. You deactivate the seat in the vendor's admin console after you review the finding.",
+            " For Slack, Zoom, Atlassian, Salesforce and Adobe, change the assignment in the provider's admin console after review.",
           ],
         ],
       },
