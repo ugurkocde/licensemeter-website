@@ -60,6 +60,507 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "review-unused-saas-seats-microsoft-365",
+    title: "How to review unused seats across Microsoft 365 and other SaaS",
+    description:
+      "Connect Slack, Zoom, Atlassian, Salesforce and Adobe read-only, match members to Microsoft Entra ID, and review disabled, unmatched and inactive seats.",
+    excerpt:
+      "To review unused seats across Microsoft 365 and other SaaS tools in one place, connect each provider to LicenseMeter read-only. LicenseMeter matches each provider's members to Microsoft Entra ID and reports seats held by disabled accounts, seats with no Entra match and, where the provider reports activity, inactive seats, all priced from one price book.",
+    publishedOn: "2026-12-12",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review every provider's seats in one workspace",
+      body: "LicenseMeter's provider connectors are read-only and cross-check each seat against Microsoft Entra ID. Connect Microsoft 365 first, add the other providers, then set your contract prices.",
+      primary: {
+        label: "See the Adobe connector",
+        href: "/connectors/adobe",
+      },
+      secondary: {
+        label: "Read the connector docs",
+        href: "https://docs.licensemeter.com/connectors/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To review unused seats across Microsoft 365 and other SaaS tools in one place, connect each provider to LicenseMeter read-only. LicenseMeter matches each provider's members to Microsoft Entra ID and reports, per provider, seats held by accounts that are disabled in Entra, seats with no Entra match and seats that are inactive, with every finding priced from one price book.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This guide is for an admin who runs Microsoft 365 plus tools such as Slack, Zoom, Atlassian, Salesforce and Adobe. It covers what each connector reads, what it cannot see, how to read the findings and what to check before you reclaim a seat. For the Microsoft-only version of this review, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ". For the Adobe side in detail, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The review at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Connect Microsoft 365 first.",
+            body: [
+              "The other provider connectors need a live Microsoft 365 connection, because directory matching uses the connected Microsoft directory.",
+            ],
+          },
+          {
+            title: "Connect each provider read-only.",
+            body: [
+              "Create the credential the connector docs describe, paste it into the connector and let LicenseMeter validate it.",
+            ],
+          },
+          {
+            title: "Set your contract prices.",
+            body: [
+              "Enter what you actually pay for each seat-based product so the findings carry your numbers.",
+            ],
+          },
+          {
+            title: "Read the findings per provider.",
+            body: [
+              "Disabled in Entra, no Entra match and inactive are three different questions with different evidence.",
+            ],
+          },
+          {
+            title: "Verify before you reclaim.",
+            body: [
+              "Confirm each seat with its owner, then deactivate it in the vendor's own admin console.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "prerequisite",
+        text: "Connect Microsoft 365 first",
+      },
+      {
+        type: "p",
+        text: [
+          "A live Microsoft 365 connection is a prerequisite for the additional provider connectors. CSV-only assessments and instant scans do not unlock them. If a connector page tells you to connect or reconnect Microsoft, do that first. See the ",
+          {
+            text: "connectors overview",
+            href: "https://docs.licensemeter.com/connectors/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use an Admin or Owner role in LicenseMeter and enter credentials only in the connector's secure fields. A provider may grant a credential broader authority than LicenseMeter uses. The application performs read operations, but the credential itself must still be protected.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-each-connector-reads",
+        text: "What each connector reads and what it cannot",
+      },
+      {
+        type: "p",
+        text: [
+          "Every connector below is read-only. What differs is the access you create and the signals the provider exposes. The table summarizes each connector's documented setup and limit, and the connector docs have the full steps.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Provider connectors at a glance",
+        head: ["Provider", "Access you create", "What it cannot tell you"],
+        rows: [
+          [
+            [
+              {
+                text: "Slack",
+                href: "https://docs.licensemeter.com/connectors/slack/",
+              },
+            ],
+            [
+              "An internal Slack app with the admin, users:read and users:read.email user token scopes, installed by a workspace owner or admin. You paste the User OAuth Token.",
+            ],
+            [
+              "Latest sign-in comes from Slack access logs, which Slack makes available on paid plans. Messages, channels and files are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Zoom",
+                href: "https://docs.licensemeter.com/connectors/zoom/",
+              },
+            ],
+            [
+              "A Server-to-Server OAuth app with the user:read:list_users:admin scope, created by a Zoom account admin.",
+            ],
+            [
+              "The single-user scope user:read:user:admin does not authorize an organization-wide sync. Sign-in is used where Zoom reports it. Meetings, recordings and chat are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Atlassian",
+                href: "https://docs.licensemeter.com/connectors/atlassian/",
+              },
+            ],
+            [
+              "An organization API key created by an organization admin, plus the organization ID. The key needs read:accounts:admin if it offers scopes.",
+            ],
+            [
+              "Managed accounts depend on verified domains, and unverified accounts are not returned. Activity is used where Atlassian reports it. Issues and pages are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Salesforce",
+                href: "https://docs.licensemeter.com/connectors/salesforce/",
+              },
+            ],
+            [
+              "A Connected App with the Client Credentials Flow and the api OAuth scope, run as a dedicated integration user with API Enabled and View All Users.",
+            ],
+            [
+              "CRM records are outside the connector. The api scope can cover more than the user query LicenseMeter performs, so restrict the execution user.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Adobe",
+                href: "https://docs.licensemeter.com/connectors/adobe/",
+              },
+            ],
+            [
+              "A User Management API project with OAuth Server-to-Server credentials, created by an Adobe System Administrator.",
+            ],
+            [
+              "Adobe's API exposes entitlements only, so there is no inactivity signal. Files and libraries are outside the connector.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Each connector validates the credential before storing it and stores it encrypted. The sections below add the detail that most often trips up a setup.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "slack",
+        text: "Slack: paid members and latest sign-in",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Slack connector",
+            href: "https://docs.licensemeter.com/connectors/slack/",
+          },
+          " matches paid Slack members to Microsoft Entra ID by email. It reads workspace members with active billing and excludes deleted users, bots, app users and accounts without an email address. Latest sign-in comes from up to 100 pages of Slack access logs, which Slack makes available on paid plans.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Seat checks still run when Slack reports that access logs require a paid plan. In that case you get the disabled and unmatched findings but not the inactivity finding.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "zoom",
+        text: "Zoom: use the list-users scope",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Zoom connector",
+            href: "https://docs.licensemeter.com/connectors/zoom/",
+          },
+          " lists licensed users with email, name, status, plan type and last sign-in where Zoom reports it. It needs the user:read:list_users:admin scope. The similarly named user:read:user:admin reads one user at a time and will not authorize the sync, so a connection set up with it will not return your member list.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "atlassian",
+        text: "Atlassian: verified domains decide coverage",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Atlassian connector",
+            href: "https://docs.licensemeter.com/connectors/atlassian/",
+          },
+          " reads managed users and their Jira and Confluence access through the organization admin API. Because it reads managed accounts, your organization needs at least one verified domain, and unverified accounts are not returned.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "That makes a partial user list the main risk. A successful connection that returns fewer people than you expect should be investigated before you treat absent users as offboarded.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "salesforce",
+        text: "Salesforce: api scope and a read-only user",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Salesforce connector",
+            href: "https://docs.licensemeter.com/connectors/salesforce/",
+          },
+          " queries the user list with license type, active flag and last login. Add the Manage user data via APIs (api) scope to the Connected App. Without it the token issues but the user query is rejected, so the connection validates yet reads nothing.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Set the Client Credentials Flow execution user to a dedicated integration user with API Enabled and View All Users. View All Users is what lets the query return every active user when User Sharing is on. Without it the list comes back empty or partial. LicenseMeter's only query is the user list, but the api scope can cover more than that, so review the granted access in Salesforce.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "adobe",
+        text: "Adobe: entitlements, not activity",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Adobe connector",
+            href: "https://docs.licensemeter.com/connectors/adobe/",
+          },
+          " reads the user list and product profile entitlements. It cannot infer Creative Cloud inactivity, so Adobe appears only in the disabled-in-Entra and no-Entra-match findings. The ",
+          {
+            text: "Adobe and Microsoft audit guide",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          " covers the checks to run before you remove an assignment.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "set-prices",
+        text: "Set contract prices",
+      },
+      {
+        type: "p",
+        text: [
+          "After each connection, check the refresh timestamp and set your contract prices for the seat-based products in the ",
+          {
+            text: "price book",
+            href: "https://docs.licensemeter.com/licenses-and-prices/",
+          },
+          ". The findings for every provider are then priced from the same place.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "finding-categories",
+        text: "What the findings mean",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " name three finding types for providers other than Microsoft. Each one is a question to investigate, not a conclusion.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Connected provider findings",
+        head: ["Finding", "What it signals", "What to investigate"],
+        rows: [
+          [
+            [{ strong: "Connected app seat, user disabled in Entra" }],
+            [
+              "Another provider still lists a seat for a matched disabled directory user.",
+            ],
+            ["Check your offboarding process and any retention requirements."],
+          ],
+          [
+            [{ strong: "Connected app seat without Entra account" }],
+            ["A provider member does not match the directory."],
+            [
+              "Validate email differences and legitimate external access, such as an external collaborator.",
+            ],
+          ],
+          [
+            [{ strong: "Connected app seat inactive" }],
+            [
+              "The provider supplied an activity date outside the selected window.",
+            ],
+            ["Verify the person's current need before changing the seat."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Adobe has its own two findings, Adobe seat with the user disabled in Entra and Adobe seat without an Entra account, because it has no activity date to compare. Inactivity applies only to providers that supply an activity date: Slack where access logs are available, Zoom, Atlassian and Salesforce where they report one.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "coverage",
+        text: "Coverage affects conclusions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "A partial list is not proof of departure." },
+            " A person with no Entra match may be an external collaborator or use a different email address. Investigate before treating them as departed.",
+          ],
+          [
+            { strong: "Zero findings is not proof." },
+            " A zero finding count does not show that every possible source of waste was assessed. A provider that supplies only entitlements cannot support the same inactivity checks as one that supplies activity dates.",
+          ],
+          [
+            { strong: "Sign-in data depends on the provider." },
+            " It varies with provider capability and the permissions you granted, so check the page for each provider before you compare results across tools.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use the finding details together with Settings > Detection capabilities, and see ",
+          {
+            text: "report privacy",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          " for how concealed names affect the analysis.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "verify-before-reclaiming",
+        text: "Verify before you reclaim",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the finding and note the evidence.",
+            body: [
+              "Record which signal raised it: a disabled Entra account, no match, or an activity date.",
+            ],
+          },
+          {
+            title: "Confirm with the seat owner or manager.",
+            body: [
+              "Ask whether the person still needs the seat. For an unmatched member, check aliases and external collaborators first.",
+            ],
+          },
+          {
+            title: "Deactivate in the vendor's admin console.",
+            body: [
+              "LicenseMeter's provider connectors are read-only, so the change happens in the provider. For Slack, the docs say to deactivate the member in Slack workspace administration after you review the finding.",
+            ],
+          },
+          {
+            title: "Check the next sync.",
+            body: [
+              "After the next refresh, confirm that the finding no longer appears. See the ",
+              {
+                text: "remediation workflow",
+                href: "https://docs.licensemeter.com/findings/workflow/",
+              },
+              ".",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Do I need Microsoft 365 connected to review Slack, Zoom, Atlassian, Salesforce or Adobe?",
+            },
+            " Yes. A live Microsoft 365 connection is a prerequisite for the additional provider connectors, because directory matching uses the connected Microsoft directory.",
+          ],
+          [
+            {
+              strong: "Does LicenseMeter show inactive Adobe users?",
+            },
+            " No. Adobe's API exposes entitlements only, so the connector has no inactivity signal. It reports seats held by accounts disabled in Entra ID and seats with no Entra account.",
+          ],
+          [
+            {
+              strong: "Why does Slack show no inactive seats?",
+            },
+            " Latest sign-in comes from Slack access logs, which Slack makes available on paid plans. When Slack reports that access logs require a paid plan, the disabled and unmatched checks still run.",
+          ],
+          [
+            {
+              strong: "Why is my Atlassian user list shorter than I expected?",
+            },
+            " The connector reads managed accounts, which depend on verified domains. Unverified accounts are not returned, so check your verified domains before treating absent users as offboarded.",
+          ],
+          [
+            {
+              strong: "Why does Salesforce validate but return no users?",
+            },
+            " The Connected App is probably missing the api scope, or the execution user lacks View All Users. Without the scope the user query is rejected, and without View All Users the list can come back empty or partial.",
+          ],
+          [
+            {
+              strong: "Does a seat with no Entra match mean the person left?",
+            },
+            " Not necessarily. They may be an external collaborator or use a different email address. Investigate before you remove anything.",
+          ],
+          [
+            {
+              strong: "Can LicenseMeter remove a seat in these tools?",
+            },
+            " No. The provider connectors are read-only. You deactivate the seat in the vendor's admin console after you review the finding.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "fix-dependencyviolation-license-removal",
     title: "How to fix a DependencyViolation error when removing a license",
     description:
@@ -2884,7 +3385,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "LicenseMeter compares the Adobe email with synced Entra sign-in names and email aliases, ignoring case. A sign-in name takes precedence when the same address is another user's alias. Investigate unmatched seats for alternate addresses and external collaborators before approving removal.",
+          "LicenseMeter compares the Adobe email with synced Entra sign-in names and email aliases, ignoring case. A sign-in name takes precedence when the same address is another user's alias. Investigate unmatched seats for alternate addresses and external collaborators before approving removal. To review Adobe next to Slack, Zoom, Atlassian and Salesforce in one place, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
         ],
       },
       {
@@ -4855,7 +5361,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
           },
-          ". The Free plan has no time limit.",
+          ". The Free plan has no time limit. To review seats in Slack, Zoom, Atlassian, Salesforce and Adobe next to Microsoft 365, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
         ],
       },
       {
