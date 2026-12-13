@@ -4987,7 +4987,7 @@ Get-MgSubscribedSku -All |
     body: [
       {
         type: "p",
-        text: [{ strong: "Last updated: 2026-12-01." }],
+        text: [{ strong: "Last updated: 2026-12-13." }],
       },
       {
         type: "h2",
@@ -5294,6 +5294,104 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
+        id: "estimate-the-cost",
+        text: "Estimate what unused licenses cost you",
+      },
+      {
+        type: "p",
+        text: [
+          "Your own numbers give a better answer than any average: for each product, multiply the unused seats by the price you actually pay per seat per month, then by 12 for the year. Count three groups separately, then treat the total as an estimate to confirm, not a saving you can bank.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Take the price you actually pay.",
+            body: [
+              "Use the per-seat price from your contract, not a list price. If your agreement is billed annually, divide by 12 first so every product uses a monthly figure.",
+            ],
+          },
+          {
+            title: "Count unassigned paid seats.",
+            body: [
+              "Per product, subtract the licenses assigned from the licenses you bought (the Graph and PowerShell examples above return both numbers). Multiply the difference by the monthly price.",
+            ],
+          },
+          {
+            title: "Count licensed disabled accounts.",
+            body: [
+              "Take the disabled accounts that still hold a paid license and multiply them by the monthly price of the license each one holds.",
+            ],
+          },
+          {
+            title: "Count licensed inactive accounts.",
+            body: [
+              "Take the enabled accounts with no activity since your cutoff, and leave out any account you already counted as disabled. Otherwise an account that is both disabled and inactive is counted twice.",
+            ],
+          },
+          {
+            title: "Add the groups up, then multiply by 12.",
+            body: [
+              "The monthly total is the sum of the three groups, and the yearly figure is that total multiplied by 12.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For example, with 10 unused seats of one product at a price of P per seat per month, the monthly cost is 10 x P and the yearly cost is 10 x P x 12. Replace the 10 and the P with your own figures. This guide does not quote an average waste rate or a price, because the share of unused seats and the price both differ by tenant and by agreement.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive accounts are candidates. " },
+            "Confirm each one with the account owner before you count it as a saving. Microsoft warns that people can be away for legitimate reasons, so the inactive group is the least certain of the three.",
+          ],
+          [
+            { strong: "Not every unused seat can be removed before renewal. " },
+            "Microsoft says that on an MCA billing account you can only remove licenses within seven days of buying or renewing the subscription, and that you can only remove licenses when recurring billing is turned on. Check your own billing account type and agreement before you plan around a removal date. See ",
+            {
+              text: "how to prepare a license review before renewal",
+              href: "/blog/microsoft-365-license-review-before-renewal",
+            },
+            " and ",
+            {
+              text: "Microsoft's buy or remove licenses page",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does the same arithmetic for you. Each finding carries a monthly cost from an editable price book that is prefilled with list-price estimates, so enter your contract prices before you quote a saving. Its documentation says not to add overlapping findings together as though they were independent savings, which is the same double-counting rule as above. The ",
+          { strong: "list_licenses" },
+          " tool of the ",
+          {
+            text: "MCP server",
+            href: "https://docs.licensemeter.com/mcp/",
+          },
+          " returns, per Microsoft 365 product, the purchased, assigned and unused seats, the monthly price and the monthly cost of the unused seats. Read ",
+          {
+            text: "how to set contract prices",
+            href: "https://docs.licensemeter.com/licenses-and-prices/",
+          },
+          ", or start from the ",
+          {
+            text: "unassigned seats finding",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
         id: "compare-the-methods",
         text: "Compare the three methods",
       },
@@ -5423,6 +5521,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "Can I find unused licenses without writing a script?" },
             " Yes. The admin center reports work without code but need manual joining, and LicenseMeter joins the same signals for you.",
           ],
+          [
+            { strong: "How many of my licenses are probably unused?" },
+            " It depends on the tenant, so measure instead of guessing. Count unassigned seats, licensed disabled accounts and licensed inactive accounts as described in ",
+            {
+              text: "the cost estimate section",
+              href: "/blog/find-unused-microsoft-365-licenses#estimate-the-cost",
+            },
+            ", then multiply by what you pay per seat.",
+          ],
         ],
       },
       {
@@ -5433,12 +5540,19 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-01. Microsoft can change them, so check the current version before you rely on a detail.",
+          "All Microsoft pages were read on 2026-12-01, except the buy or remove licenses page, which was read on 2026-12-13. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
         type: "list",
         items: [
+          [
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ": the seven-day removal rule for MCA billing accounts and the recurring billing requirement.",
+          ],
           [
             {
               text: "List users, Microsoft Graph v1.0",
@@ -5510,7 +5624,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               text: "one-click reclaim",
               href: "https://docs.licensemeter.com/findings/reclaim/",
             },
-            ": product behavior, read on 2026-12-01.",
+            ": product behavior, read on 2026-12-01. ",
+            {
+              text: "Licenses and prices",
+              href: "https://docs.licensemeter.com/licenses-and-prices/",
+            },
+            " and the ",
+            {
+              text: "MCP server",
+              href: "https://docs.licensemeter.com/mcp/",
+            },
+            " page: the price book and list_licenses, read on 2026-12-13.",
           ],
         ],
       },
