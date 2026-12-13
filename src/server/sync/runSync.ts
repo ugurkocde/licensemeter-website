@@ -1744,7 +1744,8 @@ export const runSync = async (
         return false;
       if (
         assigningGroups &&
-        ((graphUsers.length && assigningGroups.step.status === "ok") ||
+        graphUsers.length > 0 &&
+        (assigningGroups.step.status === "ok" ||
           assigningGroups.step.status === "skipped")
       ) {
         await tx
