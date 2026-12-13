@@ -98,7 +98,7 @@ Get-MgUser @p | Select-Object DisplayName, UserPrincipalName`,
       "How Microsoft 365 seats go unused, how to spot empty signInActivity, and how LicenseMeter flags never-active users after a 30-day grace period.",
     h1: "Licensed users who were never active",
     intro:
-      "A seat that never started: the license was assigned, the invoice arrived, and the user never signed in and never touched a workload. These accounts look perfectly healthy in the admin center because there is nothing wrong with them, except that nobody is behind them.",
+      "To check whether a Microsoft 365 user has a license but has never used it, read signInActivity (lastSignInDateTime) for each licensed user through Microsoft Graph and look for an empty value, then confirm the account is old enough to judge. Reading it needs an Entra ID P1 or P2 license in the tenant and the AuditLog.Read.All permission. An empty value also occurs when the last sign-in predates April 2020, and brand-new accounts have not had a fair chance, so compare createdDateTime. LicenseMeter automates this with a read-only scan that joins Entra sign-in activity with Exchange, OneDrive, SharePoint and Teams usage reports into one last-activity timestamp per user. A licensed account with no observed activity from either source that is at least 30 days old is flagged as never active and priced at the full monthly cost of the SKUs it holds. Without Entra ID P1, it falls back to the usage reports alone. Its Microsoft connection is read-only.",
     summary:
       "Seats assigned ahead of onboarding or by a group rule where the user never signed in at all.",
     what: {
