@@ -666,7 +666,8 @@ describe("runs that stop early", () => {
     expect(await continueReclaim(res.batchId)).toEqual({ ok: true });
     expect(writes).toEqual([]);
     const [action] = await actions();
-    const name = action?.licenses.find((l) => l.skuId === OFFICE_E1)?.name;
+    const { loadSkuNames } = await import("./requests");
+    const name = (await loadSkuNames(tenant.id))(OFFICE_E1);
     expect(action).toMatchObject({
       status: "removed",
       removed,

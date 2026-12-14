@@ -47,6 +47,7 @@ export async function loadEntitlement(
   tenant: TenantRow,
   now: Date = new Date(),
 ): Promise<Entitlement> {
+  // System scope: MSP coverage relies on other workspace rows and account-owned entitlements.
   const paid = await loadPaidEntitlement(tenant, now);
   // A paid plan always wins; the reverse trial only fills in for Free (and
   // for a workspace beyond its MSP plan's quantity).

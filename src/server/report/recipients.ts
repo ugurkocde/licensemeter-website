@@ -7,6 +7,7 @@ import { env, siteUrl } from "~/env";
 import { workspaceLabel } from "~/lib/format";
 import { SUPPORT_EMAIL } from "~/lib/support";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
   reportRecipients,
@@ -27,7 +28,7 @@ import { withoutQueryParams } from "~/server/opsError";
  * address has its own one-click unsubscribe that only ever touches its own
  * row. At most MAX_RECIPIENTS_PER_KIND per workspace and kind.
  *
- * Only kind "finance" has a product surface; "client" is reserved.
+ * Finance and client confirmations apply to their own report only.
  */
 
 export const MAX_RECIPIENTS_PER_KIND = 5;
@@ -70,38 +71,42 @@ export const listRecipients = (
   tenantId: string,
   kind: ReportRecipientKind,
 ): Promise<ReportRecipientRow[]> =>
-  db
-    .select()
-    .from(reportRecipients)
-    .where(
-      and(
-        eq(reportRecipients.tenantId, tenantId),
-        eq(reportRecipients.kind, kind),
-      ),
-    )
-    .orderBy(asc(reportRecipients.createdAt));
+  withTenant(db, tenantId, (session) =>
+    session
+      .select()
+      .from(reportRecipients)
+      .where(
+        and(
+          eq(reportRecipients.tenantId, tenantId),
+          eq(reportRecipients.kind, kind),
+        ),
+      )
+      .orderBy(asc(reportRecipients.createdAt)),
+  );
 
 /** Confirmed addresses that have not unsubscribed: the ones that get mail. */
 export const deliverableRecipients = (
   tenantId: string,
   kind: ReportRecipientKind,
 ): Promise<Pick<ReportRecipientRow, "id" | "email" | "name">[]> =>
-  db
-    .select({
-      id: reportRecipients.id,
-      email: reportRecipients.email,
-      name: reportRecipients.name,
-    })
-    .from(reportRecipients)
-    .where(
-      and(
-        eq(reportRecipients.tenantId, tenantId),
-        eq(reportRecipients.kind, kind),
-        isNotNull(reportRecipients.verifiedAt),
-        isNull(reportRecipients.unsubscribedAt),
-      ),
-    )
-    .orderBy(asc(reportRecipients.createdAt));
+  withTenant(db, tenantId, (session) =>
+    session
+      .select({
+        id: reportRecipients.id,
+        email: reportRecipients.email,
+        name: reportRecipients.name,
+      })
+      .from(reportRecipients)
+      .where(
+        and(
+          eq(reportRecipients.tenantId, tenantId),
+          eq(reportRecipients.kind, kind),
+          isNotNull(reportRecipients.verifiedAt),
+          isNull(reportRecipients.unsubscribedAt),
+        ),
+      )
+      .orderBy(asc(reportRecipients.createdAt)),
+  );
 
 /** The token-signed one-click unsubscribe link of one recipient. */
 export const recipientUnsubscribeUrl = (
@@ -141,75 +146,77 @@ export const upsertRecipient = async (
     verifyExpiresAt: new Date(now.getTime() + TOKEN_TTL_MS),
     updatedAt: now,
   };
-  return db.transaction(async (tx) => {
-    await tx
-      .select({ id: tenants.id })
-      .from(tenants)
-      .where(eq(tenants.id, input.tenantId))
-      // Serializes the count and insert against other writers without
-      // blocking foreign-key checks (an audit insert) on the tenant row.
-      .for("no key update");
-    const [existing] = await tx
-      .select({
-        id: reportRecipients.id,
-        verifiedAt: reportRecipients.verifiedAt,
-        unsubscribedAt: reportRecipients.unsubscribedAt,
-      })
-      .from(reportRecipients)
-      .where(
-        and(
-          eq(reportRecipients.tenantId, input.tenantId),
-          eq(reportRecipients.kind, input.kind),
-          eq(reportRecipients.email, input.email),
-        ),
-      );
-    if (existing?.verifiedAt && !existing.unsubscribedAt) {
-      const [recipient] = await tx
-        .update(reportRecipients)
-        .set({
-          updatedAt: now,
-          ...(input.name !== null ? { name: input.name } : {}),
+  return withTenant(db, input.tenantId, (session) =>
+    session.transaction(async (tx) => {
+      await tx
+        .select({ id: tenants.id })
+        .from(tenants)
+        .where(eq(tenants.id, input.tenantId))
+        // Serializes the count and insert against other writers without
+        // blocking foreign-key checks (an audit insert) on the tenant row.
+        .for("no key update");
+      const [existing] = await tx
+        .select({
+          id: reportRecipients.id,
+          verifiedAt: reportRecipients.verifiedAt,
+          unsubscribedAt: reportRecipients.unsubscribedAt,
         })
-        .where(eq(reportRecipients.id, existing.id))
-        .returning();
-      return { ok: true, recipient: recipient!, token: null } as const;
-    }
-    if (existing) {
+        .from(reportRecipients)
+        .where(
+          and(
+            eq(reportRecipients.tenantId, input.tenantId),
+            eq(reportRecipients.kind, input.kind),
+            eq(reportRecipients.email, input.email),
+          ),
+        );
+      if (existing?.verifiedAt && !existing.unsubscribedAt) {
+        const [recipient] = await tx
+          .update(reportRecipients)
+          .set({
+            updatedAt: now,
+            ...(input.name !== null ? { name: input.name } : {}),
+          })
+          .where(eq(reportRecipients.id, existing.id))
+          .returning();
+        return { ok: true, recipient: recipient!, token: null } as const;
+      }
+      if (existing) {
+        const [recipient] = await tx
+          .update(reportRecipients)
+          .set({
+            ...pending,
+            ...(input.name !== null ? { name: input.name } : {}),
+          })
+          .where(eq(reportRecipients.id, existing.id))
+          .returning();
+        return { ok: true, recipient: recipient!, token } as const;
+      }
+      const [count] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(reportRecipients)
+        .where(
+          and(
+            eq(reportRecipients.tenantId, input.tenantId),
+            eq(reportRecipients.kind, input.kind),
+          ),
+        );
+      if ((count?.count ?? 0) >= MAX_RECIPIENTS_PER_KIND) {
+        return { ok: false, error: "limit" } as const;
+      }
       const [recipient] = await tx
-        .update(reportRecipients)
-        .set({
+        .insert(reportRecipients)
+        .values({
+          tenantId: input.tenantId,
+          kind: input.kind,
+          email: input.email,
+          name: input.name,
+          createdAt: now,
           ...pending,
-          ...(input.name !== null ? { name: input.name } : {}),
         })
-        .where(eq(reportRecipients.id, existing.id))
         .returning();
       return { ok: true, recipient: recipient!, token } as const;
-    }
-    const [count] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(reportRecipients)
-      .where(
-        and(
-          eq(reportRecipients.tenantId, input.tenantId),
-          eq(reportRecipients.kind, input.kind),
-        ),
-      );
-    if ((count?.count ?? 0) >= MAX_RECIPIENTS_PER_KIND) {
-      return { ok: false, error: "limit" } as const;
-    }
-    const [recipient] = await tx
-      .insert(reportRecipients)
-      .values({
-        tenantId: input.tenantId,
-        kind: input.kind,
-        email: input.email,
-        name: input.name,
-        createdAt: now,
-        ...pending,
-      })
-      .returning();
-    return { ok: true, recipient: recipient!, token } as const;
-  });
+    }),
+  );
 };
 
 /**
@@ -220,24 +227,28 @@ export const upsertRecipient = async (
  * the five places taken by an address that was never asked.
  */
 export const sendRecipientVerification = async (
-  recipient: Pick<ReportRecipientRow, "id" | "tenantId" | "email">,
+  recipient: Pick<ReportRecipientRow, "id" | "tenantId" | "email" | "kind">,
   token: string,
 ): Promise<boolean> => {
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, recipient.tenantId),
-    columns: { name: true, tid: true },
-  });
+  const tenant = await withTenant(db, recipient.tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, recipient.tenantId),
+      columns: { name: true, tid: true },
+    }),
+  );
   const tenantName = tenant ? workspaceLabel(tenant) : "a workspace";
   try {
+    const savings = recipient.kind === "client";
     const sent = await sendEmail({
       to: [recipient.email],
       replyTo: SUPPORT_EMAIL,
-      subject: `Confirm the monthly executive report from ${tenantName}`,
+      subject: `Confirm the monthly ${savings ? "savings" : "executive"} report from ${tenantName}`,
       html: reportRecipientVerifyHtml({
         tenantName,
         confirmUrl: `${siteUrl()}/api/reports/recipients/verify?r=${recipient.id}&token=${token}`,
         appUrl: siteUrl(),
         hours: RECIPIENT_TOKEN_TTL_HOURS,
+        savings,
       }),
     });
     if (!sent) throw new Error("email is not configured");
@@ -247,25 +258,29 @@ export const sendRecipientVerification = async (
       "[report-recipient] verification email failed",
       withoutQueryParams(err),
     );
-    await db
-      .delete(reportRecipients)
-      .where(
-        and(
-          eq(reportRecipients.id, recipient.id),
-          eq(reportRecipients.verifyTokenHash, hashToken(token)),
-          isNull(reportRecipients.verifiedAt),
-          isNull(reportRecipients.unsubscribedAt),
+    await withTenant(db, recipient.tenantId, (session) =>
+      session
+        .delete(reportRecipients)
+        .where(
+          and(
+            eq(reportRecipients.id, recipient.id),
+            eq(reportRecipients.verifyTokenHash, hashToken(token)),
+            isNull(reportRecipients.verifiedAt),
+            isNull(reportRecipients.unsubscribedAt),
+          ),
         ),
-      );
-    await db
-      .update(reportRecipients)
-      .set({ verifyTokenHash: null, verifyExpiresAt: null })
-      .where(
-        and(
-          eq(reportRecipients.id, recipient.id),
-          eq(reportRecipients.verifyTokenHash, hashToken(token)),
+    );
+    await withTenant(db, recipient.tenantId, (session) =>
+      session
+        .update(reportRecipients)
+        .set({ verifyTokenHash: null, verifyExpiresAt: null })
+        .where(
+          and(
+            eq(reportRecipients.id, recipient.id),
+            eq(reportRecipients.verifyTokenHash, hashToken(token)),
+          ),
         ),
-      );
+    );
     return false;
   }
 };
@@ -286,17 +301,22 @@ export const confirmRecipient = async (
   ) {
     return false;
   }
-  return db.transaction(async (tx) => {
+  const where = and(
+    eq(reportRecipients.id, recipientId),
+    eq(reportRecipients.verifyTokenHash, hashToken(token)),
+    gt(reportRecipients.verifyExpiresAt, now),
+  );
+  // System scope: the confirmation token identifies its workspace.
+  const [target] = await db
+    .select({ tenantId: reportRecipients.tenantId })
+    .from(reportRecipients)
+    .where(where);
+  if (!target) return false;
+  return withTenant(db, target.tenantId, async (tx) => {
     const [row] = await tx
       .select()
       .from(reportRecipients)
-      .where(
-        and(
-          eq(reportRecipients.id, recipientId),
-          eq(reportRecipients.verifyTokenHash, hashToken(token)),
-          gt(reportRecipients.verifyExpiresAt, now),
-        ),
-      )
+      .where(where)
       .for("update");
     if (!row) return false;
     await tx
@@ -328,6 +348,7 @@ export const confirmRecipient = async (
  * request from an admin, confirmed from the mailbox, does. Idempotent; zero
  * rows for a removed recipient is the same answer.
  */
+// System scope: the signed unsubscribe link identifies the recipient.
 export const unsubscribeRecipient = async (
   recipientId: string,
   kind: ReportRecipientKind,
@@ -355,20 +376,23 @@ export const removeRecipient = async (
   kind: ReportRecipientKind,
   recipientId: string,
 ): Promise<ReportRecipientRow | null> => {
-  const [row] = await db
-    .delete(reportRecipients)
-    .where(
-      and(
-        eq(reportRecipients.tenantId, tenantId),
-        eq(reportRecipients.kind, kind),
-        eq(reportRecipients.id, recipientId),
-      ),
-    )
-    .returning();
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .delete(reportRecipients)
+      .where(
+        and(
+          eq(reportRecipients.tenantId, tenantId),
+          eq(reportRecipients.kind, kind),
+          eq(reportRecipients.id, recipientId),
+        ),
+      )
+      .returning(),
+  );
   return row ?? null;
 };
 
 /** Workspace name for the confirm and unsubscribe pages. */
+// System scope: resolve the workspace from a recipient link.
 export const recipientWorkspaceName = async (
   recipientId: string,
 ): Promise<string> => {

@@ -7,6 +7,7 @@ import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { isSameOrigin } from "~/server/auth/origin";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
 import { meteringConnections, tenants } from "~/server/db/schema";
 import { withSourceLock } from "~/server/connectorPurge";
@@ -76,16 +77,18 @@ type MeteringConnection = typeof meteringConnections.$inferSelect;
 async function newReadGeneration(
   connection: MeteringConnection,
 ): Promise<MeteringConnection> {
-  const [next] = await db
-    .update(meteringConnections)
-    .set({ revision: sql`${meteringConnections.revision} + 1` })
-    .where(
-      and(
-        eq(meteringConnections.tenantId, connection.tenantId),
-        eq(meteringConnections.id, connection.id),
-      ),
-    )
-    .returning();
+  const [next] = await withTenant(db, connection.tenantId, (session) =>
+    session
+      .update(meteringConnections)
+      .set({ revision: sql`${meteringConnections.revision} + 1` })
+      .where(
+        and(
+          eq(meteringConnections.tenantId, connection.tenantId),
+          eq(meteringConnections.id, connection.id),
+        ),
+      )
+      .returning(),
+  );
   forgetMetering(connection.id);
   return next ?? connection;
 }
@@ -205,7 +208,9 @@ export async function POST(req: Request) {
       stage: "enabled_without_consent",
     });
   } else {
-    const connection = await db.query.meteringConnections.findFirst({ where });
+    const connection = await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.meteringConnections.findFirst({ where }),
+    );
     if (
       !connection ||
       connection.tid.toLowerCase() !== ctx.tenant.tid?.toLowerCase()
@@ -220,11 +225,13 @@ export async function POST(req: Request) {
     try {
       if (data.action === "verify") {
         await verifyMeteringConsent(connection.tid);
-        const [verified] = await db
-          .update(meteringConnections)
-          .set({ consentedAt: new Date() })
-          .where(and(where, eq(meteringConnections.id, connection.id)))
-          .returning();
+        const [verified] = await withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .update(meteringConnections)
+            .set({ consentedAt: new Date() })
+            .where(and(where, eq(meteringConnections.id, connection.id)))
+            .returning(),
+        );
         if (!verified) throw new MeteringError("changed");
         await audit(ctx, "connector_connected", {
           provider: "windows_metering",
@@ -244,21 +251,25 @@ export async function POST(req: Request) {
               "Choose a package that runs the LicenseMeter collector.",
             );
         }
-        const [updated] = await db
-          .update(meteringConnections)
-          .set({
-            ...(script ? { scriptId: script.id, scriptName: script.name } : {}),
-            inactivityDays: data.inactivityDays,
-            revision: sql`${meteringConnections.revision} + 1`,
-          })
-          .where(
-            and(
-              where,
-              eq(meteringConnections.id, connection.id),
-              eq(meteringConnections.revision, connection.revision),
-            ),
-          )
-          .returning();
+        const [updated] = await withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .update(meteringConnections)
+            .set({
+              ...(script
+                ? { scriptId: script.id, scriptName: script.name }
+                : {}),
+              inactivityDays: data.inactivityDays,
+              revision: sql`${meteringConnections.revision} + 1`,
+            })
+            .where(
+              and(
+                where,
+                eq(meteringConnections.id, connection.id),
+                eq(meteringConnections.revision, connection.revision),
+              ),
+            )
+            .returning(),
+        );
         if (!updated) throw new MeteringError("changed");
         forgetMetering(connection.id);
         await audit(ctx, "threshold_changed", {
@@ -319,21 +330,23 @@ export async function POST(req: Request) {
         const excluded = new Set(connection.excludedApps);
         if (data.excluded) excluded.add(data.id);
         else excluded.delete(data.id);
-        const [updated] = await db
-          .update(meteringConnections)
-          .set({
-            excludedApps: [...excluded],
-            programOverrides: overrides,
-            revision: sql`${meteringConnections.revision} + 1`,
-          })
-          .where(
-            and(
-              where,
-              eq(meteringConnections.id, connection.id),
-              eq(meteringConnections.revision, connection.revision),
-            ),
-          )
-          .returning();
+        const [updated] = await withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .update(meteringConnections)
+            .set({
+              excludedApps: [...excluded],
+              programOverrides: overrides,
+              revision: sql`${meteringConnections.revision} + 1`,
+            })
+            .where(
+              and(
+                where,
+                eq(meteringConnections.id, connection.id),
+                eq(meteringConnections.revision, connection.revision),
+              ),
+            )
+            .returning(),
+        );
         if (!updated) throw new MeteringError("changed");
         forgetMetering(connection.id);
         await audit(ctx, "metering_apps_changed", {

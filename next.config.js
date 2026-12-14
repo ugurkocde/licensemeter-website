@@ -21,6 +21,8 @@ const config = {
     "/api/export/dpa-signed": ["./node_modules/pdfkit/**/*"],
     "/api/cron/report": ["./node_modules/pdfkit/**/*"],
     "/api/cron/exec-report": ["./node_modules/pdfkit/**/*"],
+    "/api/cron/savings-report": ["./node_modules/pdfkit/**/*"],
+    "/api/reports/savings/pdf": ["./node_modules/pdfkit/**/*"],
     "/api/reports/public/[token]/pdf": ["./node_modules/pdfkit/**/*"],
     // The collector is generated from this template at request time.
     "/api/metering/collector": [

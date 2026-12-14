@@ -30,7 +30,7 @@ export default function PrivacyPolicyPage() {
     <main className="mx-auto max-w-3xl px-6 pt-6 pb-24">
       <h1 className="font-display text-4xl tracking-tight">Privacy Policy</h1>
       <p className="text-ink-faint mt-3 text-xs">
-        Last updated: 5 December 2026
+        Last updated: 11 December 2026
       </p>
 
       <Section title="1. Controller">
@@ -128,7 +128,12 @@ export default function PrivacyPolicyPage() {
           limited to read-only permissions. The optional Software Metering
           module, if the organization enables it, uses a separate application
           with one write permission, used solely for LicenseMeter&rsquo;s own
-          Intune Remediation script.
+          Intune Remediation script. Optional one-click reclaim on the Pro and
+          MSP plans, if the organization connects it, uses another separate
+          application with one write permission,
+          LicenseAssignment.ReadWrite.All, used solely to remove licenses
+          assigned directly to a user after an approved request and to restore
+          them on undo.
         </p>
         <p>
           If the organization additionally connects optional connectors,

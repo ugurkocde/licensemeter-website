@@ -1,0 +1,7 @@
+{
+  "title": "See which Microsoft Entra groups assign licenses",
+  "summary": "Reclaim reviews show the group type and link to Microsoft Entra for manual changes. Update consent for the read-only Microsoft 365 connector to see group types and exclude group members from reclaim policies.",
+  "type": "improved",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:reclaim-group-classification"
+}

@@ -176,9 +176,10 @@ describe("public metadata", () => {
     const { default: sitemap } = await import("./sitemap");
     const { GET } = await import("./llms.txt/route");
 
-    expect((await robots()).sitemap).toBe(
+    expect((await robots()).sitemap).toEqual([
       "https://public.example.org/sitemap.xml",
-    );
+      "https://docs.licensemeter.com/sitemap-index.xml",
+    ]);
     expect((await sitemap())[0]?.url).toBe("https://public.example.org");
     expect(await GET().text()).toContain(
       "German version at https://public.example.org/de/pricing",

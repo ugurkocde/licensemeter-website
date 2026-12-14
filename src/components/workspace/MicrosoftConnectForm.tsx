@@ -11,6 +11,7 @@ import {
 
 import { Button } from "~/components/ui";
 import { MICROSOFT_CONNECTOR } from "~/lib/connectors";
+import { GROUP_READ_SCOPE } from "~/lib/licenseGroups";
 import {
   connectMicrosoftByo,
   disconnectMicrosoft,
@@ -206,6 +207,11 @@ export const MicrosoftByoForm = () => {
         </p>
       )}
 
+      <p className="text-ink-soft text-xs">
+        <code>{GROUP_READ_SCOPE}</code> is optional and recommended for
+        classifying license-assigning groups.
+      </p>
+
       {checklist && (
         <ul className="border-line bg-card border text-xs">
           {checklist.map((c) => (
@@ -215,9 +221,19 @@ export const MicrosoftByoForm = () => {
             >
               <code className="font-mono">{c.scope}</code>
               <span
-                className={c.granted ? "text-good-text" : "text-danger-text"}
+                className={
+                  c.granted
+                    ? "text-good-text"
+                    : c.scope === GROUP_READ_SCOPE
+                      ? "text-ink-soft"
+                      : "text-danger-text"
+                }
               >
-                {c.granted ? "granted" : "missing"}
+                {c.granted
+                  ? "granted"
+                  : c.scope === GROUP_READ_SCOPE
+                    ? "missing (optional)"
+                    : "missing"}
               </span>
             </li>
           ))}

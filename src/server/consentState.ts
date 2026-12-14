@@ -14,6 +14,7 @@ import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { appBaseUrl, env } from "~/env";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { isUndefinedColumn } from "~/server/db/errors";
 import {
   consentStates,
@@ -64,13 +65,18 @@ const legacyConsentStates = pgTable("consent_states", {
 
 export const createSelfConsentState = async (input: StateInput) => {
   try {
-    await db.insert(consentStates).values(input);
+    await withTenant(db, input.tenantId, (session) =>
+      session.insert(consentStates).values(input),
+    );
   } catch (err) {
     if (!isUndefinedColumn(err)) throw err;
-    await db.insert(legacyConsentStates).values(input);
+    await withTenant(db, input.tenantId, (session) =>
+      session.insert(legacyConsentStates).values(input),
+    );
   }
 };
 
+// System scope: discover the workspace from a consent nonce.
 export const loadConsentState = async (state: string) => {
   const where = eq(consentStates.state, state);
   try {
@@ -109,21 +115,23 @@ export const detectConsentStalls = async (
   tenantId?: string,
   now = Date.now(),
 ) => {
-  const rows = await db
-    .select({ tenantId: tenants.id, oldest: min(consentStates.createdAt) })
-    .from(consentStates)
-    .innerJoin(tenants, eq(consentStates.tenantId, tenants.id))
-    .where(
-      and(
-        stallConditions(now),
-        tenantId ? eq(tenants.id, tenantId) : undefined,
-      ),
-    )
-    .groupBy(tenants.id)
-    .catch((err: unknown) => {
-      if (!isUndefinedColumn(err)) throw err;
-      return [];
-    });
+  // System scope when tenantId is absent: the nightly sweep finds stalls across workspaces.
+  const rows = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ tenantId: tenants.id, oldest: min(consentStates.createdAt) })
+      .from(consentStates)
+      .innerJoin(tenants, eq(consentStates.tenantId, tenants.id))
+      .where(
+        and(
+          stallConditions(now),
+          tenantId ? eq(tenants.id, tenantId) : undefined,
+        ),
+      )
+      .groupBy(tenants.id),
+  ).catch((err: unknown) => {
+    if (!isUndefinedColumn(err)) throw err;
+    return [];
+  });
   for (const { tenantId: id, oldest } of rows) {
     if (!oldest) continue;
     const minutes = Math.floor((now - oldest.getTime()) / 60_000);
@@ -144,6 +152,7 @@ export const sweepConsentStalls = async () => {
   await deleteExpiredConsentStates();
 };
 
+// System scope: prune expired nonces for all workspaces.
 export const deleteExpiredConsentStates = (now = Date.now()) =>
   db
     .delete(consentStates)
@@ -199,35 +208,37 @@ export const createConsentHandoff = async (
   const oid = input.oid;
   const tenantId = input.tenantId;
   try {
-    const result = await db.transaction(async (tx) => {
-      // Serialize creation for a workspace so simultaneous clicks reuse one link.
-      const [workspace] = await tx
-        .select({ tid: tenants.tid, isDemo: tenants.isDemo })
-        .from(tenants)
-        .where(eq(tenants.id, tenantId))
-        .for("no key update");
-      if (!workspace || workspace.tid || workspace.isDemo) return;
-      const conn = await tx.query.msConnections.findFirst({
-        where: eq(msConnections.tenantId, tenantId),
-      });
-      if (conn) return;
-      const [admin] = await tx
-        .select({ id: memberships.id })
-        .from(memberships)
-        .where(handoffRequesterAdmin(tenantId, oid))
-        .for("share");
-      if (!admin) return;
+    const result = await withTenant(db, tenantId, (session) =>
+      session.transaction(async (tx) => {
+        // Serialize creation for a workspace so simultaneous clicks reuse one link.
+        const [workspace] = await tx
+          .select({ tid: tenants.tid, isDemo: tenants.isDemo })
+          .from(tenants)
+          .where(eq(tenants.id, tenantId))
+          .for("no key update");
+        if (!workspace || workspace.tid || workspace.isDemo) return;
+        const conn = await tx.query.msConnections.findFirst({
+          where: eq(msConnections.tenantId, tenantId),
+        });
+        if (conn) return;
+        const [admin] = await tx
+          .select({ id: memberships.id })
+          .from(memberships)
+          .where(handoffRequesterAdmin(tenantId, oid))
+          .for("share");
+        if (!admin) return;
 
-      const existing = await tx.query.consentStates.findFirst({
-        where: liveApprovalLinks(tenantId),
-      });
-      if (existing) return { state: existing.state, created: false };
-      const state = HANDOFF_PREFIX + crypto.randomUUID();
-      await tx
-        .insert(consentStates)
-        .values({ ...input, state, kind: "handoff" });
-      return { state, created: true };
-    });
+        const existing = await tx.query.consentStates.findFirst({
+          where: liveApprovalLinks(tenantId),
+        });
+        if (existing) return { state: existing.state, created: false };
+        const state = HANDOFF_PREFIX + crypto.randomUUID();
+        await tx
+          .insert(consentStates)
+          .values({ ...input, state, kind: "handoff" });
+        return { state, created: true };
+      }),
+    );
     if (result?.created) {
       void notifyOps(
         `workspace ${tenantId} created a Microsoft consent handoff link`,
@@ -258,17 +269,20 @@ export const loadPendingHandoff = async (token: string) => {
     Date.now() - state.createdAt.getTime() >= HANDOFF_TTL_MS
   )
     return;
-  const [workspace] = await db
-    .select({ name: tenants.name, tid: tenants.tid })
-    .from(tenants)
-    .where(
-      and(
-        eq(tenants.id, state.tenantId),
-        isNull(tenants.tid),
-        eq(tenants.isDemo, false),
-        notExists(hasConnection()),
+  const { tenantId } = state;
+  const [workspace] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ name: tenants.name, tid: tenants.tid })
+      .from(tenants)
+      .where(
+        and(
+          eq(tenants.id, tenantId),
+          isNull(tenants.tid),
+          eq(tenants.isDemo, false),
+          notExists(hasConnection()),
+        ),
       ),
-    );
+  );
   if (workspace) return { state, workspace };
 };
 
@@ -288,11 +302,13 @@ const liveApprovalLinks = (tenantId: string) =>
   );
 
 export const findApprovalLinkToken = async (tenantId: string) => {
-  const [row] = await db
-    .select({ state: consentStates.state })
-    .from(consentStates)
-    .where(liveApprovalLinks(tenantId))
-    .limit(1);
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ state: consentStates.state })
+      .from(consentStates)
+      .where(liveApprovalLinks(tenantId))
+      .limit(1),
+  );
   return row?.state;
 };
 

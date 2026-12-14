@@ -26,7 +26,7 @@ export const SOURCE_LABEL: Record<EntitlementSource, string> = {
 };
 
 /** Paid features listed on the plan cards before they can be used. */
-export const COMING_SOON: readonly Feature[] = ["portfolioAlerts", "mspTeam"];
+export const COMING_SOON: readonly Feature[] = ["mspTeam"];
 
 export const isComingSoon = (feature: Feature) => COMING_SOON.includes(feature);
 

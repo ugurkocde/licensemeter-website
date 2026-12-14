@@ -37,6 +37,9 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       { userAgent: "*", allow: "/", disallow },
       ...AI_CRAWLERS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
     ],
-    sitemap: `${publicSiteUrl()}/sitemap.xml`,
+    sitemap: [
+      `${publicSiteUrl()}/sitemap.xml`,
+      "https://docs.licensemeter.com/sitemap-index.xml",
+    ],
   };
 }

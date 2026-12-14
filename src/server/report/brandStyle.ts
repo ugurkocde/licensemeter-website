@@ -10,9 +10,11 @@ export type ReportBranding = {
   color: string | null;
   /** PNG or JPEG data URL. */
   logo: string | null;
+  footer?: string | null;
 };
 
 export const BRAND_NAME_MAX = 60;
+export const BRAND_FOOTER_MAX = 280;
 export const BRAND_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 export const LOGO_MEDIA_TYPES = ["image/png", "image/jpeg"] as const;
 export type LogoMediaType = (typeof LOGO_MEDIA_TYPES)[number];

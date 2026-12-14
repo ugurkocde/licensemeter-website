@@ -136,9 +136,11 @@ export const POST = async (request: Request) => {
     );
   }
 
-  const tenant = await db.query.tenants.findFirst({
-    where: eq(tenants.id, verified.tenantId),
-  });
+  const tenant = await withTenant(db, verified.tenantId, (session) =>
+    session.query.tenants.findFirst({
+      where: eq(tenants.id, verified.tenantId),
+    }),
+  );
   if (!tenant) return unauthorized(true);
 
   const now = new Date();

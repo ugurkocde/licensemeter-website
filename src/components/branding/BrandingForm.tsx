@@ -13,12 +13,10 @@ import { Button } from "~/components/ui";
 import {
   BRAND_COLOR_PATTERN,
   BRAND_NAME_MAX,
+  BRAND_FOOTER_MAX,
   DEFAULT_ACCENT,
   LOGO_MAX_BYTES,
   LOGO_MEDIA_TYPES,
-  TEXT_ON_DARK,
-  brandBand,
-  contrastRatio,
   type ReportBranding,
 } from "~/server/report/brandStyle";
 
@@ -50,6 +48,8 @@ export const BrandingForm = ({
 }) => {
   const [name, setName] = useState(initial.name ?? "");
   const [color, setColor] = useState(initial.color ?? DEFAULT_ACCENT);
+  const [footer, setFooter] = useState(initial.footer ?? "");
+  const footerId = useId();
   const [logo, setLogo] = useState(initial.logo);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [result, setResult] = useState<BrandingActionResult | null>(null);
@@ -62,8 +62,9 @@ export const BrandingForm = ({
   const ids = { name: useId(), hex: useId(), logo: useId(), logoHelp: useId() };
 
   const colorValid = BRAND_COLOR_PATTERN.test(color);
-  const band = brandBand(colorValid ? color : null);
-  const hasStored = Boolean(initial.name ?? initial.logo ?? initial.color);
+  const hasStored = Boolean(
+    initial.name ?? initial.logo ?? initial.color ?? initial.footer,
+  );
 
   const run = (action: () => Promise<BrandingActionResult>) => {
     setResult(null);
@@ -100,7 +101,7 @@ export const BrandingForm = ({
       className="grid gap-6 lg:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => saveBrandingAction({ name, color, logo }));
+        run(() => saveBrandingAction({ name, color, logo, footer }));
       }}
     >
       <div className="flex flex-col gap-5">
@@ -145,13 +146,11 @@ export const BrandingForm = ({
               className={`${INPUT} font-mono`}
             />
           </div>
-          <p
-            className={`mt-1.5 text-xs ${colorValid ? "text-ink-faint" : "text-danger-text"}`}
-          >
-            {colorValid
-              ? `Text on the band: ${band.text === TEXT_ON_DARK ? "white" : "dark"}, contrast ${contrastRatio(band.text, band.background).toFixed(1)} to 1.`
-              : "Use a colour in the form #RRGGBB."}
-          </p>
+          {!colorValid && (
+            <p className="text-danger-text mt-1.5 text-xs">
+              Use a colour in the form #RRGGBB.
+            </p>
+          )}
         </div>
 
         <div>
@@ -190,11 +189,28 @@ export const BrandingForm = ({
             {logoError}
           </p>
         </div>
+        <div>
+          <label htmlFor={footerId} className="text-sm font-medium">
+            Savings report footer
+          </label>
+          <textarea
+            id={footerId}
+            value={footer}
+            onChange={(e) => setFooter(e.target.value)}
+            maxLength={BRAND_FOOTER_MAX}
+            rows={3}
+            className={`${INPUT} mt-1.5`}
+            placeholder="Contact details or a note for your clients"
+          />
+          <p className="text-ink-faint mt-1 text-xs">
+            {footer.length} / {BRAND_FOOTER_MAX} characters
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4">
         <ReportHeaderPreview
-          branding={{ name, color: colorValid ? color : null, logo }}
+          branding={{ name, color: colorValid ? color : null, logo, footer }}
           workspaceName={workspaceName}
         />
         <div className="flex flex-wrap items-center gap-3">
@@ -216,6 +232,7 @@ export const BrandingForm = ({
                     setName("");
                     setColor(DEFAULT_ACCENT);
                     setLogo(null);
+                    setFooter("");
                     if (fileInput.current) fileInput.current.value = "";
                   }
                   return res;

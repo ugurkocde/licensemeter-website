@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import Link from "next/link";
 
+import { ChatAlertsSettings } from "~/components/workspace/ChatAlertsSettings";
+
 import { CurrencySelect } from "~/components/workspace/CurrencySelect";
 import { DangerZone } from "~/components/workspace/DangerZone";
 import { DomainJoinControl } from "~/components/workspace/DomainJoinControl";
@@ -15,7 +17,10 @@ import { JoinRequestActions } from "~/components/workspace/JoinRequestActions";
 import { LeakAlertsToggle } from "~/components/workspace/LeakAlertsToggle";
 import { MemberActions } from "~/components/workspace/MemberActions";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
-import { PlanBadge } from "~/components/workspace/FeatureLock";
+import {
+  FeatureLockPanel,
+  PlanBadge,
+} from "~/components/workspace/FeatureLock";
 import { RenewalAlertsToggle } from "~/components/workspace/RenewalAlertsToggle";
 import { RightSizeStatementForm } from "~/components/workspace/RightSizeStatementForm";
 import { RemoveEmailBlock } from "~/components/workspace/RemoveEmailBlock";
@@ -38,8 +43,10 @@ import { upgradePath } from "~/lib/upgrade";
 import { loadTrial } from "~/server/trialStore";
 import { hasRole, inviteExpiry, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   auditLog,
+  chatIntegrations,
   emailBlocks,
   emailDeliveries,
   memberships,
@@ -109,6 +116,7 @@ export default async function SettingsPage() {
   // Renewal reminders belong to the renewal savings plan.
   const renewalReminders = hasFeature(ctx.entitlement, "renewalPlans");
   const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
+  const canChat = hasFeature(ctx.entitlement, "chatAlerts");
 
   const [
     members,
@@ -122,21 +130,28 @@ export default async function SettingsPage() {
     findingsRecipients,
     excludedAccounts,
     financeRecipients,
+    chatDestinations,
   ] = await Promise.all([
-    db.query.memberships.findMany({
-      where: eq(memberships.tenantId, ctx.tenant.id),
-    }),
-    db.query.syncRuns.findMany({
-      where: eq(syncRuns.tenantId, ctx.tenant.id),
-      orderBy: desc(syncRuns.startedAt),
-      limit: 8,
-    }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.memberships.findMany({
+        where: eq(memberships.tenantId, ctx.tenant.id),
+      }),
+    ),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.syncRuns.findMany({
+        where: eq(syncRuns.tenantId, ctx.tenant.id),
+        orderBy: desc(syncRuns.startedAt),
+        limit: 8,
+      }),
+    ),
     isAdmin
-      ? db.query.auditLog.findMany({
-          where: eq(auditLog.tenantId, ctx.tenant.id),
-          orderBy: desc(auditLog.createdAt),
-          limit: 30,
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.auditLog.findMany({
+            where: eq(auditLog.tenantId, ctx.tenant.id),
+            orderBy: desc(auditLog.createdAt),
+            limit: 30,
+          }),
+        )
       : Promise.resolve([]),
     // Access requests and the "Who can join" setting are for owners and
     // admins only. Domain join runs for the one workspace colleagues are
@@ -149,17 +164,21 @@ export default async function SettingsPage() {
     isAdmin ? holdsJoinableDomain(db, ctx.tenant) : Promise.resolve(false),
     // Email delivery names recipients, so it is for owners and admins only.
     canEdit
-      ? db.query.emailDeliveries.findMany({
-          where: eq(emailDeliveries.tenantId, ctx.tenant.id),
-          orderBy: desc(emailDeliveries.createdAt),
-          limit: 8,
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.emailDeliveries.findMany({
+            where: eq(emailDeliveries.tenantId, ctx.tenant.id),
+            orderBy: desc(emailDeliveries.createdAt),
+            limit: 8,
+          }),
+        )
       : Promise.resolve([]),
     canEdit
-      ? db.query.emailBlocks.findMany({
-          where: eq(emailBlocks.tenantId, ctx.tenant.id),
-          orderBy: asc(emailBlocks.email),
-        })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.emailBlocks.findMany({
+            where: eq(emailBlocks.tenantId, ctx.tenant.id),
+            orderBy: asc(emailBlocks.email),
+          }),
+        )
       : Promise.resolve([]),
     // The shared notification address names a mailbox, so it stays with the
     // owners and admins of a real workspace.
@@ -171,27 +190,47 @@ export default async function SettingsPage() {
       : Promise.resolve([] as string[]),
     // How many synced accounts the saved exclusions match, counted in SQL.
     ctx.tenant.findingExclusions.length > 0
-      ? db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(tenantUsers)
-          .where(
-            and(
-              eq(tenantUsers.tenantId, ctx.tenant.id),
-              or(
-                ...exclusionLikePatterns(ctx.tenant.findingExclusions).flatMap(
-                  (p) => [
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({ n: sql<number>`count(*)::int` })
+            .from(tenantUsers)
+            .where(
+              and(
+                eq(tenantUsers.tenantId, ctx.tenant.id),
+                or(
+                  ...exclusionLikePatterns(
+                    ctx.tenant.findingExclusions,
+                  ).flatMap((p) => [
                     ilike(tenantUsers.upn, p),
                     ilike(tenantUsers.displayName, p),
-                  ],
+                  ]),
                 ),
               ),
-            ),
-          )
-          .then((rows) => rows[0]?.n ?? 0)
+            )
+            .then((rows) => rows[0]?.n ?? 0),
+        )
       : Promise.resolve(null),
     // Finance recipients are addresses outside the workspace: owners and
     // admins of a real workspace only.
     canEdit ? listRecipients(ctx.tenant.id, "finance") : Promise.resolve([]),
+    canChat && !ctx.tenant.isDemo
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session.query.chatIntegrations.findMany({
+            where: eq(chatIntegrations.tenantId, ctx.tenant.id),
+            columns: {
+              provider: true,
+              urlHint: true,
+              enabled: true,
+              wasteAlerts: true,
+              reclaimApprovals: true,
+              wasteMinMonthlyCents: true,
+              lastDeliveryAt: true,
+              lastDeliveryOk: true,
+              lastDeliveryError: true,
+            },
+          }),
+        )
+      : Promise.resolve([]),
   ]);
   // The monthly executive report to finance belongs to the executive report.
   const execReport = hasFeature(ctx.entitlement, "execReport");
@@ -462,6 +501,24 @@ export default async function SettingsPage() {
             )}
           </dl>
         </Card>
+
+        <div id="chat-alerts" className="scroll-mt-6">
+          {canChat ? (
+            <Card title="Teams & Slack alerts">
+              <ChatAlertsSettings
+                key={ctx.tenant.id}
+                destinations={chatDestinations}
+                canEdit={canEdit && !ctx.user.isDemo}
+                currency={ctx.tenant.currency}
+              />
+            </Card>
+          ) : (
+            <FeatureLockPanel
+              feature="chatAlerts"
+              overQuantity={ctx.entitlement.state === "overQuantity"}
+            />
+          )}
+        </div>
 
         {canEdit && (
           <Card title="Shared notification address">

@@ -33,6 +33,7 @@ export const GET = async (req: NextRequest) => {
     return NextResponse.json({ skipped: "marketplace not configured" });
   }
 
+  // System scope: reconcile provider subscriptions across workspace and MSP accounts.
   const rows = await db
     .select()
     .from(entitlements)

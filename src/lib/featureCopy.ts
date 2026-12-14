@@ -41,12 +41,17 @@ export const FEATURE_COPY: Record<Feature, FeatureCopy> = {
   rightSizing: {
     label: "Priced license right-sizing",
     description:
-      "See which users can move to a smaller Microsoft 365 license, why they qualify, and the monthly saving per seat.",
+      "See which users could move to a smaller Microsoft 365 suite or keep using Copilot Chat without a paid add-on, with evidence and estimated monthly savings.",
   },
   mcp: {
     label: "MCP server",
     description:
       "A read-only MCP server that lets an AI assistant query your waste, findings and trends.",
+  },
+  chatAlerts: {
+    label: "Teams & Slack alerts",
+    description:
+      "Send new waste findings and reclaim approval requests to your Microsoft Teams or Slack channel.",
   },
   metering: {
     label: "Windows Software Metering",

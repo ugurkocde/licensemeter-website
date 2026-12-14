@@ -1,13 +1,7 @@
--- Grant the least-privilege application role DML on the public schema and give
--- it a permissive RLS policy on every table.
---
--- Context: `licensemeter_app` is the only role the app connects as (its
--- credentials are the DATABASE_URL). It is NOT a table owner, so it is subject
--- to RLS (enabled in db-enable-rls-deny-all.sql) and needs an explicit policy to
--- read or write. The `app_all` policy is permissive (USING true) because tenant
--- isolation is enforced in application code, not in the database -- the policy's
--- job is only to keep the Data API roles (anon/authenticated) deny-all while
--- letting the trusted app role through.
+-- Grant the application login role DML on the public schema. With no tenant
+-- setting it can perform system work. With a tenant setting, tenant-owned
+-- rows and workspace rows are isolated even before enabling the role switch.
+-- System tables remain available to the login role.
 --
 -- Prerequisite (manual, out of repo -- carries a secret, so not committed):
 --   CREATE ROLE licensemeter_app LOGIN PASSWORD '<generated>';
@@ -36,14 +30,28 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 DO $$
 DECLARE
   t text;
+  tenant_column text;
+  predicate text;
 BEGIN
   FOR t IN
     SELECT tablename FROM pg_tables WHERE schemaname = 'public'
   LOOP
+    tenant_column := CASE
+      WHEN t = 'tenants' THEN 'id'
+      WHEN EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = t AND column_name = 'tenant_id'
+      ) THEN 'tenant_id'
+    END;
+    predicate := CASE WHEN tenant_column IS NULL THEN 'true' ELSE format(
+      $policy$nullif(current_setting('app.tenant_id', true), '') IS NULL OR
+      %I = nullif(current_setting('app.tenant_id', true), '')::uuid$policy$,
+      tenant_column
+    ) END;
     EXECUTE format('DROP POLICY IF EXISTS app_all ON public.%I', t);
     EXECUTE format(
-      'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (true) WITH CHECK (true)',
-      t
+      'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (%s) WITH CHECK (%s)',
+      t, predicate, predicate
     );
   END LOOP;
 END $$;

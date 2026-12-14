@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { Card, Pill } from "~/components/ui";
 import { ReclaimRequestForm } from "~/components/workspace/ReclaimRequests";
+import { ReclaimGroupAssignment } from "~/components/workspace/ReclaimGroupAssignment";
 import { fmtMoney } from "~/lib/format";
 import { GUID } from "~/lib/metering";
 import { APPROVAL_MODES } from "~/lib/reclaim";
@@ -37,11 +38,12 @@ const LicenseLine = ({ license }: { license: LicenseCheck }) => (
       {license.name}
     </span>
     {license.state === "group" && (
-      <span className="text-ink-soft text-xs">
-        assigned through group{" "}
-        <span className="font-mono">{license.groups.join(", ")}</span>, not
-        reclaimable here
-      </span>
+      <div className="basis-full py-1">
+        <ReclaimGroupAssignment
+          groupKinds={license.groupKinds}
+          directAndGroup={license.directAndGroup}
+        />
+      </div>
     )}
     {license.state === "gone" && (
       <span className="text-ink-soft text-xs">no longer assigned</span>

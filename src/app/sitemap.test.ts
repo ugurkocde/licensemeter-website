@@ -27,7 +27,10 @@ it("uses www for all locations and the corresponding hreflang URLs", async () =>
   }
 
   const { default: robots } = await import("./robots");
-  expect((await robots()).sitemap).toBe(`${hosted}/sitemap.xml`);
+  expect((await robots()).sitemap).toEqual([
+    `${hosted}/sitemap.xml`,
+    "https://docs.licensemeter.com/sitemap-index.xml",
+  ]);
 });
 
 it("uses editorial dates and omits lastmod on undated pages", async () => {
@@ -41,9 +44,9 @@ it("uses editorial dates and omits lastmod on undated pages", async () => {
     ["/blog/software-metering", "2026-10-27"],
     ["/compare/cipp", "2026-11-06"],
     ["/de/compare/cipp", "2026-11-06"],
-    ["/compare/coreview-alternatives", "2026-11-06"],
-    ["/de/compare/coreview-alternatives", "2026-11-06"],
-    ["/dpa", "2026-12-05"],
+    ["/compare/coreview-alternatives", "2026-12-10"],
+    ["/de/compare/coreview-alternatives", "2026-12-10"],
+    ["/dpa", "2026-12-11"],
     ["/de/sla", "2026-11-13"],
   ] as const;
   for (const [path, lastModified] of datedPages) {

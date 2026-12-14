@@ -98,6 +98,7 @@ export default defineConfig({
 						{ label: 'Connect with your own app', slug: 'connectors/microsoft-byo' },
 						{ label: 'Adobe', slug: 'connectors/adobe' },
 						{ label: 'Zoom', slug: 'connectors/zoom' },
+						{ label: 'Slack', slug: 'connectors/slack' },
 						{ label: 'Atlassian', slug: 'connectors/atlassian' },
 						{ label: 'Salesforce', slug: 'connectors/salesforce' },
 						{ label: 'OpenAI', slug: 'connectors/openai' },

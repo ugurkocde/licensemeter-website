@@ -17,6 +17,7 @@ import { fmtDate } from "~/lib/format";
 import { syncStatusRun } from "~/lib/syncStatusRun";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { adobeConnections, adobeUsers, syncRuns } from "~/server/db/schema";
 
 export const metadata = { title: "Adobe connector" };
@@ -27,23 +28,28 @@ export default async function AdobeConnectorPage() {
   const ctx = await requireAccess("viewer");
   const isAdmin = hasRole(ctx, "admin");
 
-  const [adobeConn, adobeCount, lastRun] = await Promise.all([
-    db.query.adobeConnections.findFirst({
-      where: eq(adobeConnections.tenantId, ctx.tenant.id),
-    }),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(adobeUsers)
-      .where(eq(adobeUsers.tenantId, ctx.tenant.id))
-      .then((r) => r[0]?.n ?? 0),
-    // Only the newest run's state, so a sync already going (nightly, or
-    // started elsewhere) is followed live when the page loads.
-    db.query.syncRuns.findFirst({
-      where: eq(syncRuns.tenantId, ctx.tenant.id),
-      orderBy: desc(syncRuns.startedAt),
-      columns: { id: true, status: true, startedAt: true },
-    }),
-  ]);
+  const [adobeConn, adobeCount, lastRun] = await withTenant(
+    db,
+    ctx.tenant.id,
+    (session) =>
+      Promise.all([
+        session.query.adobeConnections.findFirst({
+          where: eq(adobeConnections.tenantId, ctx.tenant.id),
+        }),
+        session
+          .select({ n: sql<number>`count(*)::int` })
+          .from(adobeUsers)
+          .where(eq(adobeUsers.tenantId, ctx.tenant.id))
+          .then((r) => r[0]?.n ?? 0),
+        // Only the newest run's state, so a sync already going (nightly, or
+        // started elsewhere) is followed live when the page loads.
+        session.query.syncRuns.findFirst({
+          where: eq(syncRuns.tenantId, ctx.tenant.id),
+          orderBy: desc(syncRuns.startedAt),
+          columns: { id: true, status: true, startedAt: true },
+        }),
+      ]),
+  );
 
   const microsoftDisconnected =
     !ctx.tenant.isDemo && ctx.tenant.consentedAt === null;

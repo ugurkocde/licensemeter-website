@@ -10,6 +10,7 @@ import {
   workspaceCookieOptions,
 } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   memberships,
   priceBook,
@@ -154,6 +155,7 @@ export const submitCsvImport = async (
   // never keyed on the signer's Microsoft tenant id: a CSV proves nothing
   // about that tenant, and tenants.tid is what colleagues are matched by.
   const matchActor = eq(memberships.oid, oid);
+  // System scope: find an eligible workspace across the actor's memberships.
   const existing = (
     await db
       .select({ tenant: tenants })
@@ -178,9 +180,11 @@ export const submitCsvImport = async (
     if (existing.isDemo) {
       return fail("The CSV import is not available for the demo workspace.");
     }
-    const membership = await db.query.memberships.findFirst({
-      where: and(eq(memberships.tenantId, existing.id), matchActor),
-    });
+    const membership = await withTenant(db, existing.id, (session) =>
+      session.query.memberships.findFirst({
+        where: and(eq(memberships.tenantId, existing.id), matchActor),
+      }),
+    );
     if (existing.consentedAt) {
       return fail(
         membership
@@ -204,8 +208,12 @@ export const submitCsvImport = async (
     // Replace the previous upload: in an imported workspace every stored user and
     // SKU row came from CSV, so clearing both tables (price book untouched,
     // edited prices survive) and repopulating is exact.
-    await db.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId));
-    await db.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId));
+    await withTenant(db, tenantId, (session) =>
+      session.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId)),
+    );
+    await withTenant(db, tenantId, (session) =>
+      session.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId)),
+    );
   } else {
     // Create the workspace and its owner membership together.
     const created = await db.transaction(async (tx) => {
@@ -293,113 +301,123 @@ export const submitCsvImport = async (
   // --- Persist (same upsert shapes as the Graph sync) ---------------------
   const skuRows = [...skusById.values()];
   if (skuRows.length > 0) {
-    await db
-      .insert(tenantSkus)
-      .values(
-        skuRows.map((s) => ({
-          tenantId,
-          skuId: s.skuId,
-          skuPartNumber: s.partNumber,
-          displayName: s.displayName,
-          // No purchased-seat data in the exports: purchased = assigned, so
-          // the shelfware rule stays silent instead of guessing.
-          prepaidEnabled: s.count,
-          prepaidSuspended: 0,
-          prepaidWarning: 0,
-          consumedUnits: s.count,
-          // Exports carry no subscription data: no trial seats, no dates.
-          trialUnits: 0,
-          nextLifecycleAt: null,
-          updatedAt: now,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [tenantSkus.tenantId, tenantSkus.skuId],
-        set: {
-          skuPartNumber: sql`excluded.sku_part_number`,
-          displayName: sql`excluded.display_name`,
-          prepaidEnabled: sql`excluded.prepaid_enabled`,
-          consumedUnits: sql`excluded.consumed_units`,
-          trialUnits: sql`excluded.trial_units`,
-          nextLifecycleAt: sql`excluded.next_lifecycle_at`,
-          updatedAt: sql`excluded.updated_at`,
-        },
-      });
+    await withTenant(db, tenantId, (session) =>
+      session
+        .insert(tenantSkus)
+        .values(
+          skuRows.map((s) => ({
+            tenantId,
+            skuId: s.skuId,
+            skuPartNumber: s.partNumber,
+            displayName: s.displayName,
+            // No purchased-seat data in the exports: purchased = assigned, so
+            // the shelfware rule stays silent instead of guessing.
+            prepaidEnabled: s.count,
+            prepaidSuspended: 0,
+            prepaidWarning: 0,
+            consumedUnits: s.count,
+            // Exports carry no subscription data: no trial seats, no dates.
+            trialUnits: 0,
+            nextLifecycleAt: null,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [tenantSkus.tenantId, tenantSkus.skuId],
+          set: {
+            skuPartNumber: sql`excluded.sku_part_number`,
+            displayName: sql`excluded.display_name`,
+            prepaidEnabled: sql`excluded.prepaid_enabled`,
+            consumedUnits: sql`excluded.consumed_units`,
+            trialUnits: sql`excluded.trial_units`,
+            nextLifecycleAt: sql`excluded.next_lifecycle_at`,
+            updatedAt: sql`excluded.updated_at`,
+          },
+        }),
+    );
   }
 
   for (const batch of chunk(userRows, 250)) {
-    await db
-      .insert(tenantUsers)
-      .values(
-        batch.map((u) => ({
-          tenantId,
-          graphId: u.graphId,
-          upn: u.upn,
-          displayName: u.displayName,
-          accountEnabled: u.accountEnabled,
-          userType: null,
-          createdDateTime: null,
-          lastInteractiveSignIn: null,
-          lastNonInteractiveSignIn: null,
-          lastActivity: u.lastActivity,
-          workloadActivity: u.workloadActivity,
-          licenses: u.licenses,
-          syncedAt: now,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [tenantUsers.tenantId, tenantUsers.graphId],
-        set: {
-          upn: sql`excluded.upn`,
-          displayName: sql`excluded.display_name`,
-          accountEnabled: sql`excluded.account_enabled`,
-          lastActivity: sql`excluded.last_activity`,
-          workloadActivity: sql`excluded.workload_activity`,
-          licenses: sql`excluded.licenses`,
-          syncedAt: sql`excluded.synced_at`,
-        },
-      });
+    await withTenant(db, tenantId, (session) =>
+      session
+        .insert(tenantUsers)
+        .values(
+          batch.map((u) => ({
+            tenantId,
+            graphId: u.graphId,
+            upn: u.upn,
+            displayName: u.displayName,
+            accountEnabled: u.accountEnabled,
+            userType: null,
+            createdDateTime: null,
+            lastInteractiveSignIn: null,
+            lastNonInteractiveSignIn: null,
+            lastActivity: u.lastActivity,
+            workloadActivity: u.workloadActivity,
+            licenses: u.licenses,
+            syncedAt: now,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [tenantUsers.tenantId, tenantUsers.graphId],
+          set: {
+            upn: sql`excluded.upn`,
+            displayName: sql`excluded.display_name`,
+            accountEnabled: sql`excluded.account_enabled`,
+            lastActivity: sql`excluded.last_activity`,
+            workloadActivity: sql`excluded.workload_activity`,
+            licenses: sql`excluded.licenses`,
+            syncedAt: sql`excluded.synced_at`,
+          },
+        }),
+    );
   }
 
   // Prefill missing price book rows from the static catalog (mirrors the
   // sync's prefill); synthetic csv: SKUs default to 0 until edited.
-  const existingPrices = await db.query.priceBook.findMany({
-    where: eq(priceBook.tenantId, tenantId),
-  });
+  const existingPrices = await withTenant(db, tenantId, (session) =>
+    session.query.priceBook.findMany({
+      where: eq(priceBook.tenantId, tenantId),
+    }),
+  );
   const known = new Set(existingPrices.map((p) => p.skuId));
   const missing = skuRows.filter((s) => !known.has(s.skuId));
   if (missing.length > 0) {
-    await db
-      .insert(priceBook)
-      .values(
-        missing.map((s) => ({
-          tenantId,
-          skuId: s.skuId,
-          monthlyPriceCents: skuDefaultPriceCents(
-            s.skuId,
-            existing?.currencyRatePpm,
-          ),
-          source: "default" as const,
-        })),
-      )
-      .onConflictDoNothing();
+    await withTenant(db, tenantId, (session) =>
+      session
+        .insert(priceBook)
+        .values(
+          missing.map((s) => ({
+            tenantId,
+            skuId: s.skuId,
+            monthlyPriceCents: skuDefaultPriceCents(
+              s.skuId,
+              existing?.currencyRatePpm,
+            ),
+            source: "default" as const,
+          })),
+        )
+        .onConflictDoNothing(),
+    );
   }
 
   // Refresh the signal columns on every upload (a usage file may be added or
   // dropped between uploads). runAnalysis reads them from the tenant row.
-  await db
-    .update(tenants)
-    .set({
-      name: orgName,
-      concealedNames: false,
-      hasP1: false,
-      activitySignal: hasUsage ? "full" : "none",
-      copilotSignal: "none",
-      usageReportUnavailable: false,
-      usageAggregate: null,
-      copilotAggregate: null,
-    })
-    .where(eq(tenants.id, tenantId));
+  await withTenant(db, tenantId, (session) =>
+    session
+      .update(tenants)
+      .set({
+        name: orgName,
+        concealedNames: false,
+        hasP1: false,
+        activitySignal: hasUsage ? "full" : "none",
+        copilotSignal: "none",
+        usageReportUnavailable: false,
+        usageAggregate: null,
+        copilotAggregate: null,
+      })
+      .where(eq(tenants.id, tenantId)),
+  );
 
   let analysisDeferred = false;
   try {

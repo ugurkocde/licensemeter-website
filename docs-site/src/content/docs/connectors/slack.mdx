@@ -1,0 +1,45 @@
+---
+title: "Slack"
+description: "Find paid Slack seats held by departed or inactive members using a Slack user OAuth token."
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+LicenseMeter matches paid Slack members to Microsoft Entra ID by email. When Slack provides access logs, LicenseMeter also checks the latest sign-in recorded for each member.
+
+Open **Connectors > Slack** in your workspace.
+
+## Setup
+
+<Steps>
+
+1. ### Create an internal Slack app
+
+   As a workspace owner or admin, create a Slack app for the workspace you want to connect.
+
+2. ### Add user scopes and install
+
+   Under **OAuth & Permissions**, add `admin`, `users:read` and `users:read.email` under **User Token Scopes**. Install the app to your workspace and approve the permissions.
+
+   [Slack member list and email scopes](https://docs.slack.dev/reference/methods/users.list) · [Slack billing permissions](https://docs.slack.dev/reference/methods/team.billableInfo)
+
+3. ### Connect
+
+   Copy the **User OAuth Token** beginning with `xoxp-` and paste it into the Slack connector. LicenseMeter validates the token before storing it encrypted and uses it to read the member list, billing status and available sign-in activity.
+
+</Steps>
+
+## Data used
+
+- Workspace members with active billing, including their email and name. The connector excludes deleted users, bots, app users and accounts without an email address.
+- Latest sign-in per member from up to 100 pages of [Slack access logs](https://docs.slack.dev/reference/methods/team.accessLogs). Slack makes access logs available on paid plans.
+
+## Findings and limitations
+
+- Paid seats held by accounts that are disabled in Entra ID.
+- Paid seats with no matching Entra ID account.
+- Paid seats past your inactivity threshold when Slack reports a last sign-in.
+
+Seat checks still run when Slack reports that access logs require a paid plan. Messages, channels and files are outside the connector's scope.
+
+After setup, check the refresh timestamp and [enter your contract price](/licenses-and-prices/) for the Slack product. To reclaim a seat after reviewing a finding, deactivate the member in Slack workspace administration.

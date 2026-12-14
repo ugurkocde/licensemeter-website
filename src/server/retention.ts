@@ -16,10 +16,12 @@ import { env } from "~/env";
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
 import { RULE_META } from "~/lib/rules";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findings,
   rateLimits,
   reclaimActions,
+  reclaimPolicyRuns,
   seenSignins,
 } from "~/server/db/schema";
 import { cancelPendingWithoutReclaim } from "~/server/reclaim/planEnded";
@@ -87,6 +89,7 @@ const personKeysArray = sql.raw(
 );
 
 /** Deletes sign-in tracking rows of identities not seen within the period. */
+// System scope: purge stale global sign-in statistics.
 export const purgeSeenSignins = async (now = new Date()): Promise<number> => {
   const cutoff = new Date(
     now.getTime() - retentionMs(RETENTION_DAYS.seenSignins),
@@ -99,6 +102,7 @@ export const purgeSeenSignins = async (now = new Date()): Promise<number> => {
 };
 
 /** Deletes rate-limit rows whose window has ended. */
+// System scope: purge expired global rate-limit buckets.
 export const purgeRateLimits = async (now = new Date()): Promise<number> => {
   const rows = await db
     .delete(rateLimits)
@@ -116,6 +120,7 @@ export const purgeRateLimits = async (now = new Date()): Promise<number> => {
  * row with its plain key and title restored. Aggregate findings carry no
  * person data and are left alone. Idempotent through the `pseudonymised` flag.
  */
+// System scope: bulk retention across resolved findings in all workspaces.
 export const pseudonymiseResolvedFindings = async (
   now = new Date(),
 ): Promise<number> => {
@@ -159,6 +164,7 @@ export const pseudonymiseResolvedFindings = async (
  * after an earlier pseudonymisation included: a note may name anyone, and a
  * ticket URL can carry an address in its path or query.
  */
+// System scope: bulk retention across resolved findings in all workspaces.
 export const clearResolvedFindingNotes = async (
   now = new Date(),
 ): Promise<number> => {
@@ -192,6 +198,7 @@ export const RECLAIM_HASH_PREFIX = "hash:";
 export const hashSettledReclaimUsers = async (
   now = new Date(),
 ): Promise<number> => {
+  // System scope: identify expired reclaim records before applying tenant-scoped updates.
   const rows = await db
     .select({
       id: reclaimActions.id,
@@ -211,17 +218,19 @@ export const hashSettledReclaimUsers = async (
       ),
     );
   for (const row of rows)
-    await db
-      .update(reclaimActions)
-      .set({
-        graphUserId: `${RECLAIM_HASH_PREFIX}${savingsSubjectKey(row.tenantId, "reclaim", row.graphUserId)}`,
-      })
-      .where(
-        and(
-          eq(reclaimActions.id, row.id),
-          eq(reclaimActions.graphUserId, row.graphUserId),
+    await withTenant(db, row.tenantId, (session) =>
+      session
+        .update(reclaimActions)
+        .set({
+          graphUserId: `${RECLAIM_HASH_PREFIX}${savingsSubjectKey(row.tenantId, "reclaim", row.graphUserId)}`,
+        })
+        .where(
+          and(
+            eq(reclaimActions.id, row.id),
+            eq(reclaimActions.graphUserId, row.graphUserId),
+          ),
         ),
-      );
+    );
   return rows.length;
 };
 
@@ -230,11 +239,30 @@ export const hashSettledReclaimUsers = async (
  * within their time to live, so old approvals never run against today's
  * licenses.
  */
+// System scope: expire over-age requests in one sweep across workspaces.
 export const settleReclaimRequests = (now = new Date()): Promise<number> =>
   cancelOpenRequests(
     null,
     new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
   );
+
+/** Keep the run totals and drop user-level previews after the request window. */
+export async function clearReclaimPolicyPreviews(now = new Date()) {
+  const rows = await db
+    .update(reclaimPolicyRuns)
+    .set({ preview: [] })
+    .where(
+      and(
+        lt(
+          reclaimPolicyRuns.finishedAt,
+          new Date(now.getTime() - REQUEST_TTL_DAYS * 86_400_000),
+        ),
+        sql`${reclaimPolicyRuns.preview} <> '[]'::jsonb`,
+      ),
+    )
+    .returning({ id: reclaimPolicyRuns.id });
+  return rows.length;
+}
 
 export type RetentionResult = {
   seenSignins: number;
@@ -245,6 +273,7 @@ export type RetentionResult = {
   /** Pending requests of workspaces whose plan no longer includes reclaim. */
   reclaimRequestsPlanEnded: number;
   reclaimUsersHashed: number;
+  reclaimPolicyPreviewsCleared: number;
 };
 
 export const runRetention = async (
@@ -257,4 +286,5 @@ export const runRetention = async (
   reclaimRequestsExpired: await settleReclaimRequests(now),
   reclaimRequestsPlanEnded: await cancelPendingWithoutReclaim(now),
   reclaimUsersHashed: await hashSettledReclaimUsers(now),
+  reclaimPolicyPreviewsCleared: await clearReclaimPolicyPreviews(now),
 });

@@ -19,6 +19,7 @@ export const checkAccessRequest = async (requestId: string) => {
       ok: false as const,
       error: "Sign in with the account that requested access and try again.",
     };
+  // System scope: requesters can check a request before gaining workspace access.
   const request = await ownAccessRequest(db, session.user.oid, requestId);
   if (!request)
     return {
@@ -61,6 +62,7 @@ export const acknowledgeDeclinedRequest = async (requestId: string) => {
       ok: false as const,
       error: "Sign in again to acknowledge this request.",
     };
+  // System scope: requesters can check a request before gaining workspace access.
   const request = await ownAccessRequest(db, session.user.oid, requestId);
   if (request?.status !== "declined")
     return {

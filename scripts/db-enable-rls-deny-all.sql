@@ -6,8 +6,8 @@
 -- key in the browser). Turning RLS on with no policy for the API roles makes the
 -- REST surface deny-all. `licensemeter_app` is itself subject to RLS and is
 -- granted access only through the explicit `app_all` policy created in
--- db-app-role-grants-and-policies.sql; tenant isolation is then enforced in the
--- application layer (every query filters by tenant_id), not by RLS.
+-- db-app-role-grants-and-policies.sql. The app policies enforce tenant scope
+-- when set, and db-tenant-rls.sql installs policies for the dedicated tenant role.
 --
 -- Invariant, not a list: this loops over ALL public tables so a table added
 -- later cannot silently ship without RLS. Idempotent -- ENABLE ROW LEVEL

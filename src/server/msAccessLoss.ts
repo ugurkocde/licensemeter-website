@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { APP_AUTH_ERROR_PATTERN, classifyMsAuthError } from "~/lib/msAuthError";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { syncRuns } from "~/server/db/schema";
 
 /**
@@ -27,25 +28,27 @@ export type AccessLoss = {
  * lastVerifiedAt, which a fresh consent moves before any data is pulled.
  */
 export const loadAccessLoss = async (tenantId: string): Promise<AccessLoss> => {
-  const [synced, authFailure] = await Promise.all([
-    db.query.syncRuns.findFirst({
-      where: and(
-        eq(syncRuns.tenantId, tenantId),
-        inArray(syncRuns.status, ["success", "partial"]),
-      ),
-      orderBy: desc(syncRuns.startedAt),
-      columns: { finishedAt: true },
-    }),
-    db.query.syncRuns.findFirst({
-      where: and(
-        eq(syncRuns.tenantId, tenantId),
-        eq(syncRuns.status, "failed"),
-        sql`${syncRuns.error} ~* ${APP_AUTH_ERROR_PATTERN}`,
-      ),
-      orderBy: desc(syncRuns.startedAt),
-      columns: { error: true },
-    }),
-  ]);
+  const [synced, authFailure] = await withTenant(db, tenantId, (session) =>
+    Promise.all([
+      session.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenantId),
+          inArray(syncRuns.status, ["success", "partial"]),
+        ),
+        orderBy: desc(syncRuns.startedAt),
+        columns: { finishedAt: true },
+      }),
+      session.query.syncRuns.findFirst({
+        where: and(
+          eq(syncRuns.tenantId, tenantId),
+          eq(syncRuns.status, "failed"),
+          sql`${syncRuns.error} ~* ${APP_AUTH_ERROR_PATTERN}`,
+        ),
+        orderBy: desc(syncRuns.startedAt),
+        columns: { error: true },
+      }),
+    ]),
+  );
   const authError = classifyMsAuthError(authFailure?.error);
   return {
     lastSyncedAt: synced?.finishedAt ?? null,

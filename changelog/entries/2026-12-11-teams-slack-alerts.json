@@ -1,0 +1,7 @@
+{
+  "title": "Waste and reclaim alerts in Teams and Slack",
+  "summary": "Pro workspaces can send new waste findings and reclaim approval requests to Microsoft Teams or Slack. Connect a channel webhook in Settings, choose which alerts it receives, and open the relevant findings or approval request directly from the message.",
+  "type": "new",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:teams-slack-alerts"
+}

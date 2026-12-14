@@ -284,6 +284,7 @@ export const runRenewalAlertJob = async (
   const budgetMs = opts.budgetMs ?? JOB_BUDGET_MS;
   const start = clock();
   const now = opts.now ?? new Date();
+  // System scope: list renewal-enabled workspaces for the scheduled job.
   const candidates = await db.query.tenants.findMany({
     where: and(eq(tenants.isDemo, false), eq(tenants.renewalAlerts, true)),
   });

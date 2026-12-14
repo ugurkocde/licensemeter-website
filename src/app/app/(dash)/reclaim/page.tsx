@@ -24,6 +24,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { memberships } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import {
@@ -209,16 +210,18 @@ export default async function ReclaimPage({
   );
   // Two-person approval needs a second admin or owner who has signed in.
   const approvers = (
-    await db
-      .select({ id: memberships.id })
-      .from(memberships)
-      .where(
-        and(
-          eq(memberships.tenantId, ctx.tenant.id),
-          inArray(memberships.role, ["owner", "admin"]),
-          isNotNull(memberships.oid),
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.tenantId, ctx.tenant.id),
+            inArray(memberships.role, ["owner", "admin"]),
+            isNotNull(memberships.oid),
+          ),
         ),
-      )
+    )
   ).length;
   const isOwner = hasRole(ctx, "owner");
   const isAdmin = hasRole(ctx, "admin");
@@ -300,6 +303,12 @@ export default async function ReclaimPage({
           and uses its own Microsoft app, so connecting it is a separate
           decision from connecting Microsoft 365.
         </p>
+        <Link
+          href="/app/reclaim/policies"
+          className="text-brand-deep w-fit text-sm font-medium underline"
+        >
+          Reclaim policies
+        </Link>
         {isComingSoon("reclaim") && (
           <p className="bg-gold-soft text-ink rounded-xl p-3 text-sm">
             Coming soon: you can connect write access now. Requesting, approving

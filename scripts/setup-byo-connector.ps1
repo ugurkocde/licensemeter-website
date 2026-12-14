@@ -8,7 +8,7 @@
   managed (one-click admin-consent) app. The app is single-tenant, read-only,
   and gets exactly the application permissions LicenseMeter requires:
     User.Read.All, AuditLog.Read.All, Reports.Read.All,
-    LicenseAssignment.Read.All, ReportSettings.Read.All
+    LicenseAssignment.Read.All, ReportSettings.Read.All, GroupMember.Read.All
   (the same set the in-product connector page lists and the test-connection
   enforces). App role IDs are resolved dynamically from the Microsoft Graph
   service principal, so no hardcoded GUIDs can go stale.
@@ -70,7 +70,8 @@ $connectorRoles = @(
   "AuditLog.Read.All",
   "Reports.Read.All",
   "LicenseAssignment.Read.All",
-  "ReportSettings.Read.All"
+  "ReportSettings.Read.All",
+  "GroupMember.Read.All"
 )
 
 function Get-GraphAppRole {

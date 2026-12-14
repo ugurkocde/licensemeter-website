@@ -60,6 +60,1723 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "review-unused-saas-seats-microsoft-365",
+    title: "How to review unused seats across Microsoft 365 and other SaaS",
+    description:
+      "Review Microsoft 365, Slack, Zoom, Atlassian, Salesforce and Adobe seats using directory matches and available activity data.",
+    excerpt:
+      "Start with a live Microsoft 365 connection, then add Slack, Zoom, Atlassian, Salesforce or Adobe. Review Microsoft 365 assignments alongside connected seats flagged by directory matches or available activity dates.",
+    publishedOn: "2026-12-12",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review Microsoft 365 and connected SaaS seats",
+      body: "LicenseMeter reads seat data from the connected providers and matches it against Microsoft Entra ID. Connect Microsoft 365 first, add the other providers, then set your contract prices.",
+      primary: {
+        label: "See the Adobe connector",
+        href: "/connectors/adobe",
+      },
+      secondary: {
+        label: "Read the connector docs",
+        href: "https://docs.licensemeter.com/connectors/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Use LicenseMeter to review Microsoft 365 licenses and connected SaaS seats in the same workspace. For Microsoft 365, compare purchased seats with assignments and check licensed users for disabled accounts or stale activity. For the other providers, LicenseMeter checks for seats assigned to disabled or unmatched Entra accounts and flags inactivity where an activity date is available.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This guide is for an admin who runs Microsoft 365 plus tools such as Slack, Zoom, Atlassian, Salesforce and Adobe. It covers what each connector reads, what it cannot see, how to read the findings and what to check before you reclaim a seat. For the Microsoft-only version of this review, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ". For the Adobe side in detail, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The review at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Connect Microsoft 365 first.",
+            body: [
+              "The other provider connectors need a live Microsoft 365 connection, because directory matching uses the connected Microsoft directory.",
+            ],
+          },
+          {
+            title: "Connect each provider read-only.",
+            body: [
+              "Create the credential the connector docs describe, paste it into the connector and let LicenseMeter validate it.",
+            ],
+          },
+          {
+            title: "Set your contract prices.",
+            body: [
+              "Enter what you actually pay for each seat-based product so the findings carry your numbers.",
+            ],
+          },
+          {
+            title: "Read the findings per provider.",
+            body: [
+              "Disabled in Entra, no Entra match and inactive are three different questions with different evidence.",
+            ],
+          },
+          {
+            title: "Verify before you reclaim.",
+            body: [
+              "Confirm each seat with its owner, then remove the assignment or deactivate the account as appropriate.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "prerequisite",
+        text: "Connect Microsoft 365 first",
+      },
+      {
+        type: "p",
+        text: [
+          "A live Microsoft 365 connection is a prerequisite for the additional provider connectors. CSV-only assessments and instant scans do not unlock them. In Connectors > Microsoft 365, use managed consent or your own app registration if available. Check the first sync before connecting the other providers. See the ",
+          {
+            text: "Microsoft 365 connector setup",
+            href: "https://docs.licensemeter.com/connectors/microsoft/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use an Admin or Owner role in LicenseMeter and enter credentials only in the connector's secure fields. A provider may grant a credential broader authority than LicenseMeter uses. The application performs read operations, but the credential itself must still be protected.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-each-connector-reads",
+        text: "What each connector reads",
+      },
+      {
+        type: "p",
+        text: [
+          "The connectors below read seat data. Follow the setup guide for each provider when creating credentials.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Provider connectors at a glance",
+        head: ["Provider", "Access you create", "Activity and coverage"],
+        rows: [
+          [
+            [
+              {
+                text: "Slack",
+                href: "https://docs.licensemeter.com/connectors/slack/",
+              },
+            ],
+            [
+              "An internal Slack app with the admin, users:read and users:read.email user token scopes, installed by a workspace owner or admin. You paste the User OAuth Token.",
+            ],
+            [
+              "Latest sign-in comes from Slack access logs, which Slack makes available on paid plans. Messages, channels and files are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Zoom",
+                href: "https://docs.licensemeter.com/connectors/zoom/",
+              },
+            ],
+            [
+              "A Server-to-Server OAuth app with the user:read:list_users:admin scope, created by a Zoom account admin.",
+            ],
+            [
+              "The single-user scope user:read:user:admin does not authorize an organization-wide sync. Sign-in is used where Zoom reports it. Meetings, recordings and chat are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Atlassian",
+                href: "https://docs.licensemeter.com/connectors/atlassian/",
+              },
+            ],
+            [
+              "An organization API key created by an organization admin, plus the organization ID. For a scoped key, grant read:accounts:admin.",
+            ],
+            [
+              "Coverage is limited to managed accounts. The connector uses the latest activity Atlassian reports across their products. Issues and pages are outside the connector.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Salesforce",
+                href: "https://docs.licensemeter.com/connectors/salesforce/",
+              },
+            ],
+            [
+              "A Connected App with the Client Credentials Flow and the api OAuth scope, run as a dedicated integration user with API Enabled and View All Users.",
+            ],
+            [
+              "The connector lists active standard users. CRM records are outside its scope.",
+            ],
+          ],
+          [
+            [
+              {
+                text: "Adobe",
+                href: "https://docs.licensemeter.com/connectors/adobe/",
+              },
+            ],
+            [
+              "A User Management API project with OAuth Server-to-Server credentials, created by an Adobe System Administrator.",
+            ],
+            [
+              "The connector reads product-profile entitlements and has no Creative Cloud activity signal. Files and libraries are outside its scope.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter tests the credential before saving the connection and encrypts the stored secret.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "slack",
+        text: "Slack: paid members and latest sign-in",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Slack connector",
+            href: "https://docs.licensemeter.com/connectors/slack/",
+          },
+          " matches paid Slack members to Microsoft Entra ID by email. It reads workspace members with active billing and excludes deleted users, bots, app users and accounts without an email address. Latest sign-in comes from up to 100 pages of Slack access logs, which Slack makes available on paid plans.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Seat checks still run when Slack reports that access logs require a paid plan. Disabled-account and unmatched-seat checks still apply to the billable members the connector returns.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "zoom",
+        text: "Zoom: use the list-users scope",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Zoom connector",
+            href: "https://docs.licensemeter.com/connectors/zoom/",
+          },
+          " lists licensed users with email, name, status, plan type and last sign-in where Zoom reports it. It needs the user:read:list_users:admin scope. The similarly named user:read:user:admin reads one user at a time and will not authorize the sync, so a connection set up with it will not return your member list.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "atlassian",
+        text: "Atlassian: managed accounts and product activity",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Atlassian connector",
+            href: "https://docs.licensemeter.com/connectors/atlassian/",
+          },
+          " reads managed users and their Jira and Confluence access through the organization admin API. Atlassian requires organizations to verify the email domain and claim an account for it to be managed. Check access for external or unclaimed accounts separately.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The inactivity date is the latest reported activity across the user's products. To review a Jira seat for someone active only in Confluence, check the Jira activity separately.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "salesforce",
+        text: "Salesforce: api scope and a read-only user",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Salesforce connector",
+            href: "https://docs.licensemeter.com/connectors/salesforce/",
+          },
+          " reads active standard users, their license type and last login. Grant Manage user data via APIs (api). LicenseMeter tests the user query during setup, so a rejected query prevents the connection from being saved.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Set the Client Credentials Flow execution user to a dedicated integration user with API Enabled and View All Users. User sharing can limit which users the query returns. The api scope covers more than this query, so give the execution user only the permissions it needs. If your org has restricted creation of Connected Apps, check Salesforce's current client credentials setup options.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "adobe",
+        text: "Adobe: product-profile entitlements",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "Adobe connector",
+            href: "https://docs.licensemeter.com/connectors/adobe/",
+          },
+          " reads the user list and product profile entitlements. It cannot infer Creative Cloud inactivity, so Adobe appears only in the disabled-in-Entra and no-Entra-match findings. The ",
+          {
+            text: "Adobe and Microsoft audit guide",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          " covers the checks to run before you remove an assignment.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "set-prices",
+        text: "Set contract prices",
+      },
+      {
+        type: "p",
+        text: [
+          "After each connection, check the refresh timestamp and set your contract prices for the seat-based products in the ",
+          {
+            text: "price book",
+            href: "https://docs.licensemeter.com/licenses-and-prices/",
+          },
+          ". Enter the monthly equivalent per seat in the workspace currency. Check price coverage before relying on the totals, since missing prices can understate estimated waste.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "finding-categories",
+        text: "What the findings mean",
+      },
+      {
+        type: "p",
+        text: [
+          "The ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " list these three findings for connected apps. Use the evidence in each finding to decide what to verify.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Connected provider findings",
+        head: ["Finding", "What it signals", "What to investigate"],
+        rows: [
+          [
+            [{ strong: "Connected app seat, user disabled in Entra" }],
+            [
+              "Another provider still lists a seat for a matched disabled directory user.",
+            ],
+            ["Check your offboarding process and any retention requirements."],
+          ],
+          [
+            [{ strong: "Connected app seat without Entra account" }],
+            ["A provider member does not match the directory."],
+            [
+              "Validate email differences and legitimate external access, such as an external collaborator.",
+            ],
+          ],
+          [
+            [{ strong: "Connected app seat inactive" }],
+            [
+              "The provider supplied an activity date outside the selected window.",
+            ],
+            ["Verify the person's current need before changing the seat."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Adobe has its own two findings, Adobe seat with the user disabled in Entra and Adobe seat without an Entra account, because it has no activity date to compare. For Slack, Zoom, Atlassian and Salesforce, an inactivity finding requires a reported activity date older than the configured inactivity window. Review seats with missing dates separately.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "coverage",
+        text: "Coverage affects conclusions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Check the directory match." },
+            " A person with no Entra match may be an external collaborator or use a different email address. Investigate before treating them as departed.",
+          ],
+          [
+            { strong: "Check the sync coverage." },
+            " Check for missing accounts or activity dates before interpreting a zero finding count.",
+          ],
+          [
+            { strong: "Sign-in data depends on the provider." },
+            " It varies with provider capability and the permissions you granted, so check the page for each provider before you compare results across tools.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Use the finding details together with Settings > Detection capabilities, and see ",
+          {
+            text: "report privacy",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          " for how concealed names affect the analysis.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "verify-before-reclaiming",
+        text: "Verify before you reclaim",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the finding and note the evidence.",
+            body: [
+              "Record which signal raised it: a disabled Entra account, no match, or an activity date.",
+            ],
+          },
+          {
+            title: "Confirm with the seat owner or manager.",
+            body: [
+              "Ask whether the person still needs the seat. For an unmatched member, check aliases and external collaborators first.",
+            ],
+          },
+          {
+            title: "Remove the assignment in the provider.",
+            body: [
+              "For these connected SaaS tools, use the provider's admin console to remove access. In Slack, deactivate the member after approval. Check retention requirements and whether your contract lets you reduce billed seats now or at renewal.",
+            ],
+          },
+          {
+            title: "Check the next sync.",
+            body: [
+              "After the next sync, confirm the assignment is gone and the finding is resolved. See the ",
+              {
+                text: "remediation workflow",
+                href: "https://docs.licensemeter.com/findings/workflow/",
+              },
+              ".",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Do I need Microsoft 365 connected to review Slack, Zoom, Atlassian, Salesforce or Adobe?",
+            },
+            " Yes. A live Microsoft 365 connection is a prerequisite for the additional provider connectors, because directory matching uses the connected Microsoft directory.",
+          ],
+          [
+            {
+              strong: "Does LicenseMeter show inactive Adobe users?",
+            },
+            " The Adobe connector reports seats held by accounts disabled in Entra ID and seats with no Entra match. Review Creative Cloud usage separately.",
+          ],
+          [
+            {
+              strong: "Why does Slack show no inactive seats?",
+            },
+            " Latest sign-in comes from Slack access logs, which Slack makes available on paid plans. When Slack reports that access logs require a paid plan, the disabled and unmatched checks still run.",
+          ],
+          [
+            {
+              strong: "Why is my Atlassian user list shorter than I expected?",
+            },
+            " The connector reads managed accounts. Check which domains your organization has verified and which accounts it has claimed.",
+          ],
+          [
+            {
+              strong:
+                "What should I check if Salesforce setup fails or the user list is incomplete?",
+            },
+            " Check the app's api scope and the execution user's API Enabled and View All Users permissions. The query only includes active standard users.",
+          ],
+          [
+            {
+              strong: "Does a seat with no Entra match mean the person left?",
+            },
+            " Not necessarily. They may be an external collaborator or use a different email address. Investigate before you remove anything.",
+          ],
+          [
+            {
+              strong: "Can LicenseMeter remove a seat in these tools?",
+            },
+            " For Slack, Zoom, Atlassian, Salesforce and Adobe, change the assignment in the provider's admin console after review.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "fix-dependencyviolation-license-removal",
+    title: "How to fix a DependencyViolation error when removing a license",
+    description:
+      "Find the dependent product or service plan that still needs the license, remove or reassign it first, then remove the prerequisite and reprocess.",
+    excerpt:
+      "When a Microsoft 365 license removal fails with DependencyViolation, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+    publishedOn: "2026-12-10",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Confirm the removal with a later sync",
+      body: "LicenseMeter's Microsoft 365 connector is read-only. After you fix the order in Microsoft 365, a later sync confirms whether the LicenseMeter finding for that license has been resolved.",
+      primary: {
+        label: "Review the finding",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "Read the remediation workflow",
+        href: "https://docs.licensemeter.com/findings/workflow/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To fix a DependencyViolation error when a license is removed, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft’s example is Audio Conferencing, which depends on Skype for Business. If a group license that includes Skype for Business is removed while a user still has Audio Conferencing assigned directly, the removal can fail, or the inherited license can be converted to a direct assignment. This guide covers one failed removal. To confirm afterwards that a license is gone, see ",
+          {
+            text: "how to verify a license was removed after offboarding",
+            href: "/blog/verify-license-removal-after-offboarding",
+          },
+          ". For the removal steps themselves, see ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-it-means",
+        text: "What DependencyViolation means",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft Graph lists DependencyViolation as one of the error values on a license assignment, next to CountViolation, MutuallyExclusiveViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other. The ",
+          {
+            text: "licenseAssignmentState resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+          },
+          " also shows whether a license was assigned directly or inherited from a group, and the error details when the assignment is in an error state.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft’s ",
+          {
+            text: "group license troubleshooting guidance",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide&preserve-view=true#manage-group-based-licensing-errors",
+          },
+          " describes the cause as a license or service plan that cannot be removed because another assigned product depends on it. The fix it gives is to make sure the dependent service is removed or reassigned before the prerequisite is removed.",
+        ],
+      },
+      {
+        type: "note",
+        title: "A dependency is not a conflict",
+        text: [
+          "MutuallyExclusiveViolation is a different error. Microsoft’s ",
+          {
+            text: "service plan reference",
+            href: "https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference",
+          },
+          " lists it for service plans that cannot be assigned at the same time. That is a conflict between two plans rather than a dependency, and this guide does not cover it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-to-do-first",
+        text: "What to do first, step by step",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Find the failing assignment.",
+            body: [
+              "In the Microsoft 365 admin center, go to ",
+              { strong: "Billing > Licenses" },
+              ", select the product and open the ",
+              { strong: "Errors & issues" },
+              " tab. It lists users who have license assignment problems, and selecting a user shows the type of error. Microsoft notes that direct assignment errors appear immediately, while group-based licensing records the failure on the user object and surfaces it later in the admin portal. You need at least the Groups Administrator, License Administrator or User Administrator role to assign licenses.",
+            ],
+          },
+          {
+            title: "Identify the dependent product or service plan.",
+            body: [
+              "Look at what else the user has assigned, directly or through other groups. In Microsoft Graph, each licenseAssignmentStates entry shows whether the license is direct or inherited through ",
+              { strong: "assignedByGroup" },
+              ". Microsoft’s Audio Conferencing example is an example, not a complete list, so compare the user’s other assigned products and service plans against the license you are removing.",
+            ],
+          },
+          {
+            title: "Remove or reassign the dependent first.",
+            body: [
+              "Take the dependent product or service plan off the user, or move it to an assignment that does not rely on the license you are about to remove. If the dependent is a direct assignment and the prerequisite comes from a group, this is the case Microsoft describes.",
+            ],
+          },
+          {
+            title: "Remove the prerequisite.",
+            body: [
+              "Now remove the license the dependent needed, for a user or for a group. The ",
+              {
+                text: "removal guide",
+                href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+              },
+              " covers removing a group-based license at its source.",
+            ],
+          },
+          {
+            title: "Reprocess the assignment.",
+            body: [
+              "Back in ",
+              { strong: "Billing > Licenses" },
+              ", open the product and the ",
+              { strong: "Errors & issues" },
+              " tab, select the affected group or user and choose ",
+              { strong: "Reprocess" },
+              ". Microsoft says the feature attempts to reprocess licenses for a maximum of 20 users at a time. In certain high load situations, license changes for groups can take a long time to process.",
+            ],
+          },
+          {
+            title: "Verify the result.",
+            body: [
+              "Check that the assignment is gone or applied as intended, using the checks in ",
+              {
+                text: "verifying a license removal",
+                href: "/blog/verify-license-removal-after-offboarding",
+              },
+              ".",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "checks-before-you-change",
+        text: "Checks before you change anything",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "What the dependent service is for." },
+            " Removing the dependent first means the user loses that service. Confirm they no longer need it, or plan how it will be reassigned.",
+          ],
+          [
+            { strong: "Who else gets the license through the group." },
+            " A change to a group license applies to the members who inherit from that group, not only to the user who hit the error. Microsoft’s example is a group license containing Skype for Business that is removed while a user still has Audio Conferencing directly assigned. Check the group’s members for direct assignments that depend on it before you change the group.",
+          ],
+          [
+            { strong: "Deleting a licensed group." },
+            " Microsoft says that if a user has a direct license that depends on a service plan inherited from the group, the inherited license might be converted into a direct assignment so the dependent service keeps working. Check affected users for direct assignments of the license.",
+          ],
+          [
+            { strong: "Moving users between licensed groups." },
+            " Microsoft’s advice is to add the user to the destination group first, confirm the new license is applied, and only then remove the user from the original group.",
+          ],
+          [
+            { strong: "Several products in one group." },
+            " If one product in a group fails because of insufficient licenses, conflicts or dependency issues, the other products in that group might not be assigned either. Inspect the affected users to find which product caused the failure.",
+          ],
+          [
+            { strong: "Add-ons that need a prerequisite." },
+            " Some products are add-ons and require a prerequisite service plan. If you assign the add-on alone to a group, licensing fails. Microsoft’s fix is to assign the prerequisite and the add-on in the same group.",
+          ],
+          [
+            { strong: "Mailboxes." },
+            " LicenseMeter’s docs note that removing a license that includes Exchange Online starts Microsoft’s 30-day countdown before the user’s mailbox is deleted. Check retention and downstream access before you remove it.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter’s Microsoft 365 connector is read-only, so it does not remove licenses and does not fix this error. Reclaim, the separate opt-in app, removes only licenses assigned directly to a user. A license a user gets through group-based licensing is shown as not reclaimable, with the group’s object ID, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated remediation script.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "What action should be taken first when a DependencyViolation error appears?",
+            },
+            " Work out which dependent product or service plan still needs the license. Remove or reassign that dependent first, then remove the prerequisite and reprocess.",
+          ],
+          [
+            {
+              strong:
+                "Is DependencyViolation the same as MutuallyExclusiveViolation?",
+            },
+            " No. DependencyViolation means another assigned product depends on the license. MutuallyExclusiveViolation is listed by Microsoft for service plans that cannot be assigned at the same time.",
+          ],
+          [
+            { strong: "Is Reprocess enough on its own?" },
+            " Microsoft’s steps are to correct the underlying issue, select the affected group or user and then choose Reprocess. It attempts to reprocess licenses for a maximum of 20 users at a time.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "lighthouse-inactive-users-license-cleanup",
+    title: "Microsoft 365 Lighthouse inactive users vs a license waste tool",
+    description:
+      "Lighthouse lists users inactive for over six months, for MSPs in the CSP program. See which tenants it covers and where to find license and renewal data.",
+    excerpt:
+      "Microsoft 365 Lighthouse lists accounts inactive for over six months in eligible managed tenants and lets Cloud Solution Provider partners block or delete those accounts. Separate Lighthouse views show unassigned licenses for CSP new commerce subscriptions and renewals for non-Azure Microsoft subscriptions. A license waste tool can add findings for disabled accounts with licenses and seats in third-party products.",
+    publishedOn: "2026-12-09",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review inactive and disabled accounts with paid seats",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats against a threshold you set, plus unassigned paid seats and disabled accounts that still hold a license, as findings for you to review.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "See the MSP view across client tenants",
+        href: "/msp",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Microsoft 365 Lighthouse lists accounts inactive for over six months based on sign-in activity. MSPs in the Cloud Solution Provider (CSP) program can review, block or delete those accounts from the Inactive users tab. Separate Lighthouse views cover unassigned seats and renewals for eligible Microsoft subscriptions. Microsoft’s instructions for the Inactive users tab describe a six-month window and give no setting to change it.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This guide compares only what Microsoft Learn and the LicenseMeter docs state. For how to pull your own candidate list without Lighthouse, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ", and for what the word means, see ",
+          {
+            text: "what inactive user means in Microsoft 365",
+            href: "/blog/what-does-inactive-user-mean-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-lighthouse-covers",
+        text: "What the Lighthouse inactive users view covers",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "The window." },
+            " Microsoft says Lighthouse provides visibility into all the users across your managed tenants that have been inactive for over six months. The page describes no setting to change that window.",
+          ],
+          [
+            { strong: "The signal." },
+            " Microsoft says Lighthouse uses sign-in activity to detect inactive user accounts.",
+          ],
+          [
+            { strong: "The list." },
+            " The Inactive users tab on the Account management page shows up to 500 inactive accounts for each tenant. You expand a tenant to see its inactive users and open any user for more detail.",
+          ],
+          [
+            { strong: "The actions." },
+            " Microsoft's steps end with Block sign-in or Delete user from the user details pane, with a bulk Block sign-in for several accounts. Microsoft's advice is that at a minimum you should block the account.",
+          ],
+          [
+            { strong: "Licenses." },
+            " Microsoft says inactive accounts may tie up unused licenses, and the Users page overview says you can view inactive accounts, take the appropriate security actions and reclaim unused licenses. Account management also lets you assign licenses from the user details pane.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "who-can-use-it",
+        text: "Who and which tenants it applies to",
+      },
+      {
+        type: "p",
+        text: [
+          "Lighthouse is a portal for Managed Service Providers. Microsoft says it is available to partners enrolled in the CSP program, as indirect resellers or direct-bill partners, and that no additional costs are associated with using it. A customer does not need to enroll in the CSP program. Lighthouse is for managing customer tenants, and onboarding requires delegated access through GDAP or DAP. Microsoft excludes the partner’s own tenant from Lighthouse management.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Each customer tenant must also meet the requirements Microsoft lists to be actively monitored and managed:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "Delegated access set up for the partner, either granular delegated administrative privileges (GDAP) or delegated administrative privileges (DAP).",
+          ],
+          [
+            "At least one Enterprise, Business, Frontline or Education subscription of Microsoft 365, Office 365, Exchange Online, Windows 365 Business or Microsoft Defender for Business.",
+          ],
+          ["No more than 2500 licensed users."],
+          [
+            "The same geographic region (Americas, European Union, or Asia plus Australia) as the partner organization that manages it.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says customer tenants that do not meet these requirements have access to only a limited set of experiences, and names GDAP setup and management, user search, user details, tenant tagging and service health as examples. The inactive users view is not in that list of examples, so check in a tenant above the limit whether the tab is there before you rely on it.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Licensing and the sign-in data",
+        text: [
+          "Microsoft's requirements page says that for customer data to show up in the Risky users, Multifactor authentication and Self-service password reset reports, customer tenants must have Azure Active Directory Premium P1 or later. The FAQ adds that if a user is missing a license that includes Microsoft Entra ID P1, that user's password and sign-in management will be unavailable. The Inactive users page does not list a license requirement of its own, so confirm in a test tenant that the sign-in based list is populated for your customers' license mix.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "side-by-side",
+        text: "Lighthouse and LicenseMeter side by side",
+      },
+      {
+        type: "table",
+        caption:
+          "What each source states, from Microsoft Learn and the LicenseMeter docs",
+        head: [
+          "Question",
+          "Lighthouse (Microsoft Learn)",
+          "LicenseMeter (docs)",
+        ],
+        rows: [
+          [
+            ["Who can use it"],
+            [
+              "MSPs enrolled in the CSP program, with delegated access to the customer tenant",
+            ],
+            [
+              "An IT admin or an MSP. The ",
+              { text: "MSP page", href: "/msp" },
+              " describes a client's admin granting read-only consent, with no partner delegation to set up",
+            ],
+          ],
+          [
+            ["Tenant eligibility"],
+            [
+              "Active monitoring and management require up to 2,500 licensed users per tenant and the other requirements above. Other tenants get limited experiences.",
+            ],
+            [
+              "No seat or tenant limit, per the ",
+              { text: "pricing page", href: "/pricing" },
+            ],
+          ],
+          [
+            ["Inactivity window"],
+            ["Over six months, with no setting described for changing it"],
+            [
+              "An inactivity threshold you set for the workspace and can change, then review the recalculated results",
+            ],
+          ],
+          [
+            ["Signals used"],
+            ["Sign-in activity"],
+            [
+              "Available sign-in activity, usage and Copilot reports. Which are available depends on the tenant",
+            ],
+          ],
+          [
+            ["Unassigned paid seats"],
+            [
+              "A separate tenant license view shows paid and unassigned licenses per SKU for CSP new commerce subscriptions, excluding Azure. See ",
+              {
+                text: "Lighthouse’s license view announcement",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/lighthouse/m365-lighthouse-whats-new?view=o365-worldwide",
+              },
+              ".",
+            ],
+            ["A finding: purchased capacity exceeds assignments"],
+          ],
+          [
+            ["Disabled accounts that still hold a license"],
+            ["Not described on the pages read for this guide"],
+            [
+              "A finding: a disabled directory account retains a paid assignment",
+            ],
+          ],
+          [
+            ["Renewals"],
+            [
+              "Upcoming and expired non-Azure Microsoft subscriptions, with expiration or end dates and total license counts. See ",
+              {
+                text: "Lighthouse’s subscription renewals overview",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/lighthouse/m365-lighthouse-subscription-renewals-overview?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "A renewal calendar. On Pro and MSP, Owners and Admins get reminder emails 90, 60 and 30 days before paid annual and multi-year renewals by default.",
+            ],
+          ],
+          [
+            ["Other products"],
+            [
+              "The documented license and renewal views cover eligible Microsoft subscriptions.",
+            ],
+            [
+              "Connectors for Adobe, Zoom, Atlassian and Salesforce, plus daily API costs and pasted member-table imports for other providers",
+            ],
+          ],
+          [
+            ["Acting on a result"],
+            [
+              "Block sign-in or delete the user, and manage licenses from the user details pane",
+            ],
+            [
+              "Read-only by default, with a generated script your admins review and run. Pro and MSP can optionally connect one-click reclaim",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "One-click reclaim is off until a workspace Owner connects it. It removes directly assigned Microsoft 365 licenses only after an approved request, checks every user again in Microsoft right before anything changes, and each removal can be undone for 14 days while reclaim stays connected. The core connector stays read-only. See the ",
+          { text: "pricing page", href: "/pricing" },
+          " for which plans include it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "is-it-enough",
+        text: "When Lighthouse is enough and when it is not",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "It can be enough" },
+            " when you are a CSP partner, your tenants are eligible, six months of sign-in inactivity is a policy you are happy with, and the job is to block or delete stale accounts across customers from one portal.",
+          ],
+          [
+            { strong: "It is not enough on its own" },
+            " when you want a different window, such as 60 or 90 days, or when you need to flag disabled accounts with paid licenses or estimate savings at your contract prices.",
+          ],
+          [
+            { strong: "CSP partners have access" },
+            " to manage customer tenants. If a tenant has more than 2,500 licensed users, check whether the Inactive users tab is available before relying on it.",
+          ],
+          [
+            { strong: "Check third-party seats separately" },
+            " when a former employee also had access to products outside your Microsoft subscriptions.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-you-remove",
+        text: "Checks before you remove a license from an inactive user",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Treat the list as candidates.",
+            body: [
+              "A sign-in based list shows who has not signed in, not who no longer needs the license. Check planned leave, service accounts and people who use a product without signing in interactively. The guide on ",
+              {
+                text: "what inactive means",
+                href: "/blog/what-does-inactive-user-mean-microsoft-365",
+              },
+              " explains why two reports can disagree.",
+            ],
+          },
+          {
+            title: "Confirm with the business owner.",
+            body: [
+              "Ask the manager or the customer's contact before you delete anything. Microsoft says that at a minimum you should block the account, so use that as the first step and delete only once the owner confirms.",
+            ],
+          },
+          {
+            title: "Remove the license on its own terms.",
+            body: [
+              "Blocking an account and removing its license are separate actions. After you change a license, ",
+              {
+                text: "verify that the assignment is gone",
+                href: "/blog/verify-license-removal-after-offboarding",
+              },
+              ", including any assignment inherited from a group.",
+            ],
+          },
+          {
+            title: "Check the unassigned seats too.",
+            body: [
+              "Seats that are bought and not assigned cost money without appearing in any inactive user list. ",
+              {
+                text: "How to find unused Microsoft 365 licenses",
+                href: "/blog/find-unused-microsoft-365-licenses",
+              },
+              " covers inactive, disabled and unassigned seats together.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Does Lighthouse show inactive users?" },
+            " Yes. The Inactive users tab on the Account management page lists users who have been inactive for over six months, based on sign-in activity, up to 500 accounts for each tenant.",
+          ],
+          [
+            { strong: "Can I change the six month window in Lighthouse?" },
+            " Microsoft documents a window of over six months and gives no setting for changing it.",
+          ],
+          [
+            { strong: "Can an in-house IT team use Lighthouse?" },
+            " Microsoft makes Lighthouse available to CSP partners for managing customer tenants. Onboarding a customer tenant requires delegated access through GDAP or DAP.",
+          ],
+          [
+            { strong: "Does Lighthouse find unassigned licenses?" },
+            " Yes. A separate tenant license view shows paid and unassigned licenses per SKU for CSP new commerce subscriptions, excluding Azure.",
+          ],
+          [
+            { strong: "Does LicenseMeter replace Lighthouse?" },
+            " No. Lighthouse is a management portal for CSP partners with block, delete and license actions. LicenseMeter is a read-only license review that reports findings, renewals and other products' seats, and the two can be used side by side.",
+          ],
+          [
+            { strong: "Can LicenseMeter remove a license?" },
+            " Not by default, because the Microsoft 365 connector is read-only. On the Pro and MSP plans an Owner can optionally connect one-click reclaim, which needs an approved request and offers a 14-day undo.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "entra-access-reviews-license-cleanup",
+    title:
+      "Can you use Entra access reviews for Microsoft 365 license cleanup?",
+    description:
+      "Entra access reviews cover group, app and role access, not license assignments. See when they need Entra ID Governance and where they help clean up seats.",
+    excerpt:
+      "Entra access reviews do not review Microsoft 365 license assignments: Microsoft describes them as a way to manage group memberships, access to enterprise applications and role assignments. They can still help when a license arrives through a group, because a review can remove a member from it, but they require a Microsoft Entra ID Governance or Microsoft Entra Suite subscription for your member users, although some capabilities may operate with Microsoft Entra ID P2.",
+    publishedOn: "2026-12-08",
+    updatedOn: "2026-12-08",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Cover what access reviews leave out",
+      body: "LicenseMeter's read-only Microsoft 365 connector flags inactive seats, disabled accounts that still hold a license and unassigned paid seats as findings for you to review.",
+      primary: {
+        label: "Review the inactive seat finding",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Turn findings into a reclamation checklist",
+        href: "/blog/license-audit-reclamation-checklist",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Access reviews are an access-governance feature, not a license-waste report. Microsoft describes the inactivity helpers they offer in terms of sign-in, and none of the pages read for this guide describes a measure of usage for each license or product. The sections below cover what a review looks at, what it needs in licensing terms, where it helps with license cleanup and what it leaves out. For the sign-in and usage checks themselves, see ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-short-answer",
+        text: "The short answer in four points",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "What they review." },
+            " Group memberships, access to enterprise applications and role assignments, plus access package assignments through entitlement management. A Microsoft 365 license assignment is not on Microsoft's list.",
+          ],
+          [
+            { strong: "What they require." },
+            " A Microsoft Entra ID Governance or Microsoft Entra Suite subscription that covers your member users, including the people who review and the people who are reviewed. Microsoft says some capabilities may operate with Microsoft Entra ID P2.",
+          ],
+          [
+            { strong: "Where they help." },
+            " When a license reaches users through a group, a review of that group can remove members, and a removed member no longer receives the license through that group.",
+          ],
+          [
+            { strong: "What they leave out." },
+            " Directly assigned licenses, unassigned seats, disabled accounts that keep a license, and how much a person uses a licensed product.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-they-review",
+        text: "What Entra access reviews review",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft describes access reviews as a way to manage group memberships, access to enterprise applications and role assignments, so that only the right people have continued access. You create the review where the access lives, and Microsoft lists who can act as reviewer for each type.",
+        ],
+      },
+      {
+        type: "table",
+        caption:
+          "What an access review can target, according to Microsoft Learn",
+        head: [
+          "Access being reviewed",
+          "Review created in",
+          "Reviewers Microsoft lists",
+        ],
+        rows: [
+          [
+            ["Security group and Microsoft 365 group members"],
+            ["Access reviews or Microsoft Entra groups"],
+            ["Specified reviewers, group owners or self-review"],
+          ],
+          [
+            ["Users assigned to a connected application"],
+            ["Access reviews or Microsoft Entra enterprise apps"],
+            ["Specified reviewers or self-review"],
+          ],
+          [
+            ["Microsoft Entra roles and Azure resource roles"],
+            ["Privileged Identity Management (PIM)"],
+            ["Specified reviewers or self-review"],
+          ],
+          [
+            ["Access package assignments"],
+            ["Entitlement management"],
+            ["Specified reviewers, group members or self-review"],
+          ],
+          [
+            ["Access rights from custom data resources (preview)"],
+            ["Access reviews"],
+            ["Managers"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The create-review flow for groups and applications and the deployment guide for PIM roles also allow managers to review their direct reports' access, with a fallback reviewer when a user has no manager in the directory or a group has no owner.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two further details matter for license work. A review can be limited to B2B guest users only, which fits Microsoft's suggestion to ask group owners to confirm they still need guests in their groups; on selected groups or applications, a denied guest can either lose membership in that resource (the default) or be blocked from signing in for 30 days and then deleted from the tenant. And a review works from a snapshot: Microsoft says access reviews capture a snapshot of access at the beginning of each review instance, and that no access rights are changed in the directory until the review is completed.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensing",
+        text: "What access reviews need in licensing terms",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's access reviews overview says the feature requires Microsoft Entra ID Governance or Microsoft Entra Suite subscriptions for your organization's users, and that some capabilities may operate with a Microsoft Entra ID P2 subscription. The licensing fundamentals page adds the detail:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Who is counted." },
+            " Access reviews require a Governance subscription for your organization's member users, including all employees who are reviewing access or having their access reviewed. Users do not need to be assigned a Governance license, but there must be as many licenses as member users in scope of the feature or who configure it. Check that count before you scope a review to a large group.",
+          ],
+          [
+            { strong: "The prerequisite." },
+            " The main Microsoft Entra ID Governance product needs an active subscription to another product that contains the AAD_PREMIUM or AAD_PREMIUM_P2 service plan. Microsoft's examples include Microsoft Entra ID P1 (standalone or included with Microsoft 365 Business Premium, E3, E5 or E7) and Enterprise Mobility + Security E3 or E5. The Step Up product for Microsoft Entra ID P2 needs one that contains AAD_PREMIUM_P2.",
+          ],
+          [
+            { strong: "Other ways to get it." },
+            " Microsoft says Governance capabilities are also included in the Microsoft Entra Suite and in Microsoft 365 E7.",
+          ],
+          [
+            { strong: "Inactive-user reviews." },
+            " In the licensing fundamentals table, scoping a review to inactive users only (leaving active users out of the review), using user-to-group affiliation recommendations, or running catalog access reviews requires Microsoft Entra ID Governance (or Microsoft Entra Suite or Microsoft 365 E7).",
+          ],
+          [
+            { strong: "Guests." },
+            " Governance uses Monthly Active User licensing for guest users, linked to an Azure subscription, with no 50,000 MAU free tier and one monthly record per guest user with one or more billable governance actions in that month (plus at least one Governance or Suite license for an administrator if you govern only guests). Microsoft's guest licensing page states that basic access reviews included with Microsoft Entra ID P2 are not billed to the guest governance meter and do not require linking an Azure subscription; billing applies to features exclusive to Governance or Suite, such as inactive-user guest reviews, recommendation helpers on group reviews and catalog access reviews.",
+          ],
+          [
+            { strong: "Microsoft Entra ID P2." },
+            " Individual how-to pages phrase prerequisites differently, so use the feature table on the licensing fundamentals page. It lists capabilities previously generally available in Microsoft Entra ID P2 as remaining on P2, including reviews scoped to both active and inactive users with the 30-day inactive-user decision helper for reviewers. Capabilities added for Governance, including inactive-only scoping, user-to-group affiliation recommendations, PIM for Groups reviews, catalog access reviews and custom data resources, require Governance, Suite or Microsoft 365 E7, and Microsoft says no new identity governance features will be added to the P2 SKU.",
+          ],
+          [
+            { strong: "A trial." },
+            " Microsoft says a Global Administrator in a commercial tenant that already has a prerequisite product, such as Microsoft Entra ID P1, and has not used or trialed Governance before can request a trial. That is a way to test one review before you decide.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "where-they-help",
+        text: "Where access reviews help with license cleanup",
+      },
+      {
+        type: "p",
+        text: [
+          "A license reaches a user in one of two ways. A direct assignment lists the user individually on the product's Licenses page. A group-based assignment lists the group name instead, and the users who receive the license through it are the group's members. Group-based licensing works with security groups, mail-enabled groups and Microsoft 365 groups.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "That makes group membership the one thing an access review can change that also changes a license. Microsoft's note on moving users between licensed groups shows the link: if you remove a user from the source group first, the user is unlicensed until group-based licensing finishes processing the new group's assignment. A typical license-focused review looks like this.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Pick a group that carries a license.",
+            body: [
+              "Open the product on ",
+              { strong: "Billing > Licenses" },
+              " to find the group, then open ",
+              { strong: "Teams & groups > Active teams & groups" },
+              " to see its members.",
+            ],
+          },
+          {
+            title: "Create the review.",
+            body: [
+              "Sign in to the Microsoft Entra admin center as at least an Identity Governance Administrator or User Administrator (or as a group owner if an administrator has enabled that delegation setting), browse to ",
+              { strong: "ID Governance > Access Reviews" },
+              " and select ",
+              { strong: "New access review" },
+              ".",
+            ],
+          },
+          {
+            title: "Scope it to inactive users if that is the question.",
+            body: [
+              "For a group membership review, the ",
+              { strong: "Inactive users (on tenant level)" },
+              " option limits the review to users who have not signed in, interactively or non-interactively, to the tenant for the number of days you set, up to 730. Users created more recently than that period are left out.",
+            ],
+          },
+          {
+            title: "Choose reviewers and how often.",
+            body: [
+              "For a group review, you can select group owners, selected users or groups, self-review or managers of users (with a fallback reviewer if a group has no owner or a user has no manager). Run the review once, or repeat it weekly, monthly, quarterly or annually.",
+            ],
+          },
+          {
+            title: "Decide how results and non-responses are applied.",
+            body: [
+              "With ",
+              { strong: "Auto apply results to resource" },
+              " enabled, denied users are removed automatically once the review duration ends; otherwise you apply the results yourself after it finishes. Separately, ",
+              { strong: "If reviewers don't respond" },
+              " sets what happens to users no reviewer acted on: ",
+              { strong: "No change" },
+              ", ",
+              { strong: "Remove access" },
+              ", ",
+              { strong: "Approve access" },
+              " or ",
+              { strong: "Take recommendations" },
+              ".",
+            ],
+          },
+          {
+            title: "Confirm the license left.",
+            body: [
+              "After the results are applied, check the user's license on the product's Licenses page or inspect ",
+              { strong: "licenseAssignmentStates" },
+              " in Microsoft Graph to make sure no direct assignment or second licensed group still grants the same product. The guide on how to ",
+              {
+                text: "verify a license was removed",
+                href: "/blog/verify-license-removal-after-offboarding",
+              },
+              " covers both checks.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "note",
+        title: "Start with one small group and manual apply",
+        text: [
+          "Microsoft's pilot guidance recommends starting with reviews where results are not automatically applied, and warns that combining ",
+          { strong: "Auto apply results to resource" },
+          " with ",
+          { strong: "Remove access" },
+          " or ",
+          { strong: "Take recommendations" },
+          " under ",
+          { strong: "If reviewers don't respond" },
+          " can revoke access for everyone in the group if reviewers miss the deadline. Confirm each person no longer needs the licensed services before you apply, and read the guidance on mailbox retention in ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-they-do-not-do",
+        text: "What access reviews do not do for licenses",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "They do not review a license assignment." },
+            " None of the access types in the table above is a license assignment, and Microsoft describes applying a group or application review as removing a user's membership or application assignment. A direct assignment is changed in the Microsoft 365 admin center or with the Microsoft Graph assignLicense call, by someone who is at least a License Administrator or User Administrator.",
+          ],
+          [
+            { strong: "They do not measure product usage." },
+            " The inactive-user scope looks at sign-in to the tenant. The recommendations treat a user as inactive after 30 days without signing in to the tenant, or, for reviews of application assignments, by when the user last signed in to that application. Microsoft's page on inactive accounts says the same thing from the other side: inactive accounts are tied to sign-in activity. None of these pages describes a measure of usage for each license or product, so a person who signs in to the tenant but never opens the licensed product is not marked inactive by these checks.",
+          ],
+          [
+            { strong: "They cannot change every group." },
+            " Microsoft says review decisions do not change membership in dynamic groups, which are managed by rules. Membership also cannot be changed for a group synced from on-premises Windows Server Active Directory or for a mail-enabled group that cannot be managed in Microsoft Entra ID, groups and users in a restricted management administrative unit cannot be managed with access reviews, and a user who belongs through a nested group keeps that nested membership. Group-based licensing itself does not support nested groups.",
+          ],
+          [
+            {
+              strong:
+                "Removing one group membership does not remove overlapping assignments.",
+            },
+            " A user can hold the same SKU both directly and through one or more groups while consuming a single seat. Removing the user from one reviewed group leaves any direct assignment or second group assignment intact, and if a remaining direct add-on depends on a service plan in the group's license, Microsoft notes removal can fail or convert the inherited license to a direct assignment.",
+          ],
+          [
+            { strong: "They do not lower the bill." },
+            " Removing a member frees a seat only when no other assignment grants that SKU to the user. Reducing the subscription is a separate billing step, and Microsoft says you cannot reduce the number of licenses while all of them are assigned. See ",
+            {
+              text: "how to find unassigned Microsoft 365 licenses",
+              href: "/blog/find-unassigned-microsoft-365-licenses",
+            },
+            " for that step.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "which-tool",
+        text: "Which question each tool answers",
+      },
+      {
+        type: "table",
+        caption: "An access review compared with a read-only license scan",
+        head: ["Question", "Entra access review", "Read-only license scan"],
+        rows: [
+          [
+            ["Does this person still need this group or app?"],
+            [
+              "Yes. Reviewers approve or deny, and applying the results removes the membership or assignment.",
+            ],
+            [
+              "No. Findings are review candidates, and LicenseMeter does not change your tenant on its own.",
+            ],
+          ],
+          [
+            ["Which licensed users have not signed in recently?"],
+            [
+              "Members of the reviewed group only, by sign-in to the tenant. The inactive scope needs a Governance license.",
+            ],
+            [
+              "The Inactive seat finding compares activity with the inactivity window you configure, using the sign-in and usage report data available to the connector.",
+            ],
+          ],
+          [
+            ["Which disabled accounts still hold a paid license?"],
+            ["Not in Learn's list of review targets."],
+            ["The Disabled account still licensed finding."],
+          ],
+          [
+            ["Which purchased seats are unassigned?"],
+            ["Not in Learn's list of review targets."],
+            [
+              "The Unassigned paid seats finding compares purchased capacity with assignments.",
+            ],
+          ],
+          [
+            ["Which guests should keep access?"],
+            [
+              "A review can be limited to B2B guests. Basic P2 guest reviews are not billed; Governance-only features need guest billing.",
+            ],
+            [
+              "The Licensed guest account finding flags a guest with a paid assignment.",
+            ],
+          ],
+          [
+            ["Where is the decision recorded?"],
+            [
+              "In the review results (downloadable as CSV or read via Microsoft Graph) and in Microsoft Entra audit logs.",
+            ],
+            [
+              "An Admin can acknowledge a finding, assign an owner and a due date and link an external ticket.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter's ",
+          {
+            text: "Microsoft 365 connector",
+            href: "/connectors/microsoft",
+          },
+          " is read-only. It reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, report-privacy settings and license group metadata through six application permissions: User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All, ReportSettings.Read.All and GroupMember.Read.All. None of them is an access review permission. Findings are review candidates, not instructions.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Coverage affects what a finding can conclude. Concealed report identities prevent reliable joins for some usage-based findings, and sign-in data depends on provider capability and permissions. ",
+          { strong: "Settings > Detection capabilities" },
+          " shows which signals your workspace has. The ",
+          {
+            text: "detection rules",
+            href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          " describe each finding, including ",
+          {
+            text: "inactive licensed users",
+            href: "/waste/inactive-licensed-users",
+          },
+          " and ",
+          {
+            text: "disabled accounts that are still licensed",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Group-assigned licenses are where the two tools meet. On every plan, LicenseMeter's generated PowerShell remediation script writes direct removal commands only for directly assigned licenses and lists each group-inherited assignment as a comment with the group's object ID so an admin removes the user from that group in Microsoft Entra. On the Pro and MSP plans, the optional one-click reclaim (off until a workspace Owner connects its separate app holding LicenseAssignment.ReadWrite.All, with approval and a 14-day undo) likewise removes only directly assigned licenses: a license that comes through group-based licensing, including one that is also assigned directly, is shown as not reclaimable with the group's object ID because removing the direct assignment alone would not free the seat. An access review of that group is one way to make the membership decision with the group's owner, within the limits above.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Every scan, finding and report is included on the Free plan, with read-only access to your tenant. See ",
+          {
+            text: "pricing",
+            href: "/pricing",
+          },
+          ". For the regular routine around counts, assignment method and ownership, see ",
+          {
+            text: "how to manage Microsoft 365 licenses",
+            href: "/blog/manage-microsoft-365-licenses",
+          },
+          ", and for turning findings into removals, the ",
+          {
+            text: "license audit and reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "how-to-decide",
+        text: "How to decide",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "You already hold Governance or the Suite and licenses come through groups.",
+            },
+            " A recurring group review, with the inactive-user scope where it fits, gives group owners a recorded decision before a membership is removed.",
+          ],
+          [
+            { strong: "You do not hold it." },
+            " The licensing requirement is counted in member users in scope of the feature, so compare it with the seats you expect to recover before you buy it for license cleanup alone.",
+          ],
+          [
+            {
+              strong:
+                "Licenses are assigned directly, or the question is usage, unassigned seats or disabled accounts.",
+            },
+            " An access review is not the tool. Use the admin center and Graph checks in the guides linked above.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Do Entra access reviews need Entra ID Governance?" },
+            " Microsoft says the feature requires Microsoft Entra ID Governance or Microsoft Entra Suite subscriptions (also included in Microsoft 365 E7) for your organization's member users, while capabilities previously generally available in Microsoft Entra ID P2 remain on P2, including full-group reviews with 30-day inactive-user decision helpers. Scoping a review to inactive users only, user-to-group affiliation recommendations and catalog access reviews require Governance, Suite or Microsoft 365 E7.",
+          ],
+          [
+            {
+              strong:
+                "Can an access review remove a Microsoft 365 license from a user?",
+            },
+            " Not directly. Applying a review removes a membership or an application assignment. If the user's license comes through that group, the user no longer receives it through the group. A direct license assignment is changed in the admin center or with Microsoft Graph.",
+          ],
+          [
+            { strong: "Can an access review find unused licenses?" },
+            " It can limit a group review to members who have not signed in to the tenant for a set number of days. That is sign-in, not use of a product, and it does not cover direct assignments, unassigned seats or disabled accounts.",
+          ],
+          [
+            { strong: "Do reviewers need a license?" },
+            " Microsoft says the Governance subscription must cover member users who are reviewing access or having their access reviewed. They do not need to be individually assigned a Governance license, but there must be as many licenses as member users in scope.",
+          ],
+          [
+            { strong: "Will a review change a dynamic group?" },
+            " No. Microsoft says access review decisions do not change membership in dynamic groups, because rules manage them.",
+          ],
+          [
+            {
+              strong: "Does a read-only license scan replace an access review?",
+            },
+            " No. A scan flags candidates and does not change your tenant. An access review asks the people who know the access to decide, and then applies that decision.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages and the LicenseMeter docs and pricing page were read on 2026-12-08. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "What are access reviews?",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/access-reviews-overview",
+            },
+            ": what a review covers, who can review, where reviews are created, and the license requirement.",
+          ],
+          [
+            {
+              text: "Microsoft Entra ID Governance licensing fundamentals",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/licensing-fundamentals",
+            },
+            " and ",
+            {
+              text: "Microsoft Entra ID Governance licensing for guest users",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/microsoft-entra-id-governance-licensing-for-guest-users",
+            },
+            ": who is counted, prerequisites, the P2 and Governance feature table, guest MAU billing, the Suite, Microsoft 365 E7 and the trial.",
+          ],
+          [
+            {
+              text: "Create an access review of groups and applications",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/create-access-review",
+            },
+            ", ",
+            {
+              text: "Complete an access review of groups and applications",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/complete-access-review",
+            },
+            ", ",
+            {
+              text: "Review recommendations for access reviews",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/review-recommendations-access-reviews",
+            },
+            " and ",
+            {
+              text: "Plan a Microsoft Entra access reviews deployment",
+              href: "https://learn.microsoft.com/en-us/entra/id-governance/deploy-access-reviews",
+            },
+            ": roles, scopes, the inactive-user option, applying results, the groups a review cannot change and recommendations.",
+          ],
+          [
+            {
+              text: "Assign or unassign licenses to a group in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+            },
+            ", ",
+            {
+              text: "Assign or unassign licenses for users",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+            },
+            " and ",
+            {
+              text: "Group-based licensing PowerShell examples",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-powershell-graph-examples",
+            },
+            ": group-based licensing, direct and inherited coexistence in licenseAssignmentStates, dependent add-ons and the roles that assign licenses.",
+          ],
+          [
+            {
+              text: "user: assignLicense",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            " and ",
+            {
+              text: "How to detect and investigate inactive user accounts",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ": direct license assignment, the limit on reducing a subscription, and sign-in as the basis of inactive accounts.",
+          ],
+          [
+            {
+              text: "LicenseMeter documentation",
+              href: "https://docs.licensemeter.com/connectors/microsoft/",
+            },
+            ", ",
+            {
+              text: "detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            ", ",
+            {
+              text: "review findings",
+              href: "https://docs.licensemeter.com/findings/",
+            },
+            ", ",
+            {
+              text: "one-click reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            " and ",
+            {
+              text: "pricing",
+              href: "/pricing",
+            },
+            ": connector permissions, findings, group-assigned licenses and plan availability.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "find-unassigned-microsoft-365-licenses",
     title: "How to find unassigned Microsoft 365 licenses",
     description:
@@ -759,6 +2476,17 @@ Get-MgSubscribedSku -All |
         ],
       },
       {
+        type: "p",
+        text: [
+          "For the limits of that permission and how to check an app grant in Entra, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
+      {
         type: "code",
         label: "Microsoft Graph request for purchased and assigned units",
         code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,consumedUnits,prepaidUnits",
@@ -982,6 +2710,28 @@ Get-MgSubscribedSku -All |
             },
             " covers the check afterwards.",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a leaver's mailbox becomes a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If licenses come through groups and you want group owners to confirm membership on a schedule, Microsoft Entra access reviews can do that. They require Microsoft Entra ID Governance or Microsoft Entra Suite for your member users, though capabilities previously generally available in Microsoft Entra ID P2 still operate on P2. ",
+          {
+            text: "Using Entra access reviews for license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
+          },
+          " covers what they review and what they leave out.",
         ],
       },
       {
@@ -1636,7 +3386,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "LicenseMeter compares the Adobe email with synced Entra sign-in names and email aliases, ignoring case. A sign-in name takes precedence when the same address is another user's alias. Investigate unmatched seats for alternate addresses and external collaborators before approving removal.",
+          "LicenseMeter compares the Adobe email with synced Entra sign-in names and email aliases, ignoring case. A sign-in name takes precedence when the same address is another user's alias. Investigate unmatched seats for alternate addresses and external collaborators before approving removal. To review Adobe next to Slack, Zoom, Atlassian and Salesforce in one place, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
         ],
       },
       {
@@ -1747,6 +3502,28 @@ Get-MgSubscribedSku -All |
           {
             text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To review unassigned seats, disabled accounts and inactive accounts together, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If you manage customer tenants through Microsoft 365 Lighthouse, see ",
+          {
+            text: "what Lighthouse inactive users do and do not cover for license cleanup",
+            href: "/blog/lighthouse-inactive-users-license-cleanup",
           },
           ".",
         ],
@@ -1884,6 +3661,17 @@ Get-MgSubscribedSku -All |
           {
             text: "Microsoft's list users reference",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For the read-only Graph permissions used in a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
           },
           ".",
         ],
@@ -2690,10 +4478,11 @@ Get-MgSubscribedSku -All |
     title:
       "How to verify a Microsoft 365 license was removed after offboarding",
     description:
-      "Confirm a leaver's Microsoft 365 license was released: check direct or group assignment, review its state and errors, and verify in LicenseMeter.",
+      "Read licenseAssignmentStates in Microsoft Graph to confirm a leaver's Microsoft 365 license is gone, then compare the seat count and check errors.",
     excerpt:
       "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
     publishedOn: "2026-12-02",
+    updatedOn: "2026-12-14",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -2713,6 +4502,16 @@ Get-MgSubscribedSku -All |
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "To verify that a Microsoft 365 license was removed, read the user's ",
+          { strong: "licenseAssignmentStates" },
+          " in Microsoft Graph and confirm that no entry for that product remains, whether it was assigned directly or inherited from a group (",
+          { strong: "assignedByGroup" },
+          "). Then compare the product's assigned seat count with the count from before the change.",
+        ],
+      },
       {
         type: "p",
         text: [
@@ -2781,10 +4580,25 @@ Get-MgSubscribedSku -All |
           { strong: "Billing > Licenses" },
           " and select the product. A direct assignment lists the user individually. A group assignment lists the group's name instead of its members. To see who receives the license through that group, open ",
           { strong: "Teams & groups > Active teams & groups" },
-          " and view its members. See ",
+          " and view its members. To inspect one user directly, open ",
+          { strong: "Users > Active users" },
+          ", select the user, and check ",
+          { strong: "Licenses and Apps" },
+          ". See ",
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If the leaver also had Adobe seats, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
           },
           ".",
         ],
@@ -2814,7 +4628,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft lists the permissions that can read user properties in its ",
+          "Microsoft Graph does not return licenseAssignmentStates by default, so request it explicitly with $select (or -Property LicenseAssignmentStates in PowerShell), or a successful read comes back without it. Microsoft lists the permissions that can read user properties in its ",
           {
             text: "Get a user reference",
             href: "https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-beta",
@@ -2836,14 +4650,14 @@ Get-MgSubscribedSku -All |
           { strong: "error" },
           ", and ",
           { strong: "lastUpdatedDateTime" },
-          ", the timestamp when the state of the assignment was last updated. A successful assignment can report \"None\" in the error field. After a successful removal, the product's entry for that user should be gone. The user's ",
+          ", the timestamp when the state of the assignment was last updated. Microsoft's reference says error is null on a successful assignment, and Graph responses can also report \"None\". After a successful removal, the product's entry for that user should be gone. The user's ",
           {
             text: "licenseDetails",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-beta",
           },
           " cover directly assigned licenses and those assigned through licensed groups, so the product should be missing there as well. In PowerShell, ",
           { strong: "Get-MgBetaUserLicenseDetail -UserId" },
-          " with the user's object ID lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
+          " with the user's object ID or UPN lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
         ],
       },
       {
@@ -2893,7 +4707,12 @@ Get-MgSubscribedSku -All |
           [
             ["State is Error or ActiveWithError, with an error value"],
             [
-              "The assignment did not apply cleanly. Microsoft documents CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
+              "The assignment did not apply cleanly. Microsoft documents CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other. For the dependency case, see ",
+              {
+                text: "how to fix a DependencyViolation error when removing a license",
+                href: "/blog/fix-dependencyviolation-license-removal",
+              },
+              ".",
             ],
             [
               "In ",
@@ -3003,7 +4822,7 @@ Get-MgSubscribedSku -All |
               text: "Exchange Online Delicensing Resiliency",
               href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
             },
-            " enabled, mailbox access can continue during an additional grace period.",
+            " enabled, the user can appear unlicensed in Microsoft Entra and the admin center while mailbox access continues during an additional 30-day grace period unless you expedite delicensing.",
           ],
           [
             { strong: "OneDrive." },
@@ -3150,6 +4969,18 @@ Get-MgSubscribedSku -All |
             },
             " The sync may not have run since the change, or the run may have been partial or failed. Check Last synced and Sync history. If the run succeeded, another assignment on the account may still match the finding's rule.",
           ],
+          [
+            {
+              strong:
+                "What action should be taken first if a DependencyViolation error appears when a license is removed?",
+            },
+            " Find which other assigned product or service plan still depends on the license. Remove or reassign that dependent product or service plan first, then remove the prerequisite license and reprocess the assignment. See ",
+            {
+              text: "how to fix a DependencyViolation error when removing a license",
+              href: "/blog/fix-dependencyviolation-license-removal",
+            },
+            ".",
+          ],
         ],
       },
     ],
@@ -3162,6 +4993,7 @@ Get-MgSubscribedSku -All |
     excerpt:
       "To find unused Microsoft 365 licenses, look for three things: seats you pay for that nobody holds, licenses assigned to disabled accounts, and licenses on accounts with no recent activity. In the Microsoft 365 admin center, the Licenses page, the Active users report and the Entra user list show the inputs, and you join them by hand. Microsoft Graph or PowerShell can list each user's assigned licenses next to their last successful sign-in from a single users query. Treat every result as a candidate to confirm with the account owner, not as an instruction to remove a license.",
     publishedOn: "2026-12-01",
+    updatedOn: "2026-12-13",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -3183,7 +5015,7 @@ Get-MgSubscribedSku -All |
     body: [
       {
         type: "p",
-        text: [{ strong: "Last updated: 2026-12-01." }],
+        text: [{ strong: "Last updated: 2026-12-13." }],
       },
       {
         type: "h2",
@@ -3490,6 +5322,128 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
+        id: "estimate-the-cost",
+        text: "Estimate what unused licenses cost you",
+      },
+      {
+        type: "p",
+        text: [
+          "Your own numbers give a better answer than any average: for each product, multiply the unused seats by the price you actually pay per seat per month, then by 12 for the year. Count three groups separately, then treat the total as an estimate to confirm, not a saving you can bank.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Take the price you actually pay.",
+            body: [
+              "Match each SKU to the exact line item in your contract, not a list price or a similar product name. If your agreement is billed annually, divide by 12 first so every product uses a monthly per-seat figure.",
+            ],
+          },
+          {
+            title: "Count unassigned paid seats.",
+            body: [
+              "For each paid product (leave out free and trial SKUs, which also appear in subscribedSkus), subtract consumedUnits from the paid enabled seats. If assigned exceeds enabled, treat unassigned seats as zero, then multiply by the monthly price.",
+            ],
+          },
+          {
+            title: "Count licensed disabled accounts.",
+            body: [
+              "For each disabled account that still holds paid assignments, add the monthly price of every paid license on that account, after setting aside accounts that must keep a license for mailbox holds or retention.",
+            ],
+          },
+          {
+            title: "Count licensed inactive accounts.",
+            body: [
+              "Filter to enabled accounts with no sign-in or workload activity since your cutoff (the PowerShell inactivity query above includes disabled accounts unless you filter on AccountEnabled, which would count a disabled, inactive account twice). Check blank dates and shared or service accounts first, then add the monthly price of every paid license on the remaining accounts.",
+            ],
+          },
+          {
+            title: "Add the groups up, then multiply by 12.",
+            body: [
+              "The monthly total is the sum of the three groups, and the yearly figure is that total multiplied by 12.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For example, with 10 unused seats of one product at a price of P per seat per month, the monthly cost is 10 x P and the yearly cost is 10 x P x 12. Replace the 10 and the P with your own figures. This guide does not quote an average waste rate or a price, because the share of unused seats and the price both differ by tenant and by agreement.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Inactive accounts are candidates. " },
+            "Confirm each one with the account owner before you count it as a saving. Microsoft warns that people can be away for legitimate reasons, so the inactive group is the least certain of the three.",
+          ],
+          [
+            {
+              strong:
+                "Unassigning a user license does not lower the bill by itself. ",
+            },
+            "Microsoft requires you to unassign licenses from users before you can remove those seats from a subscription. Until the subscription quantity drops, freeing a user's seat only saves money when reassigning it avoids buying a new seat.",
+          ],
+          [
+            { strong: "Not every unused seat can be removed before renewal. " },
+            "Microsoft says that on an MCA billing account you can only remove licenses within seven days of buying or renewing the subscription (or within seven days of buying mid-period additions), and only when recurring billing is turned on; reductions made after that seven-day period appear on the first invoice after the renewal date. Subscriptions bought through a Microsoft representative, a reseller or a prepaid product key follow separate rules, so check your billing account type, purchase channel and agreement before you plan around a removal date. See ",
+            {
+              text: "how to prepare a license review before renewal",
+              href: "/blog/microsoft-365-license-review-before-renewal",
+            },
+            " and ",
+            {
+              text: "Microsoft's buy or remove licenses page",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter runs these checks on every plan, including Free, across ",
+          { strong: "Overview" },
+          ", ",
+          { strong: "Findings" },
+          ", ",
+          { strong: "Licenses & prices" },
+          " and the CSV and PDF exports. Priced findings carry a monthly cost from an editable price book prefilled with default list-price estimates for common Microsoft 365 SKUs, while unpriced products start at zero and can understate the total until you enter your contract prices and check ",
+          { strong: "Price accuracy" },
+          ". LicenseMeter skips the inactivity rules for accounts already flagged as disabled, and its ",
+          {
+            text: "first-review guide",
+            href: "https://docs.licensemeter.com/getting-started/first-review/",
+          },
+          " likewise warns not to add overlapping findings together as though they were independent savings. On the Pro and MSP plans (and in self-hosted installations), the read-only ",
+          {
+            text: "MCP server",
+            href: "https://docs.licensemeter.com/mcp/",
+          },
+          " exposes the same figures: ",
+          { strong: "list_licenses" },
+          " matches the license inventory CSV and returns, per Microsoft 365 product, the purchased, assigned and unassigned paid seats (reported as unused seats) with the monthly price and monthly cost of those unassigned seats, while ",
+          { strong: "get_waste_summary" },
+          " and ",
+          { strong: "list_findings" },
+          " cover open findings across unassigned, disabled and inactive seats. Read ",
+          {
+            text: "how to set contract prices",
+            href: "https://docs.licensemeter.com/licenses-and-prices/",
+          },
+          ", or start from the ",
+          {
+            text: "unassigned seats finding",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
         id: "compare-the-methods",
         text: "Compare the three methods",
       },
@@ -3558,7 +5512,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
           },
-          ". The Free plan has no time limit.",
+          ". The Free plan has no time limit. To review seats in Slack, Zoom, Atlassian, Salesforce and Adobe next to Microsoft 365, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
         ],
       },
       {
@@ -3614,6 +5573,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "Can I find unused licenses without writing a script?" },
             " Yes. The admin center reports work without code but need manual joining, and LicenseMeter joins the same signals for you.",
           ],
+          [
+            { strong: "How many of my licenses are probably unused?" },
+            " It depends on the tenant, so measure instead of guessing. Count unassigned paid seats, paid licenses on disabled accounts and paid licenses on enabled inactive accounts as described in ",
+            {
+              text: "the cost estimate section",
+              href: "/blog/find-unused-microsoft-365-licenses#estimate-the-cost",
+            },
+            ", then multiply each product's unused seats by the monthly per-seat price in your contract.",
+          ],
         ],
       },
       {
@@ -3624,12 +5592,19 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-01. Microsoft can change them, so check the current version before you rely on a detail.",
+          "All Microsoft pages were read on 2026-12-01, except the buy or remove licenses page, which was read on 2026-12-13. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
         type: "list",
         items: [
+          [
+            {
+              text: "Buy or remove licenses for a Microsoft business subscription",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+            },
+            ": unassigning licenses from users before reducing a subscription, the seven-day removal rule and post-window invoice timing for MCA billing accounts, the recurring billing requirement, and purchase-channel exceptions.",
+          ],
           [
             {
               text: "List users, Microsoft Graph v1.0",
@@ -3701,7 +5676,27 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               text: "one-click reclaim",
               href: "https://docs.licensemeter.com/findings/reclaim/",
             },
-            ": product behavior, read on 2026-12-01.",
+            ": product behavior, read on 2026-12-01. ",
+            {
+              text: "Review your first finding",
+              href: "https://docs.licensemeter.com/getting-started/first-review/",
+            },
+            ", ",
+            {
+              text: "Licenses and prices",
+              href: "https://docs.licensemeter.com/licenses-and-prices/",
+            },
+            ", the ",
+            {
+              text: "MCP server",
+              href: "https://docs.licensemeter.com/mcp/",
+            },
+            " page and ",
+            {
+              text: "LicenseMeter pricing",
+              href: "https://www.licensemeter.com/pricing",
+            },
+            ": overlapping findings, the price book, plan availability and MCP tools, read on 2026-12-13.",
           ],
         ],
       },
@@ -3973,6 +5968,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "If any mailbox in the review is a shared mailbox, see ",
+          {
+            text: "whether a Microsoft 365 shared mailbox needs a license",
+            href: "/blog/shared-mailbox-license",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "reduce-seats",
         text: "Reduce seats inside the window that applies to you",
@@ -4142,6 +6148,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To review unassigned seats, disabled accounts and inactive accounts across the tenant, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
           },
           ".",
         ],
@@ -4496,6 +6513,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "To include Adobe seats in the audit, see ",
+          {
+            text: "how to audit Adobe and Microsoft licenses in the same review",
+            href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ".",
+        ],
+      },
+      {
         type: "list",
         items: [
           [
@@ -4579,6 +6607,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
           },
           " cover the admin center side.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To make the group removal decision with the group's owner on a schedule, a Microsoft Entra access review of that group is one option. It requires Microsoft Entra ID Governance or Microsoft Entra Suite for your member users, though capabilities previously generally available in Microsoft Entra ID P2 still operate on P2. See ",
+          {
+            text: "whether Entra access reviews fit license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
+          },
+          ".",
         ],
       },
       {
@@ -5035,12 +7074,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "ReportSettings.Read.All" },
             ' ("Read all admin report settings"): whether reports conceal user identities.',
           ],
+          [
+            { strong: "GroupMember.Read.All" },
+            ' ("Read all group memberships"): license-assigning group types and reclaim policy exclusions.',
+          ],
         ],
       },
       {
         type: "p",
         text: [
-          "Microsoft lists all five application permissions as requiring admin consent. Read access is tenant-wide for the approved data, not limited to the person who signs in. The connector does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content. See ",
+          "Microsoft lists all six application permissions as requiring admin consent. Read access is tenant-wide for the approved data, not limited to the person who signs in. The connector does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content. See ",
           {
             text: "the connector's data and permission table",
             href: "https://docs.licensemeter.com/connectors/microsoft/#data-used",
@@ -5132,7 +7175,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           { strong: "LicenseMeter Connector" },
           " in your tenant. Its publisher is Ugurlabs UG (haftungsbeschränkt) as a Microsoft verified publisher, and its application ID is ",
           { strong: "1a1a346a-05d5-4f54-87a5-5b5e63f9c610" },
-          ". In Enterprise applications, clear the application type filter or search by name or application ID, then open Permissions. The Admin consent tab lists the five Microsoft Graph application permissions. No client secret or certificate is created in your tenant.",
+          ". In Enterprise applications, clear the application type filter or search by name or application ID, then open Permissions. The Admin consent tab lists the six Microsoft Graph application permissions. No client secret or certificate is created in your tenant.",
         ],
       },
       {
@@ -5464,6 +7507,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "MSPs in the CSP program can also see a six-month inactive users list in Microsoft 365 Lighthouse. For what that view covers and what it leaves out, see ",
+          {
+            text: "Lighthouse inactive users compared with a license waste tool",
+            href: "/blog/lighthouse-inactive-users-license-cleanup",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "export-the-active-users-report",
         text: "Open and export the Active users report",
@@ -5651,6 +7705,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         ],
       },
       {
+        type: "p",
+        text: [
+          "If your licenses come through groups, a Microsoft Entra access review can limit a group review to members who have not signed in to the tenant for a set number of days. That option needs a Microsoft Entra ID Governance license and looks at sign-in, not product usage. See ",
+          {
+            text: "whether Entra access reviews fit Microsoft 365 license cleanup",
+            href: "/blog/entra-access-reviews-license-cleanup",
+          },
+          ".",
+        ],
+      },
+      {
         type: "h2",
         id: "review-inactive-seats-in-licensemeter",
         text: "Review inactive seats in LicenseMeter",
@@ -5671,16 +7736,28 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           " to see which signals are available, including identifiable usage reports and sign-in activity. License removal and tenant changes are separate administrative actions.",
         ],
       },
+      {
+        type: "p",
+        text: [
+          "For the read permissions behind a license review, see ",
+          {
+            text: "what LicenseAssignment.Read.All allows",
+            href: "/blog/microsoft-graph-licenseassignment-read-all",
+          },
+          ".",
+        ],
+      },
     ],
   },
   {
     slug: "remove-license-from-disabled-user",
     title: "How to remove licenses from disabled Microsoft 365 users",
     description:
-      "Check mailbox retention, remove direct or group-based licenses from disabled Microsoft 365 users, and verify the assignment and billing changes.",
+      "Remove direct and group-based licenses from disabled Microsoft 365 users. Check Exchange and OneDrive retention before you free a seat.",
     excerpt:
-      "To remove a direct license from a disabled Microsoft 365 user, open Users > Active users, select the account, then clear the license under Licenses and Apps and save. Check mailbox holds and retention first, and remove any inherited assignment through the group that grants it.",
+      "Remove a direct license in Users > Active users. For a group-based license, review the user's membership in the group that grants it. Check holds and retention before making either change.",
     publishedOn: "2026-11-25",
+    updatedOn: "2026-12-11",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -5700,6 +7777,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "To remove a license from a disabled Microsoft 365 user, open Users > Active users, select the account, open Licenses and Apps, clear the product and select Save changes. For an inherited license, change the user's membership in the group that grants it. Check holds and retention before making either change.",
+        ],
+      },
       {
         type: "p",
         text: [
@@ -5727,7 +7810,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             { strong: "Holds and legal access." },
-            " Check whether a hold still needs to be in place before proceeding. Microsoft's former employee guidance requires clearing holds before license removal. If authorized staff still need eDiscovery access for compliance or legal reasons, keep the required Exchange license while you arrange preservation. Microsoft specifies Exchange Online Plan 2 or Plan 1 with the Exchange Online Archiving add-on to apply a hold before deleting the mailbox. See ",
+            " Check with the compliance owner before changing any hold. Microsoft's standard offboarding procedure calls for clearing holds before license removal. If the mailbox still needs to be preserved for eDiscovery, keep the required license while you arrange preservation. Microsoft's offboarding guide lists Exchange Online Plan 2 or Plan 1 with Exchange Online Archiving for applying the hold before deletion. See ",
             {
               text: "Microsoft's offboarding guidance on holds",
               href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee-step-6?view=o365-worldwide",
@@ -5736,14 +7819,19 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "Exchange data and search." },
-            " Exchange Online holds the user's mailbox data for 30 days after license removal. After that grace period, the data is permanently deleted, with content covered by retention labels kept for discovery. Once the license is removed, the user's mailbox is no longer searchable through Content Search or eDiscovery (Premium). If you plan to delete the account and need to preserve mailbox data, review inactive mailboxes for eligible Enterprise subscriptions.",
+            " Removing the Exchange Online license from a regular mailbox without a hold disconnects it immediately. Reassign an Exchange Online license within 30 days to reconnect it. After 30 days, Exchange permanently deletes the disconnected mailbox. Microsoft documents separate discovery retention for content covered by retention labels. If you need to preserve mailbox data before deleting the user, review ",
+            {
+              text: "Microsoft's inactive mailbox guidance",
+              href: "https://learn.microsoft.com/en-us/purview/create-and-manage-inactive-mailboxes",
+            },
+            " while the mailbox is still licensed.",
           ],
           [
             { strong: "OneDrive files." },
             " Before removing the license, identify and preserve the OneDrive files your organization still needs, even if you plan to keep the user account. Check retention requirements and who needs continued access. See ",
             {
-              text: "Microsoft's guidance for former employee data",
-              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/remove-former-employee?view=o365-worldwide",
+              text: "Microsoft's guidance on unlicensed OneDrive accounts",
+              href: "https://learn.microsoft.com/en-us/sharepoint/unlicensed-onedrive-accounts",
             },
             ".",
           ],
@@ -5844,12 +7932,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Connect to your tenant using the permissions in ",
+          "Connect to your tenant with Microsoft Graph PowerShell using the LicenseAssignment.ReadWrite.All delegated scope and an appropriate role, such as License Administrator. Use ",
           {
-            text: "Microsoft's PowerShell license removal guide",
-            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/remove-licenses-from-user-accounts-with-microsoft-365-powershell?view=o365-worldwide",
+            text: "Microsoft's beta license cmdlet",
+            href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.users.actions/set-mgbetauserlicense?view=graph-powershell-beta",
           },
-          ". Use the reviewed account and the SKU ID of the license you intend to remove.",
+          " from the Microsoft.Graph.Beta.Users.Actions module with the reviewed account and the SKU ID of the license you intend to remove.",
         ],
       },
       {
@@ -5862,7 +7950,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          'Set-MgUserLicense -UserId "<Account>" -RemoveLicenses @("<AccountSkuId1>") -AddLicenses @{}',
+          'Set-MgBetaUserLicense -UserId "<Account>" -RemoveLicenses @("<SkuId>") -AddLicenses @()',
         ],
       },
       {
@@ -5875,7 +7963,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             { strong: "Remove the assignment for one user." },
-            " Remove the user from the group that grants the license. Review the group's other assigned products and any access the user still needs before changing membership.",
+            " Review the group's other products and access first. For an assigned-membership group, remove the user from the group. For a dynamic group, review the ",
+            {
+              text: "membership rule and the attributes it evaluates",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership",
+            },
+            " before making a change. Dynamic members are managed by the rule.",
           ],
           [
             { strong: "Remove the assignment for the whole group." },
@@ -5883,13 +7976,24 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             { strong: "Billing > Licenses" },
             ", select the product, and find the group's row. Open the three-dot menu and select ",
             { strong: "Unassign" },
-            ". Use this option only if the group should stop granting that product to its members. See ",
+            ". Confirm the unassignment. Use this option only if the group should stop granting that product to its members. See ",
             {
               text: "Microsoft's group license instructions",
               href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
             },
             ".",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If the removal fails with a DependencyViolation error, another assigned product still depends on the license. See ",
+          {
+            text: "how to fix a DependencyViolation error when removing a license",
+            href: "/blog/fix-dependencyviolation-license-removal",
+          },
+          ".",
         ],
       },
       {
@@ -5900,13 +8004,18 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Unassigning a license frees it for reassignment. To stop paying for a seat you no longer need, reduce the purchased quantity. In ",
+          "Removing the user's last assignment of the product frees a seat for reassignment. Reducing what you pay requires a separate subscription quantity change. For subscriptions you manage directly in the admin center, go to ",
           { strong: "Billing > Your products" },
           ", select the subscription and choose ",
           { strong: "Remove licenses" },
           ". Specify when the change can take effect and the new total quantity, then select ",
           { strong: "Save" },
-          ".",
+          ". Check ",
+          {
+            text: "Microsoft's billing guidance",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          " for restrictions and when the change will appear on your invoice. For a subscription bought through a Cloud Solution Provider, work with that provider.",
         ],
       },
       {
@@ -5917,7 +8026,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Reopen the user's ",
+          "After the change has processed, reopen the user's ",
           { strong: "Licenses and Apps" },
           " pane and confirm the target product is gone. If it still appears, check for another group assignment or a remaining direct assignment. If you reduced the subscription quantity, verify the new total in ",
           { strong: "Billing > Your products" },
@@ -5940,12 +8049,63 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "LicenseMeter connectors are read-only and do not remove licenses. After you make the change in Microsoft 365, run another sync. LicenseMeter resolves the finding when the condition is gone. See ",
+          "LicenseMeter's Microsoft 365 connector is read-only and does not remove licenses. After you make the change in Microsoft 365, run another sync. LicenseMeter resolves the finding when the condition is gone. See ",
           {
             text: "the detection rules",
             href: "https://docs.licensemeter.com/findings/rules/",
           },
           " for what the finding checks.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Do I have to delete the account to stop paying for the license?",
+            },
+            " You can keep the disabled account. Unassign the license, then reduce the subscription quantity if you want to stop paying for the seat. See ",
+            {
+              text: "how to reduce the subscription quantity",
+              href: "/blog/remove-license-from-disabled-user#reduce-subscription-quantity",
+            },
+            ".",
+          ],
+          [
+            {
+              strong: "How long is data kept after I remove the license?",
+            },
+            " For a regular Exchange Online mailbox without a hold, you have 30 days to reassign the license and reconnect the mailbox. OneDrive has its own lifecycle. Under Microsoft's standard commercial policy, an unlicensed OneDrive goes into read-only mode on day 60 and is archived on day 93 when the user account is kept. Unpaid storage can be subject to deletion after 365 cumulative unpaid days. SharePoint site documents follow their ",
+            {
+              text: "applicable SharePoint retention settings",
+              href: "https://learn.microsoft.com/en-us/purview/retention-policies-sharepoint",
+            },
+            ".",
+          ],
+          [
+            { strong: "What if the license comes from a group?" },
+            " Review the user's membership in every group that grants the product. If the user also has a direct assignment, clear that assignment as well to free the seat. See ",
+            {
+              text: "how to remove a group-based license at its source",
+              href: "/blog/remove-license-from-disabled-user#remove-group-based-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Does LicenseMeter remove licenses?" },
+            " The Microsoft 365 connector is read-only. On Pro and MSP, a workspace Owner can connect ",
+            {
+              text: "Reclaim",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            ", a separate opt-in app. It removes eligible direct assignments after approval. Undo is available for 14 days while Reclaim stays connected and requires a free seat. Group-based licenses are shown as not reclaimable, including products that the user also has directly.",
+          ],
         ],
       },
     ],

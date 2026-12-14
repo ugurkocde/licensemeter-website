@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { Card } from "~/components/ui";
 import { ReclaimBatchPill } from "~/components/workspace/ReclaimStatus";
+import { ReclaimGroupAssignment } from "~/components/workspace/ReclaimGroupAssignment";
 import {
   ReclaimContinue,
   ReclaimDecision,
@@ -22,6 +23,7 @@ import {
 import {
   loadBatch,
   loadBatchActions,
+  loadRequestGroupAssignments,
   loadSkuNames,
   reclaimNames,
 } from "~/server/reclaim/requests";
@@ -74,11 +76,16 @@ export default async function ReclaimRequestPage({
     [batch.requestedByOid, batch.decidedByOid ?? ""].filter(Boolean),
   );
   const skuName = await loadSkuNames(ctx.tenant.id);
+  const assignments = await loadRequestGroupAssignments(
+    ctx.tenant.id,
+    actions.map((action) => action.graphUserId),
+  );
   const isAdmin = hasRole(ctx, "admin");
   const demo = ctx.tenant.isDemo || ctx.user.isDemo;
   const isRequester = batch.requestedByOid === ctx.user.oid;
   const planIncludesReclaim = hasFeature(ctx.entitlement, "reclaim");
   const pending = batch.status === "pending_approval";
+  const needsDifferentApprover = batch.approvalMode === "two_person";
   const now = Date.now();
   const undoReady = reclaimReady(
     await loadReclaimConnection(ctx.tenant.id),
@@ -151,7 +158,7 @@ export default async function ReclaimRequestPage({
                     ? "Approved, but no license has been removed yet. You can still stop it, or continue below."
                     : !planIncludesReclaim
                       ? "Paused on Free: this request can no longer be approved and is cancelled within a day. You can cancel it now."
-                      : isRequester
+                      : isRequester && needsDifferentApprover
                         ? "A different admin or owner approves this request. You can cancel it until then."
                         : "Approving removes the licenses below right away. LicenseMeter checks each user in Microsoft again first and skips anyone whose licenses changed. Each removal can be undone for 14 days."}
               </p>
@@ -161,7 +168,12 @@ export default async function ReclaimRequestPage({
                 cancelLabel={
                   batch.status === "running" ? "Stop the rest" : undefined
                 }
-                canApprove={pending && planIncludesReclaim}
+                canApprove={
+                  pending &&
+                  planIncludesReclaim &&
+                  (!needsDifferentApprover || !isRequester)
+                }
+                confirmSeats={needsDifferentApprover ? undefined : batch.seats}
               />
             </div>
           )}
@@ -227,6 +239,17 @@ export default async function ReclaimRequestPage({
                     .map((l) => skuName(l.skuId, l.name))
                     .join(", ")}
                 </p>
+                {assignments.get(a.graphUserId)?.map((license) => (
+                  <div key={license.skuId} className="mt-2 space-y-1">
+                    <p className="text-ink-soft text-xs">
+                      {skuName(license.skuId)} · Current group assignment
+                    </p>
+                    <ReclaimGroupAssignment
+                      groupKinds={license.groupKinds}
+                      directAndGroup={license.directAndGroup}
+                    />
+                  </div>
+                ))}
                 {a.error && (
                   <p
                     className={`mt-1 text-xs ${a.status === "failed" || a.status === "restore_failed" ? "text-danger-text" : "text-ink-soft"}`}

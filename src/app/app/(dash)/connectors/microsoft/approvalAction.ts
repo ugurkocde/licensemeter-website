@@ -11,6 +11,7 @@ import {
   pendingApprovalLinks,
 } from "~/server/consentState";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { consentStates } from "~/server/db/schema";
 
 export type ApprovalLinkResult =
@@ -50,12 +51,14 @@ export const revokeApprovalLink = async (
   if (ctx?.tenant.id !== workspaceId || ctx.tenant.isDemo) {
     return { error: "Open the workspace as an admin and try again." };
   }
-  const removed = await db
-    .delete(consentStates)
-    .where(
-      and(pendingApprovalLinks(workspaceId), eq(consentStates.state, token)),
-    )
-    .returning({ state: consentStates.state });
+  const removed = await withTenant(db, workspaceId, (session) =>
+    session
+      .delete(consentStates)
+      .where(
+        and(pendingApprovalLinks(workspaceId), eq(consentStates.state, token)),
+      )
+      .returning({ state: consentStates.state }),
+  );
   if (removed.length) await audit(ctx, "microsoft_approval_link_revoked");
   return { link: null };
 };
