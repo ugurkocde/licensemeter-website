@@ -63,7 +63,7 @@ import { tenantHasPaid } from "~/server/trialDigest";
 import {
   hadReverseTrial,
   loadTrial,
-  startTrialOnVisit,
+  startTrialOnVisitSafely,
 } from "~/server/trialStore";
 import { hasFeature } from "~/server/entitlement";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
@@ -860,7 +860,7 @@ async function trialCardFor(
     !trial &&
     hasRole(ctx, "admin") &&
     ctx.entitlement.state === "free" &&
-    (await startTrialOnVisit(ctx.tenant))
+    (await startTrialOnVisitSafely(ctx.tenant))
   ) {
     // Keep the one-time banners the query string carries.
     const query = new URLSearchParams(

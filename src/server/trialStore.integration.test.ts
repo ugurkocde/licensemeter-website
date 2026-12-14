@@ -318,14 +318,31 @@ describe("review fixes", () => {
 });
 
 describe("ending early", () => {
-  it("works with the kill switch off, but not for a workspace that pays", async () => {
-    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+  it("works with the kill switch off and for an over-quantity MSP workspace on its trial", async () => {
+    const [account] = await currentDb
+      .insert(schema.mspAccounts)
+      .values({ name: "MSP", ownerOid: "owner" })
+      .returning();
+    const tenant = await seedTenant(currentDb, 1, {
+      tid: TID,
+      mspAccountId: account!.id,
+    });
     await store.startTrial(tenant, "first_sync", NOW);
+    // Attach an MSP entitlement after the trial started (e.g. over-quantity MSP).
+    await currentDb.insert(schema.entitlements).values({
+      mspAccountId: account!.id,
+      plan: "msp",
+      source: "polar",
+      status: "active",
+      quantity: 1,
+      currentPeriodEnd: at(30),
+    });
+    // Extension stays refused because the workspace has an MSP entitlement row.
+    expect(await store.extendTrial(tenant, at(10))).toBe("unavailable");
+    // Ending early still works, even with the kill switch off.
     enabled = false;
-    await seedProPlan(currentDb, tenant.id);
-    expect(await store.endTrialEarly(tenant, at(1))).toBe("unavailable");
-    await currentDb.delete(schema.entitlements);
     expect(await store.endTrialEarly(tenant, at(1))).toBe("ended");
+    expect(await store.endTrialEarly(tenant, at(2))).toBe("unavailable");
   });
 });
 
@@ -340,5 +357,20 @@ describe("starting on a visit", () => {
     expect(await store.startTrialOnVisit(tenant, NOW)).toBe(true);
     expect(await store.startTrialOnVisit(tenant, at(1))).toBe(false);
     expect((await trialRows())[0]?.source).toBe("sign_in");
+  });
+
+  it("logs and returns false instead of throwing when workspace_trials is missing", async () => {
+    const tenant = await seedTenant(currentDb, 1, { tid: TID });
+    await finishSync(tenant.id);
+    await currentDb.execute(sql`DROP TABLE workspace_trials`);
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    expect(await store.startTrialOnVisitSafely(tenant, NOW)).toBe(false);
+    expect(error).toHaveBeenCalledWith(
+      "[trial] start on visit failed:",
+      expect.any(String),
+    );
+    error.mockRestore();
   });
 });

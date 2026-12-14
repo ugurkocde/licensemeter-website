@@ -183,6 +183,26 @@ export async function getBranding(
   return row ? toBranding(row) : null;
 }
 
+/**
+ * Whether the workspace (or the MSP account it is attached to) has report
+ * branding saved, ignoring the current plan. Used for downgrade notices so a
+ * workspace on Free still knows its saved branding is paused.
+ */
+export async function hasStoredBranding(
+  tenant: BrandingTenant,
+): Promise<boolean> {
+  const accountId = tenant.mspAccountId;
+  if (!accountId) return toBranding(tenant) !== null;
+  const [row] = await withTenant(db, tenant.id, (session) =>
+    session
+      .select({ id: mspAccounts.id })
+      .from(mspAccounts)
+      .where(and(eq(mspAccounts.id, accountId), hasMarks))
+      .limit(1),
+  );
+  return row !== undefined;
+}
+
 // --- writing -------------------------------------------------------------------
 
 export type BrandingRefusal =
