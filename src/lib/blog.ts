@@ -4478,10 +4478,11 @@ Get-MgSubscribedSku -All |
     title:
       "How to verify a Microsoft 365 license was removed after offboarding",
     description:
-      "Confirm a leaver's Microsoft 365 license was released: check direct or group assignment, review its state and errors, and verify in LicenseMeter.",
+      "Read licenseAssignmentStates in Microsoft Graph to confirm a leaver's Microsoft 365 license is gone, then compare the seat count and check errors.",
     excerpt:
       "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
     publishedOn: "2026-12-02",
+    updatedOn: "2026-12-14",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -4501,6 +4502,16 @@ Get-MgSubscribedSku -All |
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "To verify that a Microsoft 365 license was removed, read the user's ",
+          { strong: "licenseAssignmentStates" },
+          " in Microsoft Graph and confirm that no entry for that product remains, whether it was assigned directly or inherited from a group (",
+          { strong: "assignedByGroup" },
+          "). Then compare the product's assigned seat count with the count from before the change.",
+        ],
+      },
       {
         type: "p",
         text: [
@@ -4953,6 +4964,18 @@ Get-MgSubscribedSku -All |
                 "The seat is free in Microsoft but the finding is still open. Why?",
             },
             " The sync may not have run since the change, or the run may have been partial or failed. Check Last synced and Sync history. If the run succeeded, another assignment on the account may still match the finding's rule.",
+          ],
+          [
+            {
+              strong:
+                "What action should be taken first if a DependencyViolation error appears when a license is removed?",
+            },
+            " Find which other assigned product or service plan still depends on the license. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment. See ",
+            {
+              text: "how to fix a DependencyViolation error when removing a license",
+              href: "/blog/fix-dependencyviolation-license-removal",
+            },
+            ".",
           ],
         ],
       },
