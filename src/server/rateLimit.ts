@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { RETENTION_DAYS, retentionMs } from "~/lib/retention";
 import { db } from "~/server/db";
 import { rateLimits } from "~/server/db/schema";
+import { withoutQueryParams } from "~/server/opsError";
 
 export class RateLimitUnavailableError extends Error {
   constructor() {
@@ -55,7 +56,10 @@ export const rateLimitDurable = async (
       .returning({ count: rateLimits.count });
     return (row?.count ?? 1) <= max;
   } catch (err) {
-    console.error(`rateLimitDurable failed for ${key}`, err);
+    console.error(
+      `rateLimitDurable failed for ${key}`,
+      withoutQueryParams(err),
+    );
     if (failureMode === "throw") throw new RateLimitUnavailableError();
     return failureMode === "allow";
   }

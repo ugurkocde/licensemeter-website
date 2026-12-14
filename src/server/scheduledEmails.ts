@@ -43,7 +43,7 @@ import { getBranding } from "~/server/billing/branding";
 import { hasFeature } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
 import { renderWasteReportPdf } from "~/server/report/renderReport";
-import { opsErrorText } from "~/server/opsError";
+import { opsErrorText, withoutQueryParams } from "~/server/opsError";
 import {
   makeMembershipUnsubToken,
   makeSharedUnsubToken,
@@ -551,7 +551,10 @@ export const runReportJob = async (
   try {
     await pruneDeliveries(opts.now);
   } catch (err) {
-    console.error("[email] ledger housekeeping failed", err);
+    console.error(
+      "[email] ledger housekeeping failed",
+      withoutQueryParams(err),
+    );
   }
   return totals;
 };

@@ -19,6 +19,7 @@ import {
   sharedRecipient,
   type SharedEmailJob,
 } from "~/server/notificationAddress";
+import { withoutQueryParams } from "~/server/opsError";
 type Tenant = TenantRow;
 
 /**
@@ -130,7 +131,7 @@ const sendToEach = async (
   await Promise.all(
     to.map((address) =>
       sendEmail({ to: [address], ...message }).catch((err) => {
-        console.error(`[${tag}] email failed`, err);
+        console.error(`[${tag}] email failed`, withoutQueryParams(err));
         return false;
       }),
     ),

@@ -120,6 +120,7 @@ import type {
   MembershipRole,
   RemediationStatus,
 } from "~/server/types";
+import { withoutQueryParams } from "~/server/opsError";
 
 export type ActionResult = { ok: boolean; error?: string };
 
@@ -682,7 +683,7 @@ export const addMember = async (formData: FormData): Promise<ActionResult> => {
         }),
       });
     } catch (err) {
-      console.error("[invite] email failed", err);
+      console.error("[invite] email failed", withoutQueryParams(err));
     }
   }
 
@@ -744,7 +745,7 @@ export const resendInvite = async (
         }),
       });
     } catch (err) {
-      console.error("[invite] resend email failed", err);
+      console.error("[invite] resend email failed", withoutQueryParams(err));
     }
   }
   revalidateApp();
@@ -1447,7 +1448,10 @@ export const setCurrency = async (
       rate = rateBetween(reference, from, currency);
       targetPerEur = rateBetween(reference, "EUR", currency);
     } catch (error) {
-      console.error("currency change: ECB reference rates unavailable", error);
+      console.error(
+        "currency change: ECB reference rates unavailable",
+        withoutQueryParams(error),
+      );
       return fail("Exchange rates are temporarily unavailable. Please retry.");
     }
   }
@@ -1518,7 +1522,10 @@ export const setCurrency = async (
       return fail("The workspace currency changed. Refresh and retry.");
     if (result === "unchanged" || !reference) return ok();
   } catch (error) {
-    console.error("currency change: conversion failed", error);
+    console.error(
+      "currency change: conversion failed",
+      withoutQueryParams(error),
+    );
     return fail("Currency conversion failed. No values were changed.");
   }
 
@@ -1534,7 +1541,10 @@ export const setCurrency = async (
   } catch (error) {
     // The atomic conversion already left stored and derived amounts internally
     // consistent. A later price edit or sync will rebuild the same values.
-    console.error("currency change: post-conversion refresh failed", error);
+    console.error(
+      "currency change: post-conversion refresh failed",
+      withoutQueryParams(error),
+    );
   }
   revalidateApp();
   return { ok: true, rate, asOf: reference.asOf, from, to: currency };
@@ -1696,7 +1706,7 @@ export const connectSaasConnector = async (
     });
     await client.getSeats();
   } catch (err) {
-    console.error(`[saas connect] ${provider}:`, err);
+    console.error(`[saas connect] ${provider}:`, withoutQueryParams(err));
     return fail(
       `${spec.label} rejected the credentials. Check the values and try again`,
     );

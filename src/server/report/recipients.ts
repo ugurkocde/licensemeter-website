@@ -17,6 +17,7 @@ import {
 import { reportRecipientVerifyHtml, sendEmail } from "~/server/email";
 import type { ReportRecipientKind } from "~/server/types";
 import { makeRecipientUnsubToken } from "~/server/unsubToken";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * People outside the workspace who receive a scheduled report by email, such
@@ -253,7 +254,10 @@ export const sendRecipientVerification = async (
     if (!sent) throw new Error("email is not configured");
     return true;
   } catch (err) {
-    console.error("[report-recipient] verification email failed", err);
+    console.error(
+      "[report-recipient] verification email failed",
+      withoutQueryParams(err),
+    );
     await withTenant(db, recipient.tenantId, (session) =>
       session
         .delete(reportRecipients)

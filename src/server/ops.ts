@@ -6,6 +6,7 @@ import { db } from "~/server/db";
 import { opsAlerts, tenants } from "~/server/db/schema";
 import { emailEnabled, sendEmail } from "~/server/email";
 import { OPS_ALERT_TAG } from "~/server/emailDeliveryPolicy";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * Ops alerts may carry workspace IDs, counts and workspace or organization
@@ -175,7 +176,7 @@ const countDigestEvent = async (key: string): Promise<void> => {
         set: { suppressedCount: sql`${opsAlerts.suppressedCount} + 1` },
       });
   } catch (err) {
-    console.error("[ops] digest count failed", err);
+    console.error("[ops] digest count failed", withoutQueryParams(err));
   }
 };
 
@@ -223,7 +224,7 @@ export const sendDemoOpenDigest = async (): Promise<void> => {
   if (!channels.webhook && !channels.email) return;
 
   const claimed = await claimDemoOpenDigest().catch((err: unknown) => {
-    console.error("[ops] digest claim failed", err);
+    console.error("[ops] digest claim failed", withoutQueryParams(err));
   });
   if (!claimed) return;
 
@@ -254,7 +255,7 @@ export const sendDemoOpenDigest = async (): Promise<void> => {
       })
       .where(demoDigestRow());
   } catch (err) {
-    console.error("[ops] digest count restore failed", err);
+    console.error("[ops] digest count restore failed", withoutQueryParams(err));
   }
 };
 
@@ -460,7 +461,7 @@ const sendToChannels = async (
         opts.digest
           ? "[ops] digest delivery failed (webhook)"
           : "[ops] alert webhook failed",
-        err,
+        withoutQueryParams(err),
       );
     }
   }
@@ -492,7 +493,7 @@ const sendToChannels = async (
         opts.digest
           ? "[ops] digest delivery failed (email)"
           : "[ops] alert email failed",
-        err,
+        withoutQueryParams(err),
       );
     }
   }

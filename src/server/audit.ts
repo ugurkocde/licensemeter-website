@@ -3,6 +3,7 @@ import { tenantSession, withTenant } from "~/server/db/tenant";
 import { auditLog } from "~/server/db/schema";
 import type { AccessContext } from "~/server/access";
 import type { AuditAction } from "~/server/types";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * Who performed an application action. The approver of a consent handoff has
@@ -68,6 +69,6 @@ export async function audit(
       nested ? session.transaction(write) : write(session),
     );
   } catch (err) {
-    console.error("[audit] write failed", err);
+    console.error("[audit] write failed", withoutQueryParams(err));
   }
 }

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const notifyOps = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("~/server/ops", () => ({ notifyOps }));
 
-const { onRequestError, crashDetail, crashSignature, withoutQueryParams } =
+const { onRequestError, crashDetail, crashSignature } =
   await import("~/instrumentation");
+const { withoutQueryParams } = await import("~/server/opsError");
 
 const request = { method: "GET", path: "/api/export/dpa?lang=de&email=a@b.c" };
 const context = {

@@ -27,6 +27,7 @@ import {
   sendDomainJoinedNotice,
   sendJoinRequestNotice,
 } from "~/server/workspaceEmail";
+import { withoutQueryParams } from "~/server/opsError";
 
 // __Host- prefix in production locks the workspace cookie to this exact host
 // over HTTPS (no subdomain can inject it), matching the session/oauth cookies.
@@ -162,7 +163,10 @@ const provisionWorkspace = async (session: Session): Promise<boolean> => {
           await sendDomainJoinedNotice(tenant, email);
         }
       } catch (err) {
-        console.error("[domain-join] admin notice failed", err);
+        console.error(
+          "[domain-join] admin notice failed",
+          withoutQueryParams(err),
+        );
       }
     });
   }

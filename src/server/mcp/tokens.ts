@@ -5,6 +5,7 @@ import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { apiTokens, tenants } from "~/server/db/schema";
+import { withoutQueryParams } from "~/server/opsError";
 
 /**
  * Bearer tokens for the MCP endpoint. A token is `lm_mcp_` plus 32 random
@@ -213,7 +214,7 @@ export const verifyToken = async (
           ),
       );
     } catch (err) {
-      console.error("[mcp] lastUsedAt update failed", err);
+      console.error("[mcp] lastUsedAt update failed", withoutQueryParams(err));
     }
   }
   return { tokenId: row.id, tenantId: row.tenantId };

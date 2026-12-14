@@ -53,9 +53,29 @@ export default tseslint.config(
         "error",
         {
           selector:
+            "CallExpression[callee.object.name='console'][callee.property.name=/^(error|warn|log|info|debug)$/] > Identifier.arguments[name=/^(err|error|e|cause|reason|rawErr)$/]",
+          message:
+            "Log withoutQueryParams(err) from ~/server/opsError: a raw database error carries bound query parameters.",
+        },
+        {
+          selector:
             "Literal[regex.pattern=/AADSTS[0-9]/], Literal[value=/AADSTS[0-9]/], TemplateElement[value.raw=/AADSTS[0-9]/]",
           message:
             "Microsoft error codes live in AADSTS in ~/lib/msAuthError; import the code from there instead of copying it.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/lib/msAuthError.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.object.name='console'][callee.property.name=/^(error|warn|log|info|debug)$/] > Identifier.arguments[name=/^(err|error|e|cause|reason|rawErr)$/]",
+          message:
+            "Log withoutQueryParams(err) from ~/server/opsError: a raw database error carries bound query parameters.",
         },
       ],
     },

@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 
 import { requireCronAuth } from "~/server/cronAuth";
 import { notifyOps, sendDemoOpenDigest } from "~/server/ops";
-import { opsErrorText } from "~/server/opsError";
+import { opsErrorText, withoutQueryParams } from "~/server/opsError";
 import { runRetention } from "~/server/retention";
 import { migrateLegacySecrets } from "~/server/secretMigration";
 import { ReencryptionAborted } from "~/server/secretReencryption";
@@ -24,11 +24,17 @@ export const GET = async (req: NextRequest) => {
       try {
         await sendDemoOpenDigest();
       } catch (err) {
-        console.error("[retention] demo digest failed", err);
+        console.error(
+          "[retention] demo digest failed",
+          withoutQueryParams(err),
+        );
       }
     });
   } catch (err) {
-    console.error("[retention] demo digest scheduling failed", err);
+    console.error(
+      "[retention] demo digest scheduling failed",
+      withoutQueryParams(err),
+    );
   }
   try {
     const result = await runRetention();
@@ -43,7 +49,7 @@ export const GET = async (req: NextRequest) => {
       key: "cron:retention",
       cooldownMs: 24 * 60 * 60 * 1000,
     });
-    console.error("[retention] failed", err);
+    console.error("[retention] failed", withoutQueryParams(err));
     return NextResponse.json({ error: "retention failed" }, { status: 500 });
   }
 };
