@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 
-export type ChatProvider = "teams" | "slack";
+export type ChatProvider = "teams" | "slack" | "webhook";
 
 export function parseChatWebhookUrl(
   provider: ChatProvider,
@@ -39,11 +39,12 @@ export function parseChatWebhookUrl(
       };
     }
   } else if (
-    !(
+    provider === "teams" &&
+    (!(
       hostname.endsWith(".logic.azure.com") ||
       hostname.endsWith(".environment.api.powerplatform.com")
     ) ||
-    !pathname.includes("/workflows/")
+      !pathname.includes("/workflows/"))
   ) {
     return { ok: false, error: "Enter a webhook URL from Teams Workflows." };
   }

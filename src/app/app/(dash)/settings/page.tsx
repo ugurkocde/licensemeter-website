@@ -1,3 +1,5 @@
+import { canReplayDelivery } from "~/server/chat/eligibility";
+import { chatDeliveries } from "~/server/db/schema";
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import Link from "next/link";
 
@@ -131,6 +133,7 @@ export default async function SettingsPage() {
     excludedAccounts,
     financeRecipients,
     chatDestinations,
+    chatHistory,
   ] = await Promise.all([
     withTenant(db, ctx.tenant.id, (session) =>
       session.query.memberships.findMany({
@@ -229,6 +232,50 @@ export default async function SettingsPage() {
               lastDeliveryError: true,
             },
           }),
+        )
+      : Promise.resolve([]),
+    canChat && !ctx.tenant.isDemo
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({
+              id: chatDeliveries.id,
+              provider: chatIntegrations.provider,
+              eventType: chatDeliveries.eventType,
+              status: chatDeliveries.status,
+              attempts: chatDeliveries.attempts,
+              lastError: chatDeliveries.lastError,
+              createdAt: chatDeliveries.createdAt,
+              nextAttemptAt: chatDeliveries.nextAttemptAt,
+              destinationVersion: chatDeliveries.destinationVersion,
+              version: chatIntegrations.version,
+              enabled: chatIntegrations.enabled,
+              wasteAlerts: chatIntegrations.wasteAlerts,
+              reclaimApprovals: chatIntegrations.reclaimApprovals,
+            })
+            .from(chatDeliveries)
+            .innerJoin(
+              chatIntegrations,
+              and(
+                eq(chatIntegrations.id, chatDeliveries.integrationId),
+                eq(chatIntegrations.tenantId, ctx.tenant.id),
+              ),
+            )
+            .where(eq(chatDeliveries.tenantId, ctx.tenant.id))
+            .orderBy(desc(chatDeliveries.createdAt))
+            .limit(20)
+            .then((rows) =>
+              rows.map((row) => ({
+                id: row.id,
+                provider: row.provider,
+                eventType: row.eventType,
+                status: row.status,
+                attempts: row.attempts,
+                lastError: row.lastError,
+                createdAt: row.createdAt,
+                nextAttemptAt: row.nextAttemptAt,
+                canRetry: canReplayDelivery(row, row),
+              })),
+            ),
         )
       : Promise.resolve([]),
   ]);
@@ -504,10 +551,11 @@ export default async function SettingsPage() {
 
         <div id="chat-alerts" className="scroll-mt-6">
           {canChat ? (
-            <Card title="Teams & Slack alerts">
+            <Card title="Teams, Slack & webhook alerts">
               <ChatAlertsSettings
                 key={ctx.tenant.id}
                 destinations={chatDestinations}
+                deliveries={chatHistory}
                 canEdit={canEdit && !ctx.user.isDemo}
                 currency={ctx.tenant.currency}
               />

@@ -1,0 +1,7 @@
+{
+  "title": "Signed webhooks and reliable approval alerts",
+  "summary": "Send new waste findings and reclaim approval requests to a custom webhook alongside Teams and Slack. Notifications now retry temporary delivery failures and show delivery history with manual retry controls. Approval requests created by reclaim policies also notify the team.",
+  "type": "improved",
+  "publishedOn": "2026-12-14",
+  "idempotencyKey": "licensemeter:reliable-webhook-notifications"
+}

@@ -94,7 +94,8 @@ import {
   CONSENT_MISSING_VERIFY_ERROR,
 } from "~/lib/msAuthError";
 import { notifyOps } from "~/server/ops";
-import { dispatchChatEvent } from "~/server/chat/dispatch";
+import { enqueueChatEvent } from "~/server/chat/dispatch";
+import { drainChatDeliveries } from "~/server/chat/delivery";
 import { maybeAutoDisconnectMicrosoft } from "~/server/sync/autoOffboard";
 import { workspaceAdminEmails } from "~/server/workspaceEmail";
 import { aiSpendSinceDay } from "~/server/sync/aiSpendWindow";
@@ -1725,7 +1726,7 @@ export const runSync = async (
     });
 
     await sendLeakAlert(tenant, inserted, now);
-    await dispatchChatEvent(tenant, { kind: "waste", findings: inserted }, now);
+    await drainChatDeliveries(tenant.id, 3).catch(() => undefined);
 
     const groupDeadline = Math.min(Date.now() + 10_000, deadline ?? Infinity);
     const assigningGroups =
@@ -2459,7 +2460,7 @@ export const diffFindings = async (
         ),
       };
     }
-    return reconcileFindings(
+    const inserted = await reconcileFindings(
       tx,
       tenantId,
       lockedTenant,
@@ -2470,6 +2471,16 @@ export const diffFindings = async (
       activitySignal,
       current,
     );
+    // Queue the alert in the same transaction as the first-seen findings.
+    // A worker can recover delivery even if the sync process exits after commit.
+    if (lockedTenant)
+      await enqueueChatEvent(
+        lockedTenant,
+        { kind: "waste", findings: inserted },
+        now,
+        tx,
+      );
+    return inserted;
   });
 };
 

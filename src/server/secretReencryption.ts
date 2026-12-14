@@ -9,6 +9,7 @@ import {
   reclaimConnections,
   saasConnections,
 } from "./db/schema";
+import type { ChatProvider } from "./chat/webhookUrl";
 import type { SaasProvider } from "./types";
 
 /**
@@ -51,6 +52,13 @@ export const SECRET_COLUMNS = [
     column: "webhook_url_enc",
     aadColumn: "webhookUrlEnc",
     provider: { fromColumn: "provider" },
+    keyColumns: ["tenant_id", "provider"],
+  },
+  {
+    table: "chat_integrations",
+    column: "signing_secret_enc",
+    aadColumn: "signingSecretEnc",
+    provider: "webhook",
     keyColumns: ["tenant_id", "provider"],
   },
 ] as const;
@@ -267,8 +275,45 @@ const TARGETS: SecretTarget[] = [
           .where(
             and(
               eq(chatIntegrations.tenantId, row.tenantId),
-              eq(chatIntegrations.provider, row.provider as "teams" | "slack"),
+              eq(chatIntegrations.provider, row.provider as ChatProvider),
               eq(chatIntegrations.webhookUrlEnc, row.value),
+            ),
+          )
+          .returning({ tenantId: chatIntegrations.tenantId })
+      ).length,
+  },
+  {
+    column: SECRET_COLUMNS[5],
+    read: async (tx, lock) => {
+      const q = tx
+        .select({
+          tenantId: chatIntegrations.tenantId,
+          value: chatIntegrations.signingSecretEnc,
+        })
+        .from(chatIntegrations)
+        .where(
+          and(
+            eq(chatIntegrations.provider, "webhook"),
+            isNotNull(chatIntegrations.signingSecretEnc),
+          ),
+        );
+      const rows = lock ? await q.for("update") : await q;
+      return rows.map((row) => ({
+        tenantId: row.tenantId,
+        provider: "webhook",
+        value: row.value!,
+      }));
+    },
+    write: async (tx, row, value) =>
+      (
+        await tx
+          .update(chatIntegrations)
+          .set({ signingSecretEnc: value })
+          .where(
+            and(
+              eq(chatIntegrations.tenantId, row.tenantId),
+              eq(chatIntegrations.provider, "webhook"),
+              eq(chatIntegrations.signingSecretEnc, row.value),
             ),
           )
           .returning({ tenantId: chatIntegrations.tenantId })

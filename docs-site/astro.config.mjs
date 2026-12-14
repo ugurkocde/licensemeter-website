@@ -76,6 +76,7 @@ export default defineConfig({
 						{ label: 'Invite colleagues and manage access', slug: 'workspace/members' },
 						{ label: 'Settings and sync history', slug: 'workspace/settings' },
 						{ label: 'Emails from LicenseMeter', slug: 'workspace/emails' },
+						{ label: 'Teams, Slack and webhooks', slug: 'workspace/webhooks' },
 					],
 				},
 				{

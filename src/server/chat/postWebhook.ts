@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList } from "node:net";
@@ -49,6 +50,7 @@ export async function postChatWebhook(
   provider: ChatProvider,
   raw: string,
   payload: unknown,
+  signing?: { secret: string; id: string; timestamp?: number },
 ): Promise<ChatDelivery> {
   const parsed = parseChatWebhookUrl(provider, raw);
   if (!parsed.ok) return { ok: false, error: "invalid webhook URL" };
@@ -57,6 +59,11 @@ export async function postChatWebhook(
   let abortLookup: (() => void) | undefined;
   try {
     const body = JSON.stringify(payload);
+    if (provider === "webhook" && !signing)
+      return { ok: false, error: "signing secret unavailable" };
+    const signatureHeaders = signing
+      ? webhookSignatureHeaders(body, signing)
+      : {};
     if (Buffer.byteLength(body) > 24_000)
       return { ok: false, error: "payload too large" };
 
@@ -86,6 +93,7 @@ export async function postChatWebhook(
           headers: {
             "content-type": "application/json",
             "content-length": Buffer.byteLength(body),
+            ...signatureHeaders,
           },
           signal,
         },
@@ -113,4 +121,20 @@ export async function postChatWebhook(
   } finally {
     if (abortLookup) signal.removeEventListener("abort", abortLookup);
   }
+}
+
+/** Sign the exact UTF-8 bytes sent, with an attempt timestamp and stable delivery id. */
+export function webhookSignatureHeaders(
+  body: string,
+  signing: { secret: string; id: string; timestamp?: number },
+) {
+  const timestamp = String(signing.timestamp ?? Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", signing.secret)
+    .update(`${signing.id}.${timestamp}.${body}`, "utf8")
+    .digest("hex");
+  return {
+    "webhook-id": signing.id,
+    "webhook-timestamp": timestamp,
+    "webhook-signature": `v1=${signature}`,
+  };
 }

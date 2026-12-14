@@ -6,21 +6,32 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { dueJobs } from "./scheduler.mjs";
 
+const scheduledDailyJobs = (date) =>
+  dueJobs(date).filter((job) => job !== "notifications");
+
 test("UTC schedule matches the hosted sync, digest and report schedule", () => {
-  assert.deepEqual(dueJobs(new Date("2026-09-16T03:00:30Z")), ["sync"]);
-  assert.deepEqual(dueJobs(new Date("2026-09-14T06:00:00Z")), [
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-09-16T03:00:30Z")), [
+    "sync",
+  ]);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-09-14T06:00:00Z")), [
     "digest",
     "renewal-alerts",
   ]);
-  assert.deepEqual(dueJobs(new Date("2026-10-01T07:00:00Z")), ["report"]);
-  assert.deepEqual(dueJobs(new Date("2026-10-01T08:00:00Z")), ["exec-report"]);
-  assert.deepEqual(dueJobs(new Date("2026-10-02T08:00:00Z")), []);
-  assert.deepEqual(dueJobs(new Date("2026-09-15T06:00:00Z")), [
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-10-01T07:00:00Z")), [
+    "report",
+  ]);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-10-01T08:00:00Z")), [
+    "exec-report",
+  ]);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-10-02T08:00:00Z")), []);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-09-15T06:00:00Z")), [
     "renewal-alerts",
   ]);
-  assert.deepEqual(dueJobs(new Date("2026-09-15T05:00:00Z")), ["retention"]);
-  assert.deepEqual(dueJobs(new Date("2026-10-02T07:00:00Z")), []);
-  assert.deepEqual(dueJobs(new Date("2026-09-16T03:01:00Z")), []);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-09-15T05:00:00Z")), [
+    "retention",
+  ]);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-10-02T07:00:00Z")), []);
+  assert.deepEqual(scheduledDailyJobs(new Date("2026-09-16T03:01:00Z")), []);
 });
 
 test("setup creates distinct secrets and never replaces an existing environment", async () => {
@@ -66,4 +77,11 @@ test("startup rejects missing secrets and insecure remote origins before serving
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /must use HTTPS/);
+});
+
+test("notification retries run every five minutes", () => {
+  assert.deepEqual(dueJobs(new Date("2026-10-02T07:05:00Z")), [
+    "notifications",
+  ]);
+  assert.deepEqual(dueJobs(new Date("2026-10-02T07:06:00Z")), []);
 });

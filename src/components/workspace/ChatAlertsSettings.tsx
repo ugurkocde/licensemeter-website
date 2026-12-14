@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Hash, MessageSquare } from "lucide-react";
+import { ChevronDown, Hash, MessageSquare, Webhook } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { Button } from "~/components/ui";
@@ -9,6 +9,7 @@ import {
   removeChatIntegration,
   saveChatIntegration,
   sendChatTest,
+  retryChatDelivery,
 } from "~/server/chatAlertActions";
 import type { ChatProvider } from "~/server/chat/webhookUrl";
 
@@ -24,7 +25,25 @@ export type ChatDestination = {
   lastDeliveryError: string | null;
 };
 
+export type ChatDeliverySummary = {
+  canRetry: boolean;
+  id: string;
+  provider: ChatProvider;
+  eventType: string;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  createdAt: Date;
+  nextAttemptAt: Date;
+};
+
 const DESTINATIONS = [
+  {
+    provider: "webhook",
+    name: "Custom webhook",
+    icon: Webhook,
+    help: "Send signed JSON events to your automation endpoint over HTTPS. Configure the same randomly generated signing secret in your receiver. Leave the secret blank to keep it. Replacing the URL or secret cancels older queued deliveries.",
+  },
   {
     provider: "teams",
     name: "Microsoft Teams",
@@ -66,6 +85,7 @@ function DestinationConfig({
 }) {
   const { provider, help } = destination;
   const [webhook, setWebhook] = useState("");
+  const [signingSecret, setSigningSecret] = useState("");
   const [pending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
     ok: boolean;
@@ -82,7 +102,10 @@ function DestinationConfig({
     startTransition(async () => {
       try {
         const result = await submit();
-        if (result.ok && action !== "test") setWebhook("");
+        if (result.ok && action !== "test") {
+          setWebhook("");
+          setSigningSecret("");
+        }
         const success = {
           save: "Settings saved.",
           remove: "Webhook removed.",
@@ -165,6 +188,26 @@ function DestinationConfig({
                   {help} {row && "Leave blank to keep the saved URL."}
                 </p>
               </div>
+            )}
+            {provider === "webhook" && canEdit && (
+              <label className="block text-sm">
+                Signing secret
+                <input
+                  name="signingSecret"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={32}
+                  maxLength={256}
+                  required={!row}
+                  value={signingSecret}
+                  onChange={(event) => setSigningSecret(event.target.value)}
+                  className={`mt-1 ${inputStyle}`}
+                />
+                <span className="text-ink-soft mt-1 block text-xs">
+                  Use 32–256 random non-space characters. Stored encrypted and
+                  never shown again.
+                </span>
+              </label>
             )}
             <div className="grid gap-1">
               <label className="flex min-h-8 items-center gap-2 text-sm">
@@ -261,8 +304,10 @@ export function ChatAlertsSettings({
   destinations,
   canEdit,
   currency,
+  deliveries = [],
 }: {
   destinations: ChatDestination[];
+  deliveries?: ChatDeliverySummary[];
   canEdit: boolean;
   currency: string;
 }) {
@@ -271,7 +316,8 @@ export function ChatAlertsSettings({
     <>
       <p className="text-ink-soft mb-3 text-sm text-pretty">
         Send new waste findings and reclaim approval requests to your team’s
-        channels.
+        channels or a signed custom webhook. Automatic retries run every five
+        minutes; each delivery gets up to five attempts.
       </p>
       {!canEdit && (
         <p className="text-ink-soft mb-3 text-xs">
@@ -327,6 +373,101 @@ export function ChatAlertsSettings({
           );
         })}
       </div>
+      <DeliveryHistory deliveries={deliveries} canEdit={canEdit} />
+      <p className="text-ink-soft mt-3 text-xs">
+        One destination per provider. Delivery history is retained for 30 days.
+        Messages contain aggregate costs and counts, without account names or
+        email addresses.{" "}
+        <a
+          className="underline"
+          href="https://docs.licensemeter.com/workspace/webhooks/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Webhook setup and signature verification
+        </a>
+      </p>
     </>
+  );
+}
+
+function DeliveryHistory({
+  deliveries,
+  canEdit,
+}: {
+  deliveries: ChatDeliverySummary[];
+  canEdit: boolean;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState("");
+  if (!deliveries.length) return null;
+  return (
+    <div className="mt-5">
+      <h3 className="text-sm font-medium">Recent deliveries</h3>
+      <ul className="divide-line mt-2 divide-y">
+        {deliveries.map((delivery) => (
+          <li
+            key={delivery.id}
+            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+          >
+            <div>
+              <p>
+                {delivery.provider === "webhook"
+                  ? "Custom webhook"
+                  : delivery.provider === "teams"
+                    ? "Teams"
+                    : "Slack"}{" "}
+                ·{" "}
+                {delivery.eventType === "waste"
+                  ? "New waste"
+                  : delivery.eventType === "reclaim"
+                    ? "Approval request"
+                    : "Test"}{" "}
+                · {delivery.status}
+              </p>
+              <p className="text-ink-soft text-xs">
+                {fmtDateTime(delivery.createdAt)} · {delivery.attempts} attempt
+                {delivery.attempts === 1 ? "" : "s"}
+                {delivery.lastError ? ` · ${delivery.lastError}` : ""}
+              </p>
+              {delivery.status === "pending" && (
+                <p className="text-ink-soft text-xs">
+                  Next attempt after {fmtDateTime(delivery.nextAttemptAt)}
+                </p>
+              )}
+            </div>
+            {canEdit && delivery.canRetry && (
+              <Button
+                disabled={pending}
+                onClick={() =>
+                  startTransition(async () => {
+                    try {
+                      const result = await retryChatDelivery(
+                        delivery.provider,
+                        delivery.id,
+                      );
+                      setMessage(
+                        result.ok
+                          ? "Retry requested. Check the updated delivery status."
+                          : result.error,
+                      );
+                    } catch {
+                      setMessage(
+                        "Could not request a retry. Please try again.",
+                      );
+                    }
+                  })
+                }
+              >
+                Retry
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p role="status" className="text-ink-soft text-sm">
+        {message}
+      </p>
+    </div>
   );
 }

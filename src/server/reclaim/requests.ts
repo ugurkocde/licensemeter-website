@@ -1,3 +1,5 @@
+import { enqueueChatEvent } from "~/server/chat/dispatch";
+import { fmtMoney } from "~/lib/format";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { exclusionMatcher } from "~/lib/findingExclusions";
@@ -299,6 +301,19 @@ export async function insertReclaimRequest(
       monthlyCents: c.monthlyCents,
     })),
   );
+  if (!single)
+    await enqueueChatEvent(
+      ctx.tenant,
+      {
+        kind: "reclaim",
+        id: created!.id,
+        users: ready.length,
+        seats: totals.seats,
+        monthly: fmtMoney(totals.monthlyCents, ctx.tenant.currency),
+      },
+      now,
+      tx,
+    );
   return {
     ok: true,
     batchId: created!.id,

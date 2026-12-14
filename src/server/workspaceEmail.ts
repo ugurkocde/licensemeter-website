@@ -218,7 +218,8 @@ export const sendJoinDeclined = async (
 
 /**
  * Tells the other owners and admins that a reclaim request needs approval.
- * The requester is left out: they cannot approve it. Never throws.
+ * The requester is left out for two-person approval. Pass an empty requesterEmail
+ * for policy requests in single-admin mode, where the requester may approve. Never throws.
  */
 export const sendReclaimRequestNotice = async (
   tenant: Tenant,

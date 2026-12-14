@@ -133,3 +133,53 @@ describe("webhook delivery", () => {
     });
   });
 });
+
+it("signs the exact generic request bytes with a stable id and fresh attempt timestamp", async () => {
+  const { createHmac } = await import("node:crypto");
+  const { req } = respond(204);
+  const payload = { id: "event-id", data: "Unicode € and spaces" };
+  const signing = {
+    secret: "a".repeat(32),
+    id: "event-id",
+    timestamp: 1234567890,
+  };
+  expect(
+    await postChatWebhook(
+      "webhook",
+      "https://automation.example.test/events",
+      payload,
+      signing,
+    ),
+  ).toEqual({ ok: true });
+  const body = JSON.stringify(payload);
+  expect(req.end).toHaveBeenCalledWith(body);
+  expect(makeRequest.mock.calls[0]?.[1]).toMatchObject({
+    headers: {
+      "webhook-id": signing.id,
+      "webhook-timestamp": "1234567890",
+      "webhook-signature": `v1=${createHmac("sha256", signing.secret).update(`${signing.id}.${signing.timestamp}.${body}`).digest("hex")}`,
+    },
+  });
+});
+
+it("requires generic signatures and enforces public DNS and no redirects for custom endpoints", async () => {
+  const url = "https://automation.example.test/events";
+  expect(await postChatWebhook("webhook", url, {})).toMatchObject({
+    ok: false,
+  });
+  expect(makeRequest).not.toHaveBeenCalled();
+  resolveHost.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
+  const signing = { secret: "a".repeat(32), id: "event-id" };
+  expect(await postChatWebhook("webhook", url, {}, signing)).toEqual({
+    ok: false,
+    error: "blocked address",
+  });
+  expect(makeRequest).not.toHaveBeenCalled();
+  resolveHost.mockResolvedValue([publicAddress]);
+  respond(302);
+  expect(await postChatWebhook("webhook", url, {}, signing)).toEqual({
+    ok: false,
+    error: "HTTP 302",
+  });
+  expect(makeRequest).toHaveBeenCalledTimes(1);
+});

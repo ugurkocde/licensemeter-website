@@ -305,7 +305,11 @@ export const chatIntegrations = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    provider: text("provider", { enum: ["teams", "slack"] }).notNull(),
+    provider: text("provider", {
+      enum: ["teams", "slack", "webhook"],
+    }).notNull(),
+    signingSecretEnc: text("signing_secret_enc"),
+    version: uuid("version").defaultRandom().notNull(),
     webhookUrlEnc: text("webhook_url_enc").notNull(),
     urlHint: text("url_hint").notNull(),
     enabled: boolean("enabled").default(true).notNull(),
@@ -329,12 +333,67 @@ export const chatIntegrations = pgTable(
     ),
     check(
       "chat_integrations_provider_check",
-      sql`${t.provider} in ('teams', 'slack')`,
+      sql`${t.provider} in ('teams', 'slack', 'webhook')`,
+    ),
+    check(
+      "chat_integrations_signing_secret_check",
+      sql`${t.provider} <> 'webhook' or ${t.signingSecretEnc} is not null`,
     ),
     check(
       "chat_integrations_waste_min_nonneg",
       sql`${t.wasteMinMonthlyCents} >= 0`,
     ),
+  ],
+).enableRLS();
+
+/** Durable outbound delivery ledger. Payloads contain aggregates, never user identities. */
+export const chatDeliveries = pgTable(
+  "chat_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    integrationId: uuid("integration_id")
+      .notNull()
+      .references(() => chatIntegrations.id, { onDelete: "cascade" }),
+    destinationVersion: uuid("destination_version").notNull(),
+    eventKey: text("event_key").notNull(),
+    eventType: text("event_type", {
+      enum: ["waste", "reclaim", "test"],
+    }).notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    status: text("status", {
+      enum: ["pending", "sending", "delivered", "failed", "cancelled"],
+    })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    leaseToken: uuid("lease_token"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("chat_deliveries_event_unique").on(t.integrationId, t.eventKey),
+    index("chat_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+    index("chat_deliveries_tenant_created_idx").on(t.tenantId, t.createdAt),
+    check(
+      "chat_deliveries_status_check",
+      sql`${t.status} in ('pending', 'sending', 'delivered', 'failed', 'cancelled')`,
+    ),
+    check(
+      "chat_deliveries_event_check",
+      sql`${t.eventType} in ('waste', 'reclaim', 'test')`,
+    ),
+    check("chat_deliveries_attempts_check", sql`${t.attempts} >= 0`),
   ],
 ).enableRLS();
 

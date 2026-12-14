@@ -281,6 +281,13 @@
       "when": 1797019720885,
       "tag": "0039_license_assigning_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797255635885,
+      "tag": "0040_notification_delivery",
+      "breakpoints": true
     }
   ]
 }

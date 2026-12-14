@@ -112,6 +112,21 @@ const seed = async (adobeKey: Buffer) => {
     ),
     urlHint: "example/…",
   });
+  await database.insert(schema.chatIntegrations).values({
+    tenantId: T1,
+    provider: "webhook",
+    urlHint: "example/…",
+    webhookUrlEnc: encryptWithKey(
+      "plain-webhook-url",
+      secretAad(T1, "webhook", "webhookUrlEnc"),
+      OLD,
+    ),
+    signingSecretEnc: encryptWithKey(
+      "plain-webhook-signing-secret",
+      secretAad(T1, "webhook", "signingSecretEnc"),
+      OLD,
+    ),
+  });
 };
 
 const stored = async () => ({
@@ -129,8 +144,12 @@ const stored = async () => ({
   reclaim: (await database.select().from(schema.reclaimConnections)).find(
     (r) => r.tenantId === T1,
   )!.secretEnc!,
-  chat: (await database.select().from(schema.chatIntegrations))[0]!
-    .webhookUrlEnc,
+  chat: (await database.select().from(schema.chatIntegrations)).find(
+    (r) => r.provider === "teams",
+  )!.webhookUrlEnc,
+  webhook: (await database.select().from(schema.chatIntegrations)).find(
+    (r) => r.provider === "webhook",
+  )!,
 });
 
 beforeEach(async () => {
@@ -173,6 +192,12 @@ describe("reencryptSecrets", () => {
           unreadable: 0,
         },
         "chat_integrations.webhook_url_enc": {
+          total: 2,
+          current: 0,
+          migrate: 2,
+          unreadable: 0,
+        },
+        "chat_integrations.signing_secret_enc": {
           total: 1,
           current: 0,
           migrate: 1,
@@ -187,7 +212,7 @@ describe("reencryptSecrets", () => {
     await seed(OLD);
     const before = await stored();
     const result = await reencryptSecrets(database, KEYS, { dryRun: false });
-    expect(result.reencrypted).toBe(5);
+    expect(result.reencrypted).toBe(7);
 
     const after = await stored();
     expect(after.openai).toBe(before.openai);
@@ -221,6 +246,21 @@ describe("reencryptSecrets", () => {
       ]),
     ).toBe("plain-teams-1");
 
+    expect(
+      decryptWithKeys(
+        after.webhook.webhookUrlEnc,
+        secretAad(T1, "webhook", "webhookUrlEnc"),
+        [NEW],
+      ),
+    ).toBe("plain-webhook-url");
+    expect(
+      decryptWithKeys(
+        after.webhook.signingSecretEnc!,
+        secretAad(T1, "webhook", "signingSecretEnc"),
+        [NEW],
+      ),
+    ).toBe("plain-webhook-signing-secret");
+    expect(after.webhook.version).toBe(before.webhook.version);
     const rerun = await reencryptSecrets(database, KEYS, { dryRun: false });
     expect(rerun.reencrypted).toBe(0);
     expect(await stored()).toEqual(after);

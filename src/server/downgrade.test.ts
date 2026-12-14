@@ -71,7 +71,7 @@ describe("downgradeChanges", () => {
       '2 CFO share links show "not found" until Pro is back. You can still revoke them. 1 finance recipient stops getting the monthly report.',
     );
     expect(text(all, "free", "chatAlerts")).toBe(
-      "Teams and Slack alerts stop until Pro is back. The webhooks stay saved.",
+      "Teams, Slack and webhook alerts stop until Pro is back. The webhooks stay saved.",
     );
     expect(text(all, "free", "whiteLabel")).toBe(
       "Reports show LicenseMeter branding until Pro is back. Your logo, name and colour stay saved.",
