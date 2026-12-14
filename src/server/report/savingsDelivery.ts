@@ -16,6 +16,7 @@ import { deliverOnce } from "~/server/emailDelivery";
 import { reportMonthKey } from "~/server/emailPeriods";
 import { hasFeature } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
+import { withoutQueryParams } from "~/server/opsError";
 import {
   JOB_BUDGET_MS,
   type JobOptions,
@@ -179,7 +180,11 @@ export async function runSavingsReportJob(
       }
     } catch (error) {
       totals.failedTenants++;
-      console.error("[savings-report] workspace report failed", id, error);
+      console.error(
+        "[savings-report] workspace report failed",
+        id,
+        withoutQueryParams(error),
+      );
     }
   }
   return totals;

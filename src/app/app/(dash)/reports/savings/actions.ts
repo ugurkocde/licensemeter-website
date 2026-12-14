@@ -13,6 +13,7 @@ import { withTenant } from "~/server/db/tenant";
 import { emailEnabled, sendEmail } from "~/server/email";
 import { isBlocked } from "~/server/emailLedger";
 import { reportMonthKey } from "~/server/emailPeriods";
+import { withoutQueryParams } from "~/server/opsError";
 import { rateLimitDurable } from "~/server/rateLimit";
 import {
   MAX_RECIPIENTS_PER_KIND,
@@ -201,7 +202,10 @@ export async function sendSavingsTest(
     )
       return { ok: true };
   } catch (error) {
-    console.error("[savings-report] test email failed", error);
+    console.error(
+      "[savings-report] test email failed",
+      withoutQueryParams(error),
+    );
   }
   return { ok: false, error: "The test email could not be sent." };
 }
