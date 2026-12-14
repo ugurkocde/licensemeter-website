@@ -16,8 +16,12 @@ async function migrateDatabase(t) {
 }
 
 async function assertTenantPoliciesScoped(client) {
-  const { rows: unscoped } = await client.query(
-    `SELECT p.tablename, p.policyname
+  const { rows: policies } = await client.query(
+    `SELECT p.tablename, p.policyname,
+       ((p.cmd <> 'INSERT' AND coalesce(strpos(p.qual, 'app.tenant_id'), 0) = 0)
+         OR (p.with_check IS NOT NULL AND strpos(p.with_check, 'app.tenant_id') = 0)
+         OR (p.cmd = 'INSERT' AND coalesce(strpos(p.with_check, 'app.tenant_id'), 0) = 0)
+       ) AS unscoped
      FROM pg_policies p
      WHERE p.schemaname = 'public'
        AND (p.tablename = 'tenants' OR EXISTS (
@@ -26,11 +30,29 @@ async function assertTenantPoliciesScoped(client) {
            AND c.table_name = p.tablename
            AND c.column_name = 'tenant_id'
        ))
-       AND (coalesce(strpos(p.qual, 'app.tenant_id'), 0) = 0
-         OR (p.with_check IS NOT NULL AND strpos(p.with_check, 'app.tenant_id') = 0))
      ORDER BY p.tablename, p.policyname`,
   );
+  const unscoped = policies
+    .filter((policy) => policy.unscoped)
+    .map(({ tablename, policyname }) => ({ tablename, policyname }));
   assert.deepEqual(unscoped, []);
+  assert.ok(policies.length > 0, "Expected scoped tenant policies");
+
+  const expectedAppAllTables = [
+    "chat_integrations",
+    "license_assigning_groups",
+    "reclaim_policies",
+    "reclaim_policy_runs",
+    "tenants",
+  ];
+  const appAllTables = policies
+    .filter(
+      ({ tablename, policyname }) =>
+        policyname === "app_all" && expectedAppAllTables.includes(tablename),
+    )
+    .map(({ tablename }) => tablename)
+    .sort();
+  assert.deepEqual(appAllTables, expectedAppAllTables);
 }
 
 test("self-host migrations scope all tenant policies", async (t) => {
