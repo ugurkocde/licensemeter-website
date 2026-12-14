@@ -5,14 +5,16 @@ import { ConfidentialClientApplication } from "@azure/msal-node";
 import { env } from "~/env";
 import { AADSTS, aadsts } from "~/lib/msAuthError";
 import { CONNECTOR_SCOPES } from "~/lib/scopes";
+import { GROUP_READ_SCOPE, type GroupKind } from "~/lib/licenseGroups";
+import { GUID } from "~/lib/metering";
+import { classifyGroup } from "./groupKind";
 import { requestDeadline, withinDeadline } from "~/server/sync/deadline";
+import { parseCopilotUsage, type CopilotUsageResponse } from "./copilotUsage";
 import {
-  csvToRecords,
   parseActivationsUserDetail,
   parseActiveUserDetail,
   parseM365AppUserDetail,
   parseMailboxUsageDetail,
-  reportDate,
 } from "./reportCsv";
 import {
   GraphHttpError,
@@ -494,7 +496,7 @@ export const verifyMsCredential = async (
   return {
     ok: true,
     checklist,
-    complete: checklist.every((c) => c.granted),
+    complete: checklist.every((c) => c.scope === GROUP_READ_SCOPE || c.granted),
     reportsProbe,
   };
 };
@@ -532,13 +534,16 @@ export const parseRetryAfter = (
 };
 
 /**
- * Fetch a Graph GET with up to four tries on 429, 500, 502, 503 or 504.
+ * Fetch a Graph read (including batched GETs) with bounded retries.
  * Honor Retry-After when present and only wait within the request deadline.
  */
 const graphFetch = async (
   token: string,
   url: string,
   deadline?: number,
+  init?: Pick<RequestInit, "method" | "body"> & {
+    headers?: Record<string, string>;
+  },
 ): Promise<Response> => {
   const baseTimeoutMs = url.includes("/reports/")
     ? REPORT_TIMEOUT_MS
@@ -558,7 +563,8 @@ const graphFetch = async (
       );
     }
     const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
+      ...init,
+      headers: { ...init?.headers, Authorization: `Bearer ${token}` },
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -622,6 +628,7 @@ const getAllPages = async <T>(
   token: string,
   firstUrl: string,
   deadline?: number,
+  options?: { maxItems: number; headers: Record<string, string> },
 ): Promise<T[]> => {
   const items: T[] = [];
   let url: string | undefined = firstUrl;
@@ -633,7 +640,9 @@ const getAllPages = async <T>(
         `Graph pagination exceeded ${MAX_PAGES} pages`,
       );
     }
-    const res = await graphFetch(token, url, deadline);
+    const res = await graphFetch(token, url, deadline, {
+      headers: options?.headers,
+    });
     const body = (await res.json()) as {
       value?: unknown;
       "@odata.nextLink"?: string;
@@ -645,6 +654,12 @@ const getAllPages = async <T>(
         "Graph collection response has no value array",
       );
     }
+    if (options && items.length + body.value.length > options.maxItems)
+      throw new GraphHttpError(
+        502,
+        "member_limit",
+        "Graph group member limit reached",
+      );
     items.push(...(body.value as T[]));
     const next = body["@odata.nextLink"];
     // Defense in depth: never follow pagination off graph.microsoft.com.
@@ -736,27 +751,11 @@ const fetchCopilotUsage = async (
     deadline,
   );
   const contentType = res.headers.get("content-type") ?? "";
-  if (contentType.includes("json")) {
-    const body = (await res.json()) as {
-      value?: {
-        userPrincipalName?: string;
-        lastActivityDate?: string | null;
-      }[];
-    };
-    return (body.value ?? [])
-      .filter((r) => (r.userPrincipalName ?? "") !== "")
-      .map((r) => ({
-        userPrincipalName: r.userPrincipalName!,
-        lastActivityDate: r.lastActivityDate ?? null,
-      }));
-  }
-  const text = await res.text();
-  return csvToRecords(text)
-    .filter((r) => (r["User Principal Name"] ?? "") !== "")
-    .map((r) => ({
-      userPrincipalName: r["User Principal Name"]!,
-      lastActivityDate: reportDate(r["Last Activity Date"]),
-    }));
+  return parseCopilotUsage(
+    contentType.includes("json")
+      ? ((await res.json()) as CopilotUsageResponse)
+      : await res.text(),
+  );
 };
 
 /**
@@ -840,6 +839,115 @@ export class MsGraphClient implements GraphClient {
         throw err;
       }
     }
+  }
+
+  async getLicenseGroupKinds(ids: readonly string[], deadline: number) {
+    const until = Math.min(deadline, this.deadline);
+    return this.withAppIdentityRetry(async (token) => {
+      const kinds = new Map<string, GroupKind>();
+      const granted = decodeRoles(token).includes(GROUP_READ_SCOPE);
+      if (!granted) return { granted, kinds };
+      const select =
+        "id,groupTypes,membershipRule,onPremisesSyncEnabled,isAssignableToRole,mailEnabled,securityEnabled";
+      const validIds = ids.filter((id) => GUID.test(id));
+      for (
+        let offset = 0;
+        offset < validIds.length && Date.now() < until;
+        offset += 20
+      ) {
+        let pending = validIds.slice(offset, offset + 20);
+        for (let attempt = 0; pending.length && attempt < 4; attempt++) {
+          const res = await graphFetch(token, `${GRAPH}/$batch`, until, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              requests: pending.map((id) => ({
+                id,
+                method: "GET",
+                url: `/groups/${id}?$select=${select}`,
+              })),
+            }),
+          }).catch(() => null);
+          if (!res) return { granted, kinds };
+          const { responses } = (await res.json()) as {
+            responses?: {
+              id: string;
+              status: number;
+              headers?: Record<string, string>;
+              body?: Parameters<typeof classifyGroup>[0] & { id?: string };
+            }[];
+          };
+          let wait = 0;
+          const retry: string[] = [];
+          for (const response of responses ?? []) {
+            if (!pending.includes(response.id)) continue;
+            if (
+              response.status === 200 &&
+              response.body?.id?.toLowerCase() === response.id
+            )
+              kinds.set(response.id, classifyGroup(response.body));
+            if ([429, 500, 502, 503, 504].includes(response.status)) {
+              retry.push(response.id);
+              const after = Object.entries(response.headers ?? {}).find(
+                ([key]) => key.toLowerCase() === "retry-after",
+              )?.[1];
+              wait = Math.max(
+                wait,
+                parseRetryAfter(after ?? null, Date.now()) ??
+                  RETRY_AFTER_DEFAULT_MS,
+              );
+            }
+          }
+          if (attempt === 3 || !retry.length || !withinDeadline(until, wait))
+            break;
+          pending = retry;
+          await sleep(wait);
+        }
+      }
+      return { granted, kinds };
+    }, until);
+  }
+
+  async getExcludedGroupMembers(ids: readonly string[], deadline: number) {
+    const until = Math.min(deadline, this.deadline);
+    return this.withAppIdentityRetry(async (token) => {
+      if (!decodeRoles(token).includes(GROUP_READ_SCOPE))
+        return { reason: "group_scope_missing" } as const;
+      const users = new Set<string>();
+      let total = 0;
+      for (const id of ids) {
+        if (!GUID.test(id))
+          throw new GraphHttpError(
+            502,
+            "bad_group_id",
+            "Invalid group object ID",
+          );
+        const rows = await getAllPages<{ id?: unknown }>(
+          token,
+          `${GRAPH}/groups/${id}/transitiveMembers/microsoft.graph.user?$select=id&$count=true&$top=999`,
+          until,
+          {
+            maxItems: 20_000 - total,
+            headers: { ConsistencyLevel: "eventual" },
+          },
+        );
+        total += rows.length;
+        for (const row of rows) {
+          if (typeof row?.id !== "string" || !GUID.test(row.id))
+            throw new GraphHttpError(
+              502,
+              "bad_member_id",
+              "Invalid group member object ID",
+            );
+          users.add(row.id.toLowerCase());
+        }
+      }
+      return { users };
+    }, until).catch((error: unknown) => {
+      if (error instanceof GraphHttpError && error.code === "member_limit")
+        return { reason: "group_member_limit" } as const;
+      throw error;
+    });
   }
 
   async getOrganizationName(): Promise<string | null> {

@@ -75,6 +75,29 @@ const DEMO_SEATS: Record<SaasProvider, () => SaasSeat[]> = {
       lastActiveAt: daysAgo(9),
     },
   ],
+  slack: () => [
+    {
+      email: demoUpn(145),
+      displayName: "Demo Leaver Slack",
+      status: "active",
+      products: ["Slack"],
+      lastActiveAt: daysAgo(125),
+    },
+    {
+      email: demoUpn(24),
+      displayName: null,
+      status: "active",
+      products: ["Slack"],
+      lastActiveAt: daysAgo(160),
+    },
+    {
+      email: "external@collaboration.example",
+      displayName: "External Member",
+      status: "active",
+      products: ["Slack"],
+      lastActiveAt: daysAgo(12),
+    },
+  ],
   atlassian: () => [
     // Disabled in Entra, holding Jira + Confluence.
     {
@@ -384,6 +407,7 @@ export const githubCopilotDefaultPriceCents = (
 /** Demo price estimates per product, in cents (editable in the price book). */
 export const DEMO_SAAS_PRICES: Record<string, number> = {
   "zoom:Licensed": 1399,
+  "slack:Slack": 825,
   "atlassian:Jira Software": 800,
   "atlassian:Confluence": 600,
   "salesforce:Salesforce": 16500,
@@ -396,6 +420,7 @@ export const DEMO_SAAS_PRICES: Record<string, number> = {
 
 export const SAAS_PROVIDERS: SaasProvider[] = [
   "zoom",
+  "slack",
   "atlassian",
   "github",
   "salesforce",
@@ -432,6 +457,10 @@ export const buildSaasClient = async (
         clientId: creds.clientId ?? "",
         clientSecret: creds.secret,
       });
+    }
+    case "slack": {
+      const { SlackClient } = await import("~/server/saas/slack");
+      return new SlackClient({ token: creds.secret });
     }
     case "atlassian": {
       const { AtlassianClient } = await import("~/server/saas/atlassian");

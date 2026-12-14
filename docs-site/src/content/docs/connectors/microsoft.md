@@ -37,6 +37,7 @@ The live connector reads directory users and assigned licenses, purchased and as
 | Reports.Read.All | Usage and Copilot activity reports |
 | LicenseAssignment.Read.All | Purchased versus assigned seat counts |
 | ReportSettings.Read.All | Whether reports conceal user identities |
+| GroupMember.Read.All | License-assigning group types and reclaim policy exclusions |
 
 These are the live connector's **application** permissions. [Connect with managed consent](/connectors/microsoft-managed/) shows how Microsoft words each one in its approval dialog and how to confirm the application's identity. Account sign-in and a delegated instant scan are separate authorization flows. Read access is tenant-wide for the approved data, not limited to the person who signs in.
 

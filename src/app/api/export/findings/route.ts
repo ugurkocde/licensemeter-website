@@ -1,4 +1,5 @@
-import { and, desc, eq, ne } from "drizzle-orm";
+import { RIGHT_SIZING_RULES } from "~/lib/rules";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { apiAccess } from "~/server/access";
@@ -19,7 +20,9 @@ export const GET = async () => {
     const rows = await db.query.findings.findMany({
       where: and(
         eq(findings.tenantId, ctx.tenant.id),
-        canRightSize ? undefined : ne(findings.rule, "right_size"),
+        canRightSize
+          ? undefined
+          : notInArray(findings.rule, [...RIGHT_SIZING_RULES]),
       ),
       orderBy: desc(findings.monthlyImpactCents),
     });

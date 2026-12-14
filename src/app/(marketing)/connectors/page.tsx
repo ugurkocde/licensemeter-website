@@ -10,7 +10,7 @@ import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
 export const metadata: Metadata = {
   title: "Connectors",
   description:
-    "Setup guides for every LicenseMeter connector, including GitHub Copilot. Find credential requirements, vendor documentation, and details on what each connector reads.",
+    "Setup guides for every LicenseMeter connector, including Slack and GitHub Copilot. Find credential requirements, vendor documentation, and details on what each connector reads.",
 };
 
 const BASE = publicSiteUrl();

@@ -2,7 +2,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { exclusionMatcher } from "~/lib/findingExclusions";
 import type { AccessContext } from "~/server/access";
-import { db } from "~/server/db";
+import { db, type Db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { isUniqueViolation } from "~/server/db/errors";
 import {
   findings,
@@ -16,13 +17,17 @@ import {
 import { lockTenant } from "~/server/sync/lockTenant";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import type { ReclaimConnectionRow } from "./connection";
+import { groupIdsIn, loadGroupKinds } from "./licenseGroups";
 import {
+  assignmentCheck,
   MAX_RECLAIM_USERS,
   planReclaim,
   planTotals,
   type ReclaimFinding,
   type ReclaimPlan,
+  type ReclaimUser,
 } from "./plan";
+import { uniqueLicenses } from "~/server/waste/engine";
 
 export type BatchRow = typeof reclaimBatches.$inferSelect;
 export type ActionRow = typeof reclaimActions.$inferSelect;
@@ -41,15 +46,20 @@ const OPEN_ACTIONS = ["queued", "removing", "restoring"] as const;
  */
 export async function loadSkuNames(
   tenantId: string,
+  database?: Db,
 ): Promise<(skuId: string, stored?: string) => string> {
-  const rows = await db
-    .select({
-      skuId: tenantSkus.skuId,
-      skuPartNumber: tenantSkus.skuPartNumber,
-      displayName: tenantSkus.displayName,
-    })
-    .from(tenantSkus)
-    .where(eq(tenantSkus.tenantId, tenantId));
+  const selectNames = (session: Db) =>
+    session
+      .select({
+        skuId: tenantSkus.skuId,
+        skuPartNumber: tenantSkus.skuPartNumber,
+        displayName: tenantSkus.displayName,
+      })
+      .from(tenantSkus)
+      .where(eq(tenantSkus.tenantId, tenantId));
+  const rows = database
+    ? await selectNames(database)
+    : await withTenant(db, tenantId, selectNames);
   const byId = new Map(
     rows.map((r) => [
       r.skuId.toLowerCase(),
@@ -67,63 +77,113 @@ export async function loadReclaimPlan(
   tenant: AccessContext["tenant"],
   findingIds: readonly string[],
 ): Promise<ReclaimPlan> {
+  const tenantId = tenant.id;
   const ids = [...new Set(findingIds)];
   if (ids.length === 0) return { candidates: [], rejected: [] };
-  const rows: ReclaimFinding[] = await db
-    .select({
-      id: findings.id,
-      rule: findings.rule,
-      status: findings.status,
-      graphUserId: findings.graphUserId,
-      skuId: findings.skuId,
-      monthlyImpactCents: findings.monthlyImpactCents,
-      detail: findings.detail,
-    })
-    .from(findings)
-    .where(and(eq(findings.tenantId, tenant.id), inArray(findings.id, ids)));
+  return withTenant(db, tenantId, async (session) => {
+    const rows = await session
+      .select({
+        id: findings.id,
+        rule: findings.rule,
+        status: findings.status,
+        graphUserId: findings.graphUserId,
+        skuId: findings.skuId,
+        monthlyImpactCents: findings.monthlyImpactCents,
+        detail: findings.detail,
+      })
+      .from(findings)
+      .where(and(eq(findings.tenantId, tenant.id), inArray(findings.id, ids)));
+    return planStoredFindings(session, tenant, rows, undefined, true);
+  });
+}
+
+export async function planStoredFindings(
+  database: Db,
+  tenant: AccessContext["tenant"],
+  rows: ReclaimFinding[],
+  skuIds?: ReadonlySet<string>,
+  includeGroupKinds = false,
+): Promise<ReclaimPlan> {
   const userIds = [
     ...new Set(rows.flatMap((f) => (f.graphUserId ? [f.graphUserId] : []))),
   ];
-  const users =
-    userIds.length === 0
-      ? []
-      : await db
-          .select({
-            graphId: tenantUsers.graphId,
-            upn: tenantUsers.upn,
-            displayName: tenantUsers.displayName,
-            licenses: tenantUsers.licenses,
-          })
-          .from(tenantUsers)
-          .where(
-            and(
-              eq(tenantUsers.tenantId, tenant.id),
-              inArray(tenantUsers.graphId, userIds),
-            ),
-          );
-  const open =
-    userIds.length === 0
-      ? []
-      : await db
-          .select({ graphUserId: reclaimActions.graphUserId })
-          .from(reclaimActions)
-          .where(
-            and(
-              eq(reclaimActions.tenantId, tenant.id),
-              inArray(reclaimActions.graphUserId, userIds),
-              inArray(reclaimActions.status, [...OPEN_ACTIONS]),
-            ),
-          );
+  const users: ReclaimUser[] = [];
+  const openUsers = new Set<string>();
+  // A nightly policy can match the entire directory. Keep each lookup below
+  // PostgreSQL's bind-parameter limit while calculating totals for all matches.
+  for (let offset = 0; offset < userIds.length; offset += 1000) {
+    const ids = userIds.slice(offset, offset + 1000);
+    users.push(
+      ...(await database
+        .select({
+          graphId: tenantUsers.graphId,
+          upn: tenantUsers.upn,
+          displayName: tenantUsers.displayName,
+          licenses: tenantUsers.licenses,
+        })
+        .from(tenantUsers)
+        .where(
+          and(
+            eq(tenantUsers.tenantId, tenant.id),
+            inArray(tenantUsers.graphId, ids),
+          ),
+        )),
+    );
+    const open = await database
+      .select({ graphUserId: reclaimActions.graphUserId })
+      .from(reclaimActions)
+      .where(
+        and(
+          eq(reclaimActions.tenantId, tenant.id),
+          inArray(reclaimActions.graphUserId, ids),
+          inArray(reclaimActions.status, [...OPEN_ACTIONS]),
+        ),
+      );
+    for (const row of open) openUsers.add(row.graphUserId);
+  }
   return planReclaim({
     findings: rows,
     users: new Map(users.map((u) => [u.graphId, u])),
     excluded: exclusionMatcher(tenant.findingExclusions),
-    openUsers: new Set(open.map((o) => o.graphUserId)),
-    skuName: await loadSkuNames(tenant.id),
+    openUsers,
+    skuName: await loadSkuNames(tenant.id, database),
+    skuIds,
+    groupKinds: includeGroupKinds
+      ? await loadGroupKinds(database, tenant.id, groupIdsIn(users))
+      : undefined,
   });
 }
 
-class ConnectionChanged extends Error {}
+export async function loadRequestGroupAssignments(
+  tenantId: string,
+  userIds: string[],
+) {
+  if (!userIds.length) return new Map<string, ReturnType<typeof forUser>>();
+  function forUser(
+    licenses: (typeof tenantUsers.$inferSelect)["licenses"],
+    kinds: Awaited<ReturnType<typeof loadGroupKinds>>,
+  ) {
+    return uniqueLicenses(licenses).flatMap((license) => {
+      const assignment = assignmentCheck(license, kinds);
+      return assignment.state === "group"
+        ? [{ skuId: license.skuId, ...assignment }]
+        : [];
+    });
+  }
+  return withTenant(db, tenantId, async (session) => {
+    const users = await session.query.tenantUsers.findMany({
+      columns: { graphId: true, licenses: true },
+      where: and(
+        eq(tenantUsers.tenantId, tenantId),
+        inArray(tenantUsers.graphId, userIds),
+      ),
+    });
+    const kinds = await loadGroupKinds(session, tenantId, groupIdsIn(users));
+    return new Map(
+      users.map((user) => [user.graphId, forUser(user.licenses, kinds)]),
+    );
+  });
+}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -144,6 +204,40 @@ export async function createReclaimRequest(
   input: { findingIds: string[]; confirmSeats: number | null },
 ): Promise<CreateResult> {
   const plan = await loadReclaimPlan(ctx.tenant, input.findingIds);
+  try {
+    return await withTenant(db, ctx.tenant.id, (session) =>
+      session.transaction(async (tx) => {
+        // Serialize request creation with disconnect and policy evaluation.
+        await lockTenant(tx, ctx.tenant.id);
+        return insertReclaimRequest(
+          tx,
+          ctx,
+          connection,
+          plan,
+          input.confirmSeats,
+        );
+      }),
+    );
+  } catch (err) {
+    if (isUniqueViolation(err))
+      return {
+        ok: false,
+        error:
+          "One of these users was just added to another open request. Reload and try again.",
+      };
+    throw err;
+  }
+}
+
+/** Call inside the locked workspace transaction. Policies always queue. */
+export async function insertReclaimRequest(
+  tx: Db,
+  ctx: { tenant: AccessContext["tenant"]; user: { oid: string } },
+  connection: ReclaimConnectionRow,
+  plan: ReclaimPlan,
+  confirmSeats: number | null,
+  policyId?: string,
+): Promise<CreateResult> {
   const ready = plan.candidates.filter((c) => c.blocked === null);
   if (ready.length === 0)
     return {
@@ -157,72 +251,60 @@ export async function createReclaimRequest(
       error: `Select at most ${MAX_RECLAIM_USERS} users per request.`,
     };
   const totals = planTotals(plan);
-  const single = connection.approvalMode === "single_admin";
-  if (single && input.confirmSeats !== totals.seats)
+  const [current] = await tx
+    .select()
+    .from(reclaimConnections)
+    .where(eq(reclaimConnections.tenantId, ctx.tenant.id))
+    .for("share");
+  if (current?.id !== connection.id || !current.consentedAt)
+    return {
+      ok: false,
+      error: "Reclaim was disconnected meanwhile. Nothing was requested.",
+    };
+  const single = !policyId && current.approvalMode === "single_admin";
+  if (single && confirmSeats !== totals.seats)
     return {
       ok: false,
       error: `Type ${totals.seats} to confirm removing ${totals.seats} license${totals.seats === 1 ? "" : "s"}.`,
     };
   const now = new Date();
-  try {
-    const batch = await db.transaction(async (tx) => {
-      // The workspace lock disconnect takes too: a request is either saved
-      // before a disconnect (and then cancelled by it) or refused after it.
-      await lockTenant(tx, ctx.tenant.id);
-      const [current] = await tx
-        .select({
-          id: reclaimConnections.id,
-          consentedAt: reclaimConnections.consentedAt,
-        })
-        .from(reclaimConnections)
-        .where(eq(reclaimConnections.tenantId, ctx.tenant.id));
-      if (current?.id !== connection.id || !current.consentedAt)
-        throw new ConnectionChanged();
-      const [created] = await tx
-        .insert(reclaimBatches)
-        .values({
-          tenantId: ctx.tenant.id,
-          status: single ? "approved" : "pending_approval",
-          approvalMode: connection.approvalMode,
-          requestedByOid: ctx.user.oid,
-          ...(single && { decidedByOid: ctx.user.oid, decidedAt: now }),
-          seats: totals.seats,
-          monthlyCents: totals.monthlyCents,
-          currency: ctx.tenant.currency,
-        })
-        .returning();
-      await tx.insert(reclaimActions).values(
-        ready.map((c) => ({
-          tenantId: ctx.tenant.id,
-          batchId: created!.id,
-          findingId: c.findingId,
-          graphUserId: c.graphUserId,
-          licenses: c.reclaimable,
-          monthlyCents: c.monthlyCents,
-        })),
-      );
-      return created!;
-    });
-    return {
-      ok: true,
-      batchId: batch.id,
-      status: batch.status,
-      users: ready.length,
-    };
-  } catch (err) {
-    if (err instanceof ConnectionChanged)
-      return {
-        ok: false,
-        error: "Reclaim was disconnected meanwhile. Nothing was requested.",
-      };
-    if (isUniqueViolation(err))
-      return {
-        ok: false,
-        error:
-          "One of these users was just added to another open request. Reload and try again.",
-      };
-    throw err;
-  }
+  const [created] = await tx
+    .insert(reclaimBatches)
+    .values({
+      tenantId: ctx.tenant.id,
+      status: single ? "approved" : "pending_approval",
+      approvalMode: current.approvalMode,
+      policyId,
+      requestedByOid: ctx.user.oid,
+      ...(single && { decidedByOid: ctx.user.oid, decidedAt: now }),
+      seats: totals.seats,
+      monthlyCents: totals.monthlyCents,
+      currency: ctx.tenant.currency,
+    })
+    .returning();
+  await tx.insert(reclaimActions).values(
+    ready.map((c) => ({
+      tenantId: ctx.tenant.id,
+      batchId: created!.id,
+      findingId: c.findingId,
+      graphUserId: c.graphUserId,
+      licenses: c.reclaimable.map(
+        ({ skuId, monthlyCents, findingId, rule }) => ({
+          skuId,
+          monthlyCents,
+          findingId,
+          rule,
+        }),
+      ),
+      monthlyCents: c.monthlyCents,
+    })),
+  );
+  return {
+    ok: true,
+    batchId: created!.id,
+    status: created!.status,
+    users: ready.length,
+  };
 }
 
 export type DecisionResult =
@@ -236,6 +318,7 @@ export type DecisionResult =
 export async function approveReclaimRequest(
   ctx: AccessContext,
   batchId: string,
+  confirmSeats?: number,
 ): Promise<DecisionResult> {
   const batch = await loadBatch(ctx.tenant.id, batchId);
   if (batch?.status !== "pending_approval")
@@ -243,7 +326,15 @@ export async function approveReclaimRequest(
       ok: false,
       error: "This request is no longer waiting for approval.",
     };
-  if (batch.requestedByOid === ctx.user.oid)
+  if (batch.approvalMode === "single_admin" && confirmSeats !== batch.seats)
+    return {
+      ok: false,
+      error: `Type ${batch.seats} to confirm the number of licenses.`,
+    };
+  if (
+    batch.approvalMode === "two_person" &&
+    batch.requestedByOid === ctx.user.oid
+  )
     return {
       ok: false,
       error: "A different admin or owner must approve your request.",
@@ -253,21 +344,23 @@ export async function approveReclaimRequest(
       ok: false,
       error: `This request is older than ${REQUEST_TTL_DAYS} days. Reject it and file a new one from the current findings.`,
     };
-  const [updated] = await db
-    .update(reclaimBatches)
-    .set({
-      status: "approved",
-      decidedByOid: ctx.user.oid,
-      decidedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(reclaimBatches.id, batchId),
-        eq(reclaimBatches.tenantId, ctx.tenant.id),
-        eq(reclaimBatches.status, "pending_approval"),
-      ),
-    )
-    .returning();
+  const [updated] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .update(reclaimBatches)
+      .set({
+        status: "approved",
+        decidedByOid: ctx.user.oid,
+        decidedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(reclaimBatches.id, batchId),
+          eq(reclaimBatches.tenantId, ctx.tenant.id),
+          eq(reclaimBatches.status, "pending_approval"),
+        ),
+      )
+      .returning(),
+  );
   if (!updated)
     return {
       ok: false,
@@ -287,12 +380,14 @@ export async function closeReclaimRequest(
   const batch = await loadBatch(ctx.tenant.id, batchId);
   if (batch?.status === "running") {
     // Part-way through: the users not reached yet are left as they are.
-    const stopped = await db.transaction(async (tx) => {
-      await stopRunning(tx, [batchId]);
-      return tx.query.reclaimBatches.findFirst({
-        where: eq(reclaimBatches.id, batchId),
-      });
-    });
+    const stopped = await withTenant(db, ctx.tenant.id, (session) =>
+      session.transaction(async (tx) => {
+        await stopRunning(tx, [batchId]);
+        return tx.query.reclaimBatches.findFirst({
+          where: eq(reclaimBatches.id, batchId),
+        });
+      }),
+    );
     return stopped
       ? { ok: true, batch: stopped }
       : { ok: false, error: "This request can no longer be stopped." };
@@ -300,35 +395,37 @@ export async function closeReclaimRequest(
   if (batch?.status !== "pending_approval" && batch?.status !== "approved")
     return { ok: false, error: "This request can no longer be stopped." };
   const own = batch.requestedByOid === ctx.user.oid;
-  const updated = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(reclaimBatches)
-      .set({
-        status: own ? "cancelled" : "rejected",
-        decidedByOid: ctx.user.oid,
-        decidedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(reclaimBatches.id, batchId),
-          eq(reclaimBatches.tenantId, ctx.tenant.id),
-          // An approved request that has not started can still be stopped.
-          inArray(reclaimBatches.status, ["pending_approval", "approved"]),
-        ),
-      )
-      .returning();
-    if (!row) return null;
-    await tx
-      .update(reclaimActions)
-      .set({ status: "cancelled" })
-      .where(
-        and(
-          eq(reclaimActions.batchId, batchId),
-          eq(reclaimActions.status, "queued"),
-        ),
-      );
-    return row;
-  });
+  const updated = await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
+      const [row] = await tx
+        .update(reclaimBatches)
+        .set({
+          status: own ? "cancelled" : "rejected",
+          decidedByOid: ctx.user.oid,
+          decidedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(reclaimBatches.id, batchId),
+            eq(reclaimBatches.tenantId, ctx.tenant.id),
+            // An approved request that has not started can still be stopped.
+            inArray(reclaimBatches.status, ["pending_approval", "approved"]),
+          ),
+        )
+        .returning();
+      if (!row) return null;
+      await tx
+        .update(reclaimActions)
+        .set({ status: "cancelled" })
+        .where(
+          and(
+            eq(reclaimActions.batchId, batchId),
+            eq(reclaimActions.status, "queued"),
+          ),
+        );
+      return row;
+    }),
+  );
   if (!updated)
     return { ok: false, error: "This request can no longer be stopped." };
   return { ok: true, batch: updated };
@@ -338,34 +435,40 @@ export const loadBatch = async (
   tenantId: string,
   batchId: string,
 ): Promise<BatchRow | null> =>
-  (await db.query.reclaimBatches.findFirst({
-    where: and(
-      eq(reclaimBatches.id, batchId),
-      eq(reclaimBatches.tenantId, tenantId),
-    ),
-  })) ?? null;
+  (await withTenant(db, tenantId, (session) =>
+    session.query.reclaimBatches.findFirst({
+      where: and(
+        eq(reclaimBatches.id, batchId),
+        eq(reclaimBatches.tenantId, tenantId),
+      ),
+    }),
+  )) ?? null;
 
 export const loadBatchActions = (tenantId: string, batchId: string) =>
-  db.query.reclaimActions.findMany({
-    where: and(
-      eq(reclaimActions.tenantId, tenantId),
-      eq(reclaimActions.batchId, batchId),
-    ),
-    orderBy: [desc(reclaimActions.monthlyCents), reclaimActions.id],
-  });
+  withTenant(db, tenantId, (session) =>
+    session.query.reclaimActions.findMany({
+      where: and(
+        eq(reclaimActions.tenantId, tenantId),
+        eq(reclaimActions.batchId, batchId),
+      ),
+      orderBy: [desc(reclaimActions.monthlyCents), reclaimActions.id],
+    }),
+  );
 
 /** Open requests first, so a pending one never drops off the list. */
 export const listBatches = (tenantId: string, limit = 50) =>
-  db.query.reclaimBatches.findMany({
-    where: eq(reclaimBatches.tenantId, tenantId),
-    orderBy: [
-      desc(
-        sql`${reclaimBatches.status} in ('pending_approval', 'approved', 'running')`,
-      ),
-      desc(reclaimBatches.createdAt),
-    ],
-    limit,
-  });
+  withTenant(db, tenantId, (session) =>
+    session.query.reclaimBatches.findMany({
+      where: eq(reclaimBatches.tenantId, tenantId),
+      orderBy: [
+        desc(
+          sql`${reclaimBatches.status} in ('pending_approval', 'approved', 'running')`,
+        ),
+        desc(reclaimBatches.createdAt),
+      ],
+      limit,
+    }),
+  );
 
 /**
  * Stops requests that are part-way through: users not reached yet are
@@ -421,7 +524,9 @@ export async function cancelOpenRequests(
   tenantId: string | null,
   olderThan?: Date,
 ): Promise<number> {
-  return db.transaction((tx) => cancelOpenRequestsIn(tx, tenantId, olderThan));
+  return withTenant(db, tenantId, (session) =>
+    session.transaction((tx) => cancelOpenRequestsIn(tx, tenantId, olderThan)),
+  );
 }
 
 /**
@@ -494,6 +599,7 @@ export async function reclaimNames(
   tenantId: string,
   graphUserIds: readonly string[],
   memberOids: readonly string[],
+  showMissingUserId = false,
 ): Promise<{
   user: (graphUserId: string) => { name: string; upn: string | null };
   member: (oid: string | null) => string | null;
@@ -503,35 +609,39 @@ export async function reclaimNames(
   const users =
     ids.length === 0
       ? []
-      : await db
-          .select({
-            graphId: tenantUsers.graphId,
-            upn: tenantUsers.upn,
-            displayName: tenantUsers.displayName,
-          })
-          .from(tenantUsers)
-          .where(
-            and(
-              eq(tenantUsers.tenantId, tenantId),
-              inArray(tenantUsers.graphId, ids),
+      : await withTenant(db, tenantId, (session) =>
+          session
+            .select({
+              graphId: tenantUsers.graphId,
+              upn: tenantUsers.upn,
+              displayName: tenantUsers.displayName,
+            })
+            .from(tenantUsers)
+            .where(
+              and(
+                eq(tenantUsers.tenantId, tenantId),
+                inArray(tenantUsers.graphId, ids),
+              ),
             ),
-          );
+        );
   const members =
     oids.length === 0
       ? []
-      : await db
-          .select({
-            oid: memberships.oid,
-            name: memberships.name,
-            email: memberships.email,
-          })
-          .from(memberships)
-          .where(
-            and(
-              eq(memberships.tenantId, tenantId),
-              inArray(memberships.oid, oids),
+      : await withTenant(db, tenantId, (session) =>
+          session
+            .select({
+              oid: memberships.oid,
+              name: memberships.name,
+              email: memberships.email,
+            })
+            .from(memberships)
+            .where(
+              and(
+                eq(memberships.tenantId, tenantId),
+                inArray(memberships.oid, oids),
+              ),
             ),
-          );
+        );
   const byUser = new Map(users.map((u) => [u.graphId, u]));
   const byMember = new Map(
     members.map((m) => [m.oid, m.name?.trim() ? m.name : m.email]),
@@ -541,7 +651,7 @@ export async function reclaimNames(
       const u = byUser.get(graphUserId);
       return u
         ? { name: u.displayName ?? u.upn, upn: u.displayName ? u.upn : null }
-        : { name: "Former user", upn: null };
+        : { name: showMissingUserId ? graphUserId : "Former user", upn: null };
     },
     member: (oid) => (oid ? (byMember.get(oid) ?? "A former member") : null),
   };

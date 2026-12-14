@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { snapshots } from "~/server/db/schema";
 import type { Entitlement } from "~/server/entitlement";
 import { historyStartDay, showHistoryHint } from "~/server/history";
@@ -29,21 +30,28 @@ export async function loadWasteHistory(
   const { now = new Date(), limit } = options;
   const startDay = historyStartDay(entitlement, now);
 
-  const rows = await db.query.snapshots.findMany({
-    where: and(eq(snapshots.tenantId, tenantId), gte(snapshots.day, startDay)),
-    orderBy: desc(snapshots.day),
-    limit,
-  });
+  const rows = await withTenant(db, tenantId, (session) =>
+    session.query.snapshots.findMany({
+      where: and(
+        eq(snapshots.tenantId, tenantId),
+        gte(snapshots.day, startDay),
+      ),
+      orderBy: desc(snapshots.day),
+      limit,
+    }),
+  );
 
   // Plans with the full window never see the hint, so they skip the second
   // query. A short window always checks: a read that filled its limit says
   // nothing about what lies beyond the window.
   if (!showHistoryHint(entitlement, true)) return { rows, cutOff: false };
 
-  const [older] = await db
-    .select({ day: snapshots.day })
-    .from(snapshots)
-    .where(and(eq(snapshots.tenantId, tenantId), lt(snapshots.day, startDay)))
-    .limit(1);
+  const [older] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ day: snapshots.day })
+      .from(snapshots)
+      .where(and(eq(snapshots.tenantId, tenantId), lt(snapshots.day, startDay)))
+      .limit(1),
+  );
   return { rows, cutOff: showHistoryHint(entitlement, older !== undefined) };
 }

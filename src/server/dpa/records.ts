@@ -11,6 +11,7 @@ import { billingEnabled } from "~/env";
 import { hasRole, type AccessContext } from "~/server/access";
 import { audit } from "~/server/audit";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { dpaAcceptances, dpaAgreements } from "~/server/db/schema";
 import { hasFeature, planFor } from "~/server/entitlement";
 import type { PaidPlan } from "~/server/types";
@@ -68,15 +69,17 @@ export const availableKinds = (ctx: AccessContext): DpaAgreementKind[] =>
 export const getAcceptance = async (
   tenantId: string,
 ): Promise<AcceptanceRow | null> => {
-  const [row] = await db
-    .select()
-    .from(dpaAcceptances)
-    .where(eq(dpaAcceptances.tenantId, tenantId))
-    .orderBy(
-      desc(sql`${dpaAcceptances.version} = ${DPA_VERSION}`),
-      desc(dpaAcceptances.acceptedAt),
-    )
-    .limit(1);
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .select()
+      .from(dpaAcceptances)
+      .where(eq(dpaAcceptances.tenantId, tenantId))
+      .orderBy(
+        desc(sql`${dpaAcceptances.version} = ${DPA_VERSION}`),
+        desc(dpaAcceptances.acceptedAt),
+      )
+      .limit(1),
+  );
   return row ?? null;
 };
 
@@ -97,19 +100,21 @@ export const recordAcceptance = async (
   // processor of its data, so there is nothing to accept.
   if (!billingEnabled()) return { ok: false, error: "selfHosted" };
 
-  const [inserted] = await db
-    .insert(dpaAcceptances)
-    .values({
-      tenantId: ctx.tenant.id,
-      version: DPA_VERSION,
-      language,
-      acceptedByKey: ctx.user.oid,
-      acceptedByEmail: ctx.membership.email,
-    })
-    .onConflictDoNothing({
-      target: [dpaAcceptances.tenantId, dpaAcceptances.version],
-    })
-    .returning();
+  const [inserted] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .insert(dpaAcceptances)
+      .values({
+        tenantId: ctx.tenant.id,
+        version: DPA_VERSION,
+        language,
+        acceptedByKey: ctx.user.oid,
+        acceptedByEmail: ctx.membership.email,
+      })
+      .onConflictDoNothing({
+        target: [dpaAcceptances.tenantId, dpaAcceptances.version],
+      })
+      .returning(),
+  );
 
   if (!inserted) {
     const existing = await getAcceptance(ctx.tenant.id);
@@ -126,17 +131,19 @@ export const getAgreement = async (
   tenantId: string,
   kind: DpaAgreementKind,
 ): Promise<AgreementRow | null> => {
-  const [row] = await db
-    .select()
-    .from(dpaAgreements)
-    .where(
-      and(
-        eq(dpaAgreements.tenantId, tenantId),
-        eq(dpaAgreements.kind, kind),
-        eq(dpaAgreements.version, DPA_VERSION),
-      ),
-    )
-    .limit(1);
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .select()
+      .from(dpaAgreements)
+      .where(
+        and(
+          eq(dpaAgreements.tenantId, tenantId),
+          eq(dpaAgreements.kind, kind),
+          eq(dpaAgreements.version, DPA_VERSION),
+        ),
+      )
+      .limit(1),
+  );
   return row ?? null;
 };
 
@@ -164,28 +171,30 @@ export const recordAgreement = async (
     return { ok: false, error: "kindNotAvailable" };
   }
 
-  const [inserted] = await db
-    .insert(dpaAgreements)
-    .values({
-      tenantId: ctx.tenant.id,
-      kind: data.kind,
-      version: DPA_VERSION,
-      language: data.language,
-      companyName: data.companyName,
-      companyAddress: data.companyAddress,
-      signerName: data.signerName,
-      signerTitle: data.signerTitle,
-      signerEmail: data.signerEmail,
-      signedByKey: ctx.user.oid,
-    })
-    .onConflictDoNothing({
-      target: [
-        dpaAgreements.tenantId,
-        dpaAgreements.kind,
-        dpaAgreements.version,
-      ],
-    })
-    .returning();
+  const [inserted] = await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .insert(dpaAgreements)
+      .values({
+        tenantId: ctx.tenant.id,
+        kind: data.kind,
+        version: DPA_VERSION,
+        language: data.language,
+        companyName: data.companyName,
+        companyAddress: data.companyAddress,
+        signerName: data.signerName,
+        signerTitle: data.signerTitle,
+        signerEmail: data.signerEmail,
+        signedByKey: ctx.user.oid,
+      })
+      .onConflictDoNothing({
+        target: [
+          dpaAgreements.tenantId,
+          dpaAgreements.kind,
+          dpaAgreements.version,
+        ],
+      })
+      .returning(),
+  );
 
   if (!inserted) {
     const existing = await getAgreement(ctx.tenant.id, data.kind);

@@ -259,15 +259,24 @@ describe("pricing content", () => {
       const groups = comparisonGroups(lang, ALL_CHANNELS);
       const soon = groups.filter((g) => g.soon);
       expect(soon.map((g) => g.id)).toEqual(["soon"]);
-      expect(soon[0]!.rows.map((r) => r.id)).toEqual([
-        "portfolioAlerts",
-        "mspTeam",
+      expect(soon[0]!.rows.map((r) => r.id)).toEqual(["mspTeam"]);
+      const alerts = groups
+        .find((group) => group.id === "msp")
+        ?.rows.find((row) => row.id === "portfolioAlerts");
+      expect(alerts?.cells.map((cell) => cell.kind)).toEqual([
+        "no",
+        "no",
+        "yes",
       ]);
+      expect(
+        PRICING_CONTENT[lang].plans.msp.items.some(
+          ({ text }) => text === alerts?.label,
+        ),
+      ).toBe(true);
       for (const row of soon[0]!.rows) {
         expect(row.cells.some((cell) => cell.kind === "yes")).toBe(false);
       }
-      /* Outside that group, and in the list of included plan items, the two
-       * labels must not appear at all. */
+      /* Planned labels do not also appear in the included plan items. */
       const soonLabels = soon[0]!.rows.map((r) => r.label);
       const available = [
         ...groups.filter((g) => !g.soon).flatMap((g) => g.rows),

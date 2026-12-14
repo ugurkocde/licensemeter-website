@@ -110,12 +110,14 @@ describe("planCardLines", () => {
     expect(lines[0]!.text).toMatch(/unlimited users and devices/);
   });
 
-  it("marks the unbuilt MSP features as coming soon", () => {
+  it("lists Portfolio alerts and marks MSP team as coming soon", () => {
     const lines = planCardLines("msp", "month");
     expect(lines.filter((l) => l.comingSoon).map((l) => l.text)).toEqual([
-      "Portfolio alerts",
       "MSP team",
     ]);
+    expect(
+      lines.find((l) => l.text === "Portfolio alerts")?.comingSoon,
+    ).toBeFalsy();
     // White-label comes with Pro, so the MSP card covers it via this line.
     expect(lines.map((l) => l.text)).toContain("Everything in Pro");
   });

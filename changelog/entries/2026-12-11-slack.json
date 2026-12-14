@@ -1,0 +1,7 @@
+{
+  "title": "Review paid Slack seats",
+  "summary": "Connect Slack to find paid seats held by members with disabled or unmatched Microsoft Entra ID accounts. Where Slack reports a last sign-in, LicenseMeter also flags seats past your inactivity threshold. Enter your Slack seat price to estimate potential savings.",
+  "type": "new",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:slack-connector"
+}

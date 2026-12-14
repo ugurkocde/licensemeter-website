@@ -115,5 +115,5 @@ export const bestM365Tools: Roundup = {
     "mspMultiTenant",
     "euHosting",
   ],
-  updated: "2026-11-06",
+  updated: "2026-12-10",
 };

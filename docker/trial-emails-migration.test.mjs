@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -26,7 +28,27 @@ test("self-host migration and hosted script produce the same trial email schema"
   const docker = new PGlite();
   t.after(() => docker.close());
   await docker.exec(ROLES);
-  await migrate(drizzle(docker), { migrationsFolder: "docker/migrations" });
+  // Compare the hosted script to the self-hosted schema at the trial release.
+  const source = "docker/migrations";
+  const journal = JSON.parse(
+    await readFile(join(source, "meta/_journal.json"), "utf8"),
+  );
+  const entries = journal.entries.filter(({ idx }) => idx <= 35);
+  const migrationsFolder = await mkdtemp(
+    join(tmpdir(), "trial-emails-migrations-"),
+  );
+  t.after(() => rm(migrationsFolder, { recursive: true, force: true }));
+  await mkdir(join(migrationsFolder, "meta"));
+  await writeFile(
+    join(migrationsFolder, "meta/_journal.json"),
+    JSON.stringify({ ...journal, entries }),
+  );
+  await Promise.all(
+    entries.map(({ tag }) =>
+      cp(join(source, `${tag}.sql`), join(migrationsFolder, `${tag}.sql`)),
+    ),
+  );
+  await migrate(drizzle(docker), { migrationsFolder });
   const columns = await columnsOf(docker);
   const check = await jobCheck(docker);
   assert.equal(columns.length, 2);

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { reclaimActions, reclaimBatches, tenants } from "~/server/db/schema";
 import { hasFeature, type Entitlement } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
@@ -22,6 +23,7 @@ export async function cancelPendingWithoutReclaim(
   now = new Date(),
   entitlementFor: EntitlementFor = loadEntitlement,
 ): Promise<number> {
+  // System scope: discover workspace candidates for the downgrade sweep.
   const pending = await db
     .select({ id: reclaimBatches.id, tenantId: reclaimBatches.tenantId })
     .from(reclaimBatches)
@@ -33,42 +35,46 @@ export async function cancelPendingWithoutReclaim(
     byTenant.set(tenantId, [...(byTenant.get(tenantId) ?? []), id]);
   let cancelled = 0;
   for (const [tenantId, batchIds] of byTenant) {
-    const tenant = await db.query.tenants.findFirst({
-      where: eq(tenants.id, tenantId),
-    });
+    const tenant = await withTenant(db, tenantId, (session) =>
+      session.query.tenants.findFirst({
+        where: eq(tenants.id, tenantId),
+      }),
+    );
     if (!tenant) continue;
     if (hasFeature(await entitlementFor(tenant, now), "reclaim")) continue;
-    cancelled += await db.transaction(async (tx) => {
-      // The workspace lock that disconnecting and filing take, so this never
-      // interleaves with them.
-      await lockTenant(tx, tenantId);
-      // Only rows still pending: an approval that committed first wins.
-      const rows = await tx
-        .update(reclaimBatches)
-        .set({ status: "cancelled", decidedByOid: null, decidedAt: now })
-        .where(
-          and(
-            eq(reclaimBatches.tenantId, tenantId),
-            inArray(reclaimBatches.id, batchIds),
-            eq(reclaimBatches.status, "pending_approval"),
-          ),
-        )
-        .returning({ id: reclaimBatches.id });
-      if (rows.length > 0)
-        await tx
-          .update(reclaimActions)
-          .set({ status: "cancelled" })
+    cancelled += await withTenant(db, tenantId, (session) =>
+      session.transaction(async (tx) => {
+        // The workspace lock that disconnecting and filing take, so this never
+        // interleaves with them.
+        await lockTenant(tx, tenantId);
+        // Only rows still pending: an approval that committed first wins.
+        const rows = await tx
+          .update(reclaimBatches)
+          .set({ status: "cancelled", decidedByOid: null, decidedAt: now })
           .where(
             and(
-              inArray(
-                reclaimActions.batchId,
-                rows.map((r) => r.id),
-              ),
-              eq(reclaimActions.status, "queued"),
+              eq(reclaimBatches.tenantId, tenantId),
+              inArray(reclaimBatches.id, batchIds),
+              eq(reclaimBatches.status, "pending_approval"),
             ),
-          );
-      return rows.length;
-    });
+          )
+          .returning({ id: reclaimBatches.id });
+        if (rows.length > 0)
+          await tx
+            .update(reclaimActions)
+            .set({ status: "cancelled" })
+            .where(
+              and(
+                inArray(
+                  reclaimActions.batchId,
+                  rows.map((r) => r.id),
+                ),
+                eq(reclaimActions.status, "queued"),
+              ),
+            );
+        return rows.length;
+      }),
+    );
   }
   return cancelled;
 }

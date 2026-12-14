@@ -26,7 +26,15 @@ const STATE_TEXT = {
   unsubscribed: "Unsubscribed",
 } as const;
 
-const ResendButton = ({ id, email }: { id: string; email: string }) => {
+const ResendButton = ({
+  id,
+  email,
+  resend,
+}: {
+  id: string;
+  email: string;
+  resend: (id: string) => Promise<SimpleResult>;
+}) => {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<SimpleResult | null>(null);
   const router = useRouter();
@@ -40,7 +48,7 @@ const ResendButton = ({ id, email }: { id: string; email: string }) => {
           setResult(null);
           startTransition(async () => {
             try {
-              const res = await resendFinanceRecipientAction(id);
+              const res = await resend(id);
               setResult(res);
               if (res.ok) router.refresh();
             } catch {
@@ -82,6 +90,8 @@ export const FinanceRecipients = ({
   addBlocked,
   max,
   nameMax,
+  kind = "finance",
+  actions,
 }: {
   recipients: FinanceRecipientView[];
   canManage: boolean;
@@ -89,8 +99,23 @@ export const FinanceRecipients = ({
   addBlocked: string | null;
   max: number;
   nameMax: number;
-}) => {
+} & (
+  | { kind?: "finance"; actions?: never }
+  | {
+      kind: "client";
+      actions: {
+        add: (formData: FormData) => Promise<SimpleResult>;
+        resend: (id: string) => Promise<SimpleResult>;
+        remove: (id: string) => Promise<SimpleResult>;
+      };
+    }
+)) => {
   const router = useRouter();
+  const client = kind === "client";
+  const label = client ? "savings report recipients" : "finance recipients";
+  const add = actions?.add ?? addFinanceRecipientAction;
+  const resend = actions?.resend ?? resendFinanceRecipientAction;
+  const remove = actions?.remove ?? removeFinanceRecipientAction;
   const [result, formAction, pending] = useActionState(
     async (
       _prev: (SimpleResult & { email?: string }) | null,
@@ -99,7 +124,7 @@ export const FinanceRecipients = ({
       const email = formData.get("email");
       const typed = typeof email === "string" ? email : undefined;
       try {
-        const res = await addFinanceRecipientAction(formData);
+        const res = await add(formData);
         if (res.ok) router.refresh();
         return { ...res, email: typed };
       } catch {
@@ -117,15 +142,22 @@ export const FinanceRecipients = ({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-ink-soft max-w-xl text-sm">
-        On the first of each month, the one-page executive savings report goes
-        to these addresses as a PDF: spend, open waste, realized savings and the
-        renewal actions due in the next 90 days. It names no employees. Each
-        address confirms by email first and can unsubscribe with one click.
-        Separate from the monthly waste report for owners and admins.
+        {client ? (
+          "On the third of each month, confirmed recipients receive a PDF if the workspace has recorded savings. Each address confirms by email and can unsubscribe with one click."
+        ) : (
+          <>
+            On the first of each month, the one-page executive savings report
+            goes to these addresses as a PDF: spend, open waste, realized
+            savings and the renewal actions due in the next 90 days. It names no
+            employees. Each address confirms by email first and can unsubscribe
+            with one click. Separate from the monthly waste report for owners
+            and admins.
+          </>
+        )}
       </p>
 
       {recipients.length === 0 ? (
-        <p className="text-ink-faint text-sm">No finance recipients yet.</p>
+        <p className="text-ink-faint text-sm">No {label} yet.</p>
       ) : (
         <ul className="border-line flex flex-col border-t">
           {recipients.map((r) => (
@@ -149,14 +181,14 @@ export const FinanceRecipients = ({
               {canManage && (
                 <span className="flex items-center gap-3">
                   {r.state !== "verified" && addBlocked === null && (
-                    <ResendButton id={r.id} email={r.email} />
+                    <ResendButton id={r.id} email={r.email} resend={resend} />
                   )}
                   <ArmedActionButton
                     label="Remove"
                     confirmLabel="Confirm remove"
                     busyLabel="Removing…"
                     ariaLabel={`Remove ${r.email}`}
-                    run={() => removeFinanceRecipientAction(r.id)}
+                    run={() => remove(r.id)}
                   />
                 </span>
               )}
@@ -174,7 +206,7 @@ export const FinanceRecipients = ({
           className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_auto] sm:items-center"
         >
           <label htmlFor="finance-email" className="sr-only">
-            Finance recipient email
+            Recipient email
           </label>
           <input
             key={result && !result.ok ? (result.email ?? "") : "clean"}
@@ -182,7 +214,9 @@ export const FinanceRecipients = ({
             name="email"
             type="email"
             required
-            placeholder="cfo@yourcompany.com"
+            placeholder={
+              client ? "recipient@example.com" : "cfo@yourcompany.com"
+            }
             defaultValue={result && !result.ok ? result.email : undefined}
             className="border-line-input bg-card focus:border-ink min-w-0 border px-3 py-2 text-sm"
           />
@@ -226,8 +260,7 @@ export const FinanceRecipients = ({
       )}
       {canManage && addBlocked === null && atLimit && (
         <p className="text-ink-faint text-xs">
-          A workspace can have {max} finance recipients. Remove one to add
-          another.
+          A workspace can have {max} {label}. Remove one to add another.
         </p>
       )}
     </div>

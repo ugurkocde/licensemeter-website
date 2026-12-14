@@ -105,6 +105,7 @@ const COMPARISON_GROUPS = [
     id: "msp",
     rows: [
       { id: "portfolio", cells: ALL },
+      { id: "portfolioAlerts", cells: MSP_ONLY },
       {
         id: "tenantsCovered",
         cells: [
@@ -149,10 +150,7 @@ const COMPARISON_GROUPS = [
   {
     /* Not built yet: listed apart from the plans, never with a checkmark. */
     id: "soon",
-    rows: [
-      { id: "portfolioAlerts", cells: ["no", "no", { text: "planned" }] },
-      { id: "mspTeam", cells: ["no", "no", { text: "planned" }] },
-    ],
+    rows: [{ id: "mspTeam", cells: ["no", "no", { text: "planned" }] }],
   },
 ] as const satisfies readonly {
   id: string;
@@ -443,8 +441,9 @@ const en: PricingContent = {
           detail: "LicenseMeter signs as your sub-processor",
         },
         { text: "Onboarding call" },
+        { text: "Portfolio alerts" },
       ],
-      soon: ["Portfolio alerts", "One team across all client tenants"],
+      soon: ["One team across all client tenants"],
     },
   },
   metering: {
@@ -531,7 +530,7 @@ const en: PricingContent = {
       uptime: "Uptime target",
       onboarding: "Onboarding call",
       euData: "Data stored in the EU (Frankfurt)",
-      readOnly: "Read-only access to your tenant",
+      readOnly: "Read-only scan; write access only if you opt in",
       standardDpa: "Standard DPA (AVV), accepted online",
       signedDpa: "Signed DPA (AVV) with your company",
       subProcessorDpa: "DPA covers client tenants as sub-processor",
@@ -804,11 +803,9 @@ const de: PricingContent = {
           detail: "LicenseMeter wird Ihr Unterauftragsverarbeiter",
         },
         { text: "Onboarding-Gespräch" },
+        { text: "Portfolio-Benachrichtigungen" },
       ],
-      soon: [
-        "Portfolio-Benachrichtigungen",
-        "Ein Team für alle Kunden-Tenants",
-      ],
+      soon: ["Ein Team für alle Kunden-Tenants"],
     },
   },
   metering: {
@@ -896,7 +893,7 @@ const de: PricingContent = {
       uptime: "Verfügbarkeitsziel",
       onboarding: "Onboarding-Gespräch",
       euData: "Datenspeicherung in der EU (Frankfurt)",
-      readOnly: "Nur lesender Zugriff auf Ihren Tenant",
+      readOnly: "Nur lesender Scan; Schreibzugriff nur nach Opt-in",
       standardDpa: "Standard-AVV, online akzeptiert",
       signedDpa: "Unterzeichneter AVV mit Ihrem Unternehmen",
       subProcessorDpa:

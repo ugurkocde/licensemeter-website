@@ -19,6 +19,8 @@ export const SCOPE_PLAIN_WHY: Record<ConnectorScope, string> = {
     "Reads how many seats you bought and how many of them are assigned.",
   "ReportSettings.Read.All":
     "Checks whether Microsoft hides user names in usage reports, so we can tell you when that limits a finding.",
+  "GroupMember.Read.All":
+    "Identifies groups that assign licenses and checks which users to exclude from reclaim policies.",
 };
 
 /** The connector permissions with their plain-language reason, in source order. */

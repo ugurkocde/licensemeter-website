@@ -37,8 +37,8 @@ export const copilotTools: Roundup = {
         de: "Eine kostenlose Prüfung, einmalig, von Hand.",
       },
       verdict: {
-        en: "The source of truth for Copilot activity. It shows counts and dates, not cost, and only when you go and look.",
-        de: "Die maßgebliche Quelle für Copilot-Aktivität. Sie zeigt Anzahlen und Daten, keine Kosten, und nur, wenn Sie nachsehen.",
+        en: "The source of truth for Copilot activity. It shows activity metrics such as counts and last activity dates, not what an idle seat costs.",
+        de: "Die maßgebliche Quelle für Copilot-Aktivität. Sie zeigt Aktivitätskennzahlen wie Anzahlen und das Datum der letzten Aktivität, nicht die Kosten einer ungenutzten Lizenz.",
       },
     },
     {
@@ -107,5 +107,5 @@ export const copilotTools: Roundup = {
     "publicPricing",
     "selfHost",
   ],
-  updated: "2026-11-06",
+  updated: "2026-12-10",
 };

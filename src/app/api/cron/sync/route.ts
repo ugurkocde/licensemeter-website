@@ -59,6 +59,7 @@ export const GET = async (req: NextRequest) => {
   // Tenants with anything to sync: a Microsoft consent (the demo tenant has
   // consentedAt set by its seed) or at least one Adobe/SaaS connection.
   // Pure CSV-import workspaces have no live source and are left out.
+  // System scope: discover workspaces before dispatching individual syncs.
   const allTenants = await db.query.tenants.findMany({
     where: and(
       eligibleForNightlyConsentCheck(start),
@@ -117,7 +118,7 @@ export const GET = async (req: NextRequest) => {
       if (Date.now() - start > DEQUEUE_BUDGET_MS) return;
       const tenant = queue[cursor++]!;
       try {
-        const result = await runSync(tenant.id, { deadline });
+        const result = await runSync(tenant.id, { deadline, nightly: true });
         results.push({
           tenantId: tenant.id,
           status: result.runId === null ? "tenant_lock_timeout" : result.status,

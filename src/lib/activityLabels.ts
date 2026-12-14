@@ -3,6 +3,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   subscriptions: "Trials and renewal dates",
   reportSettings: "Report privacy settings",
   signInActivity: "Sign-in activity",
+  groupClassification: "License-assigning groups",
   users: "Directory users",
   usageReports: "Microsoft usage reports",
   copilotUsage: "Copilot usage",
@@ -11,6 +12,7 @@ const SYNC_STEP_LABELS: Record<string, string> = {
   mailboxUsage: "Mailbox usage",
   adobeUsers: "Adobe users",
   githubSeats: "GitHub Copilot seats",
+  slackSeats: "Slack seats",
   wasteAnalysis: "Waste analysis",
 };
 
@@ -41,6 +43,10 @@ const ACTION_LABELS: Record<string, string> = {
   reclaim_disconnected: "Reclaim write access disconnected",
   reclaim_approval_mode_changed: "Reclaim approval rule changed",
   reclaim_requested: "License reclaim requested",
+  reclaim_policy_created: "Reclaim policy created",
+  reclaim_policy_updated: "Reclaim policy updated",
+  reclaim_policy_deleted: "Reclaim policy deleted",
+  reclaim_policy_dry_run: "Reclaim policy dry-run",
   reclaim_approved: "License reclaim approved",
   reclaim_rejected: "License reclaim rejected",
   reclaim_cancelled: "License reclaim cancelled",

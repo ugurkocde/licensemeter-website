@@ -13,6 +13,7 @@ import { calendarDaysUntil, fmtDate, relativeDayLabel } from "~/lib/format";
 import { hadReverseTrial } from "~/server/trialStore";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
 import { isKnownFreeSku } from "~/server/graph/skuCatalog";
 import { loadRenewalPlan } from "~/server/renewals/loadPlan";
@@ -27,29 +28,37 @@ export default async function RenewalsPage() {
   const fullPlan = hasFeature(ctx.entitlement, "renewalPlans");
   const [renewals, members, microsoftTerms, plan, paidSkus] = await Promise.all(
     [
-      db.query.vendorRenewals.findMany({
-        where: eq(vendorRenewals.tenantId, ctx.tenant.id),
-        orderBy: asc(vendorRenewals.renewalDate),
-      }),
-      db.query.memberships.findMany({
-        where: eq(memberships.tenantId, ctx.tenant.id),
-        columns: { id: true, name: true, email: true },
-      }),
-      db.query.tenantSkus.findMany({
-        where: and(
-          eq(tenantSkus.tenantId, ctx.tenant.id),
-          isNotNull(tenantSkus.nextLifecycleAt),
-        ),
-        orderBy: asc(tenantSkus.nextLifecycleAt),
-      }),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.vendorRenewals.findMany({
+          where: eq(vendorRenewals.tenantId, ctx.tenant.id),
+          orderBy: asc(vendorRenewals.renewalDate),
+        }),
+      ),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.memberships.findMany({
+          where: eq(memberships.tenantId, ctx.tenant.id),
+          columns: { id: true, name: true, email: true },
+        }),
+      ),
+      withTenant(db, ctx.tenant.id, (session) =>
+        session.query.tenantSkus.findMany({
+          where: and(
+            eq(tenantSkus.tenantId, ctx.tenant.id),
+            isNotNull(tenantSkus.nextLifecycleAt),
+          ),
+          orderBy: asc(tenantSkus.nextLifecycleAt),
+        }),
+      ),
       loadRenewalPlan(ctx.tenant, now),
       // Subscriptions a contract can cover, for the Pro contract form.
       fullPlan
-        ? db.query.tenantSkus.findMany({
-            where: eq(tenantSkus.tenantId, ctx.tenant.id),
-            columns: { skuId: true, skuPartNumber: true, displayName: true },
-            orderBy: asc(tenantSkus.skuPartNumber),
-          })
+        ? withTenant(db, ctx.tenant.id, (session) =>
+            session.query.tenantSkus.findMany({
+              where: eq(tenantSkus.tenantId, ctx.tenant.id),
+              columns: { skuId: true, skuPartNumber: true, displayName: true },
+              orderBy: asc(tenantSkus.skuPartNumber),
+            }),
+          )
         : Promise.resolve([]),
     ],
   );

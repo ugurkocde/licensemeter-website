@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { CircleCheck, Search, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,13 +30,21 @@ import { ButtonAnchor, Pill, buttonClass } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { CONNECTOR_LABELS, CONNECTORS } from "~/lib/connectors";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
-import { ALL_RULES, isWasteRule, RULE_META } from "~/lib/rules";
+import {
+  ALL_RULES,
+  isRightSizingRule,
+  isWasteRule,
+  MICROSOFT_REMOVAL_RULES,
+  RIGHT_SIZING_RULES,
+  RULE_META,
+} from "~/lib/rules";
 import { featureCopy } from "~/lib/featureCopy";
 import { hasRole, requireAccess } from "~/server/access";
 import { hasFeature, planFor } from "~/server/entitlement";
 import { planName } from "~/lib/planLabel";
 import { bulkSetFindingStatus } from "~/server/actions";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { findings, priceBook } from "~/server/db/schema";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import type { FindingStatus } from "~/server/types";
@@ -67,6 +85,8 @@ export default async function FindingsPage({
   const sp = await searchParams;
   const ruleParam =
     typeof sp.rule === "string" && isWasteRule(sp.rule) ? sp.rule : null;
+  const removalView = sp.rule === "removal";
+  const activeRule = removalView ? "removal" : ruleParam;
   const showResolved = sp.show === "resolved";
   // Renewal plan drill-downs: one Microsoft subscription, or one other vendor.
   const skuParam =
@@ -85,7 +105,8 @@ export default async function FindingsPage({
   const isAdmin = hasRole(ctx, "admin");
   const canAct = isAdmin;
   const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
-  const rightSizeLockedView = !canRightSize && ruleParam === "right_size";
+  const rightSizeLockedView =
+    !canRightSize && ruleParam !== null && isRightSizingRule(ruleParam);
   // Reclaim works on Microsoft 365 findings; without the plan the button
   // opens the page that explains it.
   const reclaimButton = !ctx.tenant.isDemo ? (
@@ -114,13 +135,19 @@ export default async function FindingsPage({
         ? sql`${findings.rule} like 'saas%' and ${findings.detail}->>'provider' = ${sourceParam}`
         : undefined,
   );
-  // On Free, per-user right_size rows are never loaded or searchable; Free
+  // On Free, per-user right-sizing rows are never loaded or searchable; Free
   // sees only the aggregate count and monthly saving in the teaser card.
   const listWhere = and(
     eq(findings.tenantId, ctx.tenant.id),
     statusFilter,
-    ruleParam ? eq(findings.rule, ruleParam) : undefined,
-    !canRightSize ? ne(findings.rule, "right_size") : undefined,
+    removalView
+      ? inArray(findings.rule, MICROSOFT_REMOVAL_RULES)
+      : ruleParam
+        ? eq(findings.rule, ruleParam)
+        : undefined,
+    !canRightSize
+      ? notInArray(findings.rule, [...RIGHT_SIZING_RULES])
+      : undefined,
     scopeWhere,
     query
       ? or(
@@ -133,46 +160,59 @@ export default async function FindingsPage({
   // Per-rule active counts drive the filter chips (which always link to the
   // active view), and the headline total/impact for the current filtered set.
   const [activeAgg, totals, rightSizeAgg, prices] = await Promise.all([
-    db
-      .select({ rule: findings.rule, count: sql<number>`count(*)::int` })
-      .from(findings)
-      .where(
-        and(
-          eq(findings.tenantId, ctx.tenant.id),
-          inArray(findings.status, ["open", "acknowledged"]),
-          scopeWhere,
-        ),
-      )
-      .groupBy(findings.rule),
-    db
-      .select({
-        total: sql<number>`count(*)::int`,
-        impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-      })
-      .from(findings)
-      .where(listWhere)
-      .then((r) => r[0] ?? { total: 0, impact: 0 }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({ rule: findings.rule, count: sql<number>`count(*)::int` })
+        .from(findings)
+        .where(
+          and(
+            eq(findings.tenantId, ctx.tenant.id),
+            inArray(findings.status, ["open", "acknowledged"]),
+            scopeWhere,
+          ),
+        )
+        .groupBy(findings.rule),
+    ),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .select({
+          total: sql<number>`count(*)::int`,
+          impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
+        })
+        .from(findings)
+        .where(listWhere)
+        .then((r) => r[0] ?? { total: 0, impact: 0 }),
+    ),
     !canRightSize && !showResolved
-      ? db
-          .select({
-            count: sql<number>`count(*)::int`,
-            impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
-          })
-          .from(findings)
-          .where(
-            and(
-              eq(findings.tenantId, ctx.tenant.id),
-              inArray(findings.status, ["open", "acknowledged"]),
-              eq(findings.rule, "right_size"),
-              scopeWhere,
-            ),
-          )
-          .then((r) => r[0] ?? { count: 0, impact: 0 })
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({
+              count: sql<number>`count(*)::int`,
+              impact: sql<number>`coalesce(sum(${findings.monthlyImpactCents}), 0)::int`,
+            })
+            .from(findings)
+            .where(
+              and(
+                eq(findings.tenantId, ctx.tenant.id),
+                inArray(findings.status, ["open", "acknowledged"]),
+                inArray(
+                  findings.rule,
+                  ruleParam && isRightSizingRule(ruleParam)
+                    ? [ruleParam]
+                    : [...RIGHT_SIZING_RULES],
+                ),
+                scopeWhere,
+              ),
+            )
+            .then((r) => r[0] ?? { count: 0, impact: 0 }),
+        )
       : Promise.resolve({ count: 0, impact: 0 }),
-    db.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, ctx.tenant.id),
-      columns: { source: true, monthlyPriceCents: true },
-    }),
+    withTenant(db, ctx.tenant.id, (session) =>
+      session.query.priceBook.findMany({
+        where: eq(priceBook.tenantId, ctx.tenant.id),
+        columns: { source: true, monthlyPriceCents: true },
+      }),
+    ),
   ]);
 
   const priceCoverage = calculatePriceCoverage(
@@ -191,7 +231,7 @@ export default async function FindingsPage({
     !canRightSize &&
     !showResolved &&
     !query &&
-    (ruleParam === null || ruleParam === "right_size");
+    (activeRule === null || rightSizeLockedView);
   const headlineCount =
     rowCount + (includeRightSizeInHeadline ? rightSizeAgg.count : 0);
   const shownImpact =
@@ -205,22 +245,24 @@ export default async function FindingsPage({
   );
   const pageRows = rightSizeLockedView
     ? []
-    : await db.query.findings.findMany({
-        where: listWhere,
-        orderBy:
-          sort === "newest"
-            ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-            : sort === "oldest"
-              ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-              : sort === "status"
-                ? [asc(findings.status), desc(findings.monthlyImpactCents)]
-                : [
-                    desc(findings.monthlyImpactCents),
-                    desc(findings.firstSeenAt),
-                  ],
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
-      });
+    : await withTenant(db, ctx.tenant.id, (session) =>
+        session.query.findings.findMany({
+          where: listWhere,
+          orderBy:
+            sort === "newest"
+              ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+              : sort === "oldest"
+                ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
+                : sort === "status"
+                  ? [asc(findings.status), desc(findings.monthlyImpactCents)]
+                  : [
+                      desc(findings.monthlyImpactCents),
+                      desc(findings.firstSeenAt),
+                    ],
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+        }),
+      );
 
   const filterHref = (
     rule: string | null,
@@ -240,7 +282,7 @@ export default async function FindingsPage({
     return `/app/findings${qs ? `?${qs}` : ""}`;
   };
   const pageHref = (pageNo: number) =>
-    filterHref(ruleParam, showResolved, pageNo);
+    filterHref(activeRule, showResolved, pageNo);
 
   /** Hide zero-count rule chips, but keep an active zero-count filter escapable. */
   const visibleRules = ALL_RULES.filter(
@@ -257,8 +299,8 @@ export default async function FindingsPage({
     <>
       <Link
         href={filterHref(null)}
-        aria-current={!ruleParam && !showResolved ? "page" : undefined}
-        className={filterClass(!ruleParam && !showResolved)}
+        aria-current={!activeRule && !showResolved ? "page" : undefined}
+        className={filterClass(!activeRule && !showResolved)}
       >
         All active ({activeTotal})
       </Link>
@@ -288,12 +330,14 @@ export default async function FindingsPage({
 
   const activeFilterLabel = showResolved
     ? "Resolved"
-    : ruleParam
-      ? RULE_META[ruleParam].short
-      : "All active";
+    : removalView
+      ? "Remove unused seats"
+      : ruleParam
+        ? RULE_META[ruleParam].short
+        : "All active";
 
   const scriptParams = new URLSearchParams();
-  if (ruleParam) scriptParams.set("rule", ruleParam);
+  if (activeRule) scriptParams.set("rule", activeRule);
   if (skuParam) scriptParams.set("sku", skuParam);
   const scriptHref = `/api/export/remediation${scriptParams.size ? `?${scriptParams}` : ""}`;
   const scopeLabel = skuParam
@@ -308,7 +352,7 @@ export default async function FindingsPage({
     !canRightSize &&
     !showResolved &&
     !query &&
-    !ruleParam &&
+    !activeRule &&
     !sourceParam &&
     rowCount === 0 &&
     rightSizeAgg.count > 0;
@@ -317,7 +361,7 @@ export default async function FindingsPage({
     ? { icon: SearchX, heading: "No findings match your search." }
     : showResolved
       ? { icon: CircleCheck, heading: "No resolved findings yet." }
-      : ruleParam || skuParam || sourceParam
+      : activeRule || skuParam || sourceParam
         ? { icon: SearchX, heading: "No findings match this filter." }
         : {
             icon: CircleCheck,
@@ -339,7 +383,7 @@ export default async function FindingsPage({
             <p className="text-ink-soft mt-2 flex flex-wrap items-center gap-2 text-sm">
               <Pill tone="outline">Only {scopeLabel}</Pill>
               <Link
-                href={`/app/findings${ruleParam ? `?rule=${ruleParam}` : ""}`}
+                href={`/app/findings${activeRule ? `?rule=${activeRule}` : ""}`}
                 className="hover:text-ink underline underline-offset-4"
               >
                 Show all findings
@@ -367,7 +411,7 @@ export default async function FindingsPage({
           role="search"
           className="flex flex-col gap-2 sm:flex-row sm:items-center"
         >
-          {ruleParam && <input type="hidden" name="rule" value={ruleParam} />}
+          {activeRule && <input type="hidden" name="rule" value={activeRule} />}
           {skuParam && <input type="hidden" name="sku" value={skuParam} />}
           {sourceParam && (
             <input type="hidden" name="source" value={sourceParam} />
@@ -412,7 +456,7 @@ export default async function FindingsPage({
           </button>
           {query && (
             <Link
-              href={filterHref(ruleParam, showResolved, 1, "")}
+              href={filterHref(activeRule, showResolved, 1, "")}
               className="text-ink-soft hover:text-ink focus-visible:ring-brand inline-flex min-h-11 touch-manipulation items-center justify-center px-2 text-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2"
             >
               Clear search
@@ -451,7 +495,7 @@ export default async function FindingsPage({
       {!canRightSize &&
         !showResolved &&
         !rightSizeLockedView &&
-        ruleParam === null &&
+        activeRule === null &&
         rightSizeAgg.count > 0 && (
           <div
             className={`rise rise-3 mt-5${onlyLockedRightSize ? "mb-8" : ""}`}

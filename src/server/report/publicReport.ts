@@ -86,6 +86,6 @@ export const loadPublicReport = async (
     );
     report = { mode: "live", summary, branding, expiresAt: link.expiresAt };
   }
-  await recordShareView(link.id, now);
+  await recordShareView(tenant.id, link.id, now);
   return { kind: "ok", report };
 };

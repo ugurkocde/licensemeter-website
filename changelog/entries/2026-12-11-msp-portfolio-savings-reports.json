@@ -1,0 +1,7 @@
+{
+  "title": "Portfolio alerts and monthly savings reports",
+  "summary": "See waste, recovered savings and scan health across your workspaces in Portfolio. MSP plans include alerts for failed or stale scans, rising waste and new license leaks. On plans with the savings ledger, preview, print or download a monthly savings report and send it automatically to confirmed recipients on the third of each month. Add your logo, colours and contact footer in Report branding.",
+  "type": "new",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:msp-portfolio-savings-reports"
+}
