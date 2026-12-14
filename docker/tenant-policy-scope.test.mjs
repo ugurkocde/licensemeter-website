@@ -43,7 +43,6 @@ async function assertTenantPoliciesScoped(client) {
     "license_assigning_groups",
     "reclaim_policies",
     "reclaim_policy_runs",
-    "tenants",
   ];
   const appAllTables = policies
     .filter(
