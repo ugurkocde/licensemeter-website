@@ -28,6 +28,7 @@ import {
 } from "~/server/billing/polar";
 import { loadEntitlement } from "~/server/entitlementStore";
 import { rateLimitDurable } from "~/server/rateLimit";
+import { loadTrial } from "~/server/trialStore";
 
 const bodySchema = z.object({
   plan: z.enum(["pro", "msp"]),
@@ -113,28 +114,43 @@ export const POST = async (req: Request) => {
   }
 
   const ref = ownerRef(owner);
-  let url = await reusableCheckout(ref, product);
+  const allowTrial = await checkoutAllowsTrial(
+    product.plan,
+    existing,
+    ctx.tenant,
+  );
+  // A Pro checkout opened before the reverse trial started carried a card
+  // trial; never reuse it once the tenant has a trial record. If the trial
+  // table could not be read while trials are on (allowTrial failed closed with
+  // no trial row and no prior entitlements row), skip reuse completely.
+  const checkTrialCutoff =
+    product.plan === "pro" && !allowTrial && existing === null;
+  const trial = checkTrialCutoff ? await loadTrial(ctx.tenant) : null;
+  const skipReuse = checkTrialCutoff && trial === null;
+  const notBefore = checkTrialCutoff
+    ? (trial?.startedAt ?? new Date())
+    : undefined;
+  let url = skipReuse ? null : await reusableCheckout(ref, product, notBefore);
   let reused = url !== null;
   if (!url) {
     if (!(await rateLimitDurable(`checkout-owner:${ref}`, 1, 20_000))) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
     const base = appBaseUrl();
-    const allowTrial = await checkoutAllowsTrial(
-      product.plan,
-      existing,
-      ctx.tenant,
-    );
     try {
-      ({ url, reused } = await createOrReuseCheckout(ref, product, () =>
-        createPolarCheckout({
-          product,
-          owner,
-          customerEmail: ctx.membership.email,
-          successUrl: `${base}/app/billing?checkout=success`,
-          returnUrl: `${base}/app/billing`,
-          allowTrial,
-        }),
+      ({ url, reused } = await createOrReuseCheckout(
+        ref,
+        product,
+        () =>
+          createPolarCheckout({
+            product,
+            owner,
+            customerEmail: ctx.membership.email,
+            successUrl: `${base}/app/billing?checkout=success`,
+            returnUrl: `${base}/app/billing`,
+            allowTrial,
+          }),
+        notBefore,
       ));
     } catch (err) {
       if (!(err instanceof PolarApiError)) throw err;

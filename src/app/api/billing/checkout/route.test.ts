@@ -33,7 +33,10 @@ vi.mock("~/server/billing/polar", () => ({
   polarProductId: vi.fn(),
 }));
 vi.mock("~/server/entitlementStore", () => ({ loadEntitlement: vi.fn() }));
-vi.mock("~/server/trialStore", () => ({ hadReverseTrial: vi.fn() }));
+vi.mock("~/server/trialStore", () => ({
+  hadReverseTrial: vi.fn(),
+  loadTrial: vi.fn(),
+}));
 
 const { reusableCheckout, createOrReuseCheckout } =
   await import("~/server/billing/pendingCheckouts");
@@ -45,7 +48,7 @@ const { rateLimitDurable } = await import("~/server/rateLimit");
 const { ensureMspAccount } = await import("~/server/billing/mspAccount");
 const { loadEntitlement } = await import("~/server/entitlementStore");
 const polar = await import("~/server/billing/polar");
-const { hadReverseTrial } = await import("~/server/trialStore");
+const { hadReverseTrial, loadTrial } = await import("~/server/trialStore");
 
 const ctx = {
   user: { oid: "user-1", isDemo: false },
@@ -79,6 +82,7 @@ beforeEach(() => {
   vi.mocked(ensureMspAccount).mockResolvedValue({ id: MSP_ID });
   vi.mocked(polar.polarProductId).mockReturnValue("prod-1");
   vi.mocked(polar.entitlementRowOf).mockResolvedValue(null);
+  vi.mocked(loadTrial).mockResolvedValue(null);
   vi.mocked(loadEntitlement).mockResolvedValue({
     plan: "free",
   } as Awaited<ReturnType<typeof loadEntitlement>>);
@@ -97,10 +101,14 @@ describe("billing checkout", () => {
     const res = await POST(request({ plan: "pro", interval: "month" }));
 
     expect(await res.json()).toEqual({ url });
-    expect(reusableCheckout).toHaveBeenCalledWith(`t_${TENANT_ID}`, {
-      plan: "pro",
-      interval: "month",
-    });
+    expect(reusableCheckout).toHaveBeenCalledWith(
+      `t_${TENANT_ID}`,
+      {
+        plan: "pro",
+        interval: "month",
+      },
+      undefined,
+    );
     expect(createOrReuseCheckout).not.toHaveBeenCalled();
     expect(polar.createPolarCheckout).not.toHaveBeenCalled();
     expect(audit).toHaveBeenCalledWith(ctx, "checkout_started", {
@@ -207,8 +215,105 @@ describe("billing checkout", () => {
     const res = await POST(request({ plan: "msp", interval: "month" }));
 
     expect(res.status).toBe(200);
+    expect(loadTrial).not.toHaveBeenCalled();
+    expect(reusableCheckout).toHaveBeenCalledWith(
+      `m_${MSP_ID}`,
+      { plan: "msp", interval: "month" },
+      undefined,
+    );
     expect(polar.createPolarCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ allowTrial: true }),
+    );
+  });
+
+  it("ignores a Pro checkout created before the reverse trial started and creates a fresh no-trial checkout", async () => {
+    const startedAt = new Date("2026-12-01T10:00:00Z");
+    const preTrialCreatedAt = new Date("2026-12-01T09:50:00Z");
+    vi.mocked(loadTrial).mockResolvedValue({
+      startedAt,
+      endsAt: new Date("2026-12-15T10:00:00Z"),
+      extendedAt: null,
+      endedEarlyAt: null,
+    });
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    vi.mocked(reusableCheckout).mockImplementation(
+      async (_owner, _product, notBefore) =>
+        !notBefore || preTrialCreatedAt > notBefore
+          ? "https://sandbox.polar.sh/checkout/pre-trial"
+          : null,
+    );
+
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(reusableCheckout).toHaveBeenCalledWith(
+      `t_${TENANT_ID}`,
+      { plan: "pro", interval: "month" },
+      startedAt,
+    );
+    expect(createOrReuseCheckout).toHaveBeenCalledWith(
+      `t_${TENANT_ID}`,
+      { plan: "pro", interval: "month" },
+      expect.any(Function),
+      startedAt,
+    );
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
+    );
+    expect(audit).toHaveBeenCalledWith(ctx, "checkout_started", {
+      provider: "polar",
+      plan: "pro",
+      interval: "month",
+      reused: false,
+    });
+  });
+
+  it("reuses a Pro checkout created after the reverse trial started", async () => {
+    const startedAt = new Date("2026-12-01T10:00:00Z");
+    const postTrialCreatedAt = new Date("2026-12-01T10:05:00Z");
+    const url = "https://sandbox.polar.sh/checkout/post-trial";
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    vi.mocked(loadTrial).mockResolvedValue({
+      startedAt,
+      endsAt: new Date("2026-12-15T10:00:00Z"),
+      extendedAt: null,
+      endedEarlyAt: null,
+    });
+    vi.mocked(reusableCheckout).mockImplementation(
+      async (_owner, _product, notBefore) =>
+        !notBefore || postTrialCreatedAt > notBefore ? url : null,
+    );
+
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url });
+    expect(createOrReuseCheckout).not.toHaveBeenCalled();
+    expect(polar.createPolarCheckout).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(ctx, "checkout_started", {
+      provider: "polar",
+      plan: "pro",
+      interval: "month",
+      reused: true,
+    });
+  });
+
+  it("skips checkout reuse when hadReverseTrial fails closed without a trial row", async () => {
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    vi.mocked(loadTrial).mockResolvedValue(null);
+
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(reusableCheckout).not.toHaveBeenCalled();
+    expect(createOrReuseCheckout).toHaveBeenCalledWith(
+      `t_${TENANT_ID}`,
+      { plan: "pro", interval: "month" },
+      expect.any(Function),
+      expect.any(Date),
+    );
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
     );
   });
 

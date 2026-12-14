@@ -34,6 +34,7 @@ import { downgradeChanges } from "~/server/downgrade";
 import { loadDowngradeSetup } from "~/server/downgradeStore";
 import { hasFeature, paidPlan } from "~/server/entitlement";
 import { canExtendTrial } from "~/server/trial";
+import { tenantHasPaid } from "~/server/trialDigest";
 import { loadTrial } from "~/server/trialStore";
 import { fmtDate } from "~/lib/format";
 
@@ -161,9 +162,11 @@ export default async function BillingPage({
 
   // The reverse trial of this workspace's Microsoft tenant, if it had one.
   const trial = isDemo ? null : await loadTrial(ctx.tenant);
+  const hasPaid = trial ? await tenantHasPaid(ctx.tenant) : false;
   const onTrial = entitlement.state === "reverseTrial";
-  // Extensions follow the kill switch, like starts; the server checks again.
-  const canExtend = reverseTrialEnabled() && canExtendTrial(trial, new Date());
+  // Extensions follow the kill switch and require no prior paid plan; the server checks again.
+  const canExtend =
+    reverseTrialEnabled() && !hasPaid && canExtendTrial(trial, new Date());
   // A trial that ran out and can still be extended once.
   const trialEnded =
     trial !== null && !onTrial && entitlement.state === "free" && canExtend;

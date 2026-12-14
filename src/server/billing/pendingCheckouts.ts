@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gt, gte, sql } from "drizzle-orm";
 
 import type { PolarProduct } from "~/server/billing/polar";
 import { db, type Db } from "~/server/db";
@@ -13,6 +13,7 @@ type Checkout = { id: string; url: string; expiresAt: Date };
 export async function reusableCheckout(
   owner: string,
   product: PolarProduct,
+  notBefore?: Date,
   connection: Pick<Db, "select"> = db,
 ): Promise<string | null> {
   const [row] = await connection
@@ -27,6 +28,7 @@ export async function reusableCheckout(
           pendingCheckouts.expiresAt,
           new Date(Date.now() + MIN_REMAINING_MS),
         ),
+        ...(notBefore ? [gt(pendingCheckouts.createdAt, notBefore)] : []),
       ),
     );
   return row?.url ?? null;
@@ -36,6 +38,7 @@ export async function createOrReuseCheckout(
   owner: string,
   product: PolarProduct,
   create: () => Promise<Checkout>,
+  notBefore?: Date,
 ): Promise<{ url: string; reused: boolean }> {
   // System scope: pending provider checkouts are keyed by billing owner.
   return db.transaction(async (tx) => {
@@ -44,7 +47,7 @@ export async function createOrReuseCheckout(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${"pending-checkout:" + owner}, 0))`,
     );
-    const url = await reusableCheckout(owner, product, tx);
+    const url = await reusableCheckout(owner, product, notBefore, tx);
     if (url) return { url, reused: true };
 
     const checkout = await create();

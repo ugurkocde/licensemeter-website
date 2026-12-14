@@ -11,10 +11,13 @@ const none: Setup = {
   reclaimPending: 0,
   reclaimApproved: 0,
   reclaimUndoable: 0,
+  reclaimPolicies: 0,
   realizedMonthlyCents: 0,
   shareLinks: 0,
   snapshotLinks: 0,
   financeRecipients: 0,
+  chatIntegrations: 0,
+  brandingSet: false,
   mcpTokens: 0,
   meteringConnected: false,
 };
@@ -27,10 +30,14 @@ describe("downgradeChanges", () => {
   it("lists the plan's own features for a Pro workspace with nothing set up", () => {
     expect(keys(none, "pro")).toEqual([
       "savingsLedger",
+      "rightSizing",
       "renewalPlans",
       "execReport",
       "history24",
     ]);
+    expect(text(none, "pro", "rightSizing")).toBe(
+      "Per-user recommendations lock. The count and monthly total stay visible.",
+    );
   });
 
   it("lists nothing on Free when nothing from a paid plan is left", () => {
@@ -41,23 +48,61 @@ describe("downgradeChanges", () => {
     const all: Setup = {
       ...none,
       reclaimConnected: true,
+      reclaimPolicies: 2,
       shareLinks: 2,
       financeRecipients: 1,
+      chatIntegrations: 2,
+      brandingSet: true,
       mcpTokens: 3,
       meteringConnected: true,
     };
     expect(keys(all, "free")).toEqual([
       "reclaim",
       "execReport",
+      "chatAlerts",
+      "whiteLabel",
       "mcp",
       "metering",
     ]);
+    expect(text(all, "free", "reclaim")).toContain(
+      "2 automated policies pause and stay saved.",
+    );
     expect(text(all, "free", "execReport")).toBe(
       '2 CFO share links show "not found" until Pro is back. You can still revoke them. 1 finance recipient stops getting the monthly report.',
+    );
+    expect(text(all, "free", "chatAlerts")).toBe(
+      "Teams and Slack alerts stop until Pro is back. The webhooks stay saved.",
+    );
+    expect(text(all, "free", "whiteLabel")).toBe(
+      "Reports show LicenseMeter branding until Pro is back. Your logo, name and colour stay saved.",
     );
     expect(text(all, "free", "mcp")).toBe(
       "3 tokens are refused until Pro is back. You can still revoke them.",
     );
+  });
+
+  it("includes automated reclaim policies, chat alerts and branding only when set up", () => {
+    expect(keys({ ...none, reclaimPolicies: 1 }, "free")).toEqual(["reclaim"]);
+    expect(text({ ...none, reclaimPolicies: 1 }, "free", "reclaim")).toContain(
+      "1 automated policy pauses and stays saved.",
+    );
+    expect(
+      downgradeChanges({ ...none, chatIntegrations: 1 }, "free"),
+    ).toMatchObject([
+      {
+        key: "chatAlerts",
+        status: "Paused, settings kept",
+        count: "1 webhook",
+      },
+    ]);
+    expect(
+      downgradeChanges({ ...none, brandingSet: true }, "free"),
+    ).toMatchObject([
+      {
+        key: "whiteLabel",
+        status: "Paused, settings kept",
+      },
+    ]);
   });
 
   it("cancels pending reclaim requests, lets approved ones finish and keeps undo", () => {

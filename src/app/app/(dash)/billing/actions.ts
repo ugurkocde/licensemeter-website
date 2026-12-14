@@ -113,6 +113,8 @@ export async function extendTrialAction(): Promise<BillingActionResult> {
 export async function endTrialAction(): Promise<BillingActionResult> {
   const gated = await trialGate();
   if ("error" in gated) return fail(gated.error);
+  if (gated.ctx.entitlement.state !== "reverseTrial")
+    return fail("There is no running trial to end.");
   if ((await endTrialEarly(gated.ctx.tenant)) !== "ended")
     return fail("There is no running trial to end.");
   await audit(gated.ctx, "reverse_trial_ended_early");

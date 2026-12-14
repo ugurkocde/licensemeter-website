@@ -15,6 +15,8 @@ export type DowngradeSetup = {
   reclaimApproved: number;
   /** Removals still inside their 14-day undo window. */
   reclaimUndoable: number;
+  /** Enabled automated reclaim policies. */
+  reclaimPolicies: number;
   /** Monthly value of realized savings that are still active. */
   realizedMonthlyCents: number;
   /** Unrevoked live share links that have not expired. Live links need the plan. */
@@ -23,6 +25,10 @@ export type DowngradeSetup = {
   snapshotLinks: number;
   /** Confirmed finance recipients of the monthly report. */
   financeRecipients: number;
+  /** Enabled Teams and Slack alert webhooks. */
+  chatIntegrations: number;
+  /** Report branding saved on the workspace or its attached MSP account. */
+  brandingSet: boolean;
   /** Unrevoked MCP tokens that have not expired. */
   mcpTokens: number;
   meteringConnected: boolean;
@@ -59,9 +65,16 @@ export function downgradeChanges(
     setup.reclaimConnected ||
     setup.reclaimPending > 0 ||
     setup.reclaimApproved > 0 ||
-    setup.reclaimUndoable > 0;
+    setup.reclaimUndoable > 0 ||
+    setup.reclaimPolicies > 0;
   if (reclaimUsed) {
     const parts = ["New reclaim requests and approvals pause."];
+    if (setup.reclaimPolicies > 0)
+      parts.push(
+        setup.reclaimPolicies === 1
+          ? "1 automated policy pauses and stays saved."
+          : `${setup.reclaimPolicies} automated policies pause and stay saved.`,
+      );
     if (setup.reclaimPending > 0)
       parts.push(
         `${plural(setup.reclaimPending, "request")} waiting for approval ${setup.reclaimPending === 1 ? "is" : "are"} cancelled within a day.`,
@@ -92,6 +105,14 @@ export function downgradeChanges(
         setup.realizedMonthlyCents > 0
           ? `The full ledger locks. The total of ${fmtMoney(setup.realizedMonthlyCents, setup.currency)}/mo in realized savings stays visible.`
           : "The full ledger locks. The realized savings total stays visible.",
+    });
+
+  if (pro)
+    items.push({
+      key: "rightSizing",
+      status: "Summary kept",
+      title: "Right-sizing recommendations",
+      text: "Per-user recommendations lock. The count and monthly total stay visible.",
     });
 
   if (pro)
@@ -134,6 +155,23 @@ export function downgradeChanges(
       text: parts.join(" "),
     });
   }
+
+  if (setup.chatIntegrations > 0)
+    items.push({
+      key: "chatAlerts",
+      status: "Paused, settings kept",
+      count: plural(setup.chatIntegrations, "webhook"),
+      title: "Teams and Slack alerts",
+      text: "Teams and Slack alerts stop until Pro is back. The webhooks stay saved.",
+    });
+
+  if (setup.brandingSet)
+    items.push({
+      key: "whiteLabel",
+      status: "Paused, settings kept",
+      title: "Report branding",
+      text: "Reports show LicenseMeter branding until Pro is back. Your logo, name and colour stay saved.",
+    });
 
   if (setup.mcpTokens > 0)
     items.push({
