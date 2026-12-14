@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessContext } from "~/server/access";
+import type { EntitlementState } from "~/server/entitlement";
 import type { MembershipRole } from "~/server/types";
 
 /**
@@ -47,11 +48,13 @@ const TENANT = "11111111-1111-1111-1111-000000000002";
 const ctxWith = (
   role: MembershipRole,
   demo: { user?: boolean; tenant?: boolean } = {},
+  state: EntitlementState = "free",
 ) =>
   ({
     user: { oid: "user_alice", isDemo: demo.user ?? false },
     tenant: { id: "11111111-1111-1111-1111-000000000001", isDemo: demo.tenant },
     membership: { role },
+    entitlement: { state },
   }) as unknown as AccessContext;
 
 beforeEach(() => {
@@ -159,11 +162,24 @@ describe("reverse trial actions", () => {
   });
 
   it("lets the owner end the trial and records it", async () => {
+    ctx = ctxWith("owner", {}, "reverseTrial");
     endTrialEarly.mockResolvedValue("ended");
     expect(await endTrialAction()).toEqual({ ok: true });
     expect(audit).toHaveBeenCalledWith(ctx, "reverse_trial_ended_early");
     endTrialEarly.mockResolvedValue("unavailable");
     expect((await endTrialAction()).ok).toBe(false);
+  });
+
+  it("refuses to end the trial when the workspace is not running on one", async () => {
+    for (const state of ["active", "trialing", "comped", "free"] as const) {
+      ctx = ctxWith("owner", {}, state);
+      expect(await endTrialAction()).toEqual({
+        ok: false,
+        error: "There is no running trial to end.",
+      });
+    }
+    expect(endTrialEarly).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("refuses admins, viewers, the demo and installs without billing", async () => {

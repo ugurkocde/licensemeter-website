@@ -114,22 +114,29 @@ export const POST = async (req: Request) => {
   }
 
   const ref = ownerRef(owner);
+  const allowTrial = await checkoutAllowsTrial(
+    product.plan,
+    existing,
+    ctx.tenant,
+  );
   // A Pro checkout opened before the reverse trial started carried a card
-  // trial; never reuse it once the tenant has a trial record.
-  const trial = product.plan === "pro" ? await loadTrial(ctx.tenant) : null;
-  const notBefore = trial?.startedAt;
-  let url = await reusableCheckout(ref, product, notBefore);
+  // trial; never reuse it once the tenant has a trial record. If the trial
+  // table could not be read while trials are on (allowTrial failed closed with
+  // no trial row and no prior entitlements row), skip reuse completely.
+  const checkTrialCutoff =
+    product.plan === "pro" && !allowTrial && existing === null;
+  const trial = checkTrialCutoff ? await loadTrial(ctx.tenant) : null;
+  const skipReuse = checkTrialCutoff && trial === null;
+  const notBefore = checkTrialCutoff
+    ? (trial?.startedAt ?? new Date())
+    : undefined;
+  let url = skipReuse ? null : await reusableCheckout(ref, product, notBefore);
   let reused = url !== null;
   if (!url) {
     if (!(await rateLimitDurable(`checkout-owner:${ref}`, 1, 20_000))) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
     const base = appBaseUrl();
-    const allowTrial = await checkoutAllowsTrial(
-      product.plan,
-      existing,
-      ctx.tenant,
-    );
     try {
       ({ url, reused } = await createOrReuseCheckout(
         ref,

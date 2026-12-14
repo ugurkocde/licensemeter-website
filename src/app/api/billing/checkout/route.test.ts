@@ -272,6 +272,7 @@ describe("billing checkout", () => {
     const startedAt = new Date("2026-12-01T10:00:00Z");
     const postTrialCreatedAt = new Date("2026-12-01T10:05:00Z");
     const url = "https://sandbox.polar.sh/checkout/post-trial";
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
     vi.mocked(loadTrial).mockResolvedValue({
       startedAt,
       endsAt: new Date("2026-12-15T10:00:00Z"),
@@ -295,6 +296,25 @@ describe("billing checkout", () => {
       interval: "month",
       reused: true,
     });
+  });
+
+  it("skips checkout reuse when hadReverseTrial fails closed without a trial row", async () => {
+    vi.mocked(hadReverseTrial).mockResolvedValue(true);
+    vi.mocked(loadTrial).mockResolvedValue(null);
+
+    const res = await POST(request({ plan: "pro", interval: "month" }));
+
+    expect(res.status).toBe(200);
+    expect(reusableCheckout).not.toHaveBeenCalled();
+    expect(createOrReuseCheckout).toHaveBeenCalledWith(
+      `t_${TENANT_ID}`,
+      { plan: "pro", interval: "month" },
+      expect.any(Function),
+      expect.any(Date),
+    );
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ allowTrial: false }),
+    );
   });
 
   it("buys MSP for the caller's MSP account", async () => {
