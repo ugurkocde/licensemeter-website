@@ -4580,7 +4580,11 @@ Get-MgSubscribedSku -All |
           { strong: "Billing > Licenses" },
           " and select the product. A direct assignment lists the user individually. A group assignment lists the group's name instead of its members. To see who receives the license through that group, open ",
           { strong: "Teams & groups > Active teams & groups" },
-          " and view its members. See ",
+          " and view its members. To inspect one user directly, open ",
+          { strong: "Users > Active users" },
+          ", select the user, and check ",
+          { strong: "Licenses and Apps" },
+          ". See ",
           {
             text: "Microsoft's guide to assigning and unassigning licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
@@ -4624,7 +4628,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft lists the permissions that can read user properties in its ",
+          "Microsoft Graph does not return licenseAssignmentStates by default, so request it explicitly with $select (or -Property LicenseAssignmentStates in PowerShell), or a successful read comes back without it. Microsoft lists the permissions that can read user properties in its ",
           {
             text: "Get a user reference",
             href: "https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-beta",
@@ -4646,14 +4650,14 @@ Get-MgSubscribedSku -All |
           { strong: "error" },
           ", and ",
           { strong: "lastUpdatedDateTime" },
-          ", the timestamp when the state of the assignment was last updated. A successful assignment can report \"None\" in the error field. After a successful removal, the product's entry for that user should be gone. The user's ",
+          ", the timestamp when the state of the assignment was last updated. Microsoft's reference says error is null on a successful assignment, and Graph responses can also report \"None\". After a successful removal, the product's entry for that user should be gone. The user's ",
           {
             text: "licenseDetails",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-beta",
           },
           " cover directly assigned licenses and those assigned through licensed groups, so the product should be missing there as well. In PowerShell, ",
           { strong: "Get-MgBetaUserLicenseDetail -UserId" },
-          " with the user's object ID lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
+          " with the user's object ID or UPN lists them. Verify that both lookups succeeded before treating an empty result as evidence of removal.",
         ],
       },
       {
@@ -4818,7 +4822,7 @@ Get-MgSubscribedSku -All |
               text: "Exchange Online Delicensing Resiliency",
               href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
             },
-            " enabled, mailbox access can continue during an additional grace period.",
+            " enabled, the user can appear unlicensed in Microsoft Entra and the admin center while mailbox access continues during an additional 30-day grace period unless you expedite delicensing.",
           ],
           [
             { strong: "OneDrive." },
@@ -4970,7 +4974,7 @@ Get-MgSubscribedSku -All |
               strong:
                 "What action should be taken first if a DependencyViolation error appears when a license is removed?",
             },
-            " Find which other assigned product or service plan still depends on the license. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment. See ",
+            " Find which other assigned product or service plan still depends on the license. Remove or reassign that dependent product or service plan first, then remove the prerequisite license and reprocess the assignment. See ",
             {
               text: "how to fix a DependencyViolation error when removing a license",
               href: "/blog/fix-dependencyviolation-license-removal",
