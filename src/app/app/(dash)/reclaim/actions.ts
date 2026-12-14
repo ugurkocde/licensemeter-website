@@ -16,7 +16,7 @@ import {
   type AccessContext,
 } from "~/server/access";
 import { audit } from "~/server/audit";
-import { dispatchChatEvent } from "~/server/chat/dispatch";
+import { drainChatDeliveries } from "~/server/chat/delivery";
 import { encryptSecret } from "~/server/crypto";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
@@ -472,7 +472,7 @@ export async function requestReclaim(
           ...counts,
           requesterEmail: ctx.membership.email,
         }),
-        dispatchChatEvent(ctx.tenant, { kind: "reclaim", ...counts }),
+        drainChatDeliveries(ctx.tenant.id, 3),
       ]);
       if (email.status === "rejected") {
         throw email.reason instanceof Error

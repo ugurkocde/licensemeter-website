@@ -1,3 +1,5 @@
+import { encryptSecret } from "~/server/crypto";
+import { chatWebhookAad } from "~/server/chat/delivery";
 import { eq } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,12 +50,23 @@ vi.mock("~/server/graph/msConnection", () => ({
   msGraphClientForTenant: () => Promise.resolve({ getExcludedGroupMembers }),
 }));
 
+const notice = vi.fn(async (..._args: unknown[]) => undefined);
+const postWebhook = vi.fn(async (..._args: unknown[]) => ({ ok: true }));
+vi.mock("~/server/workspaceEmail", () => ({
+  sendReclaimRequestNotice: (...args: unknown[]) => notice(...args),
+}));
+vi.mock("~/server/chat/postWebhook", () => ({
+  postChatWebhook: (...args: unknown[]) => postWebhook(...args),
+}));
+
 const { runReclaimPolicy } = await import("./policyRuns");
 const { approveReclaimRequest } = await import("./requests");
 const { policyConfig, hasCurrentDryRun } = await import("./policy");
 const run = () => ({ syncRunId: crypto.randomUUID(), directoryFresh: true });
 
 beforeEach(async () => {
+  notice.mockClear();
+  postWebhook.mockClear();
   database = await freshDb();
   billingEnabled = false;
   getExcludedGroupMembers
@@ -70,7 +83,7 @@ beforeEach(async () => {
   await database.insert(schema.memberships).values({
     tenantId,
     oid: actorOid,
-    email: "",
+    email: "owner@example.test",
     role: "owner",
   });
   await database.insert(schema.tenantUsers).values({
@@ -140,11 +153,34 @@ describe("reclaim policy runs", () => {
   it.each(["two_person", "single_admin"] as const)(
     "queues a %s request and blocks a second batch",
     async (approvalMode) => {
+      await database.insert(schema.chatIntegrations).values({
+        tenantId: workspace.id,
+        provider: "slack",
+        urlHint: "hooks.slack.com/…",
+        webhookUrlEnc: encryptSecret(
+          "https://hooks.slack.com/services/example/example/secret",
+          chatWebhookAad(workspace.id, "slack"),
+        ),
+      });
       await runReclaimPolicy(workspace.id, policyId, { actorOid });
       await database.update(schema.reclaimPolicies).set({ mode: "request" });
       await database.update(schema.reclaimConnections).set({ approvalMode });
       const filed = await runReclaimPolicy(workspace.id, policyId, run());
       expect(filed).toMatchObject({ outcome: "requested", readyUsers: 1 });
+      expect(notice).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: workspace.id }),
+        expect.objectContaining({
+          id: filed?.batchId,
+          requesterEmail:
+            approvalMode === "two_person" ? "owner@example.test" : "",
+          monthly: "5\u00a0€",
+        }),
+      );
+      expect(postWebhook).toHaveBeenCalledOnce();
+      expect(await database.query.chatDeliveries.findFirst()).toMatchObject({
+        status: "delivered",
+        eventType: "reclaim",
+      });
       const batch = await database.query.reclaimBatches.findFirst();
       expect(batch).toMatchObject({
         policyId,

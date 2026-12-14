@@ -2338,3 +2338,47 @@ describe("right-sizing sync safeguards", () => {
     expect(row?.lastSeenAt.toISOString()).toBe(t2.toISOString());
   });
 });
+
+it("commits first-seen findings and their notification outbox atomically", async () => {
+  await seedTenant();
+  await currentDb.insert(schema.chatIntegrations).values({
+    tenantId: TENANT_ID,
+    provider: "slack",
+    webhookUrlEnc: "not-used-for-enqueue",
+    urlHint: "example/…",
+  });
+  const finding = {
+    dedupeKey: "notification-atomic",
+    rule: "licensed_guest" as const,
+    graphUserId: null,
+    skuId: null,
+    title: "Account name must not leave the app",
+    detail: {},
+    monthlyImpactCents: 500,
+  };
+  await currentDb.execute(
+    sql`create function reject_notification_test() returns trigger language plpgsql as $$ begin raise exception 'test notification storage failure'; end $$`,
+  );
+  await currentDb.execute(
+    sql`create trigger reject_notification_test before insert on chat_deliveries for each row execute function reject_notification_test()`,
+  );
+  await expect(
+    diffFindings(TENANT_ID, [finding], new Date()),
+  ).rejects.toThrow();
+  expect(await countRows(schema.findings)).toBe(0);
+  expect(await countRows(schema.chatDeliveries)).toBe(0);
+  await currentDb.execute(
+    sql`drop trigger reject_notification_test on chat_deliveries`,
+  );
+  await diffFindings(TENANT_ID, [finding], new Date());
+  await diffFindings(TENANT_ID, [finding], new Date());
+  expect(await countRows(schema.findings)).toBe(1);
+  const deliveries = await currentDb.select().from(schema.chatDeliveries);
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0]).toMatchObject({
+    eventType: "waste",
+    status: "pending",
+    attempts: 0,
+  });
+  expect(JSON.stringify(deliveries[0]?.payload)).not.toContain(finding.title);
+});

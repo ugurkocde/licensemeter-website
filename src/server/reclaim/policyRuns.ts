@@ -1,3 +1,6 @@
+import { fmtMoney } from "~/lib/format";
+import { drainChatDeliveries } from "~/server/chat/delivery";
+import { sendReclaimRequestNotice } from "~/server/workspaceEmail";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { readSourceTokens, withSourceLock } from "~/server/connectorPurge";
@@ -107,7 +110,7 @@ export async function runReclaimPolicy(
 
   // The run and the request commit together. The same lock serializes config
   // changes, other requests and finding reconciliation.
-  return withSourceLock(tenantId, async (tx) => {
+  const result = await withSourceLock(tenantId, async (tx) => {
     if (!(await lockTenant(tx, tenantId))) return;
     const tenant = await tx.query.tenants.findFirst({
       where: eq(tenants.id, tenantId),
@@ -267,6 +270,41 @@ export async function runReclaimPolicy(
       ? record({ ...counts, outcome: "requested", batchId: filed.batchId })
       : record({ ...counts, outcome: "failed", reasonCode: "request_failed" });
   });
+  // Network I/O is outside the committed request transaction. Notification failures
+  // must never turn a successfully filed policy run into a failed evaluation.
+  if (result?.outcome === "requested" && result.batchId) {
+    await Promise.allSettled([
+      drainChatDeliveries(tenantId, 3),
+      (async () => {
+        const batch = await withTenant(db, tenantId, (session) =>
+          session.query.reclaimBatches.findFirst({
+            where: and(
+              eq(reclaimBatches.tenantId, tenantId),
+              eq(reclaimBatches.id, result.batchId!),
+            ),
+          }),
+        );
+        if (batch?.status !== "pending_approval") return;
+        const requester = await withTenant(db, tenantId, (session) =>
+          session.query.memberships.findFirst({
+            where: and(
+              eq(memberships.tenantId, tenantId),
+              eq(memberships.oid, batch.requestedByOid),
+            ),
+          }),
+        );
+        await sendReclaimRequestNotice(workspace, {
+          id: result.batchId!,
+          requesterEmail:
+            batch.approvalMode === "two_person" ? (requester?.email ?? "") : "",
+          users: result.readyUsers,
+          seats: result.seats,
+          monthly: fmtMoney(batch.monthlyCents, batch.currency),
+        });
+      })(),
+    ]);
+  }
+  return result;
 }
 
 export async function runNightlyReclaimPolicies(

@@ -206,7 +206,9 @@ describe.skipIf(BillingPage === null)("what changes when the plan ends", () => {
     const html = await render();
     expect(html).toContain("Paused on Free");
     expect(html).toContain("2 automated policies pause and stay saved.");
-    expect(html).toContain("Teams and Slack alerts stop until Pro is back.");
+    expect(html).toContain(
+      "Teams, Slack and webhook alerts stop until Pro is back.",
+    );
     expect(html).toContain(
       "Reports show LicenseMeter branding until Pro is back.",
     );

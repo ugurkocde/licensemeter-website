@@ -7,8 +7,8 @@ const heartbeat = () =>
 // Same UTC schedule as vercel.json. No automatic retries for email jobs:
 // an ambiguous response must not send duplicate messages.
 export function dueJobs(now) {
-  if (now.getUTCMinutes() !== 0) return [];
-  const jobs = [];
+  const jobs = now.getUTCMinutes() % 5 === 0 ? ["notifications"] : [];
+  if (now.getUTCMinutes() !== 0) return jobs;
   if (now.getUTCHours() === 3) jobs.push("sync");
   if (now.getUTCHours() === 5) jobs.push("retention");
   if (now.getUTCHours() === 6 && now.getUTCDay() === 1) jobs.push("digest");
@@ -30,7 +30,7 @@ async function runScheduler() {
   const tick = () => {
     heartbeat();
     const now = new Date();
-    const slot = now.toISOString().slice(0, 13);
+    const slot = now.toISOString().slice(0, 16);
     for (const job of dueJobs(now)) {
       if (slots.get(job) === slot || inFlight.has(job)) continue;
       slots.set(job, slot);
@@ -55,7 +55,7 @@ async function runScheduler() {
   // Start on the next tick. Restarting does not backfill missed schedules.
   const timer = setInterval(tick, 30_000);
   console.log(
-    "Scheduler active (UTC): sync daily 03:00, retention daily 05:00, digest Monday 06:00, renewal reminders daily 06:00, report day 1 at 07:00, executive report to finance day 1 at 08:00, savings report day 3 at 08:00.",
+    "Scheduler active (UTC): notifications every 5 minutes, sync daily 03:00, retention daily 05:00, digest Monday 06:00, renewal reminders daily 06:00, report day 1 at 07:00, executive report to finance day 1 at 08:00, savings report day 3 at 08:00.",
   );
   for (const signal of ["SIGTERM", "SIGINT"])
     process.on(signal, () => {

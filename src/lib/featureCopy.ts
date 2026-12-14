@@ -49,9 +49,9 @@ export const FEATURE_COPY: Record<Feature, FeatureCopy> = {
       "A read-only MCP server that lets an AI assistant query your waste, findings and trends.",
   },
   chatAlerts: {
-    label: "Teams & Slack alerts",
+    label: "Teams, Slack & webhook alerts",
     description:
-      "Send new waste findings and reclaim approval requests to your Microsoft Teams or Slack channel.",
+      "Send new waste findings and reclaim approval requests to Microsoft Teams, Slack or a signed custom webhook.",
   },
   metering: {
     label: "Windows Software Metering",

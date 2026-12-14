@@ -1,12 +1,15 @@
-import { and, eq, isNull, lte, or } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 
 import { siteUrl } from "~/env";
 import { fmtMoney } from "~/lib/format";
 import { RULE_META } from "~/lib/rules";
-import { decryptSecret } from "~/server/crypto";
-import { secretAad } from "~/server/cryptoCore";
-import { db } from "~/server/db";
-import { chatIntegrations, type TenantRow } from "~/server/db/schema";
+import { db, type Db } from "~/server/db";
+import {
+  chatDeliveries,
+  chatIntegrations,
+  type TenantRow,
+} from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
@@ -19,11 +22,15 @@ import {
   teamsReclaimCard,
   teamsWasteCard,
 } from "./payloads";
-import { postChatWebhook, type ChatDelivery } from "./postWebhook";
-import type { ChatProvider } from "./webhookUrl";
+import { processChatDelivery } from "./delivery";
+export { chatWebhookAad, deliverChatPayload } from "./delivery";
 
-type WasteFinding = { rule: WasteRuleId; monthlyImpactCents: number };
-type ChatEvent =
+type WasteFinding = {
+  id?: string;
+  rule: WasteRuleId;
+  monthlyImpactCents: number;
+};
+export type ChatEvent =
   | { kind: "waste"; findings: readonly WasteFinding[] }
   | {
       kind: "reclaim";
@@ -32,11 +39,6 @@ type ChatEvent =
       seats: number;
       monthly: string;
     };
-
-type Integration = typeof chatIntegrations.$inferSelect;
-
-export const chatWebhookAad = (tenantId: string, provider: ChatProvider) =>
-  secretAad(tenantId, provider, "webhookUrlEnc");
 
 function buildPayloads(tenant: TenantRow, event: ChatEvent, total: number) {
   const workspace = tenant.name ?? "Workspace";
@@ -50,7 +52,11 @@ function buildPayloads(tenant: TenantRow, event: ChatEvent, total: number) {
       monthly: event.monthly,
       url: `${root}/app/reclaim/requests/${encodeURIComponent(event.id)}?workspace=${workspaceId}`,
     };
-    return { teams: teamsReclaimCard(alert), slack: slackReclaimBlocks(alert) };
+    return {
+      teams: teamsReclaimCard(alert),
+      slack: slackReclaimBlocks(alert),
+      webhook: { id: event.id, ...alert },
+    };
   }
   const alert = {
     workspace,
@@ -66,113 +72,122 @@ function buildPayloads(tenant: TenantRow, event: ChatEvent, total: number) {
       })),
     url: `${root}/app/findings?workspace=${workspaceId}`,
   };
-  return { teams: teamsWasteCard(alert), slack: slackWasteBlocks(alert) };
+  return {
+    teams: teamsWasteCard(alert),
+    slack: slackWasteBlocks(alert),
+    webhook: { ...alert, monthlyImpactCents: total, currency: tenant.currency },
+  };
 }
 
-export async function deliverChatPayload(
-  row: Integration,
-  payload: unknown,
-): Promise<ChatDelivery> {
-  const attemptedAt = new Date();
-  let result: ChatDelivery;
-  try {
-    const url = decryptSecret(
-      row.webhookUrlEnc,
-      chatWebhookAad(row.tenantId, row.provider),
-    );
-    result = await postChatWebhook(row.provider, url, payload);
-  } catch {
-    result = { ok: false, error: "webhook unavailable" };
-  }
-
-  await withTenant(db, row.tenantId, (session) =>
-    session
-      .update(chatIntegrations)
-      .set({
-        lastDeliveryAt: attemptedAt,
-        lastDeliveryOk: result.ok,
-        lastDeliveryError: result.ok ? null : result.error,
-      })
+/** Inserts the outbox inside the caller's transaction when supplied. No network I/O. */
+export async function enqueueChatEvent(
+  tenant: TenantRow,
+  event: ChatEvent,
+  now = new Date(),
+  session?: Db,
+): Promise<string[]> {
+  if (tenant.isDemo || (event.kind === "waste" && !event.findings.length))
+    return [];
+  // Entitlements use system-wide MSP coverage. Do not query them inside a
+  // request transaction; the worker always checks them again before delivery.
+  if (!session && !hasFeature(await loadEntitlement(tenant, now), "chatAlerts"))
+    return [];
+  const enqueue = async (tx: Db) => {
+    const rows = await tx
+      .select()
+      .from(chatIntegrations)
       .where(
         and(
-          eq(chatIntegrations.tenantId, row.tenantId),
-          eq(chatIntegrations.id, row.id),
-          eq(chatIntegrations.webhookUrlEnc, row.webhookUrlEnc),
-          or(
-            isNull(chatIntegrations.lastDeliveryAt),
-            lte(chatIntegrations.lastDeliveryAt, attemptedAt),
+          eq(chatIntegrations.tenantId, tenant.id),
+          eq(chatIntegrations.enabled, true),
+          eq(
+            event.kind === "waste"
+              ? chatIntegrations.wasteAlerts
+              : chatIntegrations.reclaimApprovals,
+            true,
           ),
         ),
-      ),
-  );
-  return result;
+      );
+    if (!rows.length) return [];
+    const total =
+      event.kind === "waste"
+        ? event.findings.reduce((sum, f) => sum + f.monthlyImpactCents, 0)
+        : 0;
+    const payloads = buildPayloads(tenant, event, total);
+    const eventKey =
+      event.kind === "reclaim"
+        ? `reclaim:${event.id}`
+        : `waste:${createHash("sha256")
+            .update(
+              JSON.stringify(
+                event.findings
+                  .map(
+                    (f) =>
+                      f.id ??
+                      `${now.toISOString()}:${f.rule}:${f.monthlyImpactCents}`,
+                  )
+                  .sort(),
+              ),
+            )
+            .digest("hex")}`;
+    const ids: string[] = [];
+    for (const row of rows) {
+      if (event.kind === "waste" && total < (row.wasteMinMonthlyCents ?? 0))
+        continue;
+      const id = randomUUID();
+      const payload =
+        row.provider === "webhook"
+          ? {
+              id,
+              type:
+                event.kind === "waste"
+                  ? "waste.detected"
+                  : "reclaim.approval_requested",
+              version: 1,
+              createdAt: now.toISOString(),
+              workspace: { id: tenant.id, name: tenant.name ?? "Workspace" },
+              data: payloads.webhook,
+            }
+          : payloads[row.provider];
+      const inserted = await tx
+        .insert(chatDeliveries)
+        .values({
+          id,
+          tenantId: tenant.id,
+          integrationId: row.id,
+          destinationVersion: row.version,
+          eventKey,
+          eventType: event.kind,
+          payload,
+          createdAt: now,
+          nextAttemptAt: now,
+        })
+        .onConflictDoNothing()
+        .returning({ id: chatDeliveries.id });
+      ids.push(...inserted.map((r) => r.id));
+    }
+    return ids;
+  };
+  return session ? enqueue(session) : withTenant(db, tenant.id, enqueue);
 }
 
 export async function dispatchChatEvent(
   tenant: TenantRow,
   event: ChatEvent,
-  now: Date = new Date(),
-): Promise<void> {
-  if (tenant.isDemo || (event.kind === "waste" && !event.findings.length))
-    return;
-
-  const reportFailure = async (category: string, reason: string) => {
-    try {
-      await notifyOps(
-        `Chat alert failed for workspace ${tenant.id} (${category}): ${reason}`,
-        {
-          key: `chatAlert:${tenant.id}:${category}`,
-          cooldownMs: 60 * 60 * 1000,
-        },
-      );
-    } catch {
-      // Alerting must not interrupt a sync or a reclaim request.
-    }
-  };
-
+  now = new Date(),
+) {
   try {
-    const rows = await withTenant(db, tenant.id, (session) =>
-      session
-        .select()
-        .from(chatIntegrations)
-        .where(
-          and(
-            eq(chatIntegrations.tenantId, tenant.id),
-            eq(chatIntegrations.enabled, true),
-            eq(
-              event.kind === "waste"
-                ? chatIntegrations.wasteAlerts
-                : chatIntegrations.reclaimApprovals,
-              true,
-            ),
-          ),
-        ),
-    );
-    if (!rows.length) return;
-    if (!hasFeature(await loadEntitlement(tenant, now), "chatAlerts")) return;
-
-    const total =
-      event.kind === "waste"
-        ? event.findings.reduce(
-            (sum, finding) => sum + finding.monthlyImpactCents,
-            0,
-          )
-        : 0;
-    const payloads = buildPayloads(tenant, event, total);
-
+    const ids = await enqueueChatEvent(tenant, event, now);
     await Promise.allSettled(
-      rows.map(async (row) => {
-        if (event.kind === "waste" && total < (row.wasteMinMonthlyCents ?? 0))
-          return;
-        try {
-          const result = await deliverChatPayload(row, payloads[row.provider]);
-          if (!result.ok) await reportFailure(row.provider, result.error);
-        } catch {
-          await reportFailure(row.provider, "delivery status unavailable");
-        }
-      }),
+      ids.map((id) => processChatDelivery(tenant.id, id, now)),
     );
   } catch {
-    await reportFailure(event.kind, "notification dispatch unavailable");
+    await notifyOps(
+      `Chat notification queue unavailable for workspace ${tenant.id}`,
+      {
+        key: `chatAlert:${tenant.id}:queue`,
+        cooldownMs: 3_600_000,
+      },
+    ).catch(() => undefined);
   }
 }

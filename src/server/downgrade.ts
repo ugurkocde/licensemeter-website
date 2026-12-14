@@ -161,8 +161,8 @@ export function downgradeChanges(
       key: "chatAlerts",
       status: "Paused, settings kept",
       count: plural(setup.chatIntegrations, "webhook"),
-      title: "Teams and Slack alerts",
-      text: "Teams and Slack alerts stop until Pro is back. The webhooks stay saved.",
+      title: "Teams, Slack and webhook alerts",
+      text: "Teams, Slack and webhook alerts stop until Pro is back. The webhooks stay saved.",
     });
 
   if (setup.brandingSet)

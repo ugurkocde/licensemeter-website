@@ -57,3 +57,21 @@ describe("chat webhook URLs", () => {
     });
   });
 });
+
+it("accepts custom HTTPS endpoints but refuses credentials, IPs, insecure URLs and fragments", () => {
+  expect(
+    parseChatWebhookUrl(
+      "webhook",
+      "https://automation.example.test/events?token=secret",
+    ),
+  ).toMatchObject({ ok: true, hint: "automation.example.test/…" });
+  for (const url of [
+    "http://automation.example.test/events",
+    "https://127.0.0.1/events",
+    "https://user:pass@automation.example.test/events",
+    "https://automation.example.test:8443/events",
+    "https://automation.example.test/events#secret",
+  ]) {
+    expect(parseChatWebhookUrl("webhook", url)).toMatchObject({ ok: false });
+  }
+});

@@ -1,11 +1,19 @@
 "use server";
 
+import { canReplayDelivery } from "~/server/chat/eligibility";
+
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
-import { chatWebhookAad, deliverChatPayload } from "~/server/chat/dispatch";
+import {
+  chatWebhookAad,
+  signingSecretAad,
+  processChatDelivery,
+  replayChatDelivery,
+} from "~/server/chat/delivery";
 import { slackTestBlocks, teamsTestCard } from "~/server/chat/payloads";
 import {
   parseChatWebhookUrl,
@@ -13,7 +21,7 @@ import {
 } from "~/server/chat/webhookUrl";
 import { encryptSecret } from "~/server/crypto";
 import { db } from "~/server/db";
-import { chatIntegrations } from "~/server/db/schema";
+import { chatDeliveries, chatIntegrations } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
 import { notifyOps } from "~/server/ops";
@@ -31,8 +39,8 @@ async function gate(provider: ChatProvider) {
   if (ctx.tenant.isDemo || ctx.user.isDemo)
     return { error: "The sample workspace is read-only." };
   if (!hasFeature(ctx.entitlement, "chatAlerts"))
-    return { error: "Teams and Slack alerts are part of Pro." };
-  if (provider !== "teams" && provider !== "slack")
+    return { error: "Teams, Slack and webhook alerts are part of Pro." };
+  if (provider !== "teams" && provider !== "slack" && provider !== "webhook")
     return { error: "Unknown chat destination." };
   return { ctx };
 }
@@ -79,46 +87,88 @@ export async function saveChatIntegration(
     wasteMinMonthlyCents: threshold,
     updatedAt: new Date(),
   };
-  if (rawUrl.trim()) {
-    const parsed = parseChatWebhookUrl(provider, rawUrl);
-    if (!parsed.ok) return fail(parsed.error);
-    const secret = {
-      webhookUrlEnc: encryptSecret(
-        parsed.url.href,
-        chatWebhookAad(tenantId, provider),
-      ),
-      urlHint: parsed.hint,
-    };
-    await withTenant(db, tenantId, (session) =>
-      session
-        .insert(chatIntegrations)
-        .values({ tenantId, provider, ...settings, ...secret })
-        .onConflictDoUpdate({
-          target: [chatIntegrations.tenantId, chatIntegrations.provider],
-          set: {
-            ...settings,
-            ...secret,
-            lastDeliveryAt: null,
-            lastDeliveryOk: null,
-            lastDeliveryError: null,
-          },
-        }),
-    );
-  } else {
-    const [existing] = await withTenant(db, tenantId, (session) =>
-      session
-        .update(chatIntegrations)
-        .set(settings)
+  const signingInput = form.get("signingSecret");
+  const signingSecret = typeof signingInput === "string" ? signingInput : "";
+  const saved = await withTenant(
+    db,
+    tenantId,
+    async (session): Promise<ActionResult> => {
+      // Lock an existing destination through the read and write, so concurrent
+      // removal cannot turn a blank-secret edit into an unsigned new destination.
+      const [existing] = await session
+        .select()
+        .from(chatIntegrations)
         .where(destination(tenantId, provider))
-        .returning({ id: chatIntegrations.id }),
-    );
-    if (!existing)
-      return fail("Enter a webhook URL to connect this destination.");
-  }
+        .for("update");
+      if (
+        provider === "webhook" &&
+        ((signingSecret && !/^[\x21-\x7e]{32,256}$/.test(signingSecret)) ||
+          (!signingSecret && !existing?.signingSecretEnc))
+      )
+        return fail(
+          "Enter a signing secret of 32–256 non-space ASCII characters. Use a randomly generated secret.",
+        );
+      const keySettings =
+        provider === "webhook" && signingSecret
+          ? {
+              signingSecretEnc: encryptSecret(
+                signingSecret,
+                signingSecretAad(tenantId),
+              ),
+              version: randomUUID(),
+              lastDeliveryAt: null,
+              lastDeliveryOk: null,
+              lastDeliveryError: null,
+            }
+          : {};
+      if (rawUrl.trim()) {
+        const parsed = parseChatWebhookUrl(provider, rawUrl);
+        if (!parsed.ok) return fail(parsed.error);
+        const secret = {
+          webhookUrlEnc: encryptSecret(
+            parsed.url.href,
+            chatWebhookAad(tenantId, provider),
+          ),
+          urlHint: parsed.hint,
+          version: randomUUID(),
+          ...keySettings,
+        };
+        await session
+          .insert(chatIntegrations)
+          .values({
+            tenantId,
+            provider,
+            ...settings,
+            signingSecretEnc: existing?.signingSecretEnc,
+            ...secret,
+          })
+          .onConflictDoUpdate({
+            target: [chatIntegrations.tenantId, chatIntegrations.provider],
+            set: {
+              ...settings,
+              ...secret,
+              lastDeliveryAt: null,
+              lastDeliveryOk: null,
+              lastDeliveryError: null,
+            },
+          });
+      } else {
+        if (!existing)
+          return fail("Enter a webhook URL to connect this destination.");
+        await session
+          .update(chatIntegrations)
+          .set({ ...settings, ...keySettings })
+          .where(destination(tenantId, provider));
+      }
+      return { ok: true };
+    },
+  );
+  if (!saved.ok) return saved;
   await audit(ctx, "chat_integration_changed", {
     provider,
     operation: "saved",
     webhookChanged: Boolean(rawUrl.trim()),
+    signingSecretChanged: provider === "webhook" && Boolean(signingSecret),
   });
   return done();
 }
@@ -154,17 +204,42 @@ export async function sendChatTest(
     }),
   );
   if (!row) return fail("Save a webhook URL before sending a test.");
+  if (!row.enabled)
+    return fail("Enable this destination before sending a test.");
   if (!(await rateLimitDurable(`chat-test:${tenantId}`, 5, 600_000, "deny")))
     return fail("Please wait before sending another test notification.");
 
   const workspace = ctx.tenant.name ?? "Workspace";
   try {
-    const delivery = await deliverChatPayload(
-      row,
+    const id = randomUUID();
+    const now = new Date();
+    const payload =
       provider === "teams"
         ? teamsTestCard(workspace)
-        : slackTestBlocks(workspace),
+        : provider === "slack"
+          ? slackTestBlocks(workspace)
+          : {
+              id,
+              type: "notification.test",
+              version: 1,
+              createdAt: now.toISOString(),
+              workspace: { id: tenantId, name: workspace },
+              data: { message: "LicenseMeter test notification" },
+            };
+    await withTenant(db, tenantId, (session) =>
+      session.insert(chatDeliveries).values({
+        id,
+        tenantId,
+        integrationId: row.id,
+        destinationVersion: row.version,
+        eventKey: `test:${id}`,
+        eventType: "test",
+        payload,
+      }),
     );
+    const delivery = await processChatDelivery(tenantId, id);
+    if (!delivery)
+      return fail("Test queued. Check delivery history for its result.");
     if (!delivery.ok) {
       revalidatePath("/app/settings");
       return fail(
@@ -184,4 +259,55 @@ export async function sendChatTest(
       "Could not confirm the test notification. Check the channel before trying again.",
     );
   }
+}
+
+/** Only failed deliveries can be replayed; workers recheck destination and plan access. */
+export async function retryChatDelivery(
+  provider: ChatProvider,
+  id: string,
+): Promise<ActionResult> {
+  const { ctx, error } = await gate(provider);
+  if (!ctx) return fail(error);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+    return fail("Unknown delivery.");
+  const row = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.chatIntegrations.findFirst({
+      where: destination(ctx.tenant.id, provider),
+    }),
+  );
+  const delivery =
+    row &&
+    (await withTenant(db, ctx.tenant.id, (session) =>
+      session.query.chatDeliveries.findFirst({
+        where: and(
+          eq(chatDeliveries.tenantId, ctx.tenant.id),
+          eq(chatDeliveries.id, id),
+          eq(chatDeliveries.integrationId, row.id),
+        ),
+      }),
+    ));
+  if (!delivery || !row || !canReplayDelivery(delivery, row))
+    return fail(
+      "Retry requires a failed delivery less than seven days old and the same enabled destination and event subscription.",
+    );
+  if (
+    !(await rateLimitDurable(
+      `chat-replay:${ctx.tenant.id}`,
+      5,
+      600_000,
+      "deny",
+    ))
+  )
+    return fail("Please wait before retrying another delivery.");
+  if (!(await replayChatDelivery(ctx.tenant.id, id)))
+    return fail(
+      "Only failed deliveries from the last seven days can be retried.",
+    );
+  await audit(ctx, "chat_integration_changed", {
+    provider,
+    operation: "delivery_retried",
+    deliveryId: id,
+  });
+  await processChatDelivery(ctx.tenant.id, id);
+  return done();
 }

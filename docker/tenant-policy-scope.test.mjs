@@ -39,6 +39,7 @@ async function assertTenantPoliciesScoped(client) {
   assert.ok(policies.length > 0, "Expected scoped tenant policies");
 
   const expectedAppAllTables = [
+    "chat_deliveries",
     "chat_integrations",
     "license_assigning_groups",
     "reclaim_policies",

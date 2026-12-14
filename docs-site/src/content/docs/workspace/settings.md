@@ -42,3 +42,7 @@ Settings exposes leak alert emails and monthly PDF report preferences where supp
 The activity log records workspace actions. Its purpose is to explain changes inside LicenseMeter; it is not a replacement for a provider's own audit trail.
 
 See [Troubleshooting](/troubleshooting/) for common symptoms.
+
+## Teams, Slack and webhook alerts
+
+Owners and Admins can send new waste findings and reclaim approval requests to Teams, Slack or a custom HTTPS endpoint. The section includes event switches, a minimum waste threshold, test notifications, and recent delivery history with retries. See [Teams, Slack and webhooks](/workspace/webhooks/) for setup, signing and delivery behavior.
