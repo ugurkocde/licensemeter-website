@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AADSTS,
   classifyMsAuthError,
   isAppAuthError,
   isConnectorCredentialError,
@@ -65,6 +66,30 @@ describe("isAppAuthError", () => {
 });
 
 describe("classifyMsAuthError", () => {
+  it("classifies every shared Microsoft error code", () => {
+    const expected = {
+      invalidClientSecret: "connector_credential",
+      expiredClientSecret: "connector_credential",
+      invalidClientAssertionSignature: "connector_credential",
+      applicationNotFound: "consent_missing",
+      missingServicePrincipal: "consent_missing",
+      consentRequired: "consent_missing",
+      consentDeclined: null,
+      consentActionFailed: null,
+      tenantNotFound: null,
+      adminConsentRequired: null,
+      adminConsentRequestAccess: null,
+    } satisfies Record<
+      keyof typeof AADSTS,
+      ReturnType<typeof classifyMsAuthError>
+    >;
+
+    for (const key of Object.keys(AADSTS) as (keyof typeof AADSTS)[]) {
+      const code = AADSTS[key];
+      expect(classifyMsAuthError(`${code}: x`), code).toBe(expected[key]);
+    }
+  });
+
   it.each([
     "invalid_client: Error(s): 7000229 - Description: AADSTS7000229: The client application is missing service principal in the tenant.",
     "AADSTS65001: The user or administrator has not consented to use the application.",
