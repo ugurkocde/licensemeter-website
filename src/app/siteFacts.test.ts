@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -38,62 +38,35 @@ describe("product facts at the source", () => {
   });
 
   it("qualifies claims that LicenseMeter never changes licenses", () => {
-    const root = process.cwd();
-    const ignoredDirs = new Set([
-      "node_modules",
-      ".git",
-      ".next",
-      "dist",
-      "output",
-      "test-results",
-      "playwright-report",
-    ]);
+    const files = execFileSync("git", ["ls-files", "-z"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    }).split("\0");
     const claim =
-      /never (?:removes?|changes?|modif(?:y|ies)) (?:a |any )?licen/gi;
+      /never (?:removes?|changes?|modif(?:y|ies)) (?:a |any )?licen|licen[cs]es? never change|does not automatically (?:remove|change)|does not remove the seat|(?:ändert|entzieht) (?:\S+ ){0,2}?nie selbst|Lizenzen nie selbst ändert|Lizenz entzieht es nicht\b(?! von selbst)/gi;
+    const boundary = /[.!?"`<>{}]/;
 
-    function scan(dir: string) {
-      const entries = readdirSync(join(root, dir), { withFileTypes: true });
-      for (const entry of entries) {
-        const file = join(dir, entry.name);
-        if (
-          ignoredDirs.has(entry.name) ||
-          file === join("changelog", "entries")
-        ) {
-          continue;
-        }
-        if (entry.isDirectory()) {
-          scan(file);
-          continue;
-        }
-        if (
-          !entry.isFile() ||
-          !/\.(?:tsx?|js|mjs|mdx?|html|json|txt|astro)$/.test(file) ||
-          entry.name === "package-lock.json" ||
-          /\.test\.tsx?$/.test(file)
-        ) {
-          continue;
-        }
+    for (const file of files) {
+      if (
+        !/\.(?:tsx?|js|mjs|mdx?|html|json|txt|astro)$/.test(file) ||
+        /(?:^|\/)package-lock\.json$/.test(file) ||
+        file.startsWith("changelog/entries/") ||
+        /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)
+      ) {
+        continue;
+      }
 
-        const lines = readFileSync(join(root, file), "utf8").split(/\r?\n/);
-        for (const line of lines) {
-          for (const match of line.matchAll(claim)) {
-            const previous = line.lastIndexOf(". ", match.index);
-            const next = line.indexOf(". ", match.index + match[0].length);
-            const sentence = line
-              .slice(
-                previous < 0 ? 0 : previous + 2,
-                next < 0 ? undefined : next + 1,
-              )
-              .trim();
-            expect(sentence, `${file}: ${sentence}`).toMatch(
-              /reclaim|on its own/i,
-            );
-          }
-        }
+      const content = readFileSync(file, "utf8").replace(/\s+/g, " ");
+      for (const match of content.matchAll(claim)) {
+        let start = match.index;
+        let end = start + match[0].length;
+        while (start > 0 && !boundary.test(content.charAt(start - 1))) start--;
+        while (end < content.length && !boundary.test(content.charAt(end)))
+          end++;
+        const sentence = content.slice(start, end).trim();
+        expect(sentence, `${file}: ${sentence}`).toMatch(/reclaim|on its own/i);
       }
     }
-
-    scan(".");
   });
 
   it("answers the reclaim and what-is-it questions in the FAQ", async () => {
