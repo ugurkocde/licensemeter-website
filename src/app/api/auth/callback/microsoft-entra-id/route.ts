@@ -2,6 +2,7 @@ import { requestBaseUrl } from "~/server/auth/requestBaseUrl";
 import { after, NextResponse, type NextRequest } from "next/server";
 
 import { env } from "~/env";
+import { AADSTS, aadsts } from "~/lib/msAuthError";
 import { finishHandoffAuthentication } from "~/server/auth/consentHandoff";
 import {
   getScanClient,
@@ -61,7 +62,10 @@ const backToConnect = (req: NextRequest, code: string, reason: string) => {
 };
 
 /** Consent errors that mean "your tenant requires an admin for this". */
-const NEEDS_ADMIN_PATTERN = /AADSTS65004|AADSTS9009[45]|AADSTS65001|admin/i;
+const NEEDS_ADMIN_PATTERN = new RegExp(
+  `${aadsts(AADSTS.consentDeclined, AADSTS.adminConsentRequired, AADSTS.adminConsentRequestAccess, AADSTS.consentRequired)}|admin`,
+  "i",
+);
 
 /**
  * Instant-scan return leg (oauth cookie carries kind:"scan"): the user must
