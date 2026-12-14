@@ -1,8 +1,15 @@
 import { and, count, eq, inArray } from "drizzle-orm";
 
+import { hasStoredBranding } from "~/server/billing/branding";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
-import { meteringConnections, reclaimBatches } from "~/server/db/schema";
+import {
+  chatIntegrations,
+  meteringConnections,
+  reclaimBatches,
+  reclaimPolicies,
+  type TenantRow,
+} from "~/server/db/schema";
 import type { DowngradeSetup } from "~/server/downgrade";
 import { listTokens } from "~/server/mcp/tokens";
 import { loadReclaimConnection } from "~/server/reclaim/connection";
@@ -11,7 +18,16 @@ import { deliverableRecipients } from "~/server/report/recipients";
 import { listShareLinks } from "~/server/report/shareLinks";
 import { loadSavingsTotals } from "~/server/savings/ledger";
 
-type Tenant = { id: string; currency: string };
+type Tenant = Pick<
+  TenantRow,
+  | "id"
+  | "currency"
+  | "mspAccountId"
+  | "brandName"
+  | "brandColor"
+  | "brandLogo"
+  | "brandFooter"
+>;
 
 /** Reads what downgradeChanges needs for one workspace. Read-only. */
 export async function loadDowngradeSetup(
@@ -22,9 +38,12 @@ export async function loadDowngradeSetup(
     connection,
     batches,
     undoable,
+    policies,
     ledger,
     links,
     recipients,
+    chatRows,
+    brandingSet,
     tokens,
     metering,
   ] = await Promise.all([
@@ -46,9 +65,32 @@ export async function loadDowngradeSetup(
         .groupBy(reclaimBatches.status),
     ),
     listUndoable(tenant.id, now),
+    withTenant(db, tenant.id, (session) =>
+      session
+        .select({ n: count() })
+        .from(reclaimPolicies)
+        .where(
+          and(
+            eq(reclaimPolicies.tenantId, tenant.id),
+            eq(reclaimPolicies.enabled, true),
+          ),
+        ),
+    ),
     loadSavingsTotals(tenant.id, tenant.currency, now),
     listShareLinks(tenant.id),
     deliverableRecipients(tenant.id, "finance"),
+    withTenant(db, tenant.id, (session) =>
+      session
+        .select({ n: count() })
+        .from(chatIntegrations)
+        .where(
+          and(
+            eq(chatIntegrations.tenantId, tenant.id),
+            eq(chatIntegrations.enabled, true),
+          ),
+        ),
+    ),
+    hasStoredBranding(tenant),
     listTokens(tenant.id),
     withTenant(db, tenant.id, (session) =>
       session.query.meteringConnections.findFirst({
@@ -69,10 +111,13 @@ export async function loadDowngradeSetup(
     reclaimPending: batchCount("pending_approval"),
     reclaimApproved: batchCount("approved", "running"),
     reclaimUndoable: undoable.length,
+    reclaimPolicies: Number(policies[0]?.n ?? 0),
     realizedMonthlyCents: ledger.runRate,
     shareLinks: live(links.filter((l) => l.mode === "live")),
     snapshotLinks: live(links.filter((l) => l.mode === "snapshot")),
     financeRecipients: recipients.length,
+    chatIntegrations: Number(chatRows[0]?.n ?? 0),
+    brandingSet,
     mcpTokens: live(tokens),
     meteringConnected: metering !== undefined,
   };

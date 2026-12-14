@@ -36,10 +36,13 @@ const EMPTY_SETUP = {
   reclaimPending: 0,
   reclaimApproved: 0,
   reclaimUndoable: 0,
+  reclaimPolicies: 0,
   realizedMonthlyCents: 0,
   shareLinks: 0,
   snapshotLinks: 0,
   financeRecipients: 0,
+  chatIntegrations: 0,
+  brandingSet: false,
   mcpTokens: 0,
   meteringConnected: false,
 };
@@ -73,6 +76,7 @@ vi.mock("~/app/app/(dash)/billing/actions", () => ({
 }));
 let trial: TrialRecord | null = null;
 let trialSwitch = true;
+let paidHistory = false;
 let own: EntitlementRecord | null;
 let msp: EntitlementRecord | null;
 vi.mock("~/server/billing/polar", async (importOriginal) => ({
@@ -85,6 +89,9 @@ vi.mock("~/server/billing/polar", async (importOriginal) => ({
 vi.mock("~/server/trialStore", () => ({
   loadTrial: async () => trial,
   hadReverseTrial: async () => trial !== null,
+}));
+vi.mock("~/server/trialDigest", () => ({
+  tenantHasPaid: async () => paidHistory,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -167,6 +174,7 @@ beforeEach(() => {
   setup = EMPTY_SETUP;
   trial = null;
   trialSwitch = true;
+  paidHistory = false;
   listCoverage.mockClear();
   loadDowngradeSetup.mockClear();
 });
@@ -187,9 +195,21 @@ describe.skipIf(BillingPage === null)("what changes when the plan ends", () => {
   });
 
   it("lists what is paused on Free after the plan ended", async () => {
-    setup = { ...EMPTY_SETUP, mcpTokens: 2, shareLinks: 1 };
+    setup = {
+      ...EMPTY_SETUP,
+      reclaimPolicies: 2,
+      chatIntegrations: 1,
+      brandingSet: true,
+      mcpTokens: 2,
+      shareLinks: 1,
+    };
     const html = await render();
     expect(html).toContain("Paused on Free");
+    expect(html).toContain("2 automated policies pause and stay saved.");
+    expect(html).toContain("Teams and Slack alerts stop until Pro is back.");
+    expect(html).toContain(
+      "Reports show LicenseMeter branding until Pro is back.",
+    );
     expect(html).toContain("2 tokens are refused until Pro is back.");
     expect(html).toContain("1 CFO share link shows");
   });
@@ -289,6 +309,33 @@ describe.skipIf(BillingPage === null)("reverse trial", () => {
     trial = running(-3);
     ctx = ctxWith("owner", null);
     const html = await render();
+    expect(html).not.toContain("Extend trial by 14 days");
+  });
+
+  it("hides the ended-trial extension offer for a workspace that already had a paid plan", async () => {
+    paidHistory = true;
+    trial = running(-3);
+    ctx = ctxWith("owner", null);
+    const html = await render();
+    expect(html).not.toContain("Your free Pro trial ended on");
+    expect(html).not.toContain("Extend trial by 14 days");
+  });
+
+  it("hides Extend trial but keeps Use Free instead for an over-quantity MSP workspace running on its trial", async () => {
+    paidHistory = true;
+    trial = running(3);
+    ctx = ctxWith("owner", null);
+    ctx.entitlement = entitlementOf({
+      tenant: { isDemo: false },
+      record: null,
+      covered: true,
+      billingEnabled: true,
+      now: new Date(),
+      trial,
+    });
+    const html = await render();
+    expect(html).toContain("Free trial");
+    expect(html).toContain("Use Free instead");
     expect(html).not.toContain("Extend trial by 14 days");
   });
 

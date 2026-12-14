@@ -270,6 +270,25 @@ export async function startTrialOnVisit(
   return startTrial(tenant, "sign_in", now, "an owner or admin visit");
 }
 
+/**
+ * Best-effort wrapper for page renders: logs and returns false if the trial
+ * table cannot be read or written, so opening /app never fails on a trial write.
+ */
+export async function startTrialOnVisitSafely(
+  tenant: TrialTenant,
+  now = new Date(),
+): Promise<boolean> {
+  try {
+    return await startTrialOnVisit(tenant, now);
+  } catch (err) {
+    console.error(
+      "[trial] start on visit failed:",
+      err instanceof Error ? err.message : String(err),
+    );
+    return false;
+  }
+}
+
 export type TrialChange = "extended" | "ended" | "unavailable";
 
 /**
@@ -306,9 +325,9 @@ export async function endTrialEarly(
   now = new Date(),
 ): Promise<TrialChange> {
   const hash = hashOf(tenant);
-  // A workspace that pays is not on the trial; nothing to end. Works with
-  // the kill switch off, so a running trial can always be ended.
-  if (!hash || !(await neverPaid(tenant))) return "unavailable";
+  // Ending a running trial only ever reduces access, so it works with the kill
+  // switch off and also for an over-quantity MSP workspace running on its trial.
+  if (!hash) return "unavailable";
   const rows = await db
     .update(workspaceTrials)
     .set({ endedEarlyAt: now })

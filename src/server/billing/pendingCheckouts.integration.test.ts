@@ -110,6 +110,41 @@ describe("pending checkouts", () => {
     ]);
   });
 
+  it("skips and replaces rows created at or before notBefore", async () => {
+    const createdAt = new Date(Date.now() - 60_000);
+    await connection.insert(pendingCheckouts).values({
+      ownerRef: owner,
+      ...product,
+      providerCheckoutId: "pre-trial",
+      url: "https://sandbox.polar.sh/checkout/pre-trial",
+      expiresAt: new Date(Date.now() + 3_600_000),
+      createdAt,
+    });
+
+    const earlier = new Date(createdAt.getTime() - 1_000);
+    const later = new Date(createdAt.getTime() + 1_000);
+    expect(await reusableCheckout(owner, product, earlier)).toBe(
+      "https://sandbox.polar.sh/checkout/pre-trial",
+    );
+    expect(await reusableCheckout(owner, product, createdAt)).toBeNull();
+    expect(await reusableCheckout(owner, product, later)).toBeNull();
+
+    const create = vi.fn(async () => ({
+      id: "post-trial",
+      url,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    }));
+    expect(await createOrReuseCheckout(owner, product, create, later)).toEqual({
+      url,
+      reused: false,
+    });
+    expect(create).toHaveBeenCalledOnce();
+    expect(await connection.select().from(pendingCheckouts)).toMatchObject([
+      { providerCheckoutId: "post-trial", url },
+    ]);
+    expect(await reusableCheckout(owner, product, later)).toBe(url);
+  });
+
   it("restricts the hosted table to the server application role", async () => {
     const { rows } = await client.query(`
       SELECT relrowsecurity,

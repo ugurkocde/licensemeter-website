@@ -91,6 +91,8 @@ const ACTION_LABELS: Record<string, string> = {
   branding_updated: "Report branding updated",
   branding_cleared: "Report branding reset",
   trial_reminders_changed: "Trial reminders changed",
+  reverse_trial_extended: "Pro trial extended",
+  reverse_trial_ended_early: "Pro trial ended early",
   report_share_link_created: "Executive report share link created",
   report_share_link_revoked: "Executive report share link revoked",
   report_recipient_requested: "Finance recipient requested",

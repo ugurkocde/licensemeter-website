@@ -28,6 +28,7 @@ import {
 } from "~/server/billing/polar";
 import { loadEntitlement } from "~/server/entitlementStore";
 import { rateLimitDurable } from "~/server/rateLimit";
+import { loadTrial } from "~/server/trialStore";
 
 const bodySchema = z.object({
   plan: z.enum(["pro", "msp"]),
@@ -113,7 +114,11 @@ export const POST = async (req: Request) => {
   }
 
   const ref = ownerRef(owner);
-  let url = await reusableCheckout(ref, product);
+  // A Pro checkout opened before the reverse trial started carried a card
+  // trial; never reuse it once the tenant has a trial record.
+  const trial = product.plan === "pro" ? await loadTrial(ctx.tenant) : null;
+  const notBefore = trial?.startedAt;
+  let url = await reusableCheckout(ref, product, notBefore);
   let reused = url !== null;
   if (!url) {
     if (!(await rateLimitDurable(`checkout-owner:${ref}`, 1, 20_000))) {
@@ -126,15 +131,19 @@ export const POST = async (req: Request) => {
       ctx.tenant,
     );
     try {
-      ({ url, reused } = await createOrReuseCheckout(ref, product, () =>
-        createPolarCheckout({
-          product,
-          owner,
-          customerEmail: ctx.membership.email,
-          successUrl: `${base}/app/billing?checkout=success`,
-          returnUrl: `${base}/app/billing`,
-          allowTrial,
-        }),
+      ({ url, reused } = await createOrReuseCheckout(
+        ref,
+        product,
+        () =>
+          createPolarCheckout({
+            product,
+            owner,
+            customerEmail: ctx.membership.email,
+            successUrl: `${base}/app/billing?checkout=success`,
+            returnUrl: `${base}/app/billing`,
+            allowTrial,
+          }),
+        notBefore,
       ));
     } catch (err) {
       if (!(err instanceof PolarApiError)) throw err;
