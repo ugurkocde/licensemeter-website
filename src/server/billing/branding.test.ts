@@ -730,3 +730,26 @@ describe("getBrandingSettings", () => {
     expect(settings.workspaces).toEqual([]);
   });
 });
+
+it("trims and validates the savings footer, saves it and clears it", async () => {
+  const tenant = await seedTenant(1);
+  await seedEntitlement({ tenantId: tenant.id, plan: "pro" });
+  const ctx = await ctxFor(ALICE, tenant);
+  expect(
+    brandingInputSchema.safeParse({ ...BRAND, footer: "x".repeat(281) })
+      .success,
+  ).toBe(false);
+  expect(
+    brandingInputSchema.parse({ ...BRAND, footer: "   " }).footer,
+  ).toBeNull();
+  expect(
+    await saveBranding(ctx, { ...BRAND, footer: "  Contact us  " }),
+  ).toEqual({ ok: true });
+  const read = () =>
+    currentDb.query.tenants.findFirst({
+      where: eq(schema.tenants.id, tenant.id),
+    });
+  expect((await read())?.brandFooter).toBe("Contact us");
+  await clearBranding(ctx);
+  expect((await read())?.brandFooter).toBeNull();
+});

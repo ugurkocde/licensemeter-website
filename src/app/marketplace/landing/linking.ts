@@ -81,6 +81,7 @@ export const ownedWorkspaces = (ctx: AccessContext): WorkspaceSummary[] =>
 export type MarketplaceLink = typeof entitlements.$inferSelect;
 
 /** The entitlement row a Marketplace subscription is linked to, if any. */
+// System scope: the subscription can belong to a workspace or an MSP account.
 export const findMarketplaceLink = async (
   subscriptionId: string,
 ): Promise<MarketplaceLink | null> => {

@@ -10,6 +10,7 @@ export const CONSENT_RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 // shared sync before it reaches Adobe or SaaS, so enqueuing it sooner would
 // not refresh those sources. A recent run means the newest run is still
 // inside the pause interval.
+// Supplies the eligibility predicate for the system-scoped cron fan-out.
 export const eligibleForNightlyConsentCheck = (now: number) =>
   or(
     eq(tenants.isDemo, true),

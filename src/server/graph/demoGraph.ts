@@ -121,6 +121,7 @@ type DemoUser = {
   graph: GraphUser;
   lastActivity: Date | null;
   copilotActivity: Date | null;
+  copilotChatOnly: boolean;
   hasMailbox: boolean;
   desktopWindows: number;
   desktopMac: number;
@@ -242,6 +243,13 @@ export class DemoGraphClient implements GraphClient {
             ? concealedId(1000 + i)
             : u.graph.userPrincipalName,
           lastActivityDate: isoDay(u.copilotActivity),
+          hasPerAppSignal: true,
+          inAppLastActivityDate: u.copilotChatOnly
+            ? null
+            : isoDay(u.copilotActivity),
+          chatLastActivityDate: u.copilotChatOnly
+            ? isoDay(u.copilotActivity)
+            : null,
         })),
     );
   }
@@ -330,6 +338,7 @@ const buildUsers = (now: Date): DemoUser[] => {
       groupAssigned?: boolean;
       lastActivityDaysAgo: number | null;
       copilotDaysAgo?: number | null;
+      copilotChatOnly?: boolean;
       createdDaysAgo?: number;
       desktopWindows?: number;
       desktopMac?: number;
@@ -353,6 +362,7 @@ const buildUsers = (now: Date): DemoUser[] => {
     return {
       lastActivity,
       copilotActivity,
+      copilotChatOnly: cfg.copilotChatOnly ?? false,
       hasMailbox: cfg.skuIds.some((id) => MAILBOX_SKUS.has(id)),
       desktopWindows: cfg.desktopWindows ?? 1,
       desktopMac: cfg.desktopMac ?? 0,
@@ -403,6 +413,7 @@ const buildUsers = (now: Date): DemoUser[] => {
         lastActivityDaysAgo: Math.floor(rand() * 21),
         // Copilot seats 1-8 are used, 9-22 never opened it: the demo's headline waste.
         copilotDaysAgo: i >= 1 && i <= 8 ? Math.floor(rand() * 14) : null,
+        copilotChatOnly: i >= 1 && i <= 3,
       }),
     );
   }

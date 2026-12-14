@@ -7,6 +7,7 @@ import { fmtDateTime } from "~/lib/format";
 import { auditActionLabel, auditDetailLabel } from "~/lib/activityLabels";
 import { requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { auditLog } from "~/server/db/schema";
 import type { AuditAction } from "~/server/types";
 
@@ -40,18 +41,20 @@ export default async function ActivityPage({
         )
       : undefined,
   );
-  const [count, actionRows] = await Promise.all([
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(auditLog)
-      .where(where)
-      .then((rows) => rows[0]?.n ?? 0),
-    db
-      .selectDistinct({ action: auditLog.action })
-      .from(auditLog)
-      .where(eq(auditLog.tenantId, ctx.tenant.id))
-      .orderBy(auditLog.action),
-  ]);
+  const [count, actionRows] = await withTenant(db, ctx.tenant.id, (session) =>
+    Promise.all([
+      session
+        .select({ n: sql<number>`count(*)::int` })
+        .from(auditLog)
+        .where(where)
+        .then((rows) => rows[0]?.n ?? 0),
+      session
+        .selectDistinct({ action: auditLog.action })
+        .from(auditLog)
+        .where(eq(auditLog.tenantId, ctx.tenant.id))
+        .orderBy(auditLog.action),
+    ]),
+  );
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const rawPage =
     typeof sp.page === "string" ? Number.parseInt(sp.page, 10) : 1;
@@ -59,12 +62,14 @@ export default async function ActivityPage({
     Math.max(Number.isFinite(rawPage) ? rawPage : 1, 1),
     totalPages,
   );
-  const entries = await db.query.auditLog.findMany({
-    where,
-    orderBy: desc(auditLog.createdAt),
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
-  });
+  const entries = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.auditLog.findMany({
+      where,
+      orderBy: desc(auditLog.createdAt),
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    }),
+  );
   const pageHref = (next: number) => {
     const params = new URLSearchParams();
     if (query) params.set("q", query);

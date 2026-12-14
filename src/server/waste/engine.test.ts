@@ -193,6 +193,81 @@ describe("inactive_90d", () => {
   });
 });
 
+describe("copilot_chat_only", () => {
+  const withChat = (overrides: Partial<WasteUser> = {}) =>
+    user({
+      licenses: [lic(COPILOT_SKU_ID)],
+      copilotLastActivity: daysAgo(2),
+      copilotChatLastActivity: daysAgo(2),
+      copilotInAppLastActivity: null,
+      hasCopilotPerAppSignal: true,
+      ...overrides,
+    });
+
+  it("flags one paid seat with recent Chat and no recent in-app use", () => {
+    expect(
+      run({ users: [withChat({ copilotInAppLastActivity: daysAgo(61) })] }),
+    ).toMatchObject([
+      {
+        rule: "copilot_chat_only",
+        skuId: COPILOT_SKU_ID,
+        graphUserId: "u-1",
+        monthlyImpactCents: 2810,
+        detail: {
+          copilotLastActivity: daysAgo(2).toISOString(),
+          copilotInAppLastActivity: daysAgo(61).toISOString(),
+        },
+      },
+    ]);
+  });
+
+  it("requires identifiable, complete, recent Chat usage and time to adopt", () => {
+    const cases = [
+      withChat({ hasCopilotPerAppSignal: false }),
+      withChat({ copilotChatLastActivity: null }),
+      withChat({ copilotInAppLastActivity: daysAgo(60) }),
+      withChat({ createdDateTime: daysAgo(30) }),
+      withChat({
+        licenses: [
+          {
+            ...lic(COPILOT_SKU_ID),
+            assignmentUpdatedAt: daysAgo(1).toISOString(),
+          },
+        ],
+      }),
+      withChat({ licenses: [lic(E3)] }),
+    ];
+    for (const candidate of cases)
+      expect(run({ users: [candidate] })).toEqual([]);
+    expect(run({ users: [withChat()], copilotSignal: "none" })).toEqual([]);
+    expect(run({ users: [withChat()], skus: [] })).toEqual([]);
+    expect(
+      run({
+        users: [withChat()],
+        skus: [
+          {
+            skuId: COPILOT_SKU_ID,
+            skuPartNumber: "COPILOT",
+            prepaidEnabled: 1,
+            consumedUnits: 1,
+            trialUnits: 1,
+          },
+        ],
+      }),
+    ).toEqual([]);
+    expect(
+      run({
+        users: [
+          withChat({
+            copilotLastActivity: daysAgo(65),
+            copilotChatLastActivity: daysAgo(65),
+          }),
+        ],
+      }).map((row) => row.rule),
+    ).toEqual(["copilot_unused"]);
+  });
+});
+
 describe("copilot_unused", () => {
   const businessPrices = { [COPILOT_BUSINESS_SKU_ID]: 1800 };
   const copilotSku = (skuId: string, seats: number) => ({

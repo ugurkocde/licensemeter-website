@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { decryptSecret, secretAad } from "~/server/crypto";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { msConnections, type TenantRow } from "~/server/db/schema";
 import {
   MsGraphClient,
@@ -19,9 +20,11 @@ import {
 export const resolveMsCredential = async (
   tenant: TenantRow,
 ): Promise<MsCredential> => {
-  const conn = await db.query.msConnections.findFirst({
-    where: eq(msConnections.tenantId, tenant.id),
-  });
+  const conn = await withTenant(db, tenant.id, (session) =>
+    session.query.msConnections.findFirst({
+      where: eq(msConnections.tenantId, tenant.id),
+    }),
+  );
 
   if (!conn || conn.mode === "managed") {
     const tid = conn?.tid ?? tenant.tid;

@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { apiTokens, tenants } from "~/server/db/schema";
 
 /**
@@ -85,39 +86,41 @@ export const createToken = async (
   now: Date = new Date(),
 ): Promise<CreateTokenResult> => {
   const token = generateToken();
-  return db.transaction(async (tx) => {
-    await tx
-      .select({ id: tenants.id })
-      .from(tenants)
-      .where(eq(tenants.id, input.tenantId))
-      .for("update");
-    const [active] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(apiTokens)
-      .where(
-        and(
-          eq(apiTokens.tenantId, input.tenantId),
-          isNull(apiTokens.revokedAt),
-          gt(apiTokens.expiresAt, now),
-        ),
-      );
-    if ((active?.count ?? 0) >= MAX_ACTIVE_TOKENS) {
-      return { ok: false, error: "limit" } as const;
-    }
-    const [summary] = await tx
-      .insert(apiTokens)
-      .values({
-        tenantId: input.tenantId,
-        name: input.name,
-        tokenHash: hashToken(token),
-        tokenPrefix: token.slice(0, DISPLAY_PREFIX_LENGTH),
-        createdByKey: input.createdByKey,
-        expiresAt: new Date(now.getTime() + TOKEN_TTL_DAYS * DAY_MS),
-      })
-      .returning(summaryColumns);
-    if (!summary) throw new Error("api token insert returned no row");
-    return { ok: true, token, summary } as const;
-  });
+  return withTenant(db, input.tenantId, (session) =>
+    session.transaction(async (tx) => {
+      await tx
+        .select({ id: tenants.id })
+        .from(tenants)
+        .where(eq(tenants.id, input.tenantId))
+        .for("update");
+      const [active] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(apiTokens)
+        .where(
+          and(
+            eq(apiTokens.tenantId, input.tenantId),
+            isNull(apiTokens.revokedAt),
+            gt(apiTokens.expiresAt, now),
+          ),
+        );
+      if ((active?.count ?? 0) >= MAX_ACTIVE_TOKENS) {
+        return { ok: false, error: "limit" } as const;
+      }
+      const [summary] = await tx
+        .insert(apiTokens)
+        .values({
+          tenantId: input.tenantId,
+          name: input.name,
+          tokenHash: hashToken(token),
+          tokenPrefix: token.slice(0, DISPLAY_PREFIX_LENGTH),
+          createdByKey: input.createdByKey,
+          expiresAt: new Date(now.getTime() + TOKEN_TTL_DAYS * DAY_MS),
+        })
+        .returning(summaryColumns);
+      if (!summary) throw new Error("api token insert returned no row");
+      return { ok: true, token, summary } as const;
+    }),
+  );
 };
 
 /**
@@ -125,11 +128,13 @@ export const createToken = async (
  * they can be shown as expired and revoked. Never returns a hash.
  */
 export const listTokens = (tenantId: string): Promise<TokenSummary[]> =>
-  db
-    .select(summaryColumns)
-    .from(apiTokens)
-    .where(and(eq(apiTokens.tenantId, tenantId), isNull(apiTokens.revokedAt)))
-    .orderBy(asc(apiTokens.createdAt));
+  withTenant(db, tenantId, (session) =>
+    session
+      .select(summaryColumns)
+      .from(apiTokens)
+      .where(and(eq(apiTokens.tenantId, tenantId), isNull(apiTokens.revokedAt)))
+      .orderBy(asc(apiTokens.createdAt)),
+  );
 
 /**
  * Revokes a token of this workspace. The workspace id is part of the match, so
@@ -141,17 +146,19 @@ export const revokeToken = async (
   tokenId: string,
   now: Date = new Date(),
 ): Promise<TokenSummary | null> => {
-  const [row] = await db
-    .update(apiTokens)
-    .set({ revokedAt: now })
-    .where(
-      and(
-        eq(apiTokens.id, tokenId),
-        eq(apiTokens.tenantId, tenantId),
-        isNull(apiTokens.revokedAt),
-      ),
-    )
-    .returning(summaryColumns);
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .update(apiTokens)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(apiTokens.id, tokenId),
+          eq(apiTokens.tenantId, tenantId),
+          isNull(apiTokens.revokedAt),
+        ),
+      )
+      .returning(summaryColumns),
+  );
   return row ?? null;
 };
 
@@ -168,6 +175,7 @@ export const verifyToken = async (
 ): Promise<VerifiedToken | null> => {
   const wellFormed = TOKEN_PATTERN.test(presented);
   const presentedHash = hashToken(presented);
+  // System scope: the bearer token identifies the workspace.
   const row = wellFormed
     ? await db.query.apiTokens.findFirst({
         where: eq(apiTokens.tokenHash, presentedHash),
@@ -190,15 +198,20 @@ export const verifyToken = async (
   if (row.lastUsedAt === null || row.lastUsedAt <= cutoff) {
     try {
       // The condition repeats in SQL so concurrent requests write once.
-      await db
-        .update(apiTokens)
-        .set({ lastUsedAt: now })
-        .where(
-          and(
-            eq(apiTokens.id, row.id),
-            or(isNull(apiTokens.lastUsedAt), lte(apiTokens.lastUsedAt, cutoff)),
+      await withTenant(db, row.tenantId, (session) =>
+        session
+          .update(apiTokens)
+          .set({ lastUsedAt: now })
+          .where(
+            and(
+              eq(apiTokens.id, row.id),
+              or(
+                isNull(apiTokens.lastUsedAt),
+                lte(apiTokens.lastUsedAt, cutoff),
+              ),
+            ),
           ),
-        );
+      );
     } catch (err) {
       console.error("[mcp] lastUsedAt update failed", err);
     }

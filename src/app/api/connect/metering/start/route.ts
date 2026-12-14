@@ -4,6 +4,7 @@ import { appBaseUrl, env } from "~/env";
 import { apiAccess } from "~/server/access";
 import { isSameOrigin } from "~/server/auth/origin";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { meteringConnections, meteringConsentStates } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { meteringConfigured } from "~/server/metering/graph";
@@ -21,9 +22,11 @@ export async function POST(req: Request) {
     );
   if (!hasFeature(ctx.entitlement, "metering")) return back("plan_required");
   if (!meteringConfigured()) return back("configuration");
-  const connection = await db.query.meteringConnections.findFirst({
-    where: eq(meteringConnections.tenantId, ctx.tenant.id),
-  });
+  const connection = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.meteringConnections.findFirst({
+      where: eq(meteringConnections.tenantId, ctx.tenant.id),
+    }),
+  );
   if (
     !connection ||
     connection.tid.toLowerCase() !== ctx.tenant.tid?.toLowerCase()
@@ -33,22 +36,26 @@ export async function POST(req: Request) {
     !(await rateLimitDurable(`metering-consent:${ctx.tenant.id}`, 5, 600_000))
   )
     return back("rate_limited");
-  await db
-    .delete(meteringConsentStates)
-    .where(
-      and(
-        eq(meteringConsentStates.tenantId, ctx.tenant.id),
-        lt(meteringConsentStates.createdAt, new Date(Date.now() - 900_000)),
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session
+      .delete(meteringConsentStates)
+      .where(
+        and(
+          eq(meteringConsentStates.tenantId, ctx.tenant.id),
+          lt(meteringConsentStates.createdAt, new Date(Date.now() - 900_000)),
+        ),
       ),
-    );
+  );
   const state = crypto.randomUUID();
-  await db.insert(meteringConsentStates).values({
-    state,
-    tenantId: ctx.tenant.id,
-    connectionId: connection.id,
-    oid: ctx.user.oid,
-    tid: connection.tid,
-  });
+  await withTenant(db, ctx.tenant.id, (session) =>
+    session.insert(meteringConsentStates).values({
+      state,
+      tenantId: ctx.tenant.id,
+      connectionId: connection.id,
+      oid: ctx.user.oid,
+      tid: connection.tid,
+    }),
+  );
   const url = new URL(
     `https://login.microsoftonline.com/${connection.tid}/v2.0/adminconsent`,
   );

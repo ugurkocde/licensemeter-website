@@ -216,13 +216,14 @@ describe("permissions", () => {
     );
     expect(meteringAccess(undefined).ok).toBe(false);
   });
-  it("leaves the five base connector permissions unchanged", () => {
+  it("keeps the six base connector permissions read-only", () => {
     expect(CONNECTOR_SCOPES.map((item) => item.scope)).toEqual([
       "User.Read.All",
       "AuditLog.Read.All",
       "Reports.Read.All",
       "LicenseAssignment.Read.All",
       "ReportSettings.Read.All",
+      "GroupMember.Read.All",
     ]);
   });
 });

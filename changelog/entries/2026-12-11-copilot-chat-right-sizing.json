@@ -1,0 +1,7 @@
+{
+  "title": "Find Copilot seats used only for Chat",
+  "summary": "See the estimated monthly and annual savings from removing unused Microsoft 365 seats, switching to smaller suites, and reviewing paid Copilot seats used only for Chat. Pro shows which users are eligible when Microsoft reports per-app usage.",
+  "type": "new",
+  "publishedOn": "2026-12-11",
+  "idempotencyKey": "licensemeter:copilot-chat-right-sizing"
+}

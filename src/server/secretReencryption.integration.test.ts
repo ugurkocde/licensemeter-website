@@ -4,7 +4,12 @@ import { drizzle } from "drizzle-orm/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { decryptWithKeys, deriveKey, encryptWithKey } from "./cryptoCore";
+import {
+  decryptWithKeys,
+  deriveKey,
+  encryptWithKey,
+  secretAad,
+} from "./cryptoCore";
 import type { Db } from "./db";
 import * as schema from "./db/schema";
 import {
@@ -97,6 +102,16 @@ const seed = async (adobeKey: Buffer) => {
     },
     { tenantId: T2, mode: "managed", tid: "tid-2" },
   ]);
+  await database.insert(schema.chatIntegrations).values({
+    tenantId: T1,
+    provider: "teams",
+    webhookUrlEnc: encryptWithKey(
+      "plain-teams-1",
+      secretAad(T1, "teams", "webhookUrlEnc"),
+      OLD,
+    ),
+    urlHint: "example/…",
+  });
 };
 
 const stored = async () => ({
@@ -114,6 +129,8 @@ const stored = async () => ({
   reclaim: (await database.select().from(schema.reclaimConnections)).find(
     (r) => r.tenantId === T1,
   )!.secretEnc!,
+  chat: (await database.select().from(schema.chatIntegrations))[0]!
+    .webhookUrlEnc,
 });
 
 beforeEach(async () => {
@@ -155,6 +172,12 @@ describe("reencryptSecrets", () => {
           migrate: 1,
           unreadable: 0,
         },
+        "chat_integrations.webhook_url_enc": {
+          total: 1,
+          current: 0,
+          migrate: 1,
+          unreadable: 0,
+        },
       },
     });
     expect(await stored()).toEqual(before);
@@ -164,7 +187,7 @@ describe("reencryptSecrets", () => {
     await seed(OLD);
     const before = await stored();
     const result = await reencryptSecrets(database, KEYS, { dryRun: false });
-    expect(result.reencrypted).toBe(4);
+    expect(result.reencrypted).toBe(5);
 
     const after = await stored();
     expect(after.openai).toBe(before.openai);
@@ -192,6 +215,11 @@ describe("reencryptSecrets", () => {
     expect(decryptWithKeys(after.reclaim, reclaimSecretAad(T1), [NEW])).toBe(
       "plain-reclaim-1",
     );
+    expect(
+      decryptWithKeys(after.chat, secretAad(T1, "teams", "webhookUrlEnc"), [
+        NEW,
+      ]),
+    ).toBe("plain-teams-1");
 
     const rerun = await reencryptSecrets(database, KEYS, { dryRun: false });
     expect(rerun.reencrypted).toBe(0);

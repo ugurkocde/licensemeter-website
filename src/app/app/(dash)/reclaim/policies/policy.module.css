@@ -1,0 +1,47 @@
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr) minmax(10rem, auto);
+  align-items: center;
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1rem 2.75rem 1rem 1rem;
+  transition: background-color 200ms ease;
+}
+
+.arrow {
+  position: absolute;
+  right: 0;
+  top: calc(50% - 1rem);
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.65rem 0 0 0.65rem;
+  transform: translateX(100%) scale(0.92);
+  transform-origin: left;
+  transition: transform 200ms ease;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--color-brand-soft);
+  }
+  .row:hover .arrow {
+    transform: translateX(0) scale(0.98);
+  }
+}
+
+@media (max-width: 744px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .arrow {
+    transition: none;
+  }
+}

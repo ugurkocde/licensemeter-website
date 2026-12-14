@@ -25,6 +25,7 @@ export const unsubscribeUrl = (email: string): string => {
  * must not fail the capture, it alerts ops instead so the founder can
  * follow up personally.
  */
+// System scope: signups and customer status are looked up across workspaces by address.
 export const maybeSendWelcome = async (email: string): Promise<void> => {
   try {
     if (!emailEnabled()) return;

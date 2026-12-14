@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GROUP_READ_SCOPE } from "~/lib/licenseGroups";
+import { CONNECTOR_SCOPES } from "~/lib/scopes";
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -65,6 +67,100 @@ const withOid = (): string =>
   appJwt({ oid: "service-principal-oid", roles: [] });
 
 const managedCred = (tid: string) => ({ mode: "managed" as const, tid });
+
+it("batches group metadata reads and retries only throttled subrequests", async () => {
+  const first = "00000000-0000-4000-8000-000000000033";
+  const second = "00000000-0000-4000-8000-000000000034";
+  mocks.mint.mockResolvedValue({
+    accessToken: appJwt({ oid: "sp", roles: ["GroupMember.Read.All"] }),
+  });
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        responses: [
+          {
+            id: first,
+            status: 200,
+            body: { id: first, isAssignableToRole: true },
+          },
+          { id: second, status: 429, headers: { "Retry-After": "0" } },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        responses: [
+          {
+            id: second,
+            status: 200,
+            body: { id: second, groupTypes: ["Unified"] },
+          },
+        ],
+      }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  const client = new MsGraphClient(managedCred("classify-groups"));
+  const result = await client.getLicenseGroupKinds(
+    [first, second],
+    Date.now() + 10_000,
+  );
+  expect(result.kinds).toEqual(
+    new Map([
+      [first, "role_assignable"],
+      [second, "microsoft365"],
+    ]),
+  );
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(
+    "https://graph.microsoft.com/v1.0/$batch",
+  );
+  expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string)).toEqual({
+    requests: [
+      {
+        id: second,
+        method: "GET",
+        url: `/groups/${second}?$select=id,groupTypes,membershipRule,onPremisesSyncEnabled,isAssignableToRole,mailEnabled,securityEnabled`,
+      },
+    ],
+  });
+});
+
+it("bounds transitive membership and never reads it without the connector role", async () => {
+  const group = "00000000-0000-4000-8000-000000000035";
+  const member = "00000000-0000-4000-8000-000000000036";
+  const next = "https://graph.microsoft.com/v1.0/groups/next";
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ value: [{ id: member }], "@odata.nextLink": next }),
+    )
+    .mockResolvedValueOnce(Response.json({ value: [] }))
+    .mockResolvedValueOnce(
+      Response.json({
+        value: Array.from({ length: 20_001 }, () => ({ id: member })),
+      }),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  mocks.mint.mockResolvedValue({
+    accessToken: appJwt({ oid: "sp", roles: [] }),
+  });
+  const denied = new MsGraphClient(managedCred("group-role-missing"));
+  expect(
+    await denied.getExcludedGroupMembers([group], Date.now() + 10_000),
+  ).toEqual({ reason: "group_scope_missing" });
+  expect(fetchMock).not.toHaveBeenCalled();
+  mocks.mint.mockResolvedValue({
+    accessToken: appJwt({ oid: "sp", roles: ["GroupMember.Read.All"] }),
+  });
+  const client = new MsGraphClient(managedCred("group-role-present"));
+  expect(
+    await client.getExcludedGroupMembers([group], Date.now() + 10_000),
+  ).toEqual({ users: new Set([member]) });
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(next);
+  expect(
+    await client.getExcludedGroupMembers([group], Date.now() + 10_000),
+  ).toEqual({ reason: "group_member_limit" });
+});
 
 const stubSkusFetch = () =>
   vi.stubGlobal(
@@ -553,6 +649,30 @@ describe("Graph HTTP retries", () => {
 });
 
 describe("immediate paths before the sync", () => {
+  it("accepts BYO credentials missing only the optional group read permission", async () => {
+    const roles = CONNECTOR_SCOPES.map(({ scope }) => scope).filter(
+      (scope) => scope !== GROUP_READ_SCOPE,
+    );
+    mocks.mint.mockResolvedValue({
+      accessToken: appJwt({ oid: "service-principal-oid", roles }),
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response()));
+
+    const result = await verifyMsCredential({
+      mode: "byo",
+      credType: "secret",
+      tid: "22222222-2222-2222-2222-222222222222",
+      clientId: "test-client",
+      secret: "test-secret",
+    });
+
+    expect(result).toMatchObject({ ok: true, complete: true });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.checklist.filter(({ granted }) => !granted)).toEqual([
+      { scope: GROUP_READ_SCOPE, granted: false },
+    ]);
+  });
+
   it("answers a test connection now with the service principal message", async () => {
     mocks.mint.mockResolvedValue({ accessToken: withoutOid() });
 

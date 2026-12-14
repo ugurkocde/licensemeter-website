@@ -5,12 +5,14 @@ import { pendingApprovalLinks } from "~/server/consentState";
 import { cancelOpenRequestsIn } from "~/server/reclaim/requests";
 import { reverseDisconnectedSavings } from "~/server/savings/ledger";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   adobeConnections,
   adobeUsers,
   aiSpendDaily,
   consentStates,
   findings,
+  licenseAssigningGroups,
   meteringConnections,
   msConnections,
   reclaimConnections,
@@ -64,10 +66,12 @@ export const withSourceLock = <T>(
   tenantId: string,
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> =>
-  db.transaction(async (tx) => {
-    await lockSources(tx, tenantId);
-    return fn(tx);
-  });
+  withTenant(db, tenantId, (session) =>
+    session.transaction(async (tx) => {
+      await lockSources(tx, tenantId);
+      return fn(tx);
+    }),
+  );
 
 /**
  * The identity of each connected source; null (Microsoft, Adobe) or absent
@@ -183,6 +187,9 @@ export const purgeMicrosoftSource = (
         ),
       );
     await tx.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId));
+    await tx
+      .delete(licenseAssigningGroups)
+      .where(eq(licenseAssigningGroups.tenantId, tenantId));
     await tx.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId));
     await tx.delete(snapshots).where(eq(snapshots.tenantId, tenantId));
     // The usage signals and aggregates are Microsoft data too; left behind,

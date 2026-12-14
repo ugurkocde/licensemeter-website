@@ -65,6 +65,7 @@ export type ApplyResult =
  * ledger row back so the provider retry is processed exactly once, an older
  * event never overwrites a newer one, and a hand-set comp is never touched.
  */
+// System scope: apply a provider event and its global idempotency record atomically.
 export async function applyEntitlementEvent(
   event: EntitlementEvent,
 ): Promise<ApplyResult> {

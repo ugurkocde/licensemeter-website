@@ -235,6 +235,7 @@ export const grantsNow = (
   }).plan !== "free";
 
 /** The entitlements row of an owner, if any. */
+// System scope: provider billing may resolve a workspace or an MSP owner.
 export const entitlementRowOf = async (owner: EntitlementOwner) => {
   const [row] = await db
     .select()

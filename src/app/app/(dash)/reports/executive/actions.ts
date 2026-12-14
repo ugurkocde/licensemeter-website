@@ -271,13 +271,15 @@ export async function resendFinanceRecipientAction(
   const { ctx } = gated;
   const id = idSchema.safeParse(recipientId);
   const row = id.success
-    ? await db.query.reportRecipients.findFirst({
-        where: and(
-          eq(reportRecipients.tenantId, ctx.tenant.id),
-          eq(reportRecipients.id, id.data),
-          eq(reportRecipients.kind, "finance"),
-        ),
-      })
+    ? await withTenant(db, ctx.tenant.id, (session) =>
+        session.query.reportRecipients.findFirst({
+          where: and(
+            eq(reportRecipients.tenantId, ctx.tenant.id),
+            eq(reportRecipients.id, id.data),
+            eq(reportRecipients.kind, "finance"),
+          ),
+        }),
+      )
     : undefined;
   if (!row) return { ok: false, error: "Recipient not found" };
   if (row.verifiedAt && !row.unsubscribedAt) {

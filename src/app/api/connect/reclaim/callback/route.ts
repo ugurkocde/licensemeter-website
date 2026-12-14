@@ -6,6 +6,7 @@ import { GUID } from "~/lib/metering";
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { reclaimConnections, reclaimConsentStates } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { ReclaimError, verifyReclaimCredential } from "~/server/reclaim/graph";
@@ -33,10 +34,14 @@ export async function GET(req: NextRequest) {
     eq(reclaimConsentStates.oid, ctx.user.oid),
     gt(reclaimConsentStates.createdAt, new Date(Date.now() - STATE_TTL_MS)),
   );
-  const state = await db.query.reclaimConsentStates.findFirst({ where });
+  const state = await withTenant(db, ctx.tenant.id, (session) =>
+    session.query.reclaimConsentStates.findFirst({ where }),
+  );
   if (!state) return back("invalid_state");
   if (params.get("error")) {
-    await db.delete(reclaimConsentStates).where(where);
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session.delete(reclaimConsentStates).where(where),
+    );
     return back("consent_declined");
   }
   if (
@@ -57,61 +62,65 @@ export async function GET(req: NextRequest) {
     const code = err instanceof ReclaimError ? err.code : "unavailable";
     // Keep the unverified row so "Verify consent" can finish it later, and
     // record why, so the page can explain.
-    await db
-      .update(reclaimConnections)
-      .set({ lastVerifyError: code })
-      .where(
-        and(
-          eq(reclaimConnections.id, state.connectionId),
-          eq(reclaimConnections.tenantId, ctx.tenant.id),
-        ),
-      );
-    return back(code);
-  }
-  const outcome = await db.transaction(async (tx) => {
-    // Lock the connection first, in the same order as disconnect (which
-    // deletes the states through the cascade), so the two never deadlock.
-    // A replaced connection has a new id, so an old callback cannot bind.
-    const [connection] = await tx
-      .select()
-      .from(reclaimConnections)
-      .where(
-        and(
-          eq(reclaimConnections.id, state.connectionId),
-          eq(reclaimConnections.tenantId, ctx.tenant.id),
-          eq(reclaimConnections.tid, state.tid),
-          eq(reclaimConnections.mode, "managed"),
-        ),
-      )
-      .for("update");
-    if (!connection) return null;
-    // Consume atomically, judging the age now: verification can take long.
-    const [used] = await tx
-      .delete(reclaimConsentStates)
-      .where(
-        and(
-          eq(reclaimConsentStates.state, nonce),
-          eq(reclaimConsentStates.tenantId, ctx.tenant.id),
-          eq(reclaimConsentStates.oid, ctx.user.oid),
-          gt(
-            reclaimConsentStates.createdAt,
-            new Date(Date.now() - STATE_TTL_MS),
+    await withTenant(db, ctx.tenant.id, (session) =>
+      session
+        .update(reclaimConnections)
+        .set({ lastVerifyError: code })
+        .where(
+          and(
+            eq(reclaimConnections.id, state.connectionId),
+            eq(reclaimConnections.tenantId, ctx.tenant.id),
           ),
         ),
-      )
-      .returning();
-    if (!used) return null;
-    await tx
-      .update(reclaimConnections)
-      .set({
-        // The first consent stays the connection date.
-        consentedAt: connection.consentedAt ?? now,
-        lastVerifiedAt: now,
-        lastVerifyError: null,
-      })
-      .where(eq(reclaimConnections.id, connection.id));
-    return { newlyConnected: !connection.consentedAt };
-  });
+    );
+    return back(code);
+  }
+  const outcome = await withTenant(db, ctx.tenant.id, (session) =>
+    session.transaction(async (tx) => {
+      // Lock the connection first, in the same order as disconnect (which
+      // deletes the states through the cascade), so the two never deadlock.
+      // A replaced connection has a new id, so an old callback cannot bind.
+      const [connection] = await tx
+        .select()
+        .from(reclaimConnections)
+        .where(
+          and(
+            eq(reclaimConnections.id, state.connectionId),
+            eq(reclaimConnections.tenantId, ctx.tenant.id),
+            eq(reclaimConnections.tid, state.tid),
+            eq(reclaimConnections.mode, "managed"),
+          ),
+        )
+        .for("update");
+      if (!connection) return null;
+      // Consume atomically, judging the age now: verification can take long.
+      const [used] = await tx
+        .delete(reclaimConsentStates)
+        .where(
+          and(
+            eq(reclaimConsentStates.state, nonce),
+            eq(reclaimConsentStates.tenantId, ctx.tenant.id),
+            eq(reclaimConsentStates.oid, ctx.user.oid),
+            gt(
+              reclaimConsentStates.createdAt,
+              new Date(Date.now() - STATE_TTL_MS),
+            ),
+          ),
+        )
+        .returning();
+      if (!used) return null;
+      await tx
+        .update(reclaimConnections)
+        .set({
+          // The first consent stays the connection date.
+          consentedAt: connection.consentedAt ?? now,
+          lastVerifiedAt: now,
+          lastVerifyError: null,
+        })
+        .where(eq(reclaimConnections.id, connection.id));
+      return { newlyConnected: !connection.consentedAt };
+    }),
+  );
   if (!outcome) return back("invalid_state");
   if (outcome.newlyConnected)
     await audit(ctx, "reclaim_connected", { mode: "managed" });

@@ -137,7 +137,9 @@ export default function PowershellAuditComparePage() {
               >
                 security overview
               </Link>
-              . The core connector holds no write scope.
+              . Group membership access identifies license-assigning groups and
+              supports policy exclusions. The core connector holds no write
+              scope.
             </p>
           </div>
         </div>

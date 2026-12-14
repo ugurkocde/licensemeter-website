@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { apiAccess } from "~/server/access";
@@ -7,7 +7,12 @@ import { db } from "~/server/db";
 import { findings } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
-import { isWasteRule } from "~/lib/rules";
+import {
+  isRightSizingRule,
+  isWasteRule,
+  MICROSOFT_REMOVAL_RULES,
+  RIGHT_SIZING_RULES,
+} from "~/lib/rules";
 import { generateRemediationScript } from "~/server/waste/remediation";
 
 const SKU_GUID =
@@ -34,21 +39,27 @@ export const GET = async (req: NextRequest) => {
   return withTenant(db, ctx.tenant.id, async () => {
     const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
     const rows =
-      rule === "right_size" && !canRightSize
+      rule && isRightSizingRule(rule) && !canRightSize
         ? []
         : await db.query.findings.findMany({
             where: and(
               eq(findings.tenantId, ctx.tenant.id),
               inArray(findings.status, ["open", "acknowledged"]),
-              ...(rule ? [eq(findings.rule, rule)] : []),
-              ...(canRightSize ? [] : [ne(findings.rule, "right_size")]),
+              ruleParam === "removal"
+                ? inArray(findings.rule, MICROSOFT_REMOVAL_RULES)
+                : rule
+                  ? eq(findings.rule, rule)
+                  : undefined,
+              ...(canRightSize
+                ? []
+                : [notInArray(findings.rule, [...RIGHT_SIZING_RULES])]),
             ),
             orderBy: desc(findings.monthlyImpactCents),
           });
 
     await audit(ctx, "export_remediation", {
       rows: rows.length,
-      rule: rule ?? "all",
+      rule: ruleParam === "removal" ? "removal" : (rule ?? "all"),
       ...(skuId ? { skuId } : {}),
     });
     const script = generateRemediationScript(rows, { skuId });

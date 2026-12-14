@@ -9,6 +9,7 @@ import { upgradePath } from "~/lib/upgrade";
 import { auth, type Session } from "~/server/auth";
 import { cookieOptions } from "~/server/auth/session";
 import { db } from "~/server/db";
+import { withSystemScope, withTenant } from "~/server/db/tenant";
 import { memberships, tenants } from "~/server/db/schema";
 import { ensureDemoWorkspace } from "~/server/demo/seed";
 import { provisionForSignIn } from "~/server/domainJoin";
@@ -245,13 +246,14 @@ const resolveAccess = async (
       )
       .orderBy(asc(tenants.createdAt), asc(tenants.id));
 
-  let rows = await accessible();
+  // System scope: the identity can have memberships in multiple workspaces.
+  let rows = await withSystemScope(accessible);
   if (rows.length === 0) {
     if (isDemo) return null;
     // First sign-in, no invite: provision a workspace (domain join or their
     // own) and re-read, so the user lands on a dashboard rather than a dead end.
     if (!(await provisionWorkspace(session))) return null;
-    rows = await accessible();
+    rows = await withSystemScope(accessible);
     if (rows.length === 0) return null;
   }
 
@@ -266,13 +268,18 @@ const resolveAccess = async (
   // First sign-in of an invited user: claim the membership row. The update
   // repeats the unclaimed condition, so it can never overwrite an identity.
   if (!active.membership.oid) {
-    const claimed = await db
-      .update(memberships)
-      .set({ oid, name: session.user.name || active.membership.name })
-      .where(
-        and(eq(memberships.id, active.membership.id), isNull(memberships.oid)),
-      )
-      .returning({ id: memberships.id });
+    const claimed = await withTenant(db, active.tenant.id, (database) =>
+      database
+        .update(memberships)
+        .set({ oid, name: session.user.name || active.membership.name })
+        .where(
+          and(
+            eq(memberships.id, active.membership.id),
+            isNull(memberships.oid),
+          ),
+        )
+        .returning({ id: memberships.id }),
+    );
     if (claimed.length === 0) return null;
     active.membership.oid = oid;
   }

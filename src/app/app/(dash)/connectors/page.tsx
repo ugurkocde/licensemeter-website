@@ -10,6 +10,7 @@ import {
 import { fmtDate } from "~/lib/format";
 import { hasRole, requireAccess } from "~/server/access";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   msConnections,
   adobeConnections,
@@ -22,28 +23,33 @@ export const metadata = { title: "Connectors" };
 export default async function ConnectorsPage() {
   const ctx = await requireAccess("viewer");
   // Fetch only status metadata. Credentials never enter the catalog payload.
-  const [microsoft, adobe, saas, imports] = await Promise.all([
-    db.query.msConnections.findFirst({
-      where: eq(msConnections.tenantId, ctx.tenant.id),
-      columns: { lastVerifyError: true, lastVerifiedAt: true },
-    }),
-    db.query.adobeConnections.findFirst({
-      where: eq(adobeConnections.tenantId, ctx.tenant.id),
-      columns: { lastSyncStatus: true, lastSyncAt: true },
-    }),
-    db.query.saasConnections.findMany({
-      where: eq(saasConnections.tenantId, ctx.tenant.id),
-      columns: { provider: true, lastSyncStatus: true, lastSyncAt: true },
-    }),
-    db
-      .select({
-        provider: saasSeats.provider,
-        lastImportAt: sql<string | null>`max(${saasSeats.syncedAt})`,
-      })
-      .from(saasSeats)
-      .where(eq(saasSeats.tenantId, ctx.tenant.id))
-      .groupBy(saasSeats.provider),
-  ]);
+  const [microsoft, adobe, saas, imports] = await withTenant(
+    db,
+    ctx.tenant.id,
+    (session) =>
+      Promise.all([
+        session.query.msConnections.findFirst({
+          where: eq(msConnections.tenantId, ctx.tenant.id),
+          columns: { lastVerifyError: true, lastVerifiedAt: true },
+        }),
+        session.query.adobeConnections.findFirst({
+          where: eq(adobeConnections.tenantId, ctx.tenant.id),
+          columns: { lastSyncStatus: true, lastSyncAt: true },
+        }),
+        session.query.saasConnections.findMany({
+          where: eq(saasConnections.tenantId, ctx.tenant.id),
+          columns: { provider: true, lastSyncStatus: true, lastSyncAt: true },
+        }),
+        session
+          .select({
+            provider: saasSeats.provider,
+            lastImportAt: sql<string | null>`max(${saasSeats.syncedAt})`,
+          })
+          .from(saasSeats)
+          .where(eq(saasSeats.tenantId, ctx.tenant.id))
+          .groupBy(saasSeats.provider),
+      ]),
+  );
   const summaries = WORKSPACE_CONNECTORS.map((connector) => {
     const isImport = connector.method === "CSV import";
     const imported = imports.find((row) => row.provider === connector.id);

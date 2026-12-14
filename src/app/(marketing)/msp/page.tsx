@@ -241,8 +241,8 @@ export default function MspPage() {
           >
             security overview
           </Link>{" "}
-          lists every granted scope and what is stored. Forward it to the
-          client&rsquo;s security team as is.
+          lists the read-only connector permissions, including group membership
+          for license assignment reviews and reclaim policy exclusions.
         </p>
       </section>
 

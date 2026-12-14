@@ -7,7 +7,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
-const TABLES = ["reclaim_actions", "reclaim_batches"];
+const TABLES = [
+  "license_assigning_groups",
+  "reclaim_actions",
+  "reclaim_batches",
+  "reclaim_policies",
+  "reclaim_policy_runs",
+];
 const IN = TABLES.map((t) => `'${t}'`).join(", ");
 
 const columnsOf = async (client) =>
@@ -27,7 +33,7 @@ const policiesOf = async (client) =>
 const constraintsOf = async (client) =>
   (
     await client.query(
-      "SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid IN ('public.reclaim_actions'::regclass, 'public.reclaim_batches'::regclass) ORDER BY conname",
+      `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid IN (${TABLES.map((table) => `'public.${table}'::regclass`).join(", ")}) ORDER BY conname`,
     )
   ).rows;
 
@@ -39,10 +45,16 @@ const rlsOf = async (client) =>
   ).rows.map((r) => r.relrowsecurity);
 
 const EXPECTED_POLICIES = [
+  "license_assigning_groups.app_all",
+  "license_assigning_groups.tenant_isolation",
   "reclaim_actions.app_all",
   "reclaim_actions.tenant_isolation",
   "reclaim_batches.app_all",
   "reclaim_batches.tenant_isolation",
+  "reclaim_policies.app_all",
+  "reclaim_policies.tenant_isolation",
+  "reclaim_policy_runs.app_all",
+  "reclaim_policy_runs.tenant_isolation",
 ];
 
 const indexesOf = async (client) =>
@@ -63,17 +75,26 @@ test("self-host migration and hosted script produce the same reclaim request sch
   const dockerColumns = await columnsOf(docker);
   const dockerConstraints = await constraintsOf(docker);
   const dockerIndexes = await indexesOf(docker);
-  assert.equal(dockerColumns.length, 29);
+  assert.equal(dockerColumns.length, 63);
   assert.deepEqual(await policiesOf(docker), EXPECTED_POLICIES);
-  assert.deepEqual(await rlsOf(docker), [true, true]);
+  assert.deepEqual(
+    await rlsOf(docker),
+    TABLES.map(() => true),
+  );
 
   // A hosted database before this release: drop what 0027 and 0028 created,
   // then run both standalone scripts twice to prove they are idempotent.
   const hosted =
     (await readFile("scripts/db-add-reclaim-requests.sql", "utf8")) +
     "\n" +
-    (await readFile("scripts/db-reclaim-ids-only.sql", "utf8"));
-  await docker.exec("DROP TABLE reclaim_actions; DROP TABLE reclaim_batches;");
+    (await readFile("scripts/db-reclaim-ids-only.sql", "utf8")) +
+    "\n" +
+    (await readFile("scripts/db-add-reclaim-policies.sql", "utf8")) +
+    "\n" +
+    (await readFile("scripts/db-add-license-assigning-groups.sql", "utf8"));
+  await docker.exec(
+    "DROP TABLE license_assigning_groups; DROP TABLE reclaim_policy_runs; DROP TABLE reclaim_actions; DROP TABLE reclaim_batches; DROP TABLE reclaim_policies;",
+  );
   await docker.exec(hosted);
   await docker.exec(hosted);
   // Hosted applies FK covering indexes via a separate CONCURRENTLY script, one statement per exec.
@@ -93,7 +114,10 @@ test("self-host migration and hosted script produce the same reclaim request sch
   assert.deepEqual(await constraintsOf(docker), dockerConstraints);
   assert.deepEqual(await indexesOf(docker), dockerIndexes);
   assert.deepEqual(await policiesOf(docker), EXPECTED_POLICIES);
-  assert.deepEqual(await rlsOf(docker), [true, true]);
+  assert.deepEqual(
+    await rlsOf(docker),
+    TABLES.map(() => true),
+  );
   for (const role of ["anon", "authenticated"]) {
     for (const table of TABLES) {
       const { rows } = await docker.query(
@@ -152,7 +176,7 @@ test("the two-person rule and one open request per user are database rules", asy
   await client.exec("SET ROLE licensemeter_tenant");
   for (const table of TABLES)
     assert.equal(
-      (await client.query(`SELECT id FROM ${table}`)).rows.length,
+      (await client.query(`SELECT tenant_id FROM ${table}`)).rows.length,
       0,
       `${table} hidden without a tenant`,
     );
@@ -187,7 +211,7 @@ test("existing 0026 installation upgrades cleanly to 0028", async (t) => {
   await client.query("INSERT INTO tenants (name) VALUES ('Existing')");
   await migrate(db, { migrationsFolder: folder });
   await migrate(db, { migrationsFolder: folder });
-  assert.equal((await columnsOf(client)).length, 29);
+  assert.equal((await columnsOf(client)).length, 63);
   assert.equal(
     (await client.query("SELECT name FROM tenants")).rows[0].name,
     "Existing",

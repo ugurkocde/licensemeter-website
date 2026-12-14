@@ -89,7 +89,17 @@ Undo works on every plan, also after a downgrade to Free, as long as reclaim is 
 
 ## Group-assigned licenses
 
-Reclaim removes only licenses assigned directly to a user. A license that a user gets through group-based licensing, also when it is assigned directly as well, is shown as **not reclaimable** with the group's object ID, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated [remediation script](/exports/).
+Reclaim skips any license assigned through a group. When a license has both a direct and group assignment, removing the direct assignment leaves the seat assigned. The review links to the group in Microsoft Entra and shows its type, with guidance for dynamic, on-premises, role-assignable and mail-enabled groups.
+
+The read-only connector needs `GroupMember.Read.All` to identify group types. Older consents continue to sync and show the group type as **Unknown**. To update consent, open **Connectors → Microsoft 365** or grant the permission to your own connector app in Microsoft Entra.
+
+## Reclaim policies
+
+Open **Reclaim → Reclaim policies** to select a finding rule, set a user limit and optionally limit the policy to specific SKUs. Run a dry-run to check the matches. A workspace Owner can then enable approval requests. Editing the settings returns the policy to dry-run mode.
+
+Nightly sync queues a request for eligible licenses. An admin must still approve it, including typing the seat count when the workspace uses one-admin approval. Under two-person approval a different admin or owner must approve it.
+
+Use Entra object IDs to exclude users and groups. Policies can exclude up to 10 groups with up to 20,000 members across the selected groups. LicenseMeter checks membership at evaluation time and skips the run when it cannot verify every exclusion.
 
 ## Disconnect reclaim
 

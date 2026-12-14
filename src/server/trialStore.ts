@@ -4,6 +4,7 @@ import { and, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 
 import { env, reverseTrialEnabled } from "~/env";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import { notifyOps } from "~/server/ops";
 import {
   entitlements,
@@ -68,6 +69,7 @@ const logReadFailure = (err: unknown) => {
  * before scripts/db-add-workspace-trials.sql ran), it reports no trial, so
  * every workspace keeps its paid plan or Free instead of an error page.
  */
+// System scope: trials are keyed by directory hash and can outlive a workspace.
 export async function loadTrial(
   tenant: Pick<TenantRow, "tid" | "isDemo">,
 ): Promise<TrialRecord | null> {
@@ -115,6 +117,7 @@ async function neverPaid(tenant: TrialTenant): Promise<boolean> {
  * tenant hash, so a second start (another workspace, a race) does nothing.
  * Returns true when this call started it.
  */
+// System scope: register one trial per directory, across workspaces.
 export async function startTrial(
   tenant: TrialTenant,
   source: TrialSource,
@@ -141,15 +144,17 @@ export async function startTrial(
 
 /** Successful (or partly successful) syncs a workspace has finished. */
 const finishedSyncs = async (tenantId: string): Promise<number> => {
-  const [row] = await db
-    .select({ n: count() })
-    .from(syncRuns)
-    .where(
-      and(
-        eq(syncRuns.tenantId, tenantId),
-        inArray(syncRuns.status, ["success", "partial"]),
+  const [row] = await withTenant(db, tenantId, (session) =>
+    session
+      .select({ n: count() })
+      .from(syncRuns)
+      .where(
+        and(
+          eq(syncRuns.tenantId, tenantId),
+          inArray(syncRuns.status, ["success", "partial"]),
+        ),
       ),
-    );
+  );
   return row?.n ?? 0;
 };
 
@@ -171,6 +176,7 @@ export async function startTrialAfterFirstSync(
  * At sign-in, starts the trial of every workspace where this person is an
  * owner or admin and that already has synced data. Returns how many started.
  */
+// System scope: consider every workspace administered by the signing-in user.
 export async function startTrialsAtSignIn(
   oid: string,
   now = new Date(),
@@ -270,6 +276,7 @@ export type TrialChange = "extended" | "ended" | "unavailable";
  * The one 14-day extension, while canExtendTrial allows it. Like a start, it
  * needs the kill switch on and a workspace that never had a paid plan.
  */
+// System scope: trial changes apply to the directory-level record.
 export async function extendTrial(
   tenant: TrialTenant,
   now = new Date(),
@@ -293,6 +300,7 @@ export async function extendTrial(
 }
 
 /** "Use Free instead": ends a running trial now. It then counts as used. */
+// System scope: trial changes apply to the directory-level record.
 export async function endTrialEarly(
   tenant: TrialTenant,
   now = new Date(),
@@ -316,6 +324,7 @@ export async function endTrialEarly(
 }
 
 /** Whether the tenant ever had a reverse trial; checkout then offers no card trial. */
+// System scope: the directory trial history is shared by its workspaces.
 export async function hadReverseTrial(
   tenant: Pick<TenantRow, "tid" | "isDemo">,
 ): Promise<boolean> {

@@ -29,6 +29,15 @@ export const WORKSPACE_CONNECTORS = [
     accent: "#edf3ff",
   },
   {
+    id: "slack",
+    name: "Slack",
+    category: "Licenses",
+    method: "API connection",
+    description:
+      "Find paid Slack seats held by inactive members and former employees.",
+    accent: "#f7edf7",
+  },
+  {
     id: "atlassian",
     name: "Atlassian",
     category: "Licenses",

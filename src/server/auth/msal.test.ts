@@ -13,13 +13,14 @@ describe("SCAN_SCOPES", () => {
     expect(SCAN_SCOPES).toEqual(CONNECTOR_SCOPES.map((s) => s.scope));
   });
 
-  it("contains exactly the five read-only Graph permissions", () => {
+  it("contains exactly the six read-only Graph permissions", () => {
     expect([...SCAN_SCOPES].sort()).toEqual(
       [
         "AuditLog.Read.All",
         "LicenseAssignment.Read.All",
         "Reports.Read.All",
         "ReportSettings.Read.All",
+        "GroupMember.Read.All",
         "User.Read.All",
       ].sort(),
     );

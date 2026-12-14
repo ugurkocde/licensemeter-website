@@ -8,7 +8,7 @@
   2. "LicenseMeter Connector" - multi-tenant, application permissions, granted
      per customer tenant via the admin-consent flow. Read-only scopes only:
      User.Read.All, AuditLog.Read.All, Reports.Read.All,
-     LicenseAssignment.Read.All, ReportSettings.Read.All.
+     LicenseAssignment.Read.All, ReportSettings.Read.All, GroupMember.Read.All.
 
   App role IDs are resolved dynamically from the Microsoft Graph service
   principal, so no hardcoded GUIDs can go stale.
@@ -60,7 +60,8 @@ $connectorRoles = @(
   "AuditLog.Read.All",
   "Reports.Read.All",
   "LicenseAssignment.Read.All",
-  "ReportSettings.Read.All"
+  "ReportSettings.Read.All",
+  "GroupMember.Read.All"
 )
 
 Write-Host "Resolving Graph application role IDs..." -ForegroundColor Cyan

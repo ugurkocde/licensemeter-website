@@ -4,6 +4,7 @@ export const CONNECTOR_BRANDS = [
   { id: "microsoft", name: "Microsoft 365" },
   { id: "adobe", name: "Adobe" },
   { id: "zoom", name: "Zoom" },
+  { id: "slack", name: "Slack" },
   { id: "atlassian", name: "Atlassian" },
   { id: "salesforce", name: "Salesforce" },
   { id: "github", name: "GitHub Copilot" },

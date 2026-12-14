@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { SkuTermSetting } from "~/lib/renewalTerm";
 import { db } from "~/server/db";
+import { withTenant } from "~/server/db/tenant";
 import {
   findings,
   renewalSkuTerms,
@@ -46,22 +47,26 @@ export async function loadRenewalPlan(
 ): Promise<RenewalPlan> {
   const [{ skus, prices, spend }, contracts, terms] = await Promise.all([
     preloaded ?? loadLicenseSpend(tenant.id),
-    db.query.vendorRenewals.findMany({
-      where: eq(vendorRenewals.tenantId, tenant.id),
-      columns: {
-        id: true,
-        vendor: true,
-        contractName: true,
-        renewalDate: true,
-        noticeDays: true,
-        skuIds: true,
-        targetSeats: true,
-      },
-    }),
-    db.query.renewalSkuTerms.findMany({
-      where: eq(renewalSkuTerms.tenantId, tenant.id),
-      columns: { skuId: true, term: true, monthlyAlerts: true },
-    }),
+    withTenant(db, tenant.id, (session) =>
+      session.query.vendorRenewals.findMany({
+        where: eq(vendorRenewals.tenantId, tenant.id),
+        columns: {
+          id: true,
+          vendor: true,
+          contractName: true,
+          renewalDate: true,
+          noticeDays: true,
+          skuIds: true,
+          targetSeats: true,
+        },
+      }),
+    ),
+    withTenant(db, tenant.id, (session) =>
+      session.query.renewalSkuTerms.findMany({
+        where: eq(renewalSkuTerms.tenantId, tenant.id),
+        columns: { skuId: true, term: true, monthlyAlerts: true },
+      }),
+    ),
   ]);
   // Findings are read only when some renewal can still be sized: no upcoming
   // contract and no upcoming subscription date means the plan is empty.
@@ -77,27 +82,29 @@ export async function loadRenewalPlan(
   // of a large tenant's findings, are never transferred) and only the parts
   // of each detail it reads.
   const open = sizable
-    ? await db
-        .select({
-          rule: findings.rule,
-          graphUserId: findings.graphUserId,
-          skuId: findings.skuId,
-          detail: sql<Record<string, unknown>>`jsonb_build_object(
+    ? await withTenant(db, tenant.id, (session) =>
+        session
+          .select({
+            rule: findings.rule,
+            graphUserId: findings.graphUserId,
+            skuId: findings.skuId,
+            detail: sql<Record<string, unknown>>`jsonb_build_object(
           'licenses', jsonb_path_query_array(${findings.detail}, '$.licenses[*].skuId'),
           'redundantSkuIds', ${findings.detail}->'redundantSkuIds',
           'upn', ${findings.detail}->'upn',
           'products', ${findings.detail}->'products',
           'provider', ${findings.detail}->'provider'
         )`,
-        })
-        .from(findings)
-        .where(
-          and(
-            eq(findings.tenantId, tenant.id),
-            inArray(findings.status, ["open", "acknowledged"]),
-            inArray(findings.rule, PLAN_RULES),
+          })
+          .from(findings)
+          .where(
+            and(
+              eq(findings.tenantId, tenant.id),
+              inArray(findings.status, ["open", "acknowledged"]),
+              inArray(findings.rule, PLAN_RULES),
+            ),
           ),
-        )
+      )
     : [];
   const priceBySku = new Map(prices.map((p) => [p.skuId, p.monthlyPriceCents]));
   return buildRenewalPlan({

@@ -151,14 +151,14 @@ ${CONNECTOR_SCOPES.map(
 ).join("\n")}
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-${fact("No write access in the core connector.", "Remediation ships as PowerShell scripts your admins review and run themselves. Only the optional Software Metering module, if you enable it, writes its own Intune script.")}
+${fact("No write access in the core connector.", "By default, remediation ships as PowerShell scripts your admins review and run themselves. Two optional modules write only if you enable them, each with its own consent: Software Metering writes its own Intune script, and one-click reclaim (Pro and MSP) removes directly assigned licenses after an approved request.")}
 ${fact("Never content.", "License assignments, sign-in activity and usage metadata only. No mailboxes, no files, no messages.")}
 ${fact("EU data residency.", `Hosted in Frankfurt; deleting the workspace removes all synced data from the live database immediately, and backup copies at the database provider expire after ${BACKUP_RETENTION_DAYS} days.`)}
 </table>
 <p style="margin:14px 0 0 0;font-size:14px;line-height:22px;color:${C.brandStrong}">
 Microsoft requires a Global Administrator or Privileged Role Administrator for
 these application permissions; larger organizations can delegate consent for
-exactly these five permissions. The security overview shows how.
+exactly these permissions. The security overview shows how.
 </p>
 <p style="margin:14px 0 0 0;font-size:14px;line-height:22px;color:${C.soft}">
 ${inlineLink(securityUrl, "Full security overview")}

@@ -46,6 +46,7 @@ export const GET = async (req: NextRequest) => {
   const listed = await listPolarSubscriptions();
   const byId = new Map(listed.map((sub) => [sub.id, sub]));
 
+  // System scope: reconcile provider subscriptions across workspace and MSP accounts.
   const rows = await db
     .select({ subscriptionId: entitlements.providerSubscriptionId })
     .from(entitlements)

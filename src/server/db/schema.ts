@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { GROUP_KINDS } from "~/lib/licenseGroups";
 import {
   boolean,
   check,
@@ -83,6 +84,7 @@ export const mspAccounts = pgTable(
     brandName: text("brand_name"),
     brandColor: text("brand_color"),
     brandLogo: text("brand_logo"),
+    brandFooter: text("brand_footer"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -93,6 +95,10 @@ export const mspAccounts = pgTable(
       sql`${t.brandColor} is null or ${t.brandColor} ~ '^#[0-9a-fA-F]{6}$'`,
     ),
     // Keeps an uploaded logo small enough to inline into every PDF render.
+    check(
+      "msp_accounts_brand_footer_size",
+      sql`${t.brandFooter} is null or length(${t.brandFooter}) <= 280`,
+    ),
     check(
       "msp_accounts_brand_logo_size",
       sql`${t.brandLogo} is null or length(${t.brandLogo}) <= 400000`,
@@ -241,6 +247,7 @@ export const tenants = pgTable(
     brandName: text("brand_name"),
     brandColor: text("brand_color"),
     brandLogo: text("brand_logo"),
+    brandFooter: text("brand_footer"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -278,6 +285,10 @@ export const tenants = pgTable(
     ),
     // Keeps an uploaded logo small enough to inline into every PDF render.
     check(
+      "tenants_brand_footer_size",
+      sql`${t.brandFooter} is null or length(${t.brandFooter}) <= 280`,
+    ),
+    check(
       "tenants_brand_logo_size",
       sql`${t.brandLogo} is null or length(${t.brandLogo}) <= 400000`,
     ),
@@ -286,6 +297,46 @@ export const tenants = pgTable(
 
 /** A full tenant row, for code that passes tenants around by value. */
 export type TenantRow = typeof tenants.$inferSelect;
+
+export const chatIntegrations = pgTable(
+  "chat_integrations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    provider: text("provider", { enum: ["teams", "slack"] }).notNull(),
+    webhookUrlEnc: text("webhook_url_enc").notNull(),
+    urlHint: text("url_hint").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    wasteAlerts: boolean("waste_alerts").default(true).notNull(),
+    reclaimApprovals: boolean("reclaim_approvals").default(true).notNull(),
+    wasteMinMonthlyCents: integer("waste_min_monthly_cents"),
+    lastDeliveryAt: timestamp("last_delivery_at", { withTimezone: true }),
+    lastDeliveryOk: boolean("last_delivery_ok"),
+    lastDeliveryError: text("last_delivery_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("chat_integrations_tenant_provider_unique").on(
+      t.tenantId,
+      t.provider,
+    ),
+    check(
+      "chat_integrations_provider_check",
+      sql`${t.provider} in ('teams', 'slack')`,
+    ),
+    check(
+      "chat_integrations_waste_min_nonneg",
+      sql`${t.wasteMinMonthlyCents} >= 0`,
+    ),
+  ],
+).enableRLS();
 
 /**
  * One row per workspace that has a Microsoft 365 connection. Decouples the
@@ -498,6 +549,59 @@ export const reclaimConsentStates = pgTable(
  * rule. The execution and undo columns of reclaim_actions are filled by the
  * removal and undo steps.
  */
+export const reclaimPolicies = pgTable(
+  "reclaim_policies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    rule: text("rule").$type<WasteRuleId>().notNull(),
+    skuIds: text("sku_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    excludedUserIds: text("excluded_user_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    excludedGroupIds: text("excluded_group_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    mode: text("mode", { enum: ["dry_run", "request"] })
+      .notNull()
+      .default("dry_run"),
+    maxUsers: integer("max_users").notNull(),
+    createdByOid: text("created_by_oid").notNull(),
+    updatedByOid: text("updated_by_oid").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastDryRunAt: timestamp("last_dry_run_at", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("reclaim_policies_tenant_idx").on(t.tenantId),
+    check(
+      "reclaim_policies_rule_check",
+      sql`${t.rule} in ('disabled_account_with_license', 'never_active', 'inactive_90d', 'copilot_unused', 'licensed_guest', 'overlapping_licenses')`,
+    ),
+    check(
+      "reclaim_policies_mode_check",
+      sql`${t.mode} in ('dry_run', 'request')`,
+    ),
+    check(
+      "reclaim_policies_max_users_check",
+      sql`${t.maxUsers} between 1 and 50`,
+    ),
+  ],
+).enableRLS();
+
 export const reclaimBatches = pgTable(
   "reclaim_batches",
   {
@@ -505,6 +609,9 @@ export const reclaimBatches = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id").references(() => reclaimPolicies.id, {
+      onDelete: "set null",
+    }),
     status: text("status")
       .$type<ReclaimBatchStatus>()
       .notNull()
@@ -532,6 +639,7 @@ export const reclaimBatches = pgTable(
   },
   (t) => [
     index("reclaim_batches_tenant_idx").on(t.tenantId, t.createdAt),
+    index("reclaim_batches_policy_idx").on(t.policyId),
     check(
       "reclaim_batches_status_check",
       sql`${t.status} in ('pending_approval', 'approved', 'rejected', 'cancelled', 'running', 'done')`,
@@ -547,6 +655,69 @@ export const reclaimBatches = pgTable(
     check(
       "reclaim_batches_approver_check",
       sql`${t.status} in ('pending_approval', 'rejected', 'cancelled') or (${t.decidedByOid} is not null and (${t.approvalMode} = 'single_admin' or ${t.decidedByOid} <> ${t.requestedByOid}))`,
+    ),
+  ],
+).enableRLS();
+
+export const reclaimPolicyRuns = pgTable(
+  "reclaim_policy_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    policyId: uuid("policy_id")
+      .notNull()
+      .references(() => reclaimPolicies.id, { onDelete: "cascade" }),
+    syncRunId: uuid("sync_run_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }).notNull(),
+    outcome: text("outcome", {
+      enum: ["dry_run", "requested", "nothing_to_do", "skipped", "failed"],
+    }).notNull(),
+    reasonCode: text("reason_code"),
+    matchedUsers: integer("matched_users").notNull().default(0),
+    readyUsers: integer("ready_users").notNull().default(0),
+    seats: integer("seats").notNull().default(0),
+    monthlyCents: integer("monthly_cents").notNull().default(0),
+    batchId: uuid("batch_id").references(() => reclaimBatches.id, {
+      onDelete: "set null",
+    }),
+    preview: jsonb("preview")
+      .$type<
+        { graphUserId: string; skuIds: string[]; findingIds: string[] }[]
+      >()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+  },
+  (t) => [
+    index("reclaim_policy_runs_tenant_idx").on(t.tenantId),
+    index("reclaim_policy_runs_policy_started_idx").on(t.policyId, t.startedAt),
+    index("reclaim_policy_runs_batch_idx").on(t.batchId),
+    index("reclaim_policy_runs_finished_idx").on(t.finishedAt),
+    uniqueIndex("reclaim_policy_runs_sync_idx").on(t.policyId, t.syncRunId),
+    check(
+      "reclaim_policy_runs_outcome_check",
+      sql`${t.outcome} in ('dry_run', 'requested', 'nothing_to_do', 'skipped', 'failed')`,
+    ),
+  ],
+).enableRLS();
+
+export const licenseAssigningGroups = pgTable(
+  "license_assigning_groups",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    groupId: text("group_id").notNull(),
+    kind: text("kind", { enum: GROUP_KINDS }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId] }),
+    check(
+      "license_assigning_groups_kind_check",
+      sql`${t.kind} in ('security', 'microsoft365', 'dynamic', 'on_premises', 'role_assignable', 'mail_enabled', 'unknown')`,
     ),
   ],
 ).enableRLS();
@@ -1552,7 +1723,13 @@ export const emailDeliveries = pgTable(
       .references(() => tenants.id, { onDelete: "cascade" }),
     job: text("job")
       .$type<
-        "digest" | "report" | "leak" | "renewal" | "exec_report" | "trial"
+        | "digest"
+        | "report"
+        | "leak"
+        | "renewal"
+        | "exec_report"
+        | "trial"
+        | "savings_report"
       >()
       .notNull(),
     /**
@@ -1597,7 +1774,7 @@ export const emailDeliveries = pgTable(
     uniqueIndex("email_deliveries_provider_id_idx").on(t.providerId),
     check(
       "email_deliveries_job_check",
-      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial')`,
+      sql`${t.job} in ('digest', 'report', 'leak', 'renewal', 'exec_report', 'trial', 'savings_report')`,
     ),
     check(
       "email_deliveries_status_check",
@@ -1752,7 +1929,7 @@ export type ReportShareLinkRow = typeof reportShareLinks.$inferSelect;
  * most five per workspace and kind. An address receives nothing until
  * somebody reading it confirms the emailed link (only the sha256 of that
  * token is stored), and its own one-click unsubscribe sets unsubscribedAt.
- * "finance" gets the monthly executive report; "client" is reserved.
+ * "finance" gets the monthly executive report; "client" gets the monthly savings report.
  */
 export const reportRecipients = pgTable(
   "report_recipients",

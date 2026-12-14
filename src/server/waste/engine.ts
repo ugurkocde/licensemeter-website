@@ -51,6 +51,9 @@ export type WasteUser = {
   lastActivity: Date | null;
   /** Last Copilot activity when per-user copilot data could be joined. */
   copilotLastActivity: Date | null;
+  copilotInAppLastActivity?: Date | null;
+  copilotChatLastActivity?: Date | null;
+  hasCopilotPerAppSignal?: boolean;
   /** Per-user activations, desktop app usage and mailbox signals for right-sizing. */
   usageProfile?: UsageProfile | null;
   licenses: UserLicense[];
@@ -145,6 +148,13 @@ export const uniqueLicenses = (
           license.disabledPlans.includes(plan),
         )
       : license.disabledPlans;
+    const assignmentUpdatedAt =
+      existing?.assignmentUpdatedAt &&
+      (!license.assignmentUpdatedAt ||
+        Date.parse(existing.assignmentUpdatedAt) >
+          Date.parse(license.assignmentUpdatedAt))
+        ? existing.assignmentUpdatedAt
+        : license.assignmentUpdatedAt;
     bySku.set(license.skuId, {
       ...license,
       assignedByGroup: assignedVia.includes(null)
@@ -153,6 +163,7 @@ export const uniqueLicenses = (
       assignedVia,
       disabledPlans,
       state: existing?.state === "Active" ? existing.state : license.state,
+      ...(assignmentUpdatedAt && { assignmentUpdatedAt }),
       ...(existing?.pathUnknown || license.pathUnknown
         ? { pathUnknown: true as const }
         : {}),
@@ -1140,25 +1151,53 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       const idle =
         u.copilotLastActivity === null ||
         daysBetween(u.copilotLastActivity, now) > COPILOT_INACTIVE_DAYS;
-      if (idle) {
+      const chatOnly =
+        !idle &&
+        u.hasCopilotPerAppSignal &&
+        ageDays >= USAGE_MIN_ACCOUNT_AGE_DAYS &&
+        u.copilotChatLastActivity &&
+        daysBetween(u.copilotChatLastActivity, now) <= COPILOT_INACTIVE_DAYS &&
+        (!u.copilotInAppLastActivity ||
+          daysBetween(u.copilotInAppLastActivity, now) > COPILOT_INACTIVE_DAYS);
+      if (idle || chatOnly) {
+        const rule = idle ? "copilot_unused" : "copilot_chat_only";
+        let covered = false;
         for (const license of copilotLicenses) {
           const { skuId } = license;
+          const sku = skuById.get(skuId.toLowerCase());
+          if (
+            chatOnly &&
+            (!sku ||
+              isUnbilledSourceAssignment(skuId, sku, listPrices, prices) ||
+              (license.assignmentUpdatedAt &&
+                daysBetween(new Date(license.assignmentUpdatedAt), now) <
+                  USAGE_MIN_ACCOUNT_AGE_DAYS))
+          )
+            continue;
           claimSkuSeat(skuId);
+          covered = true;
           findings.push({
-            dedupeKey: key("copilot_unused", u.graphId, skuId),
-            rule: "copilot_unused",
+            dedupeKey: key(rule, u.graphId, skuId),
+            rule,
             graphUserId: u.graphId,
             skuId,
-            title: `Copilot seat unused: ${u.displayName ?? u.upn}`,
+            title: `${idle ? "Copilot seat unused" : "Copilot used only for Chat"}: ${u.displayName ?? u.upn}`,
             detail: {
               upn: u.upn,
               displayName: u.displayName,
               copilotLastActivity: u.copilotLastActivity?.toISOString() ?? null,
+              ...(chatOnly && {
+                copilotInAppLastActivity:
+                  u.copilotInAppLastActivity?.toISOString() ?? null,
+                copilotChatLastActivity:
+                  u.copilotChatLastActivity?.toISOString() ?? null,
+              }),
               licenses: licenseDetail([license], prices),
             },
             monthlyImpactCents: prices[skuId] ?? 0,
           });
         }
+        if (covered) copilotSeatsCoveredByUserFindings++;
       }
     }
   }

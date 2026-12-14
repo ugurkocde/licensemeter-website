@@ -40,6 +40,15 @@ const enabledFeatures = (e: Entitlement) =>
   FEATURES.filter((f) => e.features[f]);
 
 describe("plan map", () => {
+  it("includes Teams and Slack alerts in Pro and MSP", () => {
+    expect(planFor("chatAlerts")).toBe("pro");
+    expect(resolve().features.chatAlerts).toBe(false);
+    expect(resolve({ record: record() }).features.chatAlerts).toBe(true);
+    expect(
+      resolve({ record: record({ plan: "msp" }) }).features.chatAlerts,
+    ).toBe(true);
+  });
+
   it("gives Free no paid feature", () => {
     expect(PLAN_FEATURES.free).toEqual([]);
   });
