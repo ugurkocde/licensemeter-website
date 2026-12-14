@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,6 +35,65 @@ describe("product facts at the source", () => {
     expect(text).toContain(`${SLA_TERMS.availabilityTargetPct}%`);
     expect(text).not.toMatch(/99\.9/);
     expect(text).not.toMatch(/never removes? (a )?licen/i);
+  });
+
+  it("qualifies claims that LicenseMeter never changes licenses", () => {
+    const root = process.cwd();
+    const ignoredDirs = new Set([
+      "node_modules",
+      ".git",
+      ".next",
+      "dist",
+      "output",
+      "test-results",
+      "playwright-report",
+    ]);
+    const claim =
+      /never (?:removes?|changes?|modif(?:y|ies)) (?:a |any )?licen/gi;
+
+    function scan(dir: string) {
+      const entries = readdirSync(join(root, dir), { withFileTypes: true });
+      for (const entry of entries) {
+        const file = join(dir, entry.name);
+        if (
+          ignoredDirs.has(entry.name) ||
+          file === join("changelog", "entries")
+        ) {
+          continue;
+        }
+        if (entry.isDirectory()) {
+          scan(file);
+          continue;
+        }
+        if (
+          !entry.isFile() ||
+          !/\.(?:tsx?|js|mjs|mdx?|html|json|txt|astro)$/.test(file) ||
+          entry.name === "package-lock.json" ||
+          /\.test\.tsx?$/.test(file)
+        ) {
+          continue;
+        }
+
+        const lines = readFileSync(join(root, file), "utf8").split(/\r?\n/);
+        for (const line of lines) {
+          for (const match of line.matchAll(claim)) {
+            const previous = line.lastIndexOf(". ", match.index);
+            const next = line.indexOf(". ", match.index + match[0].length);
+            const sentence = line
+              .slice(
+                previous < 0 ? 0 : previous + 2,
+                next < 0 ? undefined : next + 1,
+              )
+              .trim();
+            expect(sentence, `${file}: ${sentence}`).toMatch(
+              /reclaim|on its own/i,
+            );
+          }
+        }
+      }
+    }
+
+    scan(".");
   });
 
   it("answers the reclaim and what-is-it questions in the FAQ", async () => {
