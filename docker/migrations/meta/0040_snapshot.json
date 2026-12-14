@@ -1,5 +1,5 @@
 {
-  "id": "58980e05-b6bc-44b4-b2a4-a2418c9bebb1",
+  "id": "730ffd52-9955-4b86-8b4a-dc9d780b05b1",
   "prevId": "2e2c7b56-4f84-4512-ae15-0f49ca58d6b9",
   "version": "7",
   "dialect": "postgresql",
@@ -490,213 +490,6 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
-    "public.chat_deliveries": {
-      "name": "chat_deliveries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "integration_id": {
-          "name": "integration_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "destination_version": {
-          "name": "destination_version",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_key": {
-          "name": "event_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_type": {
-          "name": "event_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "next_attempt_at": {
-          "name": "next_attempt_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "lease_token": {
-          "name": "lease_token",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "chat_deliveries_event_unique": {
-          "name": "chat_deliveries_event_unique",
-          "columns": [
-            {
-              "expression": "integration_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "event_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chat_deliveries_due_idx": {
-          "name": "chat_deliveries_due_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "next_attempt_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "chat_deliveries_tenant_created_idx": {
-          "name": "chat_deliveries_tenant_created_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "chat_deliveries_tenant_id_tenants_id_fk": {
-          "name": "chat_deliveries_tenant_id_tenants_id_fk",
-          "tableFrom": "chat_deliveries",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "chat_deliveries_integration_id_chat_integrations_id_fk": {
-          "name": "chat_deliveries_integration_id_chat_integrations_id_fk",
-          "tableFrom": "chat_deliveries",
-          "tableTo": "chat_integrations",
-          "columnsFrom": [
-            "integration_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "chat_deliveries_status_check": {
-          "name": "chat_deliveries_status_check",
-          "value": "\"chat_deliveries\".\"status\" in ('pending', 'sending', 'delivered', 'failed', 'cancelled')"
-        },
-        "chat_deliveries_event_check": {
-          "name": "chat_deliveries_event_check",
-          "value": "\"chat_deliveries\".\"event_type\" in ('waste', 'reclaim', 'test')"
-        },
-        "chat_deliveries_attempts_check": {
-          "name": "chat_deliveries_attempts_check",
-          "value": "\"chat_deliveries\".\"attempts\" >= 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.chat_integrations": {
       "name": "chat_integrations",
       "schema": "",
@@ -719,19 +512,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "signing_secret_enc": {
-          "name": "signing_secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "gen_random_uuid()"
         },
         "webhook_url_enc": {
           "name": "webhook_url_enc",
@@ -849,11 +629,7 @@
       "checkConstraints": {
         "chat_integrations_provider_check": {
           "name": "chat_integrations_provider_check",
-          "value": "\"chat_integrations\".\"provider\" in ('teams', 'slack', 'webhook')"
-        },
-        "chat_integrations_signing_secret_check": {
-          "name": "chat_integrations_signing_secret_check",
-          "value": "\"chat_integrations\".\"provider\" <> 'webhook' or \"chat_integrations\".\"signing_secret_enc\" is not null"
+          "value": "\"chat_integrations\".\"provider\" in ('teams', 'slack')"
         },
         "chat_integrations_waste_min_nonneg": {
           "name": "chat_integrations_waste_min_nonneg",

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -68,14 +68,65 @@ describe("SLA content", () => {
     expect(de).toContain("Gültig ab 13. November 2026");
   });
 
-  it("is the only uptime figure anywhere in the site source", () => {
-    const files = readdirSync("src", { recursive: true, encoding: "utf8" })
-      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
-      .map((f) => join("src", f));
-    for (const file of files) {
-      const source = readFileSync(file, "utf8");
-      expect(source, file).not.toMatch(/99(\.9%|,9 %)/);
+  it("quotes the SLA uptime target wherever the repo states one", () => {
+    const root = process.cwd();
+    const skippedDirectories = new Set([
+      "node_modules",
+      ".git",
+      ".next",
+      "dist",
+      "output",
+      "test-results",
+      "playwright-report",
+    ]);
+    const textExtensions = new Set([
+      ".ts",
+      ".tsx",
+      ".js",
+      ".mjs",
+      ".md",
+      ".mdx",
+      ".html",
+      ".json",
+      ".txt",
+      ".astro",
+      ".yml",
+      ".yaml",
+    ]);
+    const target = SLA_TERMS.availabilityTargetPct;
+    const allowedFigures = [formatPct(target, "en"), formatPct(target, "de")];
+
+    function checkDirectory(directory: string) {
+      for (const entry of readdirSync(join(root, directory), {
+        withFileTypes: true,
+      })) {
+        const file = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          if (
+            !skippedDirectories.has(entry.name) &&
+            file !== join("changelog", "entries")
+          ) {
+            checkDirectory(file);
+          }
+          continue;
+        }
+        if (
+          !entry.isFile() ||
+          !textExtensions.has(extname(entry.name)) ||
+          entry.name === "package-lock.json" ||
+          file === join("src", "lib", "sla.ts") ||
+          /\.test\.tsx?$/.test(entry.name)
+        ) {
+          continue;
+        }
+        const source = readFileSync(join(root, file), "utf8");
+        for (const [figure] of source.matchAll(/\b99[.,]\d{1,2} ?%/g)) {
+          expect(allowedFigures, file).toContain(figure);
+        }
+      }
     }
+
+    checkDirectory("");
   });
 
   it("is the only uptime figure on the pricing page", () => {

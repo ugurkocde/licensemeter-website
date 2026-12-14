@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,6 +35,38 @@ describe("product facts at the source", () => {
     expect(text).toContain(`${SLA_TERMS.availabilityTargetPct}%`);
     expect(text).not.toMatch(/99\.9/);
     expect(text).not.toMatch(/never removes? (a )?licen/i);
+  });
+
+  it("qualifies claims that LicenseMeter never changes licenses", () => {
+    const files = execFileSync("git", ["ls-files", "-z"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    }).split("\0");
+    const claim =
+      /never (?:removes?|changes?|modif(?:y|ies)) (?:a |any )?licen|licen[cs]es? never change|does not automatically (?:remove|change)|does not remove the seat|(?:ändert|entzieht) (?:\S+ ){0,2}?nie selbst|Lizenzen nie selbst ändert|Lizenz entzieht es nicht\b(?! von selbst)/gi;
+    const boundary = /[.!?"`<>{}]/;
+
+    for (const file of files) {
+      if (
+        !/\.(?:tsx?|js|mjs|mdx?|html|json|txt|astro)$/.test(file) ||
+        /(?:^|\/)package-lock\.json$/.test(file) ||
+        file.startsWith("changelog/entries/") ||
+        /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)
+      ) {
+        continue;
+      }
+
+      const content = readFileSync(file, "utf8").replace(/\s+/g, " ");
+      for (const match of content.matchAll(claim)) {
+        let start = match.index;
+        let end = start + match[0].length;
+        while (start > 0 && !boundary.test(content.charAt(start - 1))) start--;
+        while (end < content.length && !boundary.test(content.charAt(end)))
+          end++;
+        const sentence = content.slice(start, end).trim();
+        expect(sentence, `${file}: ${sentence}`).toMatch(/reclaim|on its own/i);
+      }
+    }
   });
 
   it("answers the reclaim and what-is-it questions in the FAQ", async () => {

@@ -24,7 +24,7 @@ test("notification upgrade preserves destinations and installs tenant-isolated d
   const journal = JSON.parse(
     await readFile("docker/migrations/meta/_journal.json", "utf8"),
   );
-  journal.entries = journal.entries.filter((entry) => entry.idx < 40);
+  journal.entries = journal.entries.filter((entry) => entry.idx < 41);
   await mkdir(join(folder, "meta"));
   await writeFile(join(folder, "meta/_journal.json"), JSON.stringify(journal));
   for (const entry of journal.entries)

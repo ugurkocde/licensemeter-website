@@ -2,6 +2,7 @@ import { ConfidentialClientApplication } from "@azure/msal-node";
 
 import { env } from "~/env";
 import { GUID } from "~/lib/metering";
+import { AADSTS, aadsts } from "~/lib/msAuthError";
 import { reclaimRoles, RECLAIM_ROLE } from "~/lib/reclaim";
 
 /** How the reclaim app authenticates in one customer tenant. */
@@ -169,12 +170,17 @@ export const DEFAULT_ROLES: ReadonlySet<string> = new Set([
   "0997a1d0-0d1d-4acb-b408-d5ca73121e90",
 ]);
 
-// Specific codes first: the AADSTS700016 text ("... or consented to by any
-// user") also contains the word consent.
-const CREDENTIAL_ERRORS =
-  /AADSTS7000215|AADSTS7000222|AADSTS700027|invalid client secret|certificate|thumbprint/i;
-const UNKNOWN_APP = /AADSTS700016/i;
-const NOT_CONSENTED = /AADSTS650051|AADSTS65001|AADSTS7000229|consent/i;
+// Specific codes first: the application-not-found text also mentions consent
+// ("... or consented to by any user").
+const CREDENTIAL_ERRORS = new RegExp(
+  `${aadsts(AADSTS.invalidClientSecret, AADSTS.expiredClientSecret, AADSTS.invalidClientAssertionSignature)}|invalid client secret|certificate|thumbprint`,
+  "i",
+);
+const UNKNOWN_APP = new RegExp(AADSTS.applicationNotFound, "i");
+const NOT_CONSENTED = new RegExp(
+  `${aadsts(AADSTS.consentActionFailed, AADSTS.consentRequired, AADSTS.missingServicePrincipal)}|consent`,
+  "i",
+);
 
 /** The error code for a failed token request, from Microsoft's message. */
 export function tokenErrorCode(
