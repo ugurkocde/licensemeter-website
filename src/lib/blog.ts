@@ -4176,9 +4176,9 @@ Get-MgSubscribedSku -All |
           { strong: "Last Activity Date" },
           ", prompt counts, active usage days, ",
           { strong: "Report Period" },
-          " and last activity dates per app (Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat and Microsoft Edge). The older beta ",
+          " and last activity dates per app (Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat and Microsoft Edge); v1.0 streams CSV while beta returns JSON. The older beta ",
           { strong: "/reports" },
-          " function returns a smaller set of columns and, for ",
+          " function uses D30 instead of D28, returns a smaller set of columns and, for ",
           { strong: "$format=text/csv" },
           ", answers with a ",
           { strong: "302 Found" },
@@ -4438,7 +4438,7 @@ Get-MgSubscribedSku -All |
             {
               strong: "How do I track Copilot usage over time?",
             },
-            " Pull the Microsoft Copilot usage report on a regular schedule and keep each export. The Microsoft Graph user detail report includes a Report Refresh Date and a last activity date for each Copilot app, such as Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop and Copilot Chat, so dated exports let you compare who was active between pulls. Microsoft says activity for a given day typically becomes available within 48 hours of the end of that UTC day, so wait two days before treating the latest day as complete.",
+            " The admin center report and Graph /copilot/reports endpoint cover rolling 7, 28, 90 or 180-day windows (Trend view shows daily chart trends, and admin center By day user exports only allow one date in the seven-day window ending on the report refresh date), while per-user last-activity columns hold only each user's latest date. To keep longer per-user history, export the user detail report on a regular schedule and store each dated snapshot alongside current license assignments. Each /copilot/reports row includes Report Refresh Date, Report Period, prompt and active-day totals and per-app last activity dates (such as Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop, Copilot Chat and Edge). Activity for a UTC day typically appears within 48 hours of the end of that day, and daily validation checks can update the past three days as gaps are filled, so avoid treating the most recent days in a pull as final.",
           ],
           [
             {
