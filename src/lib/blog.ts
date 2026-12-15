@@ -3887,9 +3887,9 @@ Get-MgSubscribedSku -All |
   },
   {
     slug: "check-microsoft-365-copilot-usage",
-    title: "How to check who is using their Microsoft 365 Copilot license",
+    title: "How to track Microsoft 365 Copilot usage per user",
     description:
-      "Check who uses Microsoft 365 Copilot with the admin center usage report. Handle concealed names and match usage to current license assignments.",
+      "Track Microsoft 365 Copilot usage per user with the admin center report or Microsoft Graph, then match last activity to current license assignments.",
     excerpt:
       "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center under Reports > Usage or query the Microsoft Graph Copilot usage user detail report. Then join those last activity dates with your current Copilot license assignments, because the user table includes everyone licensed over the past 180 days and activity alone does not prove whether a seat should be reassigned.",
     publishedOn: "2026-12-03",
@@ -4434,6 +4434,12 @@ Get-MgSubscribedSku -All |
       {
         type: "list",
         items: [
+          [
+            {
+              strong: "How do I track Copilot usage over time?",
+            },
+            " Pull the Microsoft Copilot usage report on a regular schedule and keep each export. The Microsoft Graph user detail report includes a Report Refresh Date and a last activity date for each Copilot app, such as Teams, Word, Excel, PowerPoint, Outlook, OneNote, Loop and Copilot Chat, so dated exports let you compare who was active between pulls. Microsoft says activity for a given day typically becomes available within 48 hours of the end of that UTC day, so wait two days before treating the latest day as complete.",
+          ],
           [
             {
               strong:
