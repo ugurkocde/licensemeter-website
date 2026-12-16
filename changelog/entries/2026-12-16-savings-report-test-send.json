@@ -1,0 +1,7 @@
+{
+  "title": "Fixed monthly savings report test emails",
+  "summary": "Sending a test email for the monthly savings report from the savings report page works again. The same fix also covers executive report PDF downloads.",
+  "type": "fixed",
+  "publishedOn": "2026-12-16",
+  "idempotencyKey": "licensemeter:savings-report-test-send"
+}
