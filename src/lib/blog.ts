@@ -2893,7 +2893,7 @@ Get-MgSubscribedSku -All |
         items: [
           [
             { strong: "How do I manage Microsoft Office licenses?" },
-            " The desktop apps in a Microsoft 365 subscription are Microsoft 365 Apps, and Microsoft says to assign licenses to users before you deploy them, so the assignments in this guide cover them. If you remove a user's license, their installations enter reduced functionality mode. Volume licensed versions of Office, such as Office LTSC, are activated with a KMS or Multiple Activation Key instead, and the keys are on the Volume licensing tab under Billing > Your products.",
+            " The desktop apps in a Microsoft 365 subscription are Microsoft 365 Apps, and Microsoft says to assign licenses to users before you deploy them, so the assignments in this guide cover them. Each license covers up to five desktops, five tablets and five mobile devices and activates automatically without product keys as long as the device connects to the internet at least once every 30 days. If you remove a user's license, their installations enter reduced functionality mode, where documents can only be viewed and printed. Volume licensed versions of Office, such as Office LTSC, use Key Management Service (KMS), Multiple Activation Key (MAK) or Active Directory-based activation instead; KMS and MAK keys are under Billing > Your products > Volume licensing > View downloads and keys, which requires the VL Administrator or Product keys reader role.",
           ],
           [
             { strong: "How often should I run this routine?" },
@@ -2928,7 +2928,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft pages were read on 2026-12-06, except the two Microsoft 365 Apps pages, which were read on 2026-12-16. Microsoft can change them, so check the current version before you rely on a detail.",
+          "Microsoft pages were read on 2026-12-06, except the Microsoft 365 Apps and volume licensing pages, which were read on 2026-12-16. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
@@ -2991,12 +2991,17 @@ Get-MgSubscribedSku -All |
               text: "Overview of licensing and activation in Microsoft 365 Apps",
               href: "https://learn.microsoft.com/en-us/microsoft-365-apps/licensing-activation/overview-licensing-activation-microsoft-365-apps",
             },
+            ", ",
+            {
+              text: "Overview of volume activation of Office",
+              href: "https://learn.microsoft.com/en-us/office/volume-license-activation/plan-volume-activation-of-office",
+            },
             " and ",
             {
-              text: "Activate volume licensed versions of Office by using Active Directory",
-              href: "https://learn.microsoft.com/en-us/office/volume-license-activation/activate-office-by-using-active-directory",
+              text: "Find and use product keys for volume licensing",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/product-keys-for-vl?view=o365-worldwide",
             },
-            ": assigning licenses before deployment, reduced functionality mode after removal, and where volume licensing keys are found.",
+            ": assigning licenses before deployment, the five-device allowance and 30-day check-in, reduced functionality mode after removal, KMS, MAK and Active Directory-based activation, and volume licensing key roles and location.",
           ],
           [
             {
