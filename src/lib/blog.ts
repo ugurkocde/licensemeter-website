@@ -2354,12 +2354,13 @@ Get-MgSubscribedSku -All |
   },
   {
     slug: "manage-microsoft-365-licenses",
-    title: "How to manage Microsoft 365 licenses: a monthly routine",
+    title: "How to manage Microsoft 365 licenses: assign, check, remove",
     description:
-      "A monthly routine for managing Microsoft 365 licenses: check seat counts, assignment method, assignment errors and ownership, and fix each at its source.",
+      "Manage Microsoft 365 licenses in the admin center under Billing > Licenses: assign them, then check seat counts, assignment errors and ownership every month.",
     excerpt:
-      "To manage Microsoft 365 licenses, repeat the same short check once a month: compare purchased and assigned seats for each product, see whether each license is assigned directly or through a group, clear any assignment errors, and confirm who owns each product. Make every fix at its source, then compare the counts again.",
+      "To manage Microsoft 365 licenses, open Billing > Licenses in the Microsoft 365 admin center, select a product, and assign licenses to users or groups or unassign them when someone no longer needs one. Then repeat a short check once a month: compare purchased and assigned seats, clear assignment errors and confirm who owns each product.",
     publishedOn: "2026-12-06",
+    updatedOn: "2026-12-16",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -2381,12 +2382,30 @@ Get-MgSubscribedSku -All |
     body: [
       {
         type: "p",
-        text: [{ strong: "Last updated: 2026-12-06." }],
+        text: [{ strong: "Last updated: 2026-12-16." }],
       },
       {
         type: "p",
         text: [
-          "This is a routine for keeping assignments, seat counts and ownership correct, not a cleanup. When the check shows a larger problem, switch to the guide for that job: ",
+          "You manage Microsoft 365 licenses in the Microsoft 365 admin center. Go to ",
+          { strong: "Billing > Licenses" },
+          ", select a product and choose ",
+          { strong: "Assign licenses" },
+          " to give it to users or groups, or select users or groups and choose ",
+          { strong: "Unassign licenses" },
+          " to free their seats. To change licenses for specific people instead of one product, open ",
+          { strong: "Users > Active users" },
+          " and use ",
+          { strong: "Licenses and Apps" },
+          " on one user or ",
+          { strong: "Manage product licenses" },
+          " across selected users. Microsoft says to use group assignment when you license a large number of users.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The rest of this guide is a routine for keeping assignments, seat counts and ownership correct, not a cleanup. When the check shows a larger problem, switch to the guide for that job: ",
           {
             text: "find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
@@ -2519,7 +2538,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments.",
+          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments. If assigned seats sit well below purchased seats, see ",
+          {
+            text: "how to find unassigned Microsoft 365 licenses",
+            href: "/blog/find-unassigned-microsoft-365-licenses",
+          },
+          ".",
         ],
       },
       {
@@ -2677,7 +2701,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "If you script the check, each user's licenseAssignmentStates property returns licenseAssignmentState items with a state and an error for each assignment. The state values are Active, ActiveWithError, Disabled and Error. The error values are CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other.",
+          "If you script the check, each user's licenseAssignmentStates property returns licenseAssignmentState items with a state and an error for each assignment. The state values are Active, ActiveWithError, Disabled and Error. The error values are CountViolation, MutuallyExclusiveViolation, DependencyViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other. For a removal that fails because another product depends on the license, see ",
+          {
+            text: "how to fix a DependencyViolation error when removing a license",
+            href: "/blog/fix-dependencyviolation-license-removal",
+          },
+          ".",
         ],
       },
       {
@@ -2842,7 +2871,7 @@ Get-MgSubscribedSku -All |
             text: "one-click reclaim",
             href: "https://docs.licensemeter.com/findings/reclaim/",
           },
-          " through a separate opt-in app with approval and a 14-day undo, while the core Microsoft 365 connector stays read-only. Reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing, even if it is also assigned directly, is shown as not reclaimable with the group's object ID, and you remove the user from the group in Microsoft Entra instead. See ",
+          " through a separate opt-in app with approval and a 14-day undo, while the core Microsoft 365 connector stays read-only. Reclaim removes only licenses assigned directly to a user: it skips any license assigned through a group, even when it is also assigned directly, and the review links to the group in Microsoft Entra and shows its type with guidance for dynamic, on-premises, role-assignable and mail-enabled groups. See ",
           {
             text: "pricing",
             href: "/pricing",
@@ -2868,6 +2897,10 @@ Get-MgSubscribedSku -All |
       {
         type: "list",
         items: [
+          [
+            { strong: "How do I manage Microsoft Office licenses?" },
+            " The desktop apps in a Microsoft 365 subscription are Microsoft 365 Apps, and Microsoft says to assign licenses to users before you deploy them, so the assignments in this guide cover them. Each license covers up to five desktops, five tablets and five mobile devices and activates automatically without product keys as long as the device connects to the internet at least once every 30 days. If you remove a user's license, their installations enter reduced functionality mode, where documents can only be viewed and printed. Volume licensed versions of Office, such as Office LTSC, use Key Management Service (KMS), Multiple Activation Key (MAK) or Active Directory-based activation instead; KMS and MAK keys are under Billing > Your products > Volume licensing > View downloads and keys, which requires the VL Administrator or Product keys reader role.",
+          ],
           [
             { strong: "How often should I run this routine?" },
             " Monthly works for most tenants. It is often enough to catch group assignment errors, which surface later than direct ones, and short enough to stay a routine. Shorten the interval if you onboard or offboard many people.",
@@ -2901,7 +2934,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-06. Microsoft can change them, so check the current version before you rely on a detail.",
+          "Microsoft pages were read on 2026-12-06, except the Microsoft 365 Apps and volume licensing pages, which were read on 2026-12-16. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
@@ -2961,6 +2994,23 @@ Get-MgSubscribedSku -All |
           ],
           [
             {
+              text: "Overview of licensing and activation in Microsoft 365 Apps",
+              href: "https://learn.microsoft.com/en-us/microsoft-365-apps/licensing-activation/overview-licensing-activation-microsoft-365-apps",
+            },
+            ", ",
+            {
+              text: "Overview of volume activation of Office",
+              href: "https://learn.microsoft.com/en-us/office/volume-license-activation/plan-volume-activation-of-office",
+            },
+            " and ",
+            {
+              text: "Find and use product keys for volume licensing",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/product-keys-for-vl?view=o365-worldwide",
+            },
+            ": assigning licenses before deployment, the five-device allowance and 30-day check-in, reduced functionality mode after removal, KMS, MAK and Active Directory-based activation, and volume licensing key roles and location.",
+          ],
+          [
+            {
               text: "LicenseMeter Microsoft 365 connector",
               href: "https://docs.licensemeter.com/connectors/microsoft/",
             },
@@ -2984,7 +3034,7 @@ Get-MgSubscribedSku -All |
               text: "pricing",
               href: "/pricing",
             },
-            ": product behavior and plan availability, read on 2026-12-06.",
+            ": product behavior and plan availability, read on 2026-12-16.",
           ],
         ],
       },
