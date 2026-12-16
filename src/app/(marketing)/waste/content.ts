@@ -47,7 +47,7 @@ export const WASTE_EXPLAINERS: WasteExplainer[] = [
       "Why disabled Entra ID accounts keep Microsoft 365 licenses, how to find them with Get-MgUser, and how LicenseMeter flags and prices them.",
     h1: "Disabled accounts that still hold Microsoft 365 licenses",
     intro:
-      "The classic offboarding leak: someone leaves, IT disables the Entra ID account, and the Microsoft 365 licenses stay assigned. The person can no longer sign in, but the seat keeps billing every month until someone notices.",
+      "To find disabled Microsoft 365 accounts that still consume paid licenses, list users where accountEnabled is false and assignedLicenses/$count ne 0 with Microsoft Graph: Get-MgUser with ConsistencyLevel eventual and a count request, using the User.Read.All scope (snippet below). The admin center has no built-in view of disabled-but-licensed users. Removing a license frees the seat but lowers your bill only when the subscription count is reduced, and many subscriptions allow a reduction only shortly after purchase or at renewal (resellers reduce reseller subscriptions). LicenseMeter's nightly read-only sync flags these accounts and prices them. The classic offboarding leak: someone leaves, IT disables the Entra ID account, and the Microsoft 365 licenses stay assigned. The person can no longer sign in, but the seat keeps billing every month until someone notices.",
     summary:
       "The offboarding leak: accountEnabled is false, the licenses stay assigned, the seat keeps billing.",
     what: {
