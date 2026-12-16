@@ -2871,7 +2871,7 @@ Get-MgSubscribedSku -All |
             text: "one-click reclaim",
             href: "https://docs.licensemeter.com/findings/reclaim/",
           },
-          " through a separate opt-in app with approval and a 14-day undo, while the core Microsoft 365 connector stays read-only. Reclaim removes only licenses assigned directly to a user. A license that comes through group-based licensing, even if it is also assigned directly, is shown as not reclaimable with the group's object ID, and you remove the user from the group in Microsoft Entra instead. See ",
+          " through a separate opt-in app with approval and a 14-day undo, while the core Microsoft 365 connector stays read-only. Reclaim removes only licenses assigned directly to a user: it skips any license assigned through a group, even when it is also assigned directly, and the review links to the group in Microsoft Entra and shows its type with guidance for dynamic, on-premises, role-assignable and mail-enabled groups. See ",
           {
             text: "pricing",
             href: "/pricing",
@@ -3034,7 +3034,7 @@ Get-MgSubscribedSku -All |
               text: "pricing",
               href: "/pricing",
             },
-            ": product behavior and plan availability, read on 2026-12-06.",
+            ": product behavior and plan availability, read on 2026-12-16.",
           ],
         ],
       },
