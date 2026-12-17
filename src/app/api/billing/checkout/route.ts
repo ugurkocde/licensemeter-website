@@ -130,7 +130,9 @@ export const POST = async (req: Request) => {
   const notBefore = checkTrialCutoff
     ? (trial?.startedAt ?? new Date())
     : undefined;
-  let url = skipReuse ? null : await reusableCheckout(ref, product, notBefore);
+  let url = skipReuse
+    ? null
+    : await reusableCheckout(ref, product, allowTrial, notBefore);
   let reused = url !== null;
   if (!url) {
     if (!(await rateLimitDurable(`checkout-owner:${ref}`, 1, 20_000))) {
@@ -141,6 +143,7 @@ export const POST = async (req: Request) => {
       ({ url, reused } = await createOrReuseCheckout(
         ref,
         product,
+        allowTrial,
         () =>
           createPolarCheckout({
             product,
