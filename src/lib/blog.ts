@@ -3549,7 +3549,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft Entra guidance treats a long gap in sign-ins as a reason to check whether the account still needs access. For a license review, also check whether the user has recorded activity in the services the license covers. See ",
+          "Microsoft Entra defines inactive accounts as user accounts that members of your organization no longer require to gain access to your resources, and uses not signing in for a while as a key identifier to investigate continued need for access. For a Microsoft 365 license review, also check whether the user holds a paid license and has recorded activity in the services that license covers. See ",
           {
             text: "Microsoft's guidance on inactive user accounts",
             href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
@@ -3762,7 +3762,7 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Blank values." },
-            " lastSignInDateTime can be blank if the last attempted sign-in was before April 2020 or the account was never used for a sign-in attempt. Because Microsoft says lastSuccessfulSignInDateTime is not backfilled, read a blank there as no recorded value, not as proof that the person never signed in.",
+            " lastSignInDateTime can be blank if the last attempted interactive sign-in was before April 2020 or the account was never used for a sign-in attempt. Microsoft Entra ID maintains non-interactive sign-ins back to May 2020, and added lastSuccessfulSignInDateTime on December 1, 2023 without backfilling earlier sign-ins, so read a blank there as no value recorded since that date rather than proof that the person never signed in.",
           ],
           [
             { strong: "Log retention." },
@@ -3775,7 +3775,7 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Scope." },
-            " Microsoft's inactive accounts guidance applies to Microsoft Entra ID and does not apply to Azure AD B2C.",
+            " Microsoft's inactive accounts guidance applies to Microsoft Entra ID, does not apply to Azure AD B2C, and directs inactive guest cleanup to separate stale-guest guidance.",
           ],
         ],
       },
@@ -3798,12 +3798,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Sign-in data also says nothing about what the person did after signing in. If you also want workload activity such as Exchange, OneDrive, SharePoint and Teams last active dates, combine it with the Active users report as described in ",
+          "Sign-in data also says nothing about what the person did after signing in, or whether the account even holds a paid license. If you also want workload activity such as Exchange, OneDrive, SharePoint, Viva Engage and Microsoft Teams last active dates, combine it with the Microsoft 365 apps Active users report as described in ",
           {
             text: "the inactive users how-to",
             href: "/blog/find-inactive-users-microsoft-365",
           },
-          ".",
+          ". Note that Microsoft 365 usage reports hide usernames and display names by default until a Global Administrator enables identifiable details in Org settings.",
         ],
       },
       {
@@ -3847,12 +3847,12 @@ Get-MgSubscribedSku -All |
           {
             title: "Remove the license as a separate, recorded action.",
             body: [
-              "Follow your own change process, and use ",
+              "Follow your own change process, check whether the license is assigned directly or through a group, and use ",
               {
                 text: "the license removal guide",
                 href: "/blog/remove-license-from-disabled-user",
               },
-              " for retention and mailbox checks.",
+              " for holds, Exchange 30-day mailbox retention and OneDrive checks. Unassigning a license frees the seat to reassign, while lowering your bill requires removing seats from the subscription under your billing terms.",
             ],
           },
         ],
@@ -3889,7 +3889,11 @@ Get-MgSubscribedSku -All |
           { strong: "Settings > Detection capabilities" },
           " to see whether ",
           { strong: "Entra ID P1 sign-in activity" },
-          " and identifiable usage reports are available. When either signal is unavailable, check what the latest sync could read before drawing conclusions from the findings. See ",
+          ", ",
+          { strong: "Identifiable usage reports" },
+          " and ",
+          { strong: "Copilot usage data" },
+          " are available. Without Entra ID P1, detection falls back to identifiable usage reports; if report names are also concealed, LicenseMeter skips per-user inactivity findings and emits an unpriced aggregate count when concealed usage rows show users with no activity. Check what the latest sync could read before drawing conclusions from the findings. See ",
           {
             text: "inactive users still holding Microsoft 365 licenses",
             href: "/waste/inactive-licensed-users",
@@ -3933,7 +3937,7 @@ Get-MgSubscribedSku -All |
               strong:
                 "Do I need Microsoft Entra ID P1 to read these timestamps?",
             },
-            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All permission. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
+            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus AuditLog.Read.All and a user-read permission such as User.Read.All when listing users. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
           ],
           [
             {
