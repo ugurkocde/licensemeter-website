@@ -13,6 +13,7 @@ type Checkout = { id: string; url: string; expiresAt: Date };
 export async function reusableCheckout(
   owner: string,
   product: PolarProduct,
+  allowTrial: boolean,
   notBefore?: Date,
   connection: Pick<Db, "select"> = db,
 ): Promise<string | null> {
@@ -24,6 +25,7 @@ export async function reusableCheckout(
         eq(pendingCheckouts.ownerRef, owner),
         eq(pendingCheckouts.plan, product.plan),
         eq(pendingCheckouts.interval, product.interval),
+        eq(pendingCheckouts.allowTrial, allowTrial),
         gte(
           pendingCheckouts.expiresAt,
           new Date(Date.now() + MIN_REMAINING_MS),
@@ -37,6 +39,7 @@ export async function reusableCheckout(
 export async function createOrReuseCheckout(
   owner: string,
   product: PolarProduct,
+  allowTrial: boolean,
   create: () => Promise<Checkout>,
   notBefore?: Date,
 ): Promise<{ url: string; reused: boolean }> {
@@ -47,11 +50,18 @@ export async function createOrReuseCheckout(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${"pending-checkout:" + owner}, 0))`,
     );
-    const url = await reusableCheckout(owner, product, notBefore, tx);
+    const url = await reusableCheckout(
+      owner,
+      product,
+      allowTrial,
+      notBefore,
+      tx,
+    );
     if (url) return { url, reused: true };
 
     const checkout = await create();
     const values = {
+      allowTrial,
       providerCheckoutId: checkout.id,
       url: checkout.url,
       expiresAt: checkout.expiresAt,

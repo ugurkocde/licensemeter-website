@@ -1,0 +1,1 @@
+ALTER TABLE "pending_checkouts" ADD COLUMN "allow_trial" boolean;

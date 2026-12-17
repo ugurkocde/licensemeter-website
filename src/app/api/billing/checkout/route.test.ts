@@ -72,7 +72,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(reusableCheckout).mockResolvedValue(null);
   vi.mocked(createOrReuseCheckout).mockImplementation(
-    async (_owner, _product, create) => ({
+    async (_owner, _product, _allowTrial, create) => ({
       url: (await create()).url,
       reused: false,
     }),
@@ -107,6 +107,7 @@ describe("billing checkout", () => {
         plan: "pro",
         interval: "month",
       },
+      true,
       undefined,
     );
     expect(createOrReuseCheckout).not.toHaveBeenCalled();
@@ -219,6 +220,7 @@ describe("billing checkout", () => {
     expect(reusableCheckout).toHaveBeenCalledWith(
       `m_${MSP_ID}`,
       { plan: "msp", interval: "month" },
+      true,
       undefined,
     );
     expect(polar.createPolarCheckout).toHaveBeenCalledWith(
@@ -237,7 +239,7 @@ describe("billing checkout", () => {
     });
     vi.mocked(hadReverseTrial).mockResolvedValue(true);
     vi.mocked(reusableCheckout).mockImplementation(
-      async (_owner, _product, notBefore) =>
+      async (_owner, _product, _allowTrial, notBefore) =>
         !notBefore || preTrialCreatedAt > notBefore
           ? "https://sandbox.polar.sh/checkout/pre-trial"
           : null,
@@ -249,11 +251,13 @@ describe("billing checkout", () => {
     expect(reusableCheckout).toHaveBeenCalledWith(
       `t_${TENANT_ID}`,
       { plan: "pro", interval: "month" },
+      false,
       startedAt,
     );
     expect(createOrReuseCheckout).toHaveBeenCalledWith(
       `t_${TENANT_ID}`,
       { plan: "pro", interval: "month" },
+      false,
       expect.any(Function),
       startedAt,
     );
@@ -280,7 +284,7 @@ describe("billing checkout", () => {
       endedEarlyAt: null,
     });
     vi.mocked(reusableCheckout).mockImplementation(
-      async (_owner, _product, notBefore) =>
+      async (_owner, _product, _allowTrial, notBefore) =>
         !notBefore || postTrialCreatedAt > notBefore ? url : null,
     );
 
@@ -309,6 +313,7 @@ describe("billing checkout", () => {
     expect(createOrReuseCheckout).toHaveBeenCalledWith(
       `t_${TENANT_ID}`,
       { plan: "pro", interval: "month" },
+      false,
       expect.any(Function),
       expect.any(Date),
     );

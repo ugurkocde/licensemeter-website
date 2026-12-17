@@ -295,6 +295,13 @@
       "when": 1797259065909,
       "tag": "0041_notification_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797472992076,
+      "tag": "0042_pending_checkout_allow_trial",
+      "breakpoints": true
     }
   ]
 }

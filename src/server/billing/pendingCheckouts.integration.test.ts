@@ -30,11 +30,17 @@ const url = "https://sandbox.polar.sh/checkout/fixture";
 
 beforeAll(async () => {
   const script = await readFile("scripts/db-add-pending-checkouts.sql", "utf8");
+  const addAllowTrial = await readFile(
+    "scripts/db-add-pending-checkout-allow-trial.sql",
+    "utf8",
+  );
   await client.exec(
     "CREATE ROLE licensemeter_app; CREATE ROLE anon; CREATE ROLE authenticated;",
   );
   await client.exec(script);
   await client.exec(script);
+  await client.exec(addAllowTrial);
+  await client.exec(addAllowTrial);
 });
 
 beforeEach(async () => {
@@ -54,17 +60,20 @@ describe("pending checkouts", () => {
       await connection.insert(pendingCheckouts).values({
         ownerRef: owner,
         ...product,
+        allowTrial: false,
         providerCheckoutId: "saved",
         url,
         expiresAt: new Date(Date.now() + minutes * 60_000),
       });
-      expect(await reusableCheckout(owner, product)).toBe(reused ? url : null);
+      expect(await reusableCheckout(owner, product, false)).toBe(
+        reused ? url : null,
+      );
       expect(
-        await reusableCheckout(owner, { ...product, interval: "year" }),
+        await reusableCheckout(owner, { ...product, interval: "year" }, false),
       ).toBeNull();
-      expect(await reusableCheckout("t_other", product)).toBeNull();
+      expect(await reusableCheckout("t_other", product, false)).toBeNull();
       expect(
-        await reusableCheckout(owner, { ...product, plan: "msp" }),
+        await reusableCheckout(owner, { ...product, plan: "msp" }, false),
       ).toBeNull();
     },
   );
@@ -77,8 +86,8 @@ describe("pending checkouts", () => {
     }));
 
     const results = await Promise.all([
-      createOrReuseCheckout(owner, product, create),
-      createOrReuseCheckout(owner, product, create),
+      createOrReuseCheckout(owner, product, false, create),
+      createOrReuseCheckout(owner, product, false, create),
     ]);
 
     expect(results).toEqual([
@@ -86,20 +95,21 @@ describe("pending checkouts", () => {
       { url, reused: true },
     ]);
     expect(create).toHaveBeenCalledOnce();
-    expect(await reusableCheckout(owner, product)).toBe(url);
+    expect(await reusableCheckout(owner, product, false)).toBe(url);
   });
 
   it("replaces a stale row for the same owner, plan and interval", async () => {
     await connection.insert(pendingCheckouts).values({
       ownerRef: owner,
       ...product,
+      allowTrial: false,
       providerCheckoutId: "old",
       url: "https://sandbox.polar.sh/checkout/old",
       expiresAt: new Date(Date.now() - 1_000),
     });
 
     expect(
-      await createOrReuseCheckout(owner, product, async () => ({
+      await createOrReuseCheckout(owner, product, false, async () => ({
         id: "replacement",
         url,
         expiresAt: new Date(Date.now() + 3_600_000),
@@ -115,6 +125,7 @@ describe("pending checkouts", () => {
     await connection.insert(pendingCheckouts).values({
       ownerRef: owner,
       ...product,
+      allowTrial: false,
       providerCheckoutId: "pre-trial",
       url: "https://sandbox.polar.sh/checkout/pre-trial",
       expiresAt: new Date(Date.now() + 3_600_000),
@@ -123,18 +134,20 @@ describe("pending checkouts", () => {
 
     const earlier = new Date(createdAt.getTime() - 1_000);
     const later = new Date(createdAt.getTime() + 1_000);
-    expect(await reusableCheckout(owner, product, earlier)).toBe(
+    expect(await reusableCheckout(owner, product, false, earlier)).toBe(
       "https://sandbox.polar.sh/checkout/pre-trial",
     );
-    expect(await reusableCheckout(owner, product, createdAt)).toBeNull();
-    expect(await reusableCheckout(owner, product, later)).toBeNull();
+    expect(await reusableCheckout(owner, product, false, createdAt)).toBeNull();
+    expect(await reusableCheckout(owner, product, false, later)).toBeNull();
 
     const create = vi.fn(async () => ({
       id: "post-trial",
       url,
       expiresAt: new Date(Date.now() + 3_600_000),
     }));
-    expect(await createOrReuseCheckout(owner, product, create, later)).toEqual({
+    expect(
+      await createOrReuseCheckout(owner, product, false, create, later),
+    ).toEqual({
       url,
       reused: false,
     });
@@ -142,7 +155,52 @@ describe("pending checkouts", () => {
     expect(await connection.select().from(pendingCheckouts)).toMatchObject([
       { providerCheckoutId: "post-trial", url },
     ]);
-    expect(await reusableCheckout(owner, product, later)).toBe(url);
+    expect(await reusableCheckout(owner, product, false, later)).toBe(url);
+  });
+
+  it("does not reuse a card-trial checkout when allowTrial is false and replaces it", async () => {
+    const trialUrl = "https://sandbox.polar.sh/checkout/trial";
+    await connection.insert(pendingCheckouts).values({
+      ownerRef: owner,
+      ...product,
+      allowTrial: true,
+      providerCheckoutId: "trial-checkout",
+      url: trialUrl,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+
+    expect(await reusableCheckout(owner, product, true)).toBe(trialUrl);
+    expect(await reusableCheckout(owner, product, false)).toBeNull();
+
+    const create = vi.fn(async () => ({
+      id: "no-trial-checkout",
+      url,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    }));
+    expect(await createOrReuseCheckout(owner, product, false, create)).toEqual({
+      url,
+      reused: false,
+    });
+    expect(create).toHaveBeenCalledOnce();
+    expect(await connection.select().from(pendingCheckouts)).toMatchObject([
+      { providerCheckoutId: "no-trial-checkout", url, allowTrial: false },
+    ]);
+    expect(await reusableCheckout(owner, product, false)).toBe(url);
+    expect(await reusableCheckout(owner, product, true)).toBeNull();
+  });
+
+  it("never reuses a row cached before the trial setting was stored", async () => {
+    await connection.insert(pendingCheckouts).values({
+      ownerRef: owner,
+      ...product,
+      allowTrial: null,
+      providerCheckoutId: "legacy",
+      url: "https://sandbox.polar.sh/checkout/legacy",
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+
+    expect(await reusableCheckout(owner, product, true)).toBeNull();
+    expect(await reusableCheckout(owner, product, false)).toBeNull();
   });
 
   it("restricts the hosted table to the server application role", async () => {
