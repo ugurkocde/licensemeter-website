@@ -129,7 +129,7 @@ export const withoutQueryParams = (err: unknown): unknown => {
   if (db) withDbFields(safe, db);
   safe.name = err.name;
   safe.stack = err.stack?.includes(err.message)
-    ? err.stack.replace(err.message, message)
+    ? err.stack.replace(err.message, () => message)
     : `${err.name}: ${message}`;
   return safe;
 };

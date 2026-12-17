@@ -197,6 +197,19 @@ describe("withoutQueryParams", () => {
     expect(safe.stack).toMatch(/\n\s+at .*instrumentation\.test/);
   });
 
+  it("does not expand replacement patterns in the query text", async () => {
+    const { DrizzleQueryError } = await import("drizzle-orm/errors");
+    const query = `select regexp_replace(name, 'x', '$&') from "users" where id = $1`;
+    const err = new DrizzleQueryError(
+      query,
+      ["Alex Example"],
+      new Error("deadlock detected"),
+    );
+    const safe = withoutQueryParams(err) as Error;
+    expect(safe.stack).not.toContain("Alex Example");
+    expect(safe.stack).toContain(query);
+  });
+
   it("alerts a query error without its parameters", async () => {
     const { DrizzleQueryError } = await import("drizzle-orm/errors");
     await onRequestError(
