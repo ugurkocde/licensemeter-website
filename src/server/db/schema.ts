@@ -1592,7 +1592,7 @@ export const pendingCheckouts = pgTable(
     ownerRef: text("owner_ref").notNull(),
     plan: text("plan").$type<PaidPlan>().notNull(),
     interval: text("interval").$type<PlanInterval>().notNull(),
-    allowTrial: boolean("allow_trial").notNull(),
+    allowTrial: boolean("allow_trial"),
     providerCheckoutId: text("provider_checkout_id").notNull(),
     url: text("url").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

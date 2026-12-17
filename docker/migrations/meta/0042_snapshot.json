@@ -3106,7 +3106,7 @@
           "name": "allow_trial",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "provider_checkout_id": {
           "name": "provider_checkout_id",

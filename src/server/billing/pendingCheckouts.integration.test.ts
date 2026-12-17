@@ -189,6 +189,20 @@ describe("pending checkouts", () => {
     expect(await reusableCheckout(owner, product, true)).toBeNull();
   });
 
+  it("never reuses a row cached before the trial setting was stored", async () => {
+    await connection.insert(pendingCheckouts).values({
+      ownerRef: owner,
+      ...product,
+      allowTrial: null,
+      providerCheckoutId: "legacy",
+      url: "https://sandbox.polar.sh/checkout/legacy",
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+
+    expect(await reusableCheckout(owner, product, true)).toBeNull();
+    expect(await reusableCheckout(owner, product, false)).toBeNull();
+  });
+
   it("restricts the hosted table to the server application role", async () => {
     const { rows } = await client.query(`
       SELECT relrowsecurity,
