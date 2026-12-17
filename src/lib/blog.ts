@@ -3506,10 +3506,11 @@ Get-MgSubscribedSku -All |
     slug: "what-does-inactive-user-mean-microsoft-365",
     title: "What does inactive user mean in Microsoft 365?",
     description:
-      "An inactive Microsoft 365 user has no recorded activity within a chosen window. See which sign-in timestamp to use and what to check before removing a license.",
+      "An inactive Microsoft 365 user is an account not used within a window you choose, often 90 to 180 days. See which signals to check before removing a license.",
     excerpt:
       "In a Microsoft 365 license review, an inactive user is an account whose last recorded activity falls outside the review window. Before removing a license, check which signal the report used, how far back it looked, and whether the account still needs access.",
     publishedOn: "2026-12-04",
+    updatedOn: "2026-12-17",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -3530,6 +3531,17 @@ Get-MgSubscribedSku -All |
     },
     body: [
       {
+        type: "p",
+        text: [
+          "An inactive user in Microsoft 365 is an account that has not been used within a window you choose, usually judged by its last sign-in and, for a license review, its activity in the services the license covers. Microsoft Entra has no built-in report for inactive user accounts and ",
+          {
+            text: "says",
+            href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+          },
+          " that in many organizations a reasonable window is between 90 and 180 days, but a quiet account may still be legitimate, for example because the person is on vacation.",
+        ],
+      },
+      {
         type: "h2",
         id: "the-definition",
         text: "The definition Microsoft gives",
@@ -3537,7 +3549,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft Entra guidance treats a long gap in sign-ins as a reason to check whether the account still needs access. For a license review, also check whether the user has recorded activity in the services the license covers. See ",
+          "Microsoft Entra defines inactive accounts as user accounts that members of your organization no longer require to gain access to your resources, and uses not signing in for a while as a key identifier to investigate continued need for access. For a Microsoft 365 license review, also check whether the user holds a paid license and has recorded activity in the services that license covers. See ",
           {
             text: "Microsoft's guidance on inactive user accounts",
             href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
@@ -3639,7 +3651,7 @@ Get-MgSubscribedSku -All |
           ", it notes that unsuccessful attempts are logged too, so the value might not accurately reflect actual system usage. For the exact wording, see the ",
           {
             text: "signInActivity resource type reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
           },
           ".",
         ],
@@ -3664,11 +3676,15 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "The Microsoft Entra admin center helps with the interactive view. In ",
+          "In the Microsoft Entra admin center under ",
           { strong: "Entra ID > Users" },
-          ", the column in Microsoft's steps is ",
+          ", the column in Microsoft's all-users steps is ",
           { strong: "Last interactive sign-in time" },
-          ", so the portal view covers interactive sign-ins. Use Microsoft Graph when you need all three timestamps.",
+          ", so that list column covers interactive sign-ins only. To inspect one user's recent sign-in activity in near real time, open the user's Overview and select ",
+          { strong: "See all sign-ins" },
+          " on the ",
+          { strong: "Sign-ins" },
+          " tile, or use Microsoft Graph when you need all three stored timestamps across users.",
         ],
       },
       {
@@ -3696,21 +3712,21 @@ Get-MgSubscribedSku -All |
       {
         type: "code",
         label: "Microsoft Graph: list users with their sign-in activity",
-        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity",
+        code: "GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,createdDateTime,assignedLicenses,signInActivity",
       },
       {
         type: "code",
         label:
           "Microsoft Graph: users whose last successful sign-in is on or before your cutoff",
-        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
+        code: "GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,createdDateTime,assignedLicenses,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
       },
       {
         type: "p",
         text: [
-          "These examples use the beta endpoint, which Microsoft says can change. Replace the date with your own cutoff. Use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. To narrow candidates by other properties, apply those filters after export. See ",
+          "Microsoft Graph supports signInActivity on the v1.0 endpoint. Replace the date with your own cutoff, and use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. Because signInActivity supports $filter (eq, ne, not, ge, le) without any other filterable properties in the same request, include fields such as accountEnabled, createdDateTime and assignedLicenses in $select and filter for enabled, licensed accounts after export. See ",
           {
             text: "Microsoft's list users reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
           },
           ".",
         ],
@@ -3746,7 +3762,7 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Blank values." },
-            " lastSignInDateTime can be blank if the last attempted sign-in was before April 2020 or the account was never used for a sign-in attempt. Because Microsoft says lastSuccessfulSignInDateTime is not backfilled, read a blank there as no recorded value, not as proof that the person never signed in.",
+            " lastSignInDateTime can be blank if the last attempted interactive sign-in was before April 2020 or the account was never used for a sign-in attempt. Microsoft Entra ID maintains non-interactive sign-ins back to May 2020, and added lastSuccessfulSignInDateTime on December 1, 2023 without backfilling earlier sign-ins, so read a blank there as no value recorded since that date rather than proof that the person never signed in.",
           ],
           [
             { strong: "Log retention." },
@@ -3759,7 +3775,7 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Scope." },
-            " Microsoft's inactive accounts guidance applies to Microsoft Entra ID and does not apply to Azure AD B2C.",
+            " Microsoft's inactive accounts guidance applies to Microsoft Entra ID, does not apply to Azure AD B2C, and directs inactive guest cleanup to separate stale-guest guidance.",
           ],
         ],
       },
@@ -3782,12 +3798,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Sign-in data also says nothing about what the person did after signing in. If you also want workload activity such as Exchange, OneDrive, SharePoint and Teams last active dates, combine it with the Active users report as described in ",
+          "Sign-in data also says nothing about what the person did after signing in, or whether the account even holds a paid license. If you also want workload activity such as Exchange, OneDrive, SharePoint, Viva Engage and Microsoft Teams last active dates, combine it with the Microsoft 365 apps Active users report as described in ",
           {
             text: "the inactive users how-to",
             href: "/blog/find-inactive-users-microsoft-365",
           },
-          ".",
+          ". Note that Microsoft 365 usage reports hide usernames and display names by default until a Global Administrator enables identifiable details in Org settings.",
         ],
       },
       {
@@ -3831,12 +3847,12 @@ Get-MgSubscribedSku -All |
           {
             title: "Remove the license as a separate, recorded action.",
             body: [
-              "Follow your own change process, and use ",
+              "Follow your own change process, check whether the license is assigned directly or through a group, and use ",
               {
                 text: "the license removal guide",
                 href: "/blog/remove-license-from-disabled-user",
               },
-              " for retention and mailbox checks.",
+              " for holds, Exchange 30-day mailbox retention and OneDrive checks. Unassigning a license frees the seat to reassign, while lowering your bill requires removing seats from the subscription under your billing terms.",
             ],
           },
         ],
@@ -3873,7 +3889,11 @@ Get-MgSubscribedSku -All |
           { strong: "Settings > Detection capabilities" },
           " to see whether ",
           { strong: "Entra ID P1 sign-in activity" },
-          " and identifiable usage reports are available. When either signal is unavailable, check what the latest sync could read before drawing conclusions from the findings. See ",
+          ", ",
+          { strong: "Identifiable usage reports" },
+          " and ",
+          { strong: "Copilot usage data" },
+          " are available. Without Entra ID P1, detection falls back to identifiable usage reports; if report names are also concealed, LicenseMeter skips per-user inactivity findings and emits an unpriced aggregate count when concealed usage rows show users with no activity. Check what the latest sync could read before drawing conclusions from the findings. See ",
           {
             text: "inactive users still holding Microsoft 365 licenses",
             href: "/waste/inactive-licensed-users",
@@ -3917,7 +3937,7 @@ Get-MgSubscribedSku -All |
               strong:
                 "Do I need Microsoft Entra ID P1 to read these timestamps?",
             },
-            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All permission. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
+            " Microsoft documents that reading signInActivity through Microsoft Graph requires a Microsoft Entra ID P1 or P2 license, plus AuditLog.Read.All and a user-read permission such as User.Read.All when listing users. If the sign-in data is unavailable, check workload activity in the Microsoft 365 usage reports.",
           ],
           [
             {
