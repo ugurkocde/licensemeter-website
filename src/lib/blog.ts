@@ -3651,7 +3651,7 @@ Get-MgSubscribedSku -All |
           ", it notes that unsuccessful attempts are logged too, so the value might not accurately reflect actual system usage. For the exact wording, see the ",
           {
             text: "signInActivity resource type reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
           },
           ".",
         ],
@@ -3676,11 +3676,15 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "The Microsoft Entra admin center helps with the interactive view. In ",
+          "In the Microsoft Entra admin center under ",
           { strong: "Entra ID > Users" },
-          ", the column in Microsoft's steps is ",
+          ", the column in Microsoft's all-users steps is ",
           { strong: "Last interactive sign-in time" },
-          ", so the portal view covers interactive sign-ins. Use Microsoft Graph when you need all three timestamps.",
+          ", so that list column covers interactive sign-ins only. To inspect one user's recent sign-in activity in near real time, open the user's Overview and select ",
+          { strong: "See all sign-ins" },
+          " on the ",
+          { strong: "Sign-ins" },
+          " tile, or use Microsoft Graph when you need all three stored timestamps across users.",
         ],
       },
       {
@@ -3708,21 +3712,21 @@ Get-MgSubscribedSku -All |
       {
         type: "code",
         label: "Microsoft Graph: list users with their sign-in activity",
-        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity",
+        code: "GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,createdDateTime,assignedLicenses,signInActivity",
       },
       {
         type: "code",
         label:
           "Microsoft Graph: users whose last successful sign-in is on or before your cutoff",
-        code: "GET https://graph.microsoft.com/beta/users?$select=displayName,userPrincipalName,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
+        code: "GET https://graph.microsoft.com/v1.0/users?$select=displayName,userPrincipalName,accountEnabled,createdDateTime,assignedLicenses,signInActivity&$filter=signInActivity/lastSuccessfulSignInDateTime%20le%202026-06-01T00:00:00Z",
       },
       {
         type: "p",
         text: [
-          "These examples use the beta endpoint, which Microsoft says can change. Replace the date with your own cutoff. Use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. To narrow candidates by other properties, apply those filters after export. See ",
+          "Microsoft Graph supports signInActivity on the v1.0 endpoint. Replace the date with your own cutoff, and use the unfiltered query to review accounts with a blank successful sign-in timestamp separately. Because signInActivity supports $filter (eq, ne, not, ge, le) without any other filterable properties in the same request, include fields such as accountEnabled, createdDateTime and assignedLicenses in $select and filter for enabled, licensed accounts after export. See ",
           {
             text: "Microsoft's list users reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
           },
           ".",
         ],
