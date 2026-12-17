@@ -3506,10 +3506,11 @@ Get-MgSubscribedSku -All |
     slug: "what-does-inactive-user-mean-microsoft-365",
     title: "What does inactive user mean in Microsoft 365?",
     description:
-      "An inactive Microsoft 365 user has no recorded activity within a chosen window. See which sign-in timestamp to use and what to check before removing a license.",
+      "An inactive Microsoft 365 user is an account not used within a window you choose, often 90 to 180 days. See which signals to check before removing a license.",
     excerpt:
       "In a Microsoft 365 license review, an inactive user is an account whose last recorded activity falls outside the review window. Before removing a license, check which signal the report used, how far back it looked, and whether the account still needs access.",
     publishedOn: "2026-12-04",
+    updatedOn: "2026-12-17",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -3529,6 +3530,17 @@ Get-MgSubscribedSku -All |
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "An inactive user in Microsoft 365 is an account that has not been used within a window you choose, usually judged by its last sign-in and, for a license review, its activity in the services the license covers. Microsoft Entra has no built-in report for inactive user accounts and ",
+          {
+            text: "says",
+            href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+          },
+          " that in many organizations a reasonable window is between 90 and 180 days, but a quiet account may still be legitimate, for example because the person is on vacation.",
+        ],
+      },
       {
         type: "h2",
         id: "the-definition",
