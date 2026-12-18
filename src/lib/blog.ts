@@ -60,6 +60,482 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "track-saas-renewal-dates",
+    title: "How to track SaaS renewal dates and decide which seats to keep",
+    description:
+      "Build a SaaS renewal tracker, work back from the last day to change seats, gather usage data and apply a keep or cut rule to every seat.",
+    excerpt:
+      "To track SaaS renewal dates, keep one list with six fields per contract: vendor, renewal date, notice period, last day to change seats, annual value and owner. Work back from the last day to change seats, not the renewal date, then keep or cut each seat by a rule you wrote down before you looked at names.",
+    publishedOn: "2026-12-18",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Keep your renewal dates next to your findings",
+      body: "Record each agreement with its notice period in LicenseMeter and review open findings against the decision deadline it displays. Reminders and the calendar file are part of Pro and MSP.",
+      primary: {
+        label: "Read how the renewal calendar works",
+        href: "https://docs.licensemeter.com/renewals/",
+      },
+      secondary: {
+        label: "Compare plans",
+        href: "/pricing",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Track SaaS renewals in one list with six fields per contract: vendor, renewal date, notice period, last day to change seats, annual value and owner. Work back from the last day to change seats, not from the renewal date, and decide each seat with a keep or cut rule that you wrote down before you looked at any names.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This guide is for an IT admin who runs several SaaS contracts, Microsoft 365 among them. It is vendor-neutral on purpose. For the Microsoft-specific preparation, including Exchange retention and how Microsoft's own windows work, see ",
+          {
+            text: "how to prepare a Microsoft 365 license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ". To find the seats themselves across Microsoft 365 and connected tools, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "the-steps",
+        text: "The process at a glance",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Build the tracker.",
+            body: [
+              "One row per contract, with the six fields below, filled in from the agreement.",
+            ],
+          },
+          {
+            title: "Compute the last day to change seats.",
+            body: [
+              "Work from the notice period in the contract, not from the renewal date.",
+            ],
+          },
+          {
+            title: "Work back from that day.",
+            body: [
+              "Set dates for the data pull, the owner replies and the decision, each earlier than the deadline.",
+            ],
+          },
+          {
+            title: "Gather usage data for every seat.",
+            body: [
+              "Account status, last activity where it is available, and the seat owner's answer.",
+            ],
+          },
+          {
+            title: "Keep or cut each seat by rule.",
+            body: [
+              "Validate the business need before you cut, then record the decision.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "tracker",
+        text: "Build the renewal tracker",
+      },
+      {
+        type: "p",
+        text: [
+          "A spreadsheet is enough. What matters is that every contract has the same fields and that each one comes from the agreement itself, not from memory or from the invoice.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Renewal tracker fields",
+        head: ["Field", "What to record", "Why it matters"],
+        rows: [
+          [
+            [{ strong: "Vendor" }],
+            ["The vendor name and how you buy: direct, or through a reseller."],
+            [
+              "The channel decides who you have to contact to change the seat count.",
+            ],
+          ],
+          [
+            [{ strong: "Renewal date" }],
+            ["The date the next term starts, taken from the agreement."],
+            ["It is the date the new commitment begins, not your deadline."],
+          ],
+          [
+            [{ strong: "Notice period" }],
+            [
+              "How far ahead of the renewal the vendor must hear from you, as the contract words it.",
+            ],
+            [
+              "It sets how early you have to act. Copy the clause, including how notice must be given.",
+            ],
+          ],
+          [
+            [{ strong: "Last day to change seats" }],
+            [
+              "Renewal date minus the notice period, confirmed against the contract text.",
+            ],
+            ["This is the date you plan around and put in the calendar."],
+          ],
+          [
+            [{ strong: "Annual value" }],
+            [
+              "What the contract costs per year, and the price per seat if the contract states it.",
+            ],
+            [
+              "It turns a seat count into a saving and tells you which renewals deserve the most review time.",
+            ],
+          ],
+          [
+            [{ strong: "Owner" }],
+            [
+              "The person who owns the agreement and the person who owns the tool's day-to-day use.",
+            ],
+            [
+              "Someone has to confirm business need before a seat is cut, and someone has to talk to the vendor.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Add the paid seat count to each row as well, so the later steps can compare it with the seats in use.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tracker-in-licensemeter",
+        text: "Where LicenseMeter fits",
+      },
+      {
+        type: "p",
+        text: [
+          "In LicenseMeter, an Admin or Owner opens ",
+          { strong: "Renewals" },
+          " and adds the vendor, contract details, renewal date, notice period and annual value where available. The docs say to use the actual agreement as the source. The docs list no owner field, so keep the owner column in your own sheet. See the ",
+          {
+            text: "renewal calendar docs",
+            href: "https://docs.licensemeter.com/renewals/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On Pro and MSP, Owners and Admins also get a reminder email 90, 60 and 30 days before each paid renewal, with the renewal's calendar file attached. Each reminder covers one renewal and states when it renews, the last day to change the seat count, the paid, active and recommended seats, the seats to cut and the yearly savings when the seats have a price. The pricing page lists the renewal savings plan with reminders and calendar export as not included on Free.",
+        ],
+      },
+      {
+        type: "note",
+        title: "A renewal entry is a plan, not a request.",
+        text: [
+          "Saving or editing a renewal in LicenseMeter is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract. Confirm terms and deadlines with your agreement owner.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "work-back",
+        text: "Work back from the last day to change seats",
+      },
+      {
+        type: "p",
+        text: [
+          "The notice period determines how far ahead you need to act, so check the displayed decision deadline rather than assuming the renewal date is the last day you can reduce or cancel seats. Compute it yourself too: subtract the notice period from the renewal date, then check the clause for anything that changes the result, such as a required form of written notice.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Then schedule backwards from that day. The example below uses a fictional contract that renews on 1 October with a 60 day notice period. The buffers are suggestions; adjust them to how long your owners take to answer.",
+        ],
+      },
+      {
+        type: "table",
+        caption:
+          "Example: a fictional contract renewing on 1 October, 60 day notice",
+        head: ["Date", "What happens", "Basis"],
+        rows: [
+          [
+            ["1 October"],
+            ["The new term starts."],
+            ["Renewal date from the contract."],
+          ],
+          [
+            ["2 August"],
+            ["Last day to change seats."],
+            ["Renewal date minus the 60 day notice period."],
+          ],
+          [
+            ["26 July"],
+            ["Decision recorded and sent to the vendor or reseller."],
+            ["One week of buffer before the deadline."],
+          ],
+          [
+            ["19 July"],
+            ["Owner replies on every seat you propose to cut are due."],
+            ["One more week, so late answers can still be chased."],
+          ],
+          [
+            ["5 July"],
+            ["Usage data pulled and the first keep and cut list drafted."],
+            ["Four weeks before the deadline."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "One trap in the example: the reminder emails count back from the renewal date. For this contract the 60 day reminder arrives on 2 August, the deadline itself, and the 30 day reminder arrives on 1 September, after it. With a long notice period, the later reminders are not a safety net, so put your own dates in the calendar.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "microsoft-windows",
+        text: "Microsoft subscriptions have their own windows",
+      },
+      {
+        type: "p",
+        text: [
+          "If Microsoft 365 is one of your contracts, do not assume the notice-period maths applies. Microsoft says that if you have an MCA billing account type, you can only remove licenses from your subscription if it's within seven days of buying or renewing it. It also says that if you bought your subscription through a Microsoft representative, you contact them directly to increase or reduce your license count, and that you can't reduce the number of licenses if all licenses are currently assigned to users. Unassign licenses first, then remove them from the subscription. If the window is closed, the subscription details page lists the date when your plan changes take effect. The source is Microsoft's ",
+          {
+            text: "guide to buying or removing licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ". Put the date from the subscription details page in the tracker, and read the Microsoft-specific steps in the ",
+          {
+            text: "Microsoft 365 review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For any other vendor, this guide states no cancellation or notice rule. Read the agreement, and ask the vendor or reseller where it is unclear.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "usage-data",
+        text: "Gather usage data for every seat",
+      },
+      {
+        type: "p",
+        text: [
+          "Collect the evidence once, early, and put it next to each seat. For each contract you need:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Paid, assigned and active seat counts." },
+            " Purchased capacity that exceeds assignments is the first thing to check against planned onboarding and your contract's reduction dates.",
+          ],
+          [
+            { strong: "Account status." },
+            " Seats held by someone who is disabled or gone, and seats that match no account in your directory.",
+          ],
+          [
+            { strong: "Last activity, where it exists." },
+            " Use an activity date when the provider's data includes one. When it does not, the seat owner's answer is your evidence.",
+          ],
+          [
+            { strong: "The seat owner's answer." },
+            " Whether the person still needs the tool, and how often they use it.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter brings Microsoft 365 license findings and SaaS seats into one workspace, so you can identify accounts that still hold licenses and investigate inactivity before a renewal. ",
+          "To pull the Microsoft 365 side together, see ",
+          {
+            text: "how to find unused Microsoft 365 licenses",
+            href: "/blog/find-unused-microsoft-365-licenses",
+          },
+          ". For connected SaaS seats, see ",
+          {
+            text: "how to review unused seats across Microsoft 365 and other SaaS",
+            href: "/blog/review-unused-saas-seats-microsoft-365",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "Activity is not the same as need.",
+        text: [
+          "A last-activity date shows that an account was used, not why it matters or how often it should be. Someone who signs in twice a year to approve something may still need the seat. That is why the next step involves the owner.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "keep-or-cut",
+        text: "Decide which seats to keep",
+      },
+      {
+        type: "p",
+        text: [
+          "Write the rule before you open the list, so the decision is about the rule and not about individual people. The table below is a starting point. The thresholds are yours to set, and the default for a silent owner should be agreed with the agreement owner in advance.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "A keep or cut rule for each seat",
+        head: ["Situation", "Evidence", "Default decision"],
+        rows: [
+          [
+            ["Account is disabled or the person has left"],
+            ["Account status from your directory or the provider."],
+            [
+              "Cut, once you have checked what the seat's removal affects and what data it holds.",
+            ],
+          ],
+          [
+            ["Seat matches no directory account"],
+            ["No match between the seat and a person you can identify."],
+            ["Find the owner by the reply date. If nobody claims it, cut it."],
+          ],
+          [
+            ["Account is active but shows no recent activity"],
+            [
+              "Last activity older than your threshold, for example a period you set per tool.",
+            ],
+            [
+              "Ask the seat owner. Cut only with a written answer that the seat is not needed.",
+            ],
+          ],
+          [["Recent activity"], ["Activity inside your threshold."], ["Keep."]],
+          [
+            ["Paid seats that nobody holds"],
+            ["Purchased capacity exceeds assignments."],
+            [
+              "Cut to the number of seats you have a named onboarding plan for.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          { strong: "Validate the business need before you cut." },
+          " Check whether the person is on leave, is seasonal, is a contractor or covers an approval or audit role, and whether the activity window you used is shorter than the real use cycle. If you cannot reach the owner by the reply date, the default you agreed in advance decides. Write down which default you used.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Then do the arithmetic per contract: seats to keep are the validated active seats plus any headroom you can name, and seats to cut are the paid seats minus that number. Multiply the seats to cut by the price per seat to see the yearly figure. Treat it as an estimate. Check the contract for minimum quantities or discounts that depend on volume before you count it as a saving. For the removal checks themselves, see the ",
+          {
+            text: "license audit reclamation checklist",
+            href: "/blog/license-audit-reclamation-checklist",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "record-decision",
+        text: "Record the decision",
+      },
+      {
+        type: "p",
+        text: [
+          "Add the outcome to the tracker row the day you decide, while the reasons are fresh. Record:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "The numbers." },
+            " Paid seats before, seats renewed, seats cut, and the yearly value of the change.",
+          ],
+          [
+            { strong: "The reasons." },
+            " Why the seats you kept were kept, and which default applied to the silent ones.",
+          ],
+          [
+            { strong: "The dates." },
+            " When you decided, when the vendor or reseller was told and by whom, and whether the last day to change seats was met.",
+          ],
+          [
+            { strong: "The approver and the next review date." },
+            " Put the next review in the calendar when you close the row, not when the next reminder arrives.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Take the procurement decision through the vendor or reseller. LicenseMeter's renewal entry records your plan, and after the change a later sync can confirm whether an issue has been resolved.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Which date goes in the calendar, the renewal date or a deadline?",
+            },
+            " The last day to change seats. The renewal date is when the new term starts, and the notice period determines how far ahead you need to act.",
+          ],
+          [
+            {
+              strong: "Does saving a renewal in LicenseMeter cancel anything?",
+            },
+            " No. It is a planning action. It does not submit cancellation, notify a vendor or modify the underlying contract.",
+          ],
+          [
+            {
+              strong: "Do the reminder emails need a paid plan?",
+            },
+            " Yes. The renewal reminders are part of Pro and MSP, and the pricing page lists them as not included on Free.",
+          ],
+          [
+            {
+              strong: "Is a last-activity date enough to cut a seat?",
+            },
+            " No. It shows account activity, not need. Confirm with the seat owner first.",
+          ],
+          [
+            {
+              strong:
+                "Can I reduce a Microsoft 365 subscription whenever I want?",
+            },
+            " Not necessarily. With an MCA billing account type Microsoft says you can only remove licenses within seven days of buying or renewing, and you can't reduce the number of licenses if all licenses are currently assigned to users.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "review-unused-saas-seats-microsoft-365",
     title: "How to review unused seats across Microsoft 365 and other SaaS",
     description:
@@ -104,6 +580,11 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             text: "how to audit Adobe and Microsoft licenses in the same review",
             href: "/blog/audit-adobe-and-microsoft-licenses",
+          },
+          ". To plan the seat decisions around contract dates and notice periods, see ",
+          {
+            text: "how to track SaaS renewal dates and decide which seats to keep",
+            href: "/blog/track-saas-renewal-dates",
           },
           ".",
         ],
@@ -5904,7 +6385,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Then record the agreement in LicenseMeter. Use ",
+          "To track the same dates for your other SaaS contracts, see ",
+          {
+            text: "how to track SaaS renewal dates and decide which seats to keep",
+            href: "/blog/track-saas-renewal-dates",
+          },
+          ". Then record the agreement in LicenseMeter. Use ",
           { strong: "Renewals" },
           " to record a vendor contract and its decision window, so license review is connected to the date when you can change a commitment. See the ",
           {
