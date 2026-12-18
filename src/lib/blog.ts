@@ -156,7 +156,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "A spreadsheet is enough. What matters is that every contract has the same fields and that each one comes from the agreement itself, not from memory or from the invoice.",
+          "A spreadsheet is enough. Pull the last 12 months of card statements, accounts-payable invoices, reseller schedules and single sign-on app lists so annual renewals do not stay hidden, then open each order form or agreement to fill in the row. What matters is that every contract has the same fields and that each one comes from the agreement itself, not from memory or from the invoice.",
         ],
       },
       {
@@ -215,7 +215,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Add the paid seat count to each row as well, so the later steps can compare it with the seats in use.",
+          "Add the paid seat count, the billing term (monthly, annual or multi-year) and whether the contract renews on its own to each row as well, so the later steps can compare paid capacity with the seats in use.",
         ],
       },
       {
@@ -228,7 +228,9 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "In LicenseMeter, an Admin or Owner opens ",
           { strong: "Renewals" },
-          " and adds the vendor, contract details, renewal date, notice period and annual value where available. The docs say to use the actual agreement as the source. The docs list no owner field, so keep the owner column in your own sheet. See the ",
+          " and adds the vendor, contract name, renewal date, cancellation notice period, annual value, an optional contract owner from the workspace members and notes, using the actual agreement as the source. Recording contract dates and decision deadlines on ",
+          { strong: "Renewals" },
+          " works on Free as well as Pro and MSP. If an agreement or day-to-day owner is not a workspace member, record their name in the notes field or in your own sheet. See the ",
           {
             text: "renewal calendar docs",
             href: "https://docs.licensemeter.com/renewals/",
@@ -239,7 +241,16 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "On Pro and MSP, Owners and Admins also get a reminder email 90, 60 and 30 days before each paid renewal, with the renewal's calendar file attached. Each reminder covers one renewal and states when it renews, the last day to change the seat count, the paid, active and recommended seats, the seats to cut and the yearly savings when the seats have a price. The pricing page lists the renewal savings plan with reminders and calendar export as not included on Free.",
+          "On Pro and MSP, the renewal savings plan sizes upcoming paid renewals that have seat data in LicenseMeter: Microsoft subscriptions with a renewal date, and tracked contracts linked to Microsoft subscriptions or to a connected vendor. Owners and Admins get a ",
+          {
+            text: "renewal reminder email",
+            href: "https://docs.licensemeter.com/workspace/emails/#renewal-reminder",
+          },
+          " 90, 60 and 30 days before each paid annual or multi-year renewal in that plan, with the renewal's calendar file (.ics) attached; a monthly (NCE) Microsoft subscription gets the 30 day reminder only when an admin includes it, and trial-only subscriptions are left out. Each reminder covers one renewal and states when it renews, the last day to change the seat count, the paid, active and recommended seats, the seats to cut and the yearly savings when the seats have a price. Contracts for unconnected vendors still show their dates and decision deadlines on ",
+          { strong: "Renewals" },
+          " and ",
+          { strong: "Overview" },
+          ", without seat-sizing reminders. The pricing page lists the renewal savings plan with reminders and calendar export as not included on Free.",
         ],
       },
       {
@@ -284,8 +295,12 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             ["26 July"],
-            ["Decision recorded and sent to the vendor or reseller."],
-            ["One week of buffer before the deadline."],
+            [
+              "Decision recorded and sent to the vendor or reseller in the form the notice clause requires.",
+            ],
+            [
+              "One week of buffer to get written confirmation or an updated renewal quote before the deadline.",
+            ],
           ],
           [
             ["19 July"],
@@ -313,7 +328,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "If Microsoft 365 is one of your contracts, do not assume the notice-period maths applies. Microsoft says that if you have an MCA billing account type, you can only remove licenses from your subscription if it's within seven days of buying or renewing it. It also says that if you bought your subscription through a Microsoft representative, you contact them directly to increase or reduce your license count, and that you can't reduce the number of licenses if all licenses are currently assigned to users. Unassign licenses first, then remove them from the subscription. If the window is closed, the subscription details page lists the date when your plan changes take effect. The source is Microsoft's ",
+          "If Microsoft 365 is one of your contracts, do not assume the notice-period maths applies. Microsoft says that if you have an MCA billing account type, you can only remove licenses from your subscription if it's within seven days of buying or renewing it, and only when recurring billing is turned on. It also says that if you bought your subscription through a Microsoft representative, you contact them directly to increase or reduce your license count, and that you can't reduce the number of licenses if all licenses are currently assigned to users. Unassign licenses first, then remove them from the subscription. If the subscription was bought through a reseller, the purchase channel shows Reseller and the Buy licenses and Remove licenses buttons are not available in the admin center. If the window is closed, the subscription details page lists the date when your plan changes take effect. The source is Microsoft's ",
           {
             text: "guide to buying or removing licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
@@ -439,7 +454,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "p",
         text: [
           { strong: "Validate the business need before you cut." },
-          " Check whether the person is on leave, is seasonal, is a contractor or covers an approval or audit role, and whether the activity window you used is shorter than the real use cycle. If you cannot reach the owner by the reply date, the default you agreed in advance decides. Write down which default you used.",
+          " Check whether the person is on leave, is seasonal, is a contractor or covers an approval or audit role, and whether the activity window you used is shorter than the real use cycle. Where someone still needs occasional access to view or approve, check whether the tool offers a free viewer role or a lower paid tier before renewing a full paid seat. If you cannot reach the owner by the reply date, the default you agreed in advance decides. Write down which default you used.",
         ],
       },
       {
@@ -516,7 +531,7 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Do the reminder emails need a paid plan?",
             },
-            " Yes. The renewal reminders are part of Pro and MSP, and the pricing page lists them as not included on Free.",
+            " Yes. Recording contracts and decision deadlines on Renewals works on Free, while the renewal savings plan, its reminder emails and the calendar (.ics) export are part of Pro and MSP.",
           ],
           [
             {
