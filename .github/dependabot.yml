@@ -25,9 +25,9 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: eslint
         update-types: [version-update:semver-major]
-      # Stay on the Node 24 LTS line; revisit when Node 26 is LTS.
+      # Stay on the Node 26 LTS line; revisit when Node 28 is LTS.
       - dependency-name: "@types/node"
-        versions: [">=25"]
+        versions: [">=27"]
   - package-ecosystem: npm
     directory: /docs-site
     schedule:
@@ -47,6 +47,6 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Stay on the Node 24 LTS line; revisit when Node 26 is LTS.
+      # Stay on the Node 26 LTS line; revisit when Node 28 is LTS.
       - dependency-name: node
         update-types: [version-update:semver-major]
