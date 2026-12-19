@@ -30,9 +30,7 @@ export const trialEnd = (start: Date): Date =>
 
 /** Pro is on while the trial has not ended or been ended early. */
 export const trialRunning = (trial: TrialRecord | null, now: Date): boolean =>
-  trial !== null &&
-  trial.endedEarlyAt === null &&
-  trial.endsAt.getTime() > now.getTime();
+  trial?.endedEarlyAt === null && trial.endsAt.getTime() > now.getTime();
 
 /**
  * One extension per tenant, from 5 days before the end until 14 days after

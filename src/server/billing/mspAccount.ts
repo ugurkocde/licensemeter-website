@@ -239,7 +239,7 @@ export async function listCoverage(
     attachedCount: attached.length,
     coveredCount: covered.size,
     workspaces: rows.map(({ tenant }) => {
-      const isAttached = account !== null && tenant.mspAccountId === account.id;
+      const isAttached = tenant.mspAccountId === account?.id;
       return {
         id: tenant.id,
         name: workspaceLabel(tenant),

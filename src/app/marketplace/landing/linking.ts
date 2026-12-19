@@ -114,7 +114,7 @@ export const callerOwnsLink = async (
     return ownedWorkspaces(ctx).some((w) => w.id === link.tenantId);
   }
   const account = await getMspAccount(ctx);
-  return account !== null && account.id === link.mspAccountId;
+  return account?.id === link.mspAccountId;
 };
 
 /**
