@@ -1059,12 +1059,13 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "fix-dependencyviolation-license-removal",
-    title: "How to fix a DependencyViolation error when removing a license",
+    title: "DependencyViolation when removing a Microsoft 365 license: fix",
     description:
-      "Find the dependent product or service plan that still needs the license, remove or reassign it first, then remove the prerequisite and reprocess.",
+      "Microsoft 365 license removal failed with DependencyViolation? Another assigned plan still depends on it. Find it, remove it first, then reprocess.",
     excerpt:
-      "When a Microsoft 365 license removal fails with DependencyViolation, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+      "A DependencyViolation error on a failed Microsoft 365 license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign that dependent first, then remove the prerequisite license and reprocess the assignment.",
     publishedOn: "2026-12-10",
+    updatedOn: "2026-12-19",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -1087,7 +1088,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "To fix a DependencyViolation error when a license is removed, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+          "A DependencyViolation error on a failed license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign that dependent first, then remove the prerequisite license and select Reprocess.",
         ],
       },
       {
@@ -1168,7 +1169,7 @@ export const BLOG_POSTS: BlogPost[] = [
             body: [
               "Look at what else the user has assigned, directly or through other groups. In Microsoft Graph, each licenseAssignmentStates entry shows whether the license is direct or inherited through ",
               { strong: "assignedByGroup" },
-              ". Microsoft’s Audio Conferencing example is an example, not a complete list, so compare the user’s other assigned products and service plans against the license you are removing.",
+              ". Microsoft’s Audio Conferencing example is an example, not a complete list, so compare the user’s other assigned products and service plans against the license you are removing. The next section shows how to read those assignments in Microsoft Graph.",
             ],
           },
           {
@@ -1211,6 +1212,66 @@ export const BLOG_POSTS: BlogPost[] = [
               ".",
             ],
           },
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-dependent-plan",
+        text: "How to check which dependent plan is blocking the removal",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft documents no lookup that names the dependent for you, and its Audio Conferencing example is only one case. What you can read is what the user holds today. The ",
+          {
+            text: "user resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+          },
+          " has a licenseAssignmentStates property that Microsoft says requires $select to retrieve. Its assignedLicenses property does not differentiate between directly assigned and inherited licenses.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Read the license assignment states of one user",
+        code: "GET https://graph.microsoft.com/v1.0/users/{id | userPrincipalName}?$select=id,userPrincipalName,licenseAssignmentStates",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "assignedByGroup" },
+            " is null for a directly assigned license and holds the ID of the group when the license is inherited through group membership.",
+          ],
+          [
+            { strong: "state" },
+            " is one of Active, ActiveWithError, Disabled or Error. When the assignment is in an error state, the error property holds the failure, for example DependencyViolation.",
+          ],
+          [
+            { strong: "disabledPlans" },
+            " lists the service plans that are disabled in that assignment.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To see the service plans behind each license, call ",
+          {
+            text: "licenseDetails",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-1.0",
+          },
+          " for the same user. Microsoft says it returns licenses that are directly assigned and those assigned through memberships in licensed groups, with a servicePlanName and provisioningStatus for each service plan. In delegated scenarios the signed-in user needs a supported Microsoft Entra role, and Microsoft lists License Administrator and User Administrator among them. Microsoft lists application permissions for this call as not supported.",
+        ],
+      },
+      {
+        type: "code",
+        label: "List the licenses and service plans of one user",
+        code: "GET https://graph.microsoft.com/v1.0/users/{id}/licenseDetails",
+      },
+      {
+        type: "p",
+        text: [
+          "Compare the two results. A directly assigned license next to an inherited license from the group you are about to change is the pattern in Microsoft’s Audio Conferencing example. Check whether the direct assignment needs the inherited one before you change the group.",
         ],
       },
       {
@@ -1259,7 +1320,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter’s Microsoft 365 connector is read-only, so it does not remove licenses and does not fix this error. Reclaim, the separate opt-in app, removes only licenses assigned directly to a user. A license a user gets through group-based licensing is shown as not reclaimable, with the group’s object ID, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated remediation script.",
+          "LicenseMeter’s Microsoft 365 connector is read-only, so it does not remove licenses and does not fix this error. Reclaim, the separate opt-in app, removes only licenses assigned directly to a user and skips any license assigned through a group. When a license has both a direct and a group assignment, removing the direct one leaves the seat assigned. The review links to the group in Microsoft Entra, so you can change the group assignment there yourself.",
         ],
       },
       {
@@ -1293,6 +1354,19 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             { strong: "Is Reprocess enough on its own?" },
             " Microsoft’s steps are to correct the underlying issue, select the affected group or user and then choose Reprocess. It attempts to reprocess licenses for a maximum of 20 users at a time.",
+          ],
+          [
+            {
+              strong:
+                "How do I tell whether a license is direct or inherited from a group?",
+            },
+            " Read licenseAssignmentStates for the user in Microsoft Graph. assignedByGroup is null for a directly assigned license and holds the group ID for an inherited one. assignedLicenses does not tell the two apart.",
+          ],
+          [
+            {
+              strong: "Can I delete the licensed group to clear the error?",
+            },
+            " Microsoft says all licenses assigned to a group must be removed before the group is deleted, and that dependency issues can block that cleanup. If a user has a direct license that depends on a service plan inherited from the group, the inherited license might be converted into a direct assignment, so check affected users for direct assignments first.",
           ],
         ],
       },
