@@ -1059,12 +1059,13 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "fix-dependencyviolation-license-removal",
-    title: "How to fix a DependencyViolation error when removing a license",
+    title: "DependencyViolation when removing a Microsoft 365 license: fix",
     description:
-      "Find the dependent product or service plan that still needs the license, remove or reassign it first, then remove the prerequisite and reprocess.",
+      "Microsoft 365 license removal failed with DependencyViolation? Identify the dependent plan, remove or reassign it, then retry.",
     excerpt:
-      "When a Microsoft 365 license removal fails with DependencyViolation, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+      "A DependencyViolation error on a failed Microsoft 365 license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
     publishedOn: "2026-12-10",
+    updatedOn: "2026-12-19",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -1087,7 +1088,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "To fix a DependencyViolation error when a license is removed, first work out which other assigned product or service plan still depends on the license you are removing. Remove or reassign that dependent product first, then remove the prerequisite license and reprocess the assignment.",
+          "A DependencyViolation error on a failed license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal. If a group-based licensing error remains, select Reprocess after correcting its cause.",
         ],
       },
       {
@@ -1117,7 +1118,7 @@ export const BLOG_POSTS: BlogPost[] = [
           "Microsoft Graph lists DependencyViolation as one of the error values on a license assignment, next to CountViolation, MutuallyExclusiveViolation, ProhibitedInUsageLocationViolation, UniquenessViolation and Other. The ",
           {
             text: "licenseAssignmentState resource",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-beta",
           },
           " also shows whether a license was assigned directly or inherited from a group, and the error details when the assignment is in an error state.",
         ],
@@ -1128,21 +1129,21 @@ export const BLOG_POSTS: BlogPost[] = [
           "Microsoft’s ",
           {
             text: "group license troubleshooting guidance",
-            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide&preserve-view=true#manage-group-based-licensing-errors",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide&preserve-view=true#resolve-group-based-licensing-errors",
           },
           " describes the cause as a license or service plan that cannot be removed because another assigned product depends on it. The fix it gives is to make sure the dependent service is removed or reassigned before the prerequisite is removed.",
         ],
       },
       {
         type: "note",
-        title: "A dependency is not a conflict",
+        title: "How a dependency differs from a conflict",
         text: [
           "MutuallyExclusiveViolation is a different error. Microsoft’s ",
           {
             text: "service plan reference",
             href: "https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists it for service plans that cannot be assigned at the same time. That is a conflict between two plans rather than a dependency, and this guide does not cover it.",
+          " lists it for service plans that cannot be assigned at the same time.",
         ],
       },
       {
@@ -1160,15 +1161,15 @@ export const BLOG_POSTS: BlogPost[] = [
               { strong: "Billing > Licenses" },
               ", select the product and open the ",
               { strong: "Errors & issues" },
-              " tab. It lists users who have license assignment problems, and selecting a user shows the type of error. Microsoft notes that direct assignment errors appear immediately, while group-based licensing records the failure on the user object and surfaces it later in the admin portal. You need at least the Groups Administrator, License Administrator or User Administrator role to assign licenses.",
+              " tab. It lists users who have license assignment problems, and selecting a user shows the type of error. Microsoft notes that direct assignment errors appear immediately, while group-based licensing records the failure on the user object and surfaces it later in the admin portal.",
             ],
           },
           {
             title: "Identify the dependent product or service plan.",
             body: [
-              "Look at what else the user has assigned, directly or through other groups. In Microsoft Graph, each licenseAssignmentStates entry shows whether the license is direct or inherited through ",
+              "Look at what else the user has assigned, directly or through other groups. In Microsoft Graph, the ",
               { strong: "assignedByGroup" },
-              ". Microsoft’s Audio Conferencing example is an example, not a complete list, so compare the user’s other assigned products and service plans against the license you are removing.",
+              " field on each licenseAssignmentStates entry shows whether the assignment is direct or inherited. Compare the user’s other assigned products and service plans with the license you are removing.",
             ],
           },
           {
@@ -1189,7 +1190,7 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           },
           {
-            title: "Reprocess the assignment.",
+            title: "Reprocess if the group-based licensing error remains.",
             body: [
               "Back in ",
               { strong: "Billing > Licenses" },
@@ -1211,6 +1212,66 @@ export const BLOG_POSTS: BlogPost[] = [
               ".",
             ],
           },
+        ],
+      },
+      {
+        type: "h2",
+        id: "check-dependent-plan",
+        text: "How to check which dependent plan is blocking the removal",
+      },
+      {
+        type: "p",
+        text: [
+          "Use Microsoft Graph to check what the user holds today. The ",
+          {
+            text: "user resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-beta",
+          },
+          " has a licenseAssignmentStates property that Microsoft says requires $select to retrieve. Its assignedLicenses property does not differentiate between directly assigned and inherited licenses.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Read the license assignment states of one user",
+        code: "GET https://graph.microsoft.com/beta/users/{id}?$select=id,userPrincipalName,licenseAssignmentStates",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "assignedByGroup" },
+            " is null for a directly assigned license and holds the ID of the group when the license is inherited through group membership.",
+          ],
+          [
+            { strong: "state" },
+            " is one of Active, ActiveWithError, Disabled or Error. When the assignment is in an error state, the error property holds the failure, for example DependencyViolation.",
+          ],
+          [
+            { strong: "disabledPlans" },
+            " lists the service plans that are disabled in that assignment.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To see the service plans behind each license, call ",
+          {
+            text: "licenseDetails",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list-licensedetails?view=graph-rest-beta",
+          },
+          " for the same user. Microsoft says it returns licenses that are directly assigned and those assigned through memberships in licensed groups, with a servicePlanName and provisioningStatus for each service plan. For a delegated work or school account, Microsoft lists LicenseAssignment.Read.All as the least-privileged Graph permission. The signed-in user also needs a supported Microsoft Entra role, such as License Administrator or User Administrator, or a custom role with the microsoft.directory/users/licenseDetails/read permission.",
+        ],
+      },
+      {
+        type: "code",
+        label: "List the licenses and service plans of one user",
+        code: "GET https://graph.microsoft.com/beta/users/{id}/licenseDetails",
+      },
+      {
+        type: "p",
+        text: [
+          "Match the results by skuId. Use assignedByGroup to identify the assignment source and check disabledPlans before treating any listed service plan as enabled. A directly assigned license next to an inherited license from the group you are about to change is the pattern in Microsoft’s Audio Conferencing example. Check whether the direct assignment needs the inherited one before you change the group.",
         ],
       },
       {
@@ -1247,7 +1308,12 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Mailboxes." },
-            " LicenseMeter’s docs note that removing a license that includes Exchange Online starts Microsoft’s 30-day countdown before the user’s mailbox is deleted. Check retention and downstream access before you remove it.",
+            " ",
+            {
+              text: "Microsoft says",
+              href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+            },
+            " a regular Exchange Online user mailbox without a hold is disconnected immediately when its Exchange Online license is removed. Reassign an Exchange Online license within 30 days to reconnect it before permanent deletion. Check retention and downstream access before you remove the license.",
           ],
         ],
       },
@@ -1259,7 +1325,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter’s Microsoft 365 connector is read-only, so it does not remove licenses and does not fix this error. Reclaim, the separate opt-in app, removes only licenses assigned directly to a user. A license a user gets through group-based licensing is shown as not reclaimable, with the group’s object ID, because removing the direct assignment would not free the seat. Remove the user from the group in Microsoft Entra instead, or use the generated remediation script.",
+          "LicenseMeter’s Microsoft 365 connector is read-only, so it does not remove licenses and does not fix this error. Reclaim, the separate opt-in app, removes licenses assigned only directly to a user. It skips licenses that also come through a group, because removing the direct assignment would leave the seat assigned. The review links to the group in Microsoft Entra. Manage group license assignments under Billing > Licenses in the Microsoft 365 admin center.",
         ],
       },
       {
@@ -1281,7 +1347,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "What action should be taken first when a DependencyViolation error appears?",
             },
-            " Work out which dependent product or service plan still needs the license. Remove or reassign that dependent first, then remove the prerequisite and reprocess.",
+            " Work out which dependent product or service plan still needs the license. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
           ],
           [
             {
@@ -1292,7 +1358,20 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Is Reprocess enough on its own?" },
-            " Microsoft’s steps are to correct the underlying issue, select the affected group or user and then choose Reprocess. It attempts to reprocess licenses for a maximum of 20 users at a time.",
+            " Microsoft’s steps are to correct the underlying issue, select the affected group or user and then choose Reprocess. For group license assignment issues, it attempts to reprocess licenses for a maximum of 20 users at a time.",
+          ],
+          [
+            {
+              strong:
+                "How do I tell whether a license is direct or inherited from a group?",
+            },
+            " Read licenseAssignmentStates for the user in Microsoft Graph. assignedByGroup is null for a directly assigned license and holds the group ID for an inherited one. assignedLicenses does not tell the two apart.",
+          ],
+          [
+            {
+              strong: "Can I delete the licensed group to clear the error?",
+            },
+            " Microsoft says all licenses assigned to a group must be removed before the group is deleted, and that dependency issues can block that cleanup. If a user has a direct license that depends on a service plan inherited from the group, the inherited license might be converted into a direct assignment, so check affected users for direct assignments first.",
           ],
         ],
       },
