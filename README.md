@@ -30,7 +30,7 @@ The Microsoft 365 connector is read-only. Its `GroupMember.Read.All` permission 
 
 ## Quick start
 
-**Self-host with Docker** (Docker Engine with Compose v2 or newer, plus Node.js 24 for the setup helper):
+**Self-host with Docker** (Docker Engine with Compose v2 or newer, plus Node.js 26 for the setup helper):
 
 ```bash
 git clone https://github.com/ugurkocde/licensemeter-website.git
@@ -41,7 +41,7 @@ docker compose --env-file .env.docker up --build -d
 
 Open **http://localhost:3000** and choose **Open the sample tenant**. Real tenants, backups, upgrades, and optional services are covered in the [self-hosting guide](https://docs.licensemeter.com/self-hosting).
 
-**Local development** needs Node.js 24: `npm ci`, copy `.env.example` to `.env`, then `npm run db:push && npm run dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) for checks and schema changes.
+**Local development** needs Node.js 26: `npm ci`, copy `.env.example` to `.env`, then `npm run db:push && npm run dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) for checks and schema changes.
 
 ## Documentation
 

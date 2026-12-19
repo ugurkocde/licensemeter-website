@@ -14,7 +14,7 @@ docker compose --env-file .env.docker up --build -d
 docker compose --env-file .env.docker ps
 ```
 
-The helper needs Node.js 24. Without it, copy `.env.docker.example` to `.env.docker` and replace each `__GENERATE_SECRET__` with a different `openssl rand -hex 32` result. Keep database passwords hexadecimal because they are embedded in connection URLs. Restrict the file to its owner (`chmod 600 .env.docker`).
+The helper needs Node.js 26. Without it, copy `.env.docker.example` to `.env.docker` and replace each `__GENERATE_SECRET__` with a different `openssl rand -hex 32` result. Keep database passwords hexadecimal because they are embedded in connection URLs. Restrict the file to its owner (`chmod 600 .env.docker`).
 
 Open **http://localhost:3000** and select **Open the sample tenant**. Use `localhost` for the local browser demo. Production cookies remain Secure; their protection is not disabled to accommodate plain HTTP on a remote host.
 

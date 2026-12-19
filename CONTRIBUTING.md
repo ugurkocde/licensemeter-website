@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 24 and the setup in [README.md](README.md). Keep changes focused. Report bugs with reproduction steps and the revision, using synthetic data and redacted logs.
+Use Node.js 26 and the setup in [README.md](README.md). Keep changes focused. Report bugs with reproduction steps and the revision, using synthetic data and redacted logs.
 
 ```bash
 npm ci

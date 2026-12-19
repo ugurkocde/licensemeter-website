@@ -10,7 +10,7 @@
   Before applying the repair, also deploy the app version from this stack that
   shares the tenant lock with the backfill. Wait for invocations of the prior
   app version to finish.
-- Use Node.js 24 and install dependencies with `npm ci --ignore-scripts`.
+- Use Node.js 26 and install dependencies with `npm ci --ignore-scripts`.
   Plan production execution outside the nightly `/api/cron/sync` window,
   which starts at **03:00 UTC**. Verify the nightly sync has finished if
   running later that morning.
