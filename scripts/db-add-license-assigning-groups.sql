@@ -27,9 +27,12 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'licensemeter_app') THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.license_assigning_groups TO licensemeter_app;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'license_assigning_groups' AND policyname = 'app_all') THEN
-      CREATE POLICY app_all ON public.license_assigning_groups FOR ALL TO licensemeter_app USING (true) WITH CHECK (true);
-    END IF;
+    DROP POLICY IF EXISTS app_all ON public.license_assigning_groups;
+    CREATE POLICY app_all ON public.license_assigning_groups FOR ALL TO licensemeter_app
+      USING (nullif(current_setting('app.tenant_id', true), '') IS NULL OR
+        tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+      WITH CHECK (nullif(current_setting('app.tenant_id', true), '') IS NULL OR
+        tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'licensemeter_tenant') THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.license_assigning_groups TO licensemeter_tenant;
