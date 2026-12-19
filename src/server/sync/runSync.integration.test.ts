@@ -338,6 +338,57 @@ it("preserves synced group kinds on lookup failure and marks them unknown when c
   );
 });
 
+it("preserves synced group kinds when the user pull fails or is empty and group consent is missing", async () => {
+  await seedTenant({ tid: TID, consentedAt: new Date() });
+  const groupId = "00000000-0000-4000-8000-000000000033";
+  const listUsers = vi
+    .fn<GraphClient["listUsers"]>()
+    .mockResolvedValueOnce([
+      {
+        ...GRAPH_USER,
+        licenseAssignmentStates: [
+          {
+            skuId: SKU.skuId,
+            assignedByGroup: groupId,
+            disabledPlans: [],
+            state: "Active",
+          },
+        ],
+      },
+    ])
+    .mockRejectedValueOnce(new Error("User pull failed"))
+    .mockResolvedValueOnce([]);
+  const getLicenseGroupKinds = vi
+    .fn<NonNullable<GraphClient["getLicenseGroupKinds"]>>()
+    .mockResolvedValueOnce({
+      granted: true,
+      kinds: new Map([[groupId, "dynamic"]]),
+    })
+    .mockResolvedValueOnce({ granted: false, kinds: new Map() });
+  const client = makeGraphClient({ listUsers, getLicenseGroupKinds });
+
+  await runSync(TENANT_ID, { client });
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "dynamic" }],
+  );
+
+  const second = await runSync(TENANT_ID, { client });
+  expect(second.steps).toContainEqual(
+    expect.objectContaining({ step: "users", status: "failed" }),
+  );
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "dynamic" }],
+  );
+
+  const third = await runSync(TENANT_ID, { client });
+  expect(third.steps).toContainEqual(
+    expect.objectContaining({ step: "groupClassification", status: "skipped" }),
+  );
+  expect(await currentDb.query.licenseAssigningGroups.findMany()).toMatchObject(
+    [{ groupId, kind: "dynamic" }],
+  );
+});
+
 /** Insert a syncRuns row in status "running" and return its id. */
 async function seedRunningRun(startedAt = new Date()): Promise<string> {
   const [row] = await currentDb
