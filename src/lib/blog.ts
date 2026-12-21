@@ -2355,9 +2355,9 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "find-unassigned-microsoft-365-licenses",
     title: "How to find unassigned Microsoft 365 licenses by product or SKU",
     description:
-      "Find unassigned Microsoft 365 licenses in Billing > Licenses or with Get-MgSubscribedSku, exclude free and trial SKUs, and check your seat reduction window.",
+      "Find unassigned Microsoft 365 licenses in Billing > Licenses or with Get-MgBetaSubscribedSku, exclude free and trial SKUs, and check your seat reduction window.",
     excerpt:
-      "Check unassigned Microsoft 365 licenses per product in the admin center or subtract consumedUnits from prepaidUnits.enabled per SKU in Microsoft Graph, excluding company, free and trial units. Unassigned paid seats can be reassigned immediately, while lowering your bill depends on your subscription's billing account and reduction window.",
+      "Check unassigned Microsoft 365 licenses per product in the admin center or subtract consumedUnits from prepaidUnits.enabled per SKU in Microsoft Graph, excluding company, free and trial units. You can assign available paid seats to users who need them. Lowering your bill depends on the subscription's purchase channel, billing account and reduction window.",
     publishedOn: "2026-12-07",
     updatedOn: "2026-12-21",
     author: {
@@ -2387,9 +2387,9 @@ export const BLOG_POSTS: BlogPost[] = [
           " and ",
           { strong: "Billing > Your products" },
           ", or call ",
-          { strong: "GET /v1.0/subscribedSkus" },
+          { strong: "GET /beta/subscribedSkus" },
           " (",
-          { strong: "Get-MgSubscribedSku -All" },
+          { strong: "Get-MgBetaSubscribedSku -All" },
           ") in Microsoft Graph and subtract ",
           { strong: "consumedUnits" },
           " from ",
@@ -2450,7 +2450,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Check whether you can reduce, and by when.",
             body: [
-              "Your billing account type decides the window. Read the date on the subscription before you plan.",
+              "Check the purchase channel, billing account type and change date for the subscription.",
             ],
           },
         ],
@@ -2491,7 +2491,7 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["First action"],
             [
-              "Check whether you can remove the seat from the subscription. No user is affected.",
+              "Check whether you can remove the seat from the subscription. Keep enough seats for existing assignments and planned demand.",
             ],
             [
               "Confirm with the account owner, then unassign the license. That frees a seat but does not lower what you buy.",
@@ -2511,7 +2511,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "The two lists connect at one point. Microsoft says that if you unassign licenses and do not plan to reassign them, you should consider removing them from the subscription so you are not paying for more licenses than you need. Every license you reclaim from an inactive user therefore becomes an unassigned seat until you reassign it or reduce the subscription.",
+          "The two lists connect at one point. Microsoft says that if you unassign licenses and do not plan to reassign them, you should consider removing them from the subscription so you are not paying for more licenses than you need. Reclaiming an assignment can free a seat while the purchased quantity stays the same.",
         ],
       },
       {
@@ -2527,7 +2527,7 @@ export const BLOG_POSTS: BlogPost[] = [
             body: [
               "In the Microsoft 365 admin center, go to ",
               { strong: "Billing > Licenses" },
-              " and select a product. The page lists who holds the license.",
+              " and open the Subscriptions tab. Find the product and read its available count. Select the product to review assignments.",
             ],
           },
           {
@@ -2539,7 +2539,7 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           },
           {
-            title: "Compare with Your products.",
+            title: "Check the subscription in Your products.",
             body: [
               "The Licenses page might add up all subscriptions for the same product name. Microsoft's example is one subscription with five licenses and another with eight, shown as 13 on the Licenses page. The ",
               { strong: "Billing > Your products" },
@@ -2551,7 +2551,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "The admin center works for checking one product at a time, but the Licenses page aggregates multiple subscriptions for the same product and does not give you a repeatable output across every SKU. If you want one list for each product that you can repeat every month, read it from Microsoft Graph.",
+          "To export the counts or repeat the same check across SKUs, use Microsoft Graph.",
         ],
       },
       {
@@ -2573,7 +2573,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "code",
         label:
           "Microsoft Graph request for each SKU's purchased and assigned units",
-        code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,subscriptionIds",
+        code: "GET https://graph.microsoft.com/beta/subscribedSkus?$select=skuId,skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,subscriptionIds",
       },
       {
         type: "p",
@@ -2588,7 +2588,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "consumedUnits" },
-            " is the assigned count. Enabled minus assigned is the gap. A negative number means more licenses are assigned than enabled, for example when units have moved into warning or suspended status.",
+            " is the assigned count. Enabled minus assigned is the gap. A negative gap means assignments exceed enabled units. Check the subscription status and leave that SKU out of your reduction count.",
           ],
           [
             { strong: "prepaidUnits.warning, suspended and lockedOut" },
@@ -2609,11 +2609,14 @@ export const BLOG_POSTS: BlogPost[] = [
         label: "The same check with the Microsoft Graph PowerShell module",
         code: `Connect-MgGraph -Scopes "LicenseAssignment.Read.All"
 
-Get-MgSubscribedSku -All |
+Get-MgBetaSubscribedSku -All |
   Where-Object { $_.AppliesTo -eq "User" } |
-  Select-Object SkuPartNumber, CapabilityStatus, ConsumedUnits,
+  Select-Object SkuId, SkuPartNumber, CapabilityStatus, ConsumedUnits,
     @{ n = "Enabled"; e = { $_.PrepaidUnits.Enabled } },
-    @{ n = "Unassigned"; e = { $_.PrepaidUnits.Enabled - $_.ConsumedUnits } },
+    @{ n = "EnabledMinusAssigned"; e = {
+      ($_.PrepaidUnits.Enabled -
+        $_.ConsumedUnits)
+    } },
     @{ n = "Warning"; e = { $_.PrepaidUnits.Warning } },
     @{ n = "Suspended"; e = { $_.PrepaidUnits.Suspended } },
     @{ n = "LockedOut"; e = { $_.PrepaidUnits.LockedOut } },
@@ -2623,7 +2626,7 @@ Get-MgSubscribedSku -All |
         type: "note",
         title: "Check the script in a test tenant first",
         text: [
-          "The script only reads. The request and its fields were checked with a read-only call against a test tenant on 2026-12-07, but the script was written from Microsoft's documentation and has not been run against a production tenant. Try it on a test tenant first. The result can still include products that are free or on a trial, so treat the Unassigned column as a list to review, not a count to act on.",
+          "The script reads license data only. Install Microsoft.Graph.Beta.Identity.DirectoryManagement and Microsoft.Graph.Authentication if needed. Test the script in a test tenant before using it. EnabledMinusAssigned is the raw gap and can include free or trial units.",
         ],
       },
       {
@@ -2643,10 +2646,10 @@ Get-MgSubscribedSku -All |
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
           "; because subscribedSkus does not support $filter, filter on SkuPartNumber locally when checking one paid plan. Second, because subscribedSkus aggregates subscriptions for the same SKU and does not mark trials, call ",
-          { strong: "GET /v1.0/directory/subscriptions" },
+          { strong: "GET /beta/directory/subscriptions" },
           " (or ",
-          { strong: "Get-MgDirectorySubscription" },
-          ", which requires Organization.Read.All) to read each subscription's isTrial flag, totalLicenses, status and nextLifecycleDateTime.",
+          { strong: "Get-MgBetaDirectorySubscription" },
+          ", with Organization.Read.All as the least privileged delegated or application permission) to read each subscription's isTrial, totalLicenses, status and nextLifecycleDateTime. Use Get-MgBetaDirectorySubscription -All in PowerShell, or follow any @odata.nextLink in a REST response. Select the fields you need with $select and filter the returned rows locally. Match subscriptions by skuId, then subtract totalLicenses for enabled trial subscriptions from the SKU's enabled units before subtracting assignments. This gives a conservative paid gap because assignments are counted at SKU level. Check the billing page or your partner for the actual reduction deadline, since nextLifecycleDateTime describes a lifecycle transition.",
         ],
       },
       {
@@ -2659,11 +2662,11 @@ Get-MgSubscribedSku -All |
         items: [
           [
             { strong: "Free, company and trial products." },
-            " Some SKUs carry no seat cost, and a trial subscription is not a purchase. LicenseMeter's own check skips free SKUs such as WINDOWS_STORE and subtracts enabled trial units before it compares. In the admin center, filter Your products by Trial to see trial subscriptions.",
+            " Exclude company-level capacity SKUs such as WINDOWS_STORE and free user SKUs such as FLOW_FREE. In Your products, use the Trial filter to identify trial subscriptions.",
           ],
           [
             { strong: "Several subscriptions for one product." },
-            " The gap may belong to a subscription with a later renewal than the one you are about to renew. Open each subscription on Your products and read its own details before you reduce anything.",
+            " An unassigned count for a SKU does not identify which subscription you can reduce. Open each subscription on Your products and confirm its quantity, term and change options. Make sure the combined capacity you keep covers current assignments and planned demand.",
           ],
           [
             { strong: "Assignment errors." },
@@ -2671,11 +2674,11 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Planned joiners." },
-            " Microsoft says licenses you buy are available to assign immediately, and that on an MCA billing account you can buy more at any time but can remove only within a limited window. Buying is open at any time, while removal is limited to a window, so confirm upcoming hires before you remove seats.",
+            " Check onboarding, pending group assignments and expected demand before settling on a new seat count.",
           ],
           [
             { strong: "How you bought the subscription." },
-            " If you bought through a Microsoft representative, contact them to reduce the count. If you bought through a Cloud Solution Provider partner, the Buy licenses and Remove licenses buttons are not available, and you contact the partner. A prepaid subscription activated with a product key cannot have licenses removed directly: you renew with a product key for fewer licenses. For a self-service purchase subscription bought by a user in your organization, you cannot assign or unassign licenses until you take over the subscription.",
+            " If you bought through a Microsoft representative, contact them to reduce the count. If you bought through a Cloud Solution Provider (CSP), look for Reseller under Purchase channel and ask the partner to confirm the quantity they can reduce and the deadline. For new commerce subscriptions, Microsoft generally allows reductions within seven days of initial purchase, renewal or the addition of the seats being reduced. For a prepaid subscription activated with a product key, renew with a key for fewer licenses. For a self-service purchase subscription bought by a user in your organization, you cannot assign or unassign licenses until you take over the subscription.",
           ],
           [
             { strong: "Your role." },
@@ -2691,12 +2694,12 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Microsoft sets one hard limit: you cannot reduce the number of licenses for a subscription if all licenses are currently assigned. The unassigned seats are the ones you can remove. The rest depends on your billing account type. Find the type and the dates before you plan, because the renewal date is not always the last day you can reduce seats. ",
+          "Microsoft blocks a reduction when all licenses are assigned. Confirm the quantity you can remove for the specific subscription and check ",
           {
-            text: "The renewal review guide",
-            href: "/blog/microsoft-365-license-review-before-renewal#real-deadline",
+            text: "Billing > Billing accounts",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/manage-billing-accounts#view-my-billing-accounts",
           },
-          " shows how to find that date.",
+          " for its billing account type. The subscription details show when a change can take effect. For a reseller purchase, confirm that date with the partner.",
         ],
       },
       {
@@ -2712,7 +2715,7 @@ Get-MgSubscribedSku -All |
           ],
           [
             { strong: "Prepaid subscription." },
-            " You cannot remove licenses. Renew with a product key that has fewer licenses.",
+            " Renew with a product key for the smaller quantity. Reduce assignments to fit that quantity before extending the subscription with the new key.",
           ],
         ],
       },
@@ -2725,7 +2728,7 @@ Get-MgSubscribedSku -All |
           { strong: "Subscriptions" },
           " in the Simplified view), select ",
           { strong: "Remove licenses" },
-          ", and enter the total you want to keep. Turning off recurring billing is a different action: Microsoft says it does not cancel the subscription, and it cancels any existing scheduled changes.",
+          ", and enter the total you want to keep. Turning off recurring billing leaves the subscription active until it expires and clears existing scheduled changes.",
         ],
       },
       {
@@ -2751,11 +2754,11 @@ Get-MgSubscribedSku -All |
         items: [
           [
             { strong: "The check." },
-            " LicenseMeter skips SKUs marked free in its catalog, subtracts enabled trial units from enabled prepaid units, then subtracts assigned units. Because it uses subscription inventory, it does not depend on Entra ID P1 or on the usage report privacy setting.",
+            " LicenseMeter skips catalog-identified free and capacity SKUs. When enabled trial quantities are available, it subtracts them from enabled units before subtracting assignments. This finding uses subscription inventory and assignment counts.",
           ],
           [
             { strong: "The inventory." },
-            " Licenses & prices shows your inventory and the price book. The price book is prefilled with list-price estimates, so enter your contract prices before you quote a cost.",
+            " Licenses & prices shows your inventory and the price book. Enter your contract price per seat and check price coverage before sharing an estimate.",
           ],
           [
             { strong: "Per-product numbers." },
@@ -2774,7 +2777,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Every scan, finding and report is included on the Free plan. See ",
+          "The read-only Microsoft 365 scan and the Unassigned paid seats finding are included on the Free plan. See ",
           {
             text: "pricing",
             href: "/pricing",
@@ -2821,17 +2824,17 @@ Get-MgSubscribedSku -All |
               strong:
                 "Why does a product show many enabled units and none assigned?",
             },
-            " Check appliesTo. Only SKUs with target class User are assignable, and some free SKUs, such as WINDOWS_STORE and FLOW_FREE, appear with large enabled counts. LicenseMeter's check skips free SKUs, so exclude them from the gap too.",
+            " Check appliesTo and the product name. WINDOWS_STORE is a company-level SKU and FLOW_FREE is a free user SKU. Both can show large enabled counts that should be excluded from a paid-seat review.",
           ],
           [
             { strong: "Can I reduce below the number of assigned licenses?" },
-            " No. Microsoft says you cannot reduce the number of licenses if all of them are assigned to users. Unassign first, then remove from the subscription.",
+            " No. Microsoft says you cannot reduce the number of licenses if all of them are assigned to users. If you need to free seats, review how assignments are granted and what access users would lose before unassigning any.",
           ],
           [
             {
               strong: "Is a license on a disabled account an unassigned seat?",
             },
-            " No, it is assigned. Handle it with ",
+            " It counts as an assigned seat until its license is removed. See ",
             {
               text: "how to remove licenses from disabled Microsoft 365 users",
               href: "/blog/remove-license-from-disabled-user",
@@ -2857,43 +2860,55 @@ Get-MgSubscribedSku -All |
           [
             {
               text: "subscribedSku resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-beta",
             },
             ", ",
             {
               text: "licenseUnitsDetail resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-beta",
             },
             " and ",
             {
               text: "List subscribedSkus",
-              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-beta",
             },
             ": consumedUnits, prepaidUnits and its status counts, appliesTo, subscriptionIds, the permission and $select.",
           ],
           [
             {
-              text: "Get-MgSubscribedSku",
-              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.directorymanagement/get-mgsubscribedsku?view=graph-powershell-1.0",
+              text: "Get-MgBetaSubscribedSku",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.identity.directorymanagement/get-mgbetasubscribedsku",
             },
             ": the PowerShell cmdlet and its -All parameter.",
           ],
           [
             {
               text: "List subscriptions",
-              href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-beta",
             },
             ", ",
             {
               text: "companySubscription resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/companysubscription?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/companysubscription?view=graph-rest-beta",
             },
             " and ",
             {
               text: "Product names and service plan identifiers for licensing",
               href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
             },
-            ": per-subscription isTrial, totalLicenses, status, nextLifecycleDateTime, Get-MgDirectorySubscription, Organization.Read.All and SKU-to-product mapping.",
+            " and ",
+            {
+              text: "Get-MgBetaDirectorySubscription",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.identity.directorymanagement/get-mgbetadirectorysubscription",
+            },
+            " cover subscription fields, Organization.Read.All, SKU mappings and the PowerShell cmdlet.",
+          ],
+          [
+            {
+              text: "Look up current licenses in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/intune/fundamentals/licensing/assign-licenses#look-up-current-licenses",
+            },
+            " shows where to find available licenses.",
           ],
           [
             {
@@ -2907,7 +2922,14 @@ Get-MgSubscribedSku -All |
               text: "Buy or remove licenses for a Microsoft business subscription",
               href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/buy-licenses?view=o365-worldwide",
             },
-            ": billing roles, the assigned-licenses limit, the MCA window, MOSA and prepaid behavior, resellers and trial subscriptions.",
+            " covers billing roles, the assigned-licenses limit, the MCA window, MOSA and prepaid purchases, resellers and trial subscriptions.",
+          ],
+          [
+            {
+              text: "Manage customer subscriptions in Partner Center",
+              href: "https://learn.microsoft.com/en-us/partner-center/customers/create-a-new-subscription#increase-or-decrease-licenses-in-new-commerce-license-based-subscriptions",
+            },
+            " covers seat reductions for CSP new commerce subscriptions.",
           ],
           [
             {
