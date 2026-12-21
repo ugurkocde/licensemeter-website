@@ -29,7 +29,10 @@ export type BlogBlock =
 export type BlogPost = {
   slug: string;
   title: string;
-  /** Search and share description. */
+  /** Used for the <title> and search snippet. The post title stays the H1. */
+  seoTitle?: string;
+  seoDescription?: string;
+  /** Default search and share description. */
   description: string;
   /** One or two sentences for the index card and the post lede. */
   excerpt: string;
@@ -4582,6 +4585,9 @@ Get-MgBetaSubscribedSku -All |
     title: "How to track Microsoft 365 Copilot usage per user",
     description:
       "Track Microsoft 365 Copilot usage per user with the admin center report or Microsoft Graph, then match last activity to current license assignments.",
+    seoTitle: "Check Microsoft 365 Copilot usage per user",
+    seoDescription:
+      "See who uses their Microsoft 365 Copilot license: run the admin center usage report or Microsoft Graph, then match last activity to assigned seats.",
     excerpt:
       "To check who is using their Microsoft 365 Copilot license, open the Microsoft Copilot usage report in the Microsoft 365 admin center under Reports > Usage or query the Microsoft Graph Copilot usage user detail report. Then join those last activity dates with your current Copilot license assignments, because the user table includes everyone licensed over the past 180 days and activity alone does not prove whether a seat should be reassigned.",
     publishedOn: "2026-12-03",
@@ -5169,6 +5175,17 @@ Get-MgBetaSubscribedSku -All |
           ],
         ],
       },
+      {
+        type: "p",
+        text: [
+          "For a recurring review, see which ",
+          {
+            text: "tools track unused Copilot licenses",
+            href: "/compare/unused-copilot-license-tools",
+          },
+          ".",
+        ],
+      },
     ],
   },
   {
@@ -5177,6 +5194,9 @@ Get-MgBetaSubscribedSku -All |
       "How to verify a Microsoft 365 license was removed after offboarding",
     description:
       "Read licenseAssignmentStates in Microsoft Graph to confirm a leaver's Microsoft 365 license is gone, then compare the seat count and check errors.",
+    seoTitle: "Verify M365 license removal after offboarding",
+    seoDescription:
+      "Confirm a leaver's Microsoft 365 license is really gone: check licenseAssignmentStates in Graph, compare seat counts and catch assignment errors.",
     excerpt:
       "To verify that a Microsoft 365 license was removed after offboarding, read the user's licenseAssignmentStates in Microsoft Graph and confirm that no assignment of that product remains, whether it was direct or inherited from a group. Then compare the product's assigned count with the count from before the change, and check LicenseMeter after the next sync to see whether the account still matches the finding.",
     publishedOn: "2026-12-02",
@@ -5679,6 +5699,22 @@ Get-MgBetaSubscribedSku -All |
             },
             ".",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "After verifying an individual removal, ",
+          {
+            text: "check for other disabled accounts that still hold licenses",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          ". For ongoing audits, see the ",
+          {
+            text: "comparison of Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
         ],
       },
     ],
@@ -8171,6 +8207,8 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     title: "How to find inactive users in Microsoft 365",
     description:
       "Use the Microsoft 365 Active users report, export workload activity to CSV, and compare it with last interactive sign-in times in Microsoft Entra.",
+    seoDescription:
+      "Entra ID has no built-in inactive user report. Combine the Microsoft 365 Active users report with last sign-in times to find inactive licensed accounts.",
     excerpt:
       "Microsoft Entra ID has no built-in report for inactive user accounts. To find candidates for review, compare the last active dates for each workload in the Microsoft 365 apps Active users report with each user's last interactive sign-in time in Microsoft Entra.",
     publishedOn: "2026-11-26",
@@ -8450,6 +8488,22 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ".",
         ],
       },
+      {
+        type: "p",
+        text: [
+          "Once you have a list of candidates, review ",
+          {
+            text: "how inactive licensed seats are detected and priced",
+            href: "/waste/inactive-licensed-users",
+          },
+          ". If you manage several tenants, see ",
+          {
+            text: "how CIPP's inactive users report compares",
+            href: "/compare/cipp",
+          },
+          ".",
+        ],
+      },
     ],
   },
   {
@@ -8457,6 +8511,9 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     title: "How to remove licenses from disabled Microsoft 365 users",
     description:
       "Remove direct and group-based licenses from disabled Microsoft 365 users. Check Exchange and OneDrive retention before you free a seat.",
+    seoTitle: "Remove licenses from disabled Microsoft 365 users",
+    seoDescription:
+      "Step by step: remove direct and group-based licenses from a disabled Microsoft 365 user in the admin center or PowerShell, after checking mailbox retention.",
     excerpt:
       "Remove a direct license in Users > Active users. For a group-based license, review the user's membership in the group that grants it. Check holds and retention before making either change.",
     publishedOn: "2026-11-25",
@@ -8809,6 +8866,22 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             },
             ", a separate opt-in app. It removes eligible direct assignments after approval. Undo is available for 14 days while Reclaim stays connected and requires a free seat. Group-based licenses are shown as not reclaimable, including products that the user also has directly.",
           ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To extend your offboarding review, ",
+          {
+            text: "find every disabled account that still holds a license",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          ". For recurring checks, compare ",
+          {
+            text: "Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
         ],
       },
     ],

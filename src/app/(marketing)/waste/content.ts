@@ -35,6 +35,7 @@ export type WasteExplainer = {
   };
   automatic: { heading: string; paragraphs: string[] };
   cost: { heading: string; paragraphs: string[] };
+  further?: { label: string; href: string; note?: string }[];
 };
 
 export const WASTE_EXPLAINERS: WasteExplainer[] = [
@@ -42,10 +43,21 @@ export const WASTE_EXPLAINERS: WasteExplainer[] = [
     slug: "disabled-accounts-still-licensed",
     rule: "disabled_account_with_license",
     name: "Disabled account still licensed",
-    metaTitle: "Disabled Microsoft 365 accounts that still hold licenses",
+    metaTitle: "Find disabled Microsoft 365 users still licensed",
     metaDescription:
-      "Why disabled Entra ID accounts keep Microsoft 365 licenses, how to find them with Get-MgUser, and how LicenseMeter flags and prices them.",
+      "One Get-MgUser query lists every disabled Entra ID account that still holds a Microsoft 365 license, why the leak happens and what each seat costs.",
     h1: "Disabled accounts that still hold Microsoft 365 licenses",
+    further: [
+      {
+        label: "How to remove licenses from disabled Microsoft 365 users",
+        href: "/blog/remove-license-from-disabled-user",
+      },
+      {
+        label: "Microsoft 365 license management tools compared",
+        href: "/compare/best-microsoft-365-license-management-tools",
+      },
+      { label: "LicenseMeter vs CIPP", href: "/compare/cipp" },
+    ],
     intro:
       "To find disabled Microsoft 365 accounts that still consume paid licenses, list users where accountEnabled is false and assignedLicenses/$count ne 0 with Microsoft Graph: Get-MgUser -All with ConsistencyLevel eventual and a count request, using the User.Read.All scope (snippet below), then select assignedLicenses to exclude free and trial SKUs against your subscriptions. The Microsoft 365 admin center has no built-in view of disabled-but-licensed users (custom filters on Users > Active users check a specific product license, not any license). Check group assignments and mailbox or OneDrive retention first: removing a license frees the seat, but lowers your bill only when the subscription count is reduced, and many subscriptions allow a reduction only shortly after purchase or at renewal (resellers reduce reseller subscriptions). LicenseMeter's nightly read-only sync flags non-excluded disabled accounts with non-free licenses and prices them from your editable price book, excluding free SKUs and trial seats. The classic offboarding leak: someone leaves, IT disables the Entra ID account, and the Microsoft 365 licenses stay assigned. The person can no longer sign in, but the seat keeps billing every month until someone notices.",
     summary:

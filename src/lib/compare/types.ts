@@ -49,6 +49,9 @@ export type ProductCategory =
 export type Product = {
   slug: string;
   name: string;
+  /** Optional search metadata for the English page. */
+  seoTitle?: string;
+  seoDescription?: string;
   url: string;
   category: ProductCategory;
   /** ISO date the vendor's pages were last read for this file. */
@@ -90,6 +93,9 @@ export type Roundup = {
   subject?: string;
   title: Localized;
   description: Localized;
+  /** Optional search metadata for the English page. */
+  seoTitle?: string;
+  seoDescription?: string;
   intro: readonly Localized[];
   criteria: readonly Localized[];
   entries: readonly RoundupEntry[];

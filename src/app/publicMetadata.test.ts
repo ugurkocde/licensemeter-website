@@ -121,10 +121,15 @@ describe("public metadata", () => {
     const { BLOG_POSTS } = await import("~/lib/blog");
     const { generateMetadata } = await import("./(marketing)/blog/[slug]/page");
 
-    for (const { slug, title, description, author } of BLOG_POSTS) {
+    for (const post of BLOG_POSTS) {
+      const { slug, author } = post;
+      const title = post.seoTitle ?? post.title;
+      const description = post.seoDescription ?? post.description;
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug }),
       });
+      expect(metadata.title).toBe(title);
+      expect(metadata.description).toBe(description);
       expectSocialCard(metadata, `/blog/${slug}`, title, description);
       expect(metadata.openGraph).toMatchObject({
         type: "article",
