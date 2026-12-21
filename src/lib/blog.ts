@@ -2353,12 +2353,13 @@ export const BLOG_POSTS: BlogPost[] = [
   },
   {
     slug: "find-unassigned-microsoft-365-licenses",
-    title: "How to find unassigned Microsoft 365 licenses",
+    title: "How to find unassigned Microsoft 365 licenses by product or SKU",
     description:
-      "Find unassigned Microsoft 365 licenses by comparing purchased and assigned seats in the admin center and Microsoft Graph, then check what limits a reduction.",
+      "Find unassigned Microsoft 365 licenses in Billing > Licenses or with Get-MgSubscribedSku, exclude free and trial SKUs, and check your seat reduction window.",
     excerpt:
-      "To find unassigned Microsoft 365 licenses, subtract the licenses assigned from the licenses you bought, product by product: in Microsoft Graph that is prepaidUnits.enabled minus consumedUnits on each subscribedSku. The difference is a candidate for a smaller renewal, not a saving yet, because whether you can remove those seats depends on your billing account and its change window.",
+      "Check unassigned Microsoft 365 licenses per product in the admin center or subtract consumedUnits from prepaidUnits.enabled per SKU in Microsoft Graph, excluding company, free and trial units. Unassigned paid seats can be reassigned immediately, while lowering your bill depends on your subscription's billing account and reduction window.",
     publishedOn: "2026-12-07",
+    updatedOn: "2026-12-21",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -2380,19 +2381,35 @@ export const BLOG_POSTS: BlogPost[] = [
     body: [
       {
         type: "p",
-        text: [{ strong: "Last updated: 2026-12-07." }],
+        text: [
+          "To find unassigned Microsoft 365 licenses, compare purchased and assigned counts in the Microsoft 365 admin center under ",
+          { strong: "Billing > Licenses" },
+          " and ",
+          { strong: "Billing > Your products" },
+          ", or call ",
+          { strong: "GET /v1.0/subscribedSkus" },
+          " (",
+          { strong: "Get-MgSubscribedSku -All" },
+          ") in Microsoft Graph and subtract ",
+          { strong: "consumedUnits" },
+          " from ",
+          { strong: "prepaidUnits.enabled" },
+          ". Before treating the difference as spare paid capacity, exclude company-level SKUs (",
+          { strong: 'appliesTo: "Company"' },
+          "), free products and trial units, then check each subscription's reduction window.",
+        ],
       },
       {
         type: "p",
         text: [
-          "An unassigned license is a seat in an active subscription that is not assigned to any user, directly or through a group. It is a different problem from a license that is assigned to someone who does not use it, which is covered in ",
+          "An unassigned license is a seat in an active subscription that is not assigned to any user, directly or through a group. That is distinct from a license still assigned to an inactive or disabled user, which counts as assigned until you remove it and is covered in ",
           {
             text: "how to find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
           },
           " and ",
           {
-            text: "how to find inactive users",
+            text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
           },
           ". This guide covers only the seat-count gap and what to check before you act on it.",
@@ -2612,12 +2629,20 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "Two follow-up checks fill in what subscribedSkus leaves out. First, map skuPartNumber values such as ENTERPRISEPACK or SPB to product names with Microsoft's ",
+          "Two follow-up checks fill in what subscribedSkus leaves out. First, map skuPartNumber values such as ",
+          { strong: "SPE_E5" },
+          " (Microsoft 365 E5), ",
+          { strong: "SPE_E3" },
+          " (Microsoft 365 E3), ",
+          { strong: "ENTERPRISEPACK" },
+          " (Office 365 E3) or ",
+          { strong: "SPB" },
+          " (Microsoft 365 Business Premium) to product names with Microsoft's ",
           {
             text: "product names and service plan identifiers reference",
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
-          ". Second, because subscribedSkus aggregates subscriptions for the same SKU and does not mark trials, call ",
+          "; because subscribedSkus does not support $filter, filter on SkuPartNumber locally when checking one paid plan. Second, because subscribedSkus aggregates subscriptions for the same SKU and does not mark trials, call ",
           { strong: "GET /v1.0/directory/subscriptions" },
           " (or ",
           { strong: "Get-MgDirectorySubscription" },
@@ -2823,7 +2848,7 @@ Get-MgSubscribedSku -All |
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-07. Microsoft can change them, so check the current version before you rely on a detail.",
+          "All Microsoft pages were read on 2026-12-21. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
@@ -2880,14 +2905,14 @@ Get-MgSubscribedSku -All |
           [
             {
               text: "Buy or remove licenses for a Microsoft business subscription",
-              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/buy-licenses?view=o365-worldwide",
             },
             ": billing roles, the assigned-licenses limit, the MCA window, MOSA and prepaid behavior, resellers and trial subscriptions.",
           ],
           [
             {
               text: "Manage recurring billing in the Microsoft 365 admin center",
-              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/subscriptions/renew-your-subscription?view=o365-worldwide",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/renew-your-subscription?view=o365-worldwide",
             },
             ": what turning off recurring billing does.",
           ],
@@ -2921,7 +2946,7 @@ Get-MgSubscribedSku -All |
               text: "pricing",
               href: "/pricing",
             },
-            ": product behavior and plan availability, read on 2026-12-07.",
+            ": product behavior and plan availability, read on 2026-12-21.",
           ],
         ],
       },
