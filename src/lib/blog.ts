@@ -8493,7 +8493,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         text: [
           "Once you have a list of candidates, review ",
           {
-            text: "what to check before removing licenses from inactive users",
+            text: "how inactive licensed seats are detected and priced",
             href: "/waste/inactive-licensed-users",
           },
           ". If you manage several tenants, see ",
