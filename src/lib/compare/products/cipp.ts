@@ -15,6 +15,9 @@ const REPO = "https://github.com/CyberDrain/CIPP";
 export const cipp: Product = {
   slug: "cipp",
   name: "CIPP",
+  seoTitle: "LicenseMeter vs CIPP for Microsoft 365 licenses",
+  seoDescription:
+    "CIPP is a free AGPL portal for MSPs with a License Optimization tab. See where it beats LicenseMeter, a sourced feature table, pricing and who fits which.",
   url: "https://cyberdrain.com/products/cipp/",
   category: "oss",
   checkedOn: "2026-11-06",
