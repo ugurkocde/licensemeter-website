@@ -241,10 +241,10 @@ Get-MgSubscribedSku | Select-Object SkuPartNumber,
     name: "Copilot seat unused",
     metaTitle: "Unused Microsoft 365 Copilot licenses",
     metaDescription:
-      "Find Microsoft 365 Copilot seats with no Copilot activity. See how LicenseMeter flags Copilot licenses idle for more than 60 days.",
+      "Audit assigned Microsoft 365 Copilot licenses and find users who have not used Copilot, in the admin center or with Graph, and see how LicenseMeter flags them.",
     h1: "Unused Microsoft 365 Copilot licenses",
     intro:
-      "Copilot is one of the most expensive per-seat add-ons in Microsoft 365, and it was often bought in batches for pilots and rollouts. A Copilot seat whose user stopped prompting months ago costs the full add-on price every month, on top of the base license that is actually being used.",
+      "To audit assigned Microsoft 365 Copilot licenses and find people who have not used Copilot, open the Microsoft 365 admin center, go to Reports > Usage > Microsoft Copilot > Copilot, select the Usage tab and read the per-user table of last activity dates (the report covers the last 7, 28, 90 or 180 days, and user names are hidden by default), or join the Microsoft Graph beta per-user Copilot usage report against your Copilot license assignments. LicenseMeter does this with a read-only sync: it flags each Copilot seat whose last Copilot activity is more than 60 days old or that has never been used, reports users who used Copilot only for Chat as a separate finding, shows a total count of Copilot seats with no usage when report names are concealed, and prices the findings from your editable price book.",
     summary:
       "Copilot add-on seats with no Copilot activity in 60 days, or none ever.",
     what: {
