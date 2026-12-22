@@ -193,6 +193,17 @@ export const bestOpenSourceTools: Roundup = {
         de: "Ein Microsoft-Graph-PowerShell-Skript mit reinem Lesezugriff für lizenzierte Benutzer ohne aktuelle Anmeldung.",
       },
     },
+    {
+      href: "/blog/find-unassigned-microsoft-365-licenses",
+      label: {
+        en: "Find unassigned Microsoft 365 licenses with PowerShell",
+        de: "Nicht zugewiesene Microsoft-365-Lizenzen mit PowerShell finden",
+      },
+      body: {
+        en: "A read-only v1.0 Graph PowerShell script for paid seats nobody holds, with trial seats removed.",
+        de: "Ein Graph-PowerShell-Skript (v1.0) mit reinem Lesezugriff für bezahlte Plätze ohne Zuweisung, abzüglich der Testplätze.",
+      },
+    },
   ],
   updated: "2026-12-22",
 };

@@ -261,6 +261,39 @@ export const bestM365Tools: Roundup = {
         de: "Ein Skript für E5-Inhaber, ihre E5-spezifischen Pläne und die letzte Anmeldung, und was es nicht zeigen kann.",
       },
     },
+    {
+      href: "/blog/find-unassigned-microsoft-365-licenses",
+      label: {
+        en: "Find unassigned Microsoft 365 licenses with PowerShell",
+        de: "Nicht zugewiesene Microsoft-365-Lizenzen mit PowerShell finden",
+      },
+      body: {
+        en: "A read-only v1.0 Graph PowerShell script for paid seats nobody holds, with trial seats removed.",
+        de: "Ein Graph-PowerShell-Skript (v1.0) mit reinem Lesezugriff für bezahlte Plätze ohne Zuweisung, abzüglich der Testplätze.",
+      },
+    },
+    {
+      href: "/blog/shared-mailbox-license",
+      label: {
+        en: "Find licensed shared mailboxes with PowerShell",
+        de: "Lizenzierte Shared Mailboxes mit PowerShell finden",
+      },
+      body: {
+        en: "Match Exchange Online shared mailboxes to paid licenses and check size, holds and archive first.",
+        de: "Shared Mailboxes in Exchange Online mit bezahlten Lizenzen abgleichen und vorher Größe, Aufbewahrung und Archiv prüfen.",
+      },
+    },
+    {
+      href: "/blog/find-licensed-guest-users-microsoft-365",
+      label: {
+        en: "Find licensed guest users with PowerShell",
+        de: "Lizenzierte Gastbenutzer mit PowerShell finden",
+      },
+      body: {
+        en: "A Graph PowerShell script for guests and external accounts that hold paid licenses.",
+        de: "Ein Graph-PowerShell-Skript für Gäste und externe Konten mit bezahlter Lizenz.",
+      },
+    },
   ],
   updated: "2026-12-22",
 };
