@@ -21,6 +21,15 @@ const EXACT_QUESTIONS: Record<string, string[]> = {
   "check-microsoft-365-e5-assignments": [
     "How do I check whether my E5 assignments are actually used or if people could move to E3?",
   ],
+  "find-unassigned-microsoft-365-licenses": [
+    "How can I find unused Microsoft 365 licenses across a tenant and check which ones can be reclaimed?",
+  ],
+  "shared-mailbox-license": [
+    "Do shared mailboxes need a Microsoft 365 license, and how do I find ones that are paying for one?",
+  ],
+  "find-licensed-guest-users-microsoft-365": [
+    "How do I find licensed guest users in Entra ID that are costing money?",
+  ],
 };
 
 const codeOf = (slug: string): string[] =>
@@ -110,6 +119,19 @@ describe("script guides", () => {
       const code = codeOf(slug).join("\n");
       expect(code, slug).toMatch(/Connect-MgGraph -Scopes "[A-Za-z.,"]+/);
       expect(code, slug).not.toMatch(/Mg[A-Za-z]*Beta|\/beta\//);
+    }
+  });
+
+  it("keep the unassigned, shared mailbox and guest scripts read-only", () => {
+    for (const slug of [
+      "find-unassigned-microsoft-365-licenses",
+      "shared-mailbox-license",
+      "find-licensed-guest-users-microsoft-365",
+    ]) {
+      const code = codeOf(slug).join("\n");
+      expect(code, slug).not.toMatch(
+        /\b(Set|Remove|Update|New|Add|Revoke)-(Mg|EXO|Mailbox|User)/,
+      );
     }
   });
 });

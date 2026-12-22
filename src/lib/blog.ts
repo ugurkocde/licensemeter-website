@@ -63,6 +63,392 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "find-licensed-guest-users-microsoft-365",
+    title: "How to find licensed guest users in Microsoft 365",
+    seoTitle: "Find licensed guest users in Entra ID (Graph PowerShell)",
+    seoDescription:
+      "Read-only Microsoft Graph PowerShell script that lists guest and external accounts holding paid Microsoft 365 licenses, with what it misses and a no-script option.",
+    description:
+      "Read-only Microsoft Graph PowerShell script to find guest users that hold paid Microsoft 365 licenses, with invitation state, group licensing and what the script misses.",
+    excerpt:
+      "To find guest users with a paid Microsoft 365 license, read every licensed account from Microsoft Graph and keep userType Guest, plus B2B accounts invited as Member. The script below does that read-only. Guests need no license for most collaboration, so each licensed guest is a decision: keep it on purpose or remove it.",
+    publishedOn: "2026-12-22",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Review licensed guest accounts",
+      body: "LicenseMeter flags guest accounts that hold a paid license and prices each one, from directory data alone and without Entra ID P1.",
+      primary: {
+        label: "Review the licensed guest finding",
+        href: "/waste/licensed-guest-accounts",
+      },
+      secondary: {
+        label: "Find inactive licensed users",
+        href: "/blog/find-inactive-users-microsoft-365",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To find guest users who hold a paid Microsoft 365 license, read every licensed account from Microsoft Graph and keep the ones with ",
+          { strong: "userType" },
+          " Guest, plus B2B accounts that were invited as Member, whose user principal name contains #EXT#. The script below does that read-only with Get-MgUser and writes a CSV. Microsoft says guests do not require a license for most features of collaboration, so each licensed guest is a decision to make: keep the license on purpose, or remove it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-powershell-script",
+        text: "Script: list licensed guest users with Microsoft Graph PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "Install the SDK once with ",
+          { strong: "Install-Module Microsoft.Graph -Scope CurrentUser" },
+          ", then run the script as a member account with a role that can read users, such as a Global Reader. Microsoft's ",
+          {
+            text: "List users reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+          },
+          " says guests cannot call that API. The two scopes are ",
+          { strong: "User.Read.All" },
+          " for the accounts and ",
+          { strong: "LicenseAssignment.Read.All" },
+          " for the SKU names. The filter ",
+          { strong: "assignedLicenses/$count ne 0" },
+          " is an advanced query, so the call sets ",
+          { strong: "-ConsistencyLevel eventual" },
+          " and a count variable, as Microsoft's ",
+          {
+            text: "advanced query guide",
+            href: "https://learn.microsoft.com/en-us/graph/aad-advanced-queries",
+          },
+          " requires.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: licensed guests and external members",
+        code: "# Read-only. User.Read.All reads the accounts, LicenseAssignment.Read.All reads the SKU names.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n$users = Get-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,DisplayName,UserPrincipalName,Mail,UserType,AccountEnabled,CreatedDateTime,CreationType,ExternalUserState,AssignedLicenses,LicenseAssignmentStates\n\n$report = foreach ($u in $users) {\n  # userType Guest, plus B2B accounts invited as Member (their UPN contains #EXT#)\n  $kind = if ($u.UserType -eq 'Guest') { 'Guest' } elseif ($u.UserPrincipalName -like '*#EXT#*') { 'ExternalMember' }\n  if ($kind) {\n    [pscustomobject]@{\n      UserPrincipalName = $u.UserPrincipalName\n      Mail              = $u.Mail\n      Kind              = $kind\n      Invitation        = $u.ExternalUserState\n      CreationType      = $u.CreationType\n      AccountEnabled    = $u.AccountEnabled\n      Created           = '{0:yyyy-MM-dd}' -f $u.CreatedDateTime\n      Licenses          = ($u.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup          = [bool]($u.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n    }\n  }\n}\n\n$report | Sort-Object Created | Export-Csv .\\licensed-guests.csv -NoTypeInformation\n\"$(@($report).Count) of $licensedCount licensed accounts are guests or external members.\"",
+      },
+      {
+        type: "p",
+        text: [
+          { strong: "Invitation" },
+          " is the ",
+          { strong: "externalUserState" },
+          ", which Microsoft documents as PendingAcceptance or Accepted for a guest invited with the invitation API, and empty for other users. ",
+          { strong: "CreationType" },
+          " is Invitation for an external account and empty for a regular account, which makes it easy to spot an internal guest. ",
+          { strong: "ViaGroup" },
+          " reads ",
+          { strong: "licenseAssignmentStates" },
+          ", because Microsoft says assignedLicenses does not tell direct and inherited licenses apart. The script lists every licensed guest, including ones that hold only a free license, so read the Licenses column before you count a cost.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-the-script-catches",
+        text: "What the script catches and what it misses",
+      },
+      {
+        type: "table",
+        caption: "Coverage of the licensed guest script",
+        head: ["Case", "What the script does", "What to do"],
+        rows: [
+          [
+            ["Guest with a direct paid license"],
+            ["Lists it as Guest with ViaGroup False"],
+            [
+              "Confirm with the person who invited them, then remove the license on the user.",
+            ],
+          ],
+          [
+            ["Guest licensed through a group"],
+            ["Lists it with ViaGroup True"],
+            [
+              "Change the group's membership rule or license. You cannot remove an inherited license on the user.",
+            ],
+          ],
+          [
+            ["Invitation never accepted"],
+            ["Lists it with Invitation PendingAcceptance"],
+            ["A strong candidate, since nobody has redeemed the invitation."],
+          ],
+          [
+            ["Contractor with a company login, created with userType Guest"],
+            ["Lists it as Guest with an empty CreationType"],
+            [
+              "Microsoft calls these internal guests. Decide against the contract, not against the label.",
+            ],
+          ],
+          [
+            ["B2B account invited as Member"],
+            [
+              "Lists it as ExternalMember, found by #EXT# in the user principal name",
+            ],
+            [
+              "Often deliberate in organizations with several tenants. Microsoft notes that member users might require more licenses.",
+            ],
+          ],
+          [
+            ["Guest that holds only a free license"],
+            ["Lists it, but cannot tell that the license is free"],
+            ["Read the Licenses column. A free license costs nothing."],
+          ],
+          [
+            ["Guest that really needs a paid workload"],
+            ["Lists it. The script cannot judge need"],
+            [
+              "Ask the owner. Microsoft says guests do not need a license for most collaboration features, not all.",
+            ],
+          ],
+          [
+            ["Guest billing that is not a license"],
+            ["Not caught. It is not a license assignment"],
+            [
+              "Microsoft Entra External ID bills guests by monthly active users. Check that against the Azure subscription linked to the tenant.",
+            ],
+          ],
+          [
+            ["Last sign-in of the guest"],
+            ["Not in the script"],
+            [
+              "Add the AuditLog.Read.All scope and SignInActivity to -Property. It needs Entra ID P1 or P2, and Microsoft lowers the page size to 500.",
+            ],
+          ],
+          [
+            ["Several tenants (MSP)"],
+            ["Reads one tenant per run"],
+            [
+              "Run it once per tenant with Connect-MgGraph -TenantId, or use a portfolio view.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "why-guests-hold-licenses",
+        text: "Why a guest ends up with a license",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's guidance is that a guest account is for external collaboration in Teams, SharePoint and shared files, and that guests need no license for most of it. A guest ends up licensed anyway in a few common ways:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "A group rule matches external accounts." },
+            " A group-based licensing rule that matches external accounts assigns the license to guests as well.",
+          ],
+          [
+            { strong: "A manual assignment to unblock a project." },
+            " Someone assigns a license to get a feature working and never removes it.",
+          ],
+          [
+            { strong: "A contractor setup outlives the contract." },
+            " Guests sit outside the joiner, mover and leaver process, so nobody offboards them when the engagement ends.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "review-before-removing",
+        text: "Review each guest before you remove a license",
+      },
+      {
+        type: "list",
+        items: [
+          ["Who invited the guest, and is the engagement still running?"],
+          [
+            "Is the license direct or from a group? A group license is changed at the group.",
+          ],
+          ["Is the invitation still pending, and how old is the account?"],
+          [
+            "Does the guest need a paid workload that Microsoft says needs a license, rather than plain collaboration?",
+          ],
+          [
+            "When did the guest last sign in? Add SignInActivity if your tenant has Entra ID P1 or P2.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Removing a license is a separate write step. The Set-MgUserLicense steps in ",
+          {
+            text: "how to remove licenses from disabled Microsoft 365 users",
+            href: "/blog/remove-license-from-disabled-user",
+          },
+          " apply to a guest in the same way, including the check for group-based licenses. If the guest also never signs in, ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          " covers the sign-in check.",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "How do I find licensed guest users in Entra ID that are costing money?",
+            },
+            " Read every licensed account with Get-MgUser and keep the ones with userType Guest. The script at the top of this guide does that with the User.Read.All and LicenseAssignment.Read.All scopes and the assignedLicenses/$count ne 0 filter, and writes the guest's license names, invitation state and whether a group assigned the license. A guest costs money when it holds a paid license, so check the Licenses column against your price list.",
+          ],
+          [
+            { strong: "Do guest users need a Microsoft 365 license?" },
+            " Not for most collaboration features. Microsoft says guests do not require a license for most features of collaboration, and that guest access in Teams needs no extra Microsoft 365 license. Some scenarios can still need one, so confirm with the owner before removing a license.",
+          ],
+          [
+            { strong: "Why does a guest have a paid license?" },
+            " Typically a group rule matched external accounts, someone assigned a license by hand to unblock a project, or a contractor account outlived the contract. The ViaGroup column in the script shows which of the first two applies.",
+          ],
+          [
+            {
+              strong:
+                "Does a guest that never accepted the invitation use a license seat?",
+            },
+            " Yes, if a license is assigned to the account. The seat counts as assigned until the license is removed, whether or not the invitation was redeemed. The Invitation column shows PendingAcceptance for these accounts.",
+          ],
+          [
+            {
+              strong:
+                "Why does the script also list users with userType Member?",
+            },
+            " A B2B account can be invited as a Member instead of a Guest. Its user principal name still contains #EXT#, so the script lists it as ExternalMember. Review these separately, because they are often deliberate.",
+          ],
+          [
+            { strong: "Does the script change anything in my tenant?" },
+            " No. It reads accounts and SKUs and writes a CSV on your machine. Removing a license is a separate step with a write permission.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "no-script-licensemeter-free",
+        text: "No script: the same check with the LicenseMeter Free plan",
+      },
+      {
+        type: "p",
+        text: [
+          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan runs the same check without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync raises the ",
+          {
+            text: "Licensed guest account",
+            href: "/waste/licensed-guest-accounts",
+          },
+          " finding for every enabled account with userType Guest that holds a paid license, priced at the sum of the SKUs the guest carries from your editable price book. A guest that holds only free licenses is not flagged, and a disabled guest with a license appears under ",
+          {
+            text: "Disabled account still licensed",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          " instead, so no seat is counted twice. The finding uses directory data only, so it works without Entra ID P1 and is not affected by concealed report names.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Free has no time limit, needs no card and has no seat or tenant limit. You can connect as many tenants as you like, and the portfolio view across client tenants is included, so an MSP can compare client tenants side by side without a paid plan. Free comes without support. Pro and MSP add email support, a signed DPA and optional one-click ",
+          {
+            text: "Reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ". See ",
+          { text: "the plans", href: "/pricing" },
+          " and ",
+          { text: "how MSPs use the portfolio", href: "/msp" },
+          ".",
+        ],
+      },
+      { type: "h2", id: "sources", text: "Sources" },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-22. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "List users",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            ", ",
+            {
+              text: "user resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "Advanced query capabilities on Microsoft Entra objects",
+              href: "https://learn.microsoft.com/en-us/graph/aad-advanced-queries",
+            },
+            ": User.Read.All, guests cannot call the API, the userType, assignedLicenses, licenseAssignmentStates, externalUserState and creationType properties, and the ConsistencyLevel and count requirements.",
+          ],
+          [
+            {
+              text: "Understand and manage the properties of B2B guest users",
+              href: "https://learn.microsoft.com/en-us/entra/external-id/user-properties",
+            },
+            ": the #EXT# user principal name, userType Member and Guest, and invitation states.",
+          ],
+          [
+            {
+              text: "Overview of external collaboration options in Microsoft 365",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/external-guest-access?view=o365-worldwide",
+            },
+            " and ",
+            {
+              text: "Guest access in Microsoft Teams",
+              href: "https://learn.microsoft.com/en-us/microsoftteams/guest-access",
+            },
+            ": guests do not require a license for most collaboration features.",
+          ],
+          [
+            {
+              text: "Multitenant user management introduction",
+              href: "https://learn.microsoft.com/en-us/entra/architecture/multi-tenant-user-management-introduction",
+            },
+            " and ",
+            {
+              text: "Microsoft Entra External ID pricing and billing overview",
+              href: "https://learn.microsoft.com/en-us/entra/external-id/external-identities-pricing",
+            },
+            ": member users and licenses, and the monthly active user billing model for guests.",
+          ],
+          [
+            {
+              text: "LicenseMeter detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            ", the ",
+            {
+              text: "licensed guest accounts page",
+              href: "/waste/licensed-guest-accounts",
+            },
+            " and ",
+            { text: "pricing", href: "/pricing" },
+            ": product behavior and plan availability, read on 2026-12-22.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "track-saas-renewal-dates",
     title: "How to track SaaS renewal dates and decide which seats to keep",
     description:
@@ -2357,12 +2743,15 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "find-unassigned-microsoft-365-licenses",
     title: "How to find unassigned Microsoft 365 licenses by product or SKU",
+    seoTitle: "Find unassigned Microsoft 365 licenses (Graph PowerShell)",
+    seoDescription:
+      "Read-only Microsoft Graph PowerShell script that lists unassigned paid Microsoft 365 licenses per SKU, leaves out trial seats, and what to check before you reduce.",
     description:
-      "Find unassigned Microsoft 365 licenses in Billing > Licenses or with Get-MgBetaSubscribedSku, exclude free and trial SKUs, and check your seat reduction window.",
+      "Read-only Microsoft Graph PowerShell script for unassigned Microsoft 365 licenses per SKU, with trial seats removed, what it misses and the checks before you reduce seats.",
     excerpt:
-      "Check unassigned Microsoft 365 licenses per product in the admin center or subtract consumedUnits from prepaidUnits.enabled per SKU in Microsoft Graph, excluding company, free and trial units. You can assign available paid seats to users who need them. Lowering your bill depends on the subscription's purchase channel, billing account and reduction window.",
+      "To find unassigned Microsoft 365 licenses, subtract consumedUnits from prepaidUnits.enabled for every user-assignable SKU in Microsoft Graph v1.0, after taking out trial units. The script below does that read-only. The gap is a list of seats to review: whether and when you can reduce depends on the subscription's purchase channel, billing account and reduction window.",
     publishedOn: "2026-12-07",
-    updatedOn: "2026-12-21",
+    updatedOn: "2026-12-22",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -2385,37 +2774,150 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "To find unassigned Microsoft 365 licenses, compare purchased and assigned counts in the Microsoft 365 admin center under ",
-          { strong: "Billing > Licenses" },
-          " and ",
-          { strong: "Billing > Your products" },
-          ", or call ",
-          { strong: "GET /beta/subscribedSkus" },
-          " (",
-          { strong: "Get-MgBetaSubscribedSku -All" },
-          ") in Microsoft Graph and subtract ",
-          { strong: "consumedUnits" },
-          " from ",
+          "To find unassigned Microsoft 365 licenses, subtract the assigned count from the enabled count for every SKU you can assign to users: ",
           { strong: "prepaidUnits.enabled" },
-          ". Before treating the difference as spare paid capacity, exclude company-level SKUs (",
-          { strong: 'appliesTo: "Company"' },
-          "), free products and trial units, then check each subscription's reduction window.",
+          " minus ",
+          { strong: "consumedUnits" },
+          " from the Microsoft Graph v1.0 ",
+          { strong: "subscribedSkus" },
+          " list, after taking out the units that sit on trial subscriptions. The script below does that read-only and writes a CSV. It needs no write permission and no premium license. Treat the gap as seats to review, not seats you can drop today: what you can reduce, and by when, depends on how each subscription was bought.",
         ],
+      },
+      {
+        type: "h2",
+        id: "graph-powershell-script",
+        text: "Script: list unassigned licenses per SKU with Microsoft Graph PowerShell",
       },
       {
         type: "p",
         text: [
-          "An unassigned license is a seat in an active subscription that is not assigned to any user, directly or through a group. That is distinct from a license still assigned to an inactive or disabled user, which counts as assigned until you remove it and is covered in ",
+          "Install the SDK once with ",
+          { strong: "Install-Module Microsoft.Graph -Scope CurrentUser" },
+          ", then run the script as an account that can read subscriptions, such as a Global Reader. The two scopes are ",
+          { strong: "LicenseAssignment.Read.All" },
+          ", the least privileged permission for ",
           {
-            text: "how to find unused Microsoft 365 licenses",
-            href: "/blog/find-unused-microsoft-365-licenses",
+            text: "List subscribedSkus",
+            href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
           },
-          " and ",
+          ", and ",
+          { strong: "Organization.Read.All" },
+          ", the least privileged permission for ",
           {
-            text: "how to find inactive users in Microsoft 365",
-            href: "/blog/find-inactive-users-microsoft-365",
+            text: "List subscriptions",
+            href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-1.0",
           },
-          ". This guide covers only the seat-count gap and what to check before you act on it.",
+          ", which is where Microsoft's isTrial flag lives. For a delegated sign-in, Microsoft lists Global Reader and Directory Readers as supported roles on both pages. Both calls and both cmdlets are in the v1.0 module, so you do not need the Beta module.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph PowerShell: unassigned paid licenses per SKU",
+        code: '# Read-only. LicenseAssignment.Read.All reads the SKUs, Organization.Read.All reads the subscriptions.\nConnect-MgGraph -Scopes "LicenseAssignment.Read.All","Organization.Read.All" -NoWelcome\n\n# Units on enabled trial subscriptions, per SKU. Trial seats are not paid seats.\n$trial = @{}\nGet-MgDirectorySubscription -All |\n  Where-Object { $_.IsTrial -and $_.Status -eq \'Enabled\' } |\n  ForEach-Object { $trial["$($_.SkuId)"] += $_.TotalLicenses }\n\n$report = Get-MgSubscribedSku -All |\n  Where-Object { $_.AppliesTo -eq \'User\' } |\n  ForEach-Object {\n    $trialUnits = [int]$trial["$($_.SkuId)"]\n    $paidEnabled = $_.PrepaidUnits.Enabled - $trialUnits\n    [pscustomobject]@{\n      Sku           = $_.SkuPartNumber\n      Status        = $_.CapabilityStatus\n      Enabled       = $_.PrepaidUnits.Enabled\n      TrialUnits    = $trialUnits\n      Assigned      = $_.ConsumedUnits\n      Unassigned    = $paidEnabled - $_.ConsumedUnits\n      Subscriptions = @($_.SubscriptionIds).Count\n      Check         = if ($_.PrepaidUnits.Enabled -ge 10000) { \'Very large count: probably a free SKU\' }\n    }\n  } |\n  Where-Object { $_.Unassigned -gt 0 } |\n  Sort-Object Unassigned -Descending\n\n$report | Format-Table -AutoSize\n$report | Export-Csv .\\unassigned-licenses.csv -NoTypeInformation',
+      },
+      {
+        type: "p",
+        text: [
+          { strong: "Enabled" },
+          " is ",
+          { strong: "prepaidUnits.enabled" },
+          ". ",
+          { strong: "TrialUnits" },
+          " adds up ",
+          { strong: "totalLicenses" },
+          " for subscriptions where ",
+          { strong: "isTrial" },
+          " is true and the status is Enabled, because a trial seat is not a paid seat. ",
+          { strong: "Assigned" },
+          " is ",
+          { strong: "consumedUnits" },
+          ", the number of licenses that have been assigned, directly or through a group. ",
+          { strong: "Unassigned" },
+          " is Enabled minus TrialUnits minus Assigned. Only SKUs with ",
+          { strong: "appliesTo" },
+          " User are listed, because Microsoft says only SKUs with target class User are assignable. subscribedSkus supports only $select and no $filter, so the script filters in PowerShell.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-the-script-catches",
+        text: "What the script catches and what it misses",
+      },
+      {
+        type: "table",
+        caption: "Coverage of the unassigned licenses script",
+        head: ["Case", "What the script does", "What to do"],
+        rows: [
+          [
+            ["Paid user SKU with more enabled units than assigned units"],
+            ["Lists it with the gap in the Unassigned column"],
+            [
+              "Check the subscription's reduction window before you act. Keep enough seats for planned joiners.",
+            ],
+          ],
+          [
+            ["Units on an enabled trial subscription"],
+            [
+              "Subtracts them, using isTrial and status from the subscriptions list",
+            ],
+            ["Confirm in Billing > Your products with the Trial filter."],
+          ],
+          [
+            ["Free user SKUs such as FLOW_FREE"],
+            [
+              "Lists them. The Check column flags 10,000 or more enabled units as probably free",
+            ],
+            [
+              "Leave free SKUs out of a paid-seat review. The threshold is a hint, not proof.",
+            ],
+          ],
+          [
+            ["Company-level SKUs (appliesTo Company)"],
+            ["Skips them"],
+            ["Nothing to reclaim. They are not assigned to users."],
+          ],
+          [
+            ["One product on several subscriptions"],
+            [
+              "Shows the number of subscriptions, but the gap is for the whole SKU",
+            ],
+            [
+              "Open each subscription in Your products. The gap does not say which one you can reduce.",
+            ],
+          ],
+          [
+            ["Suspended, warning and locked-out units"],
+            ["Does not count them. They are separate from enabled units"],
+            [
+              "Read prepaidUnits.warning, suspended and lockedOut on the SKU when you need them.",
+            ],
+          ],
+          [
+            ["SKU with more assignments than enabled units"],
+            ["Does not list it, because the gap is not positive"],
+            [
+              "Check the subscription status. The SKU might be in a grace period or suspended.",
+            ],
+          ],
+          [
+            ["Seats held by disabled or inactive users"],
+            ["Not caught. They count as assigned"],
+            ["Use the guides on disabled accounts and inactive users."],
+          ],
+          [
+            ["Assignment errors and planned joiners"],
+            ["Not caught. The script cannot see them"],
+            [
+              "Open the product's Errors & Issues tab and check onboarding plans.",
+            ],
+          ],
+          [
+            ["Several tenants (MSP)"],
+            ["Reads one tenant per run"],
+            [
+              "Run it once per tenant with Connect-MgGraph -TenantId, or use a portfolio view.",
+            ],
+          ],
         ],
       },
       {
@@ -2557,11 +3059,7 @@ export const BLOG_POSTS: BlogPost[] = [
           "To export the counts or repeat the same check across SKUs, use Microsoft Graph.",
         ],
       },
-      {
-        type: "h2",
-        id: "microsoft-graph",
-        text: "Read the counts in Microsoft Graph",
-      },
+      { type: "h2", id: "microsoft-graph", text: "What the Graph fields mean" },
       {
         type: "p",
         text: [
@@ -2569,25 +3067,21 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "consumedUnits" },
           " is the number of licenses that have been assigned, and ",
           { strong: "prepaidUnits" },
-          " holds the number and status of prepaid licenses. The least privileged permission is LicenseAssignment.Read.All, for delegated and application access. For delegated access where the signed-in user acts on another user, Microsoft lists Global Reader and Directory Readers among the supported roles. The call supports only the $select query parameter and does not support $filter, so filter the result in your script.",
+          " holds the number and status of prepaid licenses. The call supports only the $select query parameter. The subscriptions call adds what subscribedSkus leaves out: whether a subscription is a trial.",
         ],
       },
       {
         type: "code",
-        label:
-          "Microsoft Graph request for each SKU's purchased and assigned units",
-        code: "GET https://graph.microsoft.com/beta/subscribedSkus?$select=skuId,skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,subscriptionIds",
+        label: "Microsoft Graph v1.0 requests behind the script",
+        code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuId,skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,subscriptionIds\n\nGET https://graph.microsoft.com/v1.0/directory/subscriptions?$select=skuId,isTrial,status,totalLicenses,nextLifecycleDateTime",
       },
-      {
-        type: "p",
-        text: ["Read these fields together:"],
-      },
+      { type: "p", text: ["Read these fields together:"] },
       {
         type: "list",
         items: [
           [
             { strong: "prepaidUnits.enabled" },
-            " is the number of units enabled for the active subscription of the SKU. Start with it as the active unit count, then exclude free SKUs and trial units before treating it as paid seats.",
+            " is the number of units enabled for the active subscription of the SKU. Start with it as the active unit count, then take out trial units and free SKUs before treating it as paid seats.",
           ],
           [
             { strong: "consumedUnits" },
@@ -2605,37 +3099,16 @@ export const BLOG_POSTS: BlogPost[] = [
             { strong: "subscriptionIds" },
             " lists all subscription IDs associated with the SKU. More than one means the gap spans several subscriptions.",
           ],
-        ],
-      },
-      {
-        type: "code",
-        label: "The same check with the Microsoft Graph PowerShell module",
-        code: `Connect-MgGraph -Scopes "LicenseAssignment.Read.All"
-
-Get-MgBetaSubscribedSku -All |
-  Where-Object { $_.AppliesTo -eq "User" } |
-  Select-Object SkuId, SkuPartNumber, CapabilityStatus, ConsumedUnits,
-    @{ n = "Enabled"; e = { $_.PrepaidUnits.Enabled } },
-    @{ n = "EnabledMinusAssigned"; e = {
-      ($_.PrepaidUnits.Enabled -
-        $_.ConsumedUnits)
-    } },
-    @{ n = "Warning"; e = { $_.PrepaidUnits.Warning } },
-    @{ n = "Suspended"; e = { $_.PrepaidUnits.Suspended } },
-    @{ n = "LockedOut"; e = { $_.PrepaidUnits.LockedOut } },
-    @{ n = "Subscriptions"; e = { $_.SubscriptionIds -join "," } }`,
-      },
-      {
-        type: "note",
-        title: "Check the script in a test tenant first",
-        text: [
-          "The script reads license data only. Install Microsoft.Graph.Beta.Identity.DirectoryManagement and Microsoft.Graph.Authentication if needed. Test the script in a test tenant before using it. EnabledMinusAssigned is the raw gap and can include free or trial units.",
+          [
+            { strong: "nextLifecycleDateTime" },
+            " on a subscription is when it moves to its next state if it is not renewed. It describes a lifecycle change, not a seat reduction deadline, so check the billing page or your partner for that date.",
+          ],
         ],
       },
       {
         type: "p",
         text: [
-          "Two follow-up checks fill in what subscribedSkus leaves out. First, map skuPartNumber values such as ",
+          "To map skuPartNumber values such as ",
           { strong: "SPE_E5" },
           " (Microsoft 365 E5), ",
           { strong: "SPE_E3" },
@@ -2643,16 +3116,12 @@ Get-MgBetaSubscribedSku -All |
           { strong: "ENTERPRISEPACK" },
           " (Office 365 E3) or ",
           { strong: "SPB" },
-          " (Microsoft 365 Business Premium) to product names with Microsoft's ",
+          " (Microsoft 365 Business Premium) to product names, use Microsoft's ",
           {
             text: "product names and service plan identifiers reference",
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
-          "; because subscribedSkus does not support $filter, filter on SkuPartNumber locally when checking one paid plan. Second, because subscribedSkus aggregates subscriptions for the same SKU and does not mark trials, call ",
-          { strong: "GET /beta/directory/subscriptions" },
-          " (or ",
-          { strong: "Get-MgBetaDirectorySubscription" },
-          ", with Organization.Read.All as the least privileged delegated or application permission) to read each subscription's isTrial, totalLicenses, status and nextLifecycleDateTime. Use Get-MgBetaDirectorySubscription -All in PowerShell, or follow any @odata.nextLink in a REST response. Select the fields you need with $select and filter the returned rows locally. Match subscriptions by skuId, then subtract totalLicenses for enabled trial subscriptions from the SKU's enabled units before subtracting assignments. This gives a conservative paid gap because assignments are counted at SKU level. Check the billing page or your partner for the actual reduction deadline, since nextLifecycleDateTime describes a lifecycle transition.",
+          ".",
         ],
       },
       {
@@ -2803,14 +3272,32 @@ Get-MgBetaSubscribedSku -All |
           ".",
         ],
       },
-      {
-        type: "h2",
-        id: "faq",
-        text: "Frequently asked questions",
-      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
       {
         type: "list",
         items: [
+          [
+            {
+              strong:
+                "How can I find unused Microsoft 365 licenses across a tenant and check which ones can be reclaimed?",
+            },
+            " Start with the seats nobody holds: the script at the top of this guide lists every user-assignable SKU whose enabled units, minus trial units, exceed its assigned units. Then check the seats that are assigned but not used, which are licenses on ",
+            {
+              text: "disabled accounts",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ", on ",
+            {
+              text: "inactive users",
+              href: "/blog/find-inactive-users-microsoft-365",
+            },
+            " and on ",
+            {
+              text: "licensed guests",
+              href: "/blog/find-licensed-guest-users-microsoft-365",
+            },
+            ". Reclaiming an assignment frees a seat. It lowers your bill only when the subscription quantity is reduced under Billing > Your products, or through your reseller, and that is limited by your billing account type and reduction window.",
+          ],
           [
             { strong: "Does an unassigned license cost money?" },
             " Yes, if the seat is part of a subscription you pay for. Microsoft advises removing licenses you do not plan to reassign so you are not paying for more than you need. When you can do that depends on your billing account type.",
@@ -2827,7 +3314,7 @@ Get-MgBetaSubscribedSku -All |
               strong:
                 "Why does a product show many enabled units and none assigned?",
             },
-            " Check appliesTo and the product name. WINDOWS_STORE is a company-level SKU and FLOW_FREE is a free user SKU. Both can show large enabled counts that should be excluded from a paid-seat review.",
+            " Check appliesTo and the product name. WINDOWS_STORE is a company-level SKU and FLOW_FREE is a free user SKU. Both can show large enabled counts that should be excluded from a paid-seat review. The script skips company SKUs and flags 10,000 or more enabled units in its Check column.",
           ],
           [
             { strong: "Can I reduce below the number of assigned licenses?" },
@@ -2844,17 +3331,55 @@ Get-MgBetaSubscribedSku -All |
             },
             ". Once removed, it becomes an unassigned seat.",
           ],
+          [
+            {
+              strong:
+                "Do I need the beta Graph cmdlets to read license counts?",
+            },
+            " No. subscribedSkus and the subscriptions list are both in Microsoft Graph v1.0, with Get-MgSubscribedSku and Get-MgDirectorySubscription in the v1.0 module. The script uses no beta endpoint.",
+          ],
+          [
+            { strong: "Does the script change anything in my tenant?" },
+            " No. It reads SKUs and subscriptions and writes a CSV on your machine. Assigning, removing or reducing licenses are separate steps.",
+          ],
         ],
       },
       {
         type: "h2",
-        id: "sources",
-        text: "Sources",
+        id: "no-script-licensemeter-free",
+        text: "No script: the same check with the LicenseMeter Free plan",
       },
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-21. Microsoft can change them, so check the current version before you rely on a detail.",
+          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan runs the same check without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync reads purchased and assigned seat counts through the LicenseAssignment.Read.All permission. It produces the ",
+          {
+            text: "Unassigned paid seats",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          " finding, skips catalog-identified free and capacity SKUs and subtracts enabled trial quantities when they are available. Enter your contract price per seat under Licenses & prices to price the gap, and export the result as PDF or CSV.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Free has no time limit, needs no card and has no seat or tenant limit. You can connect as many tenants as you like, and the portfolio view across client tenants is included, so an MSP can compare client tenants side by side without a paid plan. Free comes without support. Pro and MSP add email support, a signed DPA and optional one-click ",
+          {
+            text: "Reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ". See ",
+          { text: "the plans", href: "/pricing" },
+          " and ",
+          { text: "how MSPs use the portfolio", href: "/msp" },
+          ".",
+        ],
+      },
+      { type: "h2", id: "sources", text: "Sources" },
+      {
+        type: "p",
+        text: [
+          "Microsoft pages were read between 2026-12-21 and 2026-12-22. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
@@ -2863,48 +3388,43 @@ Get-MgBetaSubscribedSku -All |
           [
             {
               text: "subscribedSku resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-beta",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
             },
             ", ",
             {
               text: "licenseUnitsDetail resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-beta",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-1.0",
             },
             " and ",
             {
               text: "List subscribedSkus",
-              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-beta",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
             },
             ": consumedUnits, prepaidUnits and its status counts, appliesTo, subscriptionIds, the permission and $select.",
           ],
           [
             {
-              text: "Get-MgBetaSubscribedSku",
-              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.identity.directorymanagement/get-mgbetasubscribedsku",
+              text: "Get-MgSubscribedSku",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.directorymanagement/get-mgsubscribedsku",
             },
-            ": the PowerShell cmdlet and its -All parameter.",
+            ": the v1.0 PowerShell cmdlet and its -All parameter.",
           ],
           [
             {
               text: "List subscriptions",
-              href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-beta",
+              href: "https://learn.microsoft.com/en-us/graph/api/directory-list-subscriptions?view=graph-rest-1.0",
             },
             ", ",
             {
               text: "companySubscription resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/companysubscription?view=graph-rest-beta",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/companysubscription?view=graph-rest-1.0",
             },
             " and ",
             {
-              text: "Product names and service plan identifiers for licensing",
-              href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+              text: "Get-MgDirectorySubscription",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.identity.directorymanagement/get-mgdirectorysubscription",
             },
-            " and ",
-            {
-              text: "Get-MgBetaDirectorySubscription",
-              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.identity.directorymanagement/get-mgbetadirectorysubscription",
-            },
-            " cover subscription fields, Organization.Read.All, SKU mappings and the PowerShell cmdlet.",
+            ": isTrial, status, totalLicenses, nextLifecycleDateTime, Organization.Read.All and the cmdlet.",
           ],
           [
             {
@@ -6263,7 +6783,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             title: "Count unassigned paid seats.",
             body: [
-              "For each paid product (leave out free and trial SKUs, which also appear in subscribedSkus), subtract consumedUnits from the paid enabled seats. If assigned exceeds enabled, treat unassigned seats as zero, then multiply by the monthly price.",
+              "For each paid product (leave out free and trial SKUs, which also appear in subscribedSkus), subtract consumedUnits from the paid enabled seats. If assigned exceeds enabled, treat unassigned seats as zero, then multiply by the monthly price. ",
+              {
+                text: "A read-only v1.0 script lists the gap per SKU",
+                href: "/blog/find-unassigned-microsoft-365-licenses",
+              },
+              ".",
             ],
           },
           {
@@ -9791,11 +10316,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
   {
     slug: "shared-mailbox-license",
     title: "Does a Microsoft 365 shared mailbox need a license?",
+    seoTitle:
+      "Shared mailbox license: find licensed shared mailboxes (PowerShell)",
+    seoDescription:
+      "A shared mailbox needs no license up to 50 GB. A read-only Graph and Exchange Online PowerShell script lists the shared mailboxes that hold a paid license anyway.",
     description:
-      "Check when a Microsoft 365 shared mailbox needs a license and what to verify in Exchange before removing one or converting a user mailbox.",
+      "A shared mailbox needs no license up to 50 GB. Find the ones holding a paid license with a read-only Graph and Exchange Online PowerShell script, and check holds and archive first.",
     excerpt:
-      "A Microsoft 365 shared mailbox can store up to 50 GB without a license. It needs a license for storage over 50 GB, archive expansion, Litigation Hold or In-Place Hold, and some advanced features might also require one.",
+      "A Microsoft 365 shared mailbox can store up to 50 GB without a license. It needs a license for storage over 50 GB, archive expansion, litigation hold or in-place hold, and some advanced features might also require one. The script below lists the shared mailboxes that hold a paid license anyway.",
     publishedOn: "2026-11-24",
+    updatedOn: "2026-12-22",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -9815,6 +10345,156 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          "No. A Microsoft 365 shared mailbox can store up to 50 GB without a license, and the people who use it need only their own licensed Exchange Online mailbox. To find shared mailboxes that hold a paid license anyway, list the shared mailboxes in Exchange Online, match them to licensed accounts in Microsoft Graph, and check size, holds and archive before you remove anything. The script below does that read-only and writes a CSV.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-powershell-script",
+        text: "Script: find licensed shared mailboxes with Graph and Exchange Online PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "The licenses come from Microsoft Graph and the mailbox type comes from Exchange Online, so the script combines two modules. Install them once with ",
+          { strong: "Install-Module Microsoft.Graph -Scope CurrentUser" },
+          " and ",
+          {
+            strong:
+              "Install-Module ExchangeOnlineManagement -Scope CurrentUser",
+          },
+          ". The Graph scopes are ",
+          { strong: "User.Read.All" },
+          " for the licensed accounts and ",
+          { strong: "LicenseAssignment.Read.All" },
+          " for the SKU names. The shared mailbox list comes from ",
+          {
+            text: "Get-EXOMailbox",
+            href: "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-exomailbox",
+          },
+          " with ",
+          { strong: "-RecipientTypeDetails SharedMailbox" },
+          ", and the size from ",
+          {
+            text: "Get-EXOMailboxStatistics",
+            href: "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-exomailboxstatistics",
+          },
+          ". Sign in with an account that has read access to recipients in Exchange Online. Microsoft maps the Global Reader role to the View-Only Organization Management role group and the Exchange Administrator role to Organization Management, so either role works.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph and Exchange Online PowerShell: licensed shared mailboxes",
+        code: "# Read-only. Graph reads the users and SKUs, Exchange Online reads the shared mailboxes.\n# Needs Global Reader, or Exchange and license read roles, on the account you sign in with.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\nConnect-ExchangeOnline -ShowBanner:$false\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n# Every licensed account, keyed by object id (the Exchange ExternalDirectoryObjectId)\n$licensed = @{}\nGet-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,AccountEnabled,AssignedLicenses,LicenseAssignmentStates |\n  ForEach-Object { $licensed[$_.Id] = $_ }\n\nfunction Get-Bytes($size) { if (\"$size\" -match '\\(([\\d,]+) bytes\\)') { [int64]($Matches[1] -replace ',', '') } else { 0 } }\n\n$shared = @(Get-EXOMailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited -PropertySets Minimum,Hold,Archive)\n\n$report = foreach ($m in $shared) {\n  $user = $licensed[[string]$m.ExternalDirectoryObjectId]\n  if ($user) {\n    $stats = Get-EXOMailboxStatistics -UserPrincipalName $m.UserPrincipalName\n    $sizeGb = [math]::Round(((Get-Bytes $stats.TotalItemSize) + (Get-Bytes $stats.TotalDeletedItemSize)) / 1GB, 1)\n\n    $keep = @()\n    if ($sizeGb -ge 45)                            { $keep += 'near the 50 GB limit' }\n    if ($m.LitigationHoldEnabled)                  { $keep += 'litigation hold' }\n    if (@($m.InPlaceHolds).Count -gt 0)            { $keep += 'in-place or retention hold' }\n    if ($m.ComplianceTagHoldApplied)               { $keep += 'compliance tag hold' }\n    if ($m.ArchiveStatus -eq 'Active' -or $m.AutoExpandingArchiveEnabled) { $keep += 'archive' }\n\n    [pscustomobject]@{\n      Mailbox       = $m.PrimarySmtpAddress\n      Licenses      = ($user.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup      = [bool]($user.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n      SizeGB        = $sizeGb\n      SignInBlocked = -not $user.AccountEnabled\n      Verdict       = if ($keep) { 'Keep for now: ' + ($keep -join ', ') } else { 'Review: no hold, no archive, under 45 GB' }\n    }\n  }\n}\n\n$report | Sort-Object Verdict, Mailbox | Export-Csv .\\licensed-shared-mailboxes.csv -NoTypeInformation\n\"$(@($report).Count) of $($shared.Count) shared mailboxes hold a license.\"",
+      },
+      {
+        type: "p",
+        text: [
+          "The script matches each shared mailbox to a licensed account by object id, which Exchange returns as ",
+          { strong: "ExternalDirectoryObjectId" },
+          ". Unlicensed shared mailboxes are skipped, because they are the intended setup. For a licensed one it reads the size, adds deleted items to stay on the safe side, and checks the signals Microsoft names as reasons to keep a license: ",
+          { strong: "LitigationHoldEnabled" },
+          ", ",
+          { strong: "InPlaceHolds" },
+          ", ",
+          { strong: "ComplianceTagHoldApplied" },
+          " and the archive state. It marks a mailbox ",
+          { strong: "Review" },
+          " only when none of them applies and the size is under 45 GB, which leaves a margin below the 50 GB limit. ",
+          { strong: "ViaGroup" },
+          " is true when a group assigned the license, which you must change at the group. ",
+          { strong: "SignInBlocked" },
+          " is false when the account can still sign in, which Microsoft says it should not.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-the-script-catches",
+        text: "What the script catches and what it misses",
+      },
+      {
+        type: "table",
+        caption: "Coverage of the shared mailbox script",
+        head: ["Case", "What the script does", "What to do"],
+        rows: [
+          [
+            [
+              "Licensed shared mailbox with no hold, no archive and under 45 GB",
+            ],
+            ["Marks it Review"],
+            [
+              "Confirm that no advanced feature needs the license, then remove it and keep the account.",
+            ],
+          ],
+          [
+            ["Mailbox at 45 GB or more"],
+            ["Marks it Keep for now: near the 50 GB limit"],
+            [
+              "Above 50 GB the mailbox needs Exchange Online Plan 2, which raises the limit to 100 GB. Otherwise reduce the data first.",
+            ],
+          ],
+          [
+            ["Litigation hold or in-place hold"],
+            ["Marks it Keep for now"],
+            [
+              "Microsoft says a hold needs Exchange Online Plan 2, or Plan 1 with the Exchange Online Archiving add-on.",
+            ],
+          ],
+          [
+            ["Archive mailbox or auto-expanding archive"],
+            ["Marks it Keep for now: archive"],
+            [
+              "Microsoft says archive growth needs the same two license options.",
+            ],
+          ],
+          [
+            [
+              "Advanced features (Defender for Office 365, eDiscovery (Premium), retention policies)",
+            ],
+            ["Not caught beyond the hold flags"],
+            [
+              "Microsoft says these might require licenses. Check Purview and Defender before you remove one.",
+            ],
+          ],
+          [
+            ["License assigned through a group"],
+            ["Shows ViaGroup as True"],
+            [
+              "Change the group membership or the group license. You cannot remove an inherited license on the user.",
+            ],
+          ],
+          [
+            ["Shared mailbox account that can still sign in"],
+            ["Shows SignInBlocked as False"],
+            [
+              "Block sign-in and keep it blocked. Microsoft says a shared mailbox is not meant for direct sign-in.",
+            ],
+          ],
+          [
+            [
+              "Room and equipment mailboxes, user mailboxes used as a shared inbox",
+            ],
+            ["Not listed. The script reads only SharedMailbox"],
+            [
+              "Review them separately, or convert a user mailbox to a shared mailbox first.",
+            ],
+          ],
+          [
+            ["Licensed disabled account that is not in the list"],
+            ["Not caught if Exchange does not return it as a shared mailbox"],
+            ["Use the guide on disabled accounts that still hold licenses."],
+          ],
+          [
+            ["Several tenants (MSP)"],
+            ["Reads one tenant per run"],
+            ["Run it once per tenant, or use a portfolio view."],
+          ],
+        ],
+      },
       {
         type: "h2",
         id: "when-a-license-is-required",
@@ -9896,25 +10576,6 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
-        id: "review-licensed-accounts",
-        text: "Review licensed accounts in LicenseMeter",
-      },
-      {
-        type: "p",
-        text: [
-          "LicenseMeter’s ",
-          { strong: "Disabled account still licensed" },
-          " finding lists disabled directory accounts that retain a paid license assignment. A shared mailbox account with blocked sign-in can appear there if it still has a paid license.",
-        ],
-      },
-      {
-        type: "p",
-        text: [
-          "The finding is based on directory and license data. LicenseMeter does not read mailbox content, so check mailbox size, holds, and retention requirements in Exchange before removing a license.",
-        ],
-      },
-      {
-        type: "h2",
         id: "member-licenses",
         text: "Do people who use the shared mailbox need their own licenses?",
       },
@@ -9922,6 +10583,138 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         type: "p",
         text: [
           "Yes. Each member needs their own licensed Exchange Online mailbox. Member access does not require an additional license for the shared mailbox itself.",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Do shared mailboxes need a Microsoft 365 license, and how do I find ones that are paying for one?",
+            },
+            " A shared mailbox needs no license while it stays under 50 GB and has no litigation hold, in-place hold or expanded archive. To find the ones that hold a license anyway, run the script at the top of this guide: it lists the shared mailboxes with Get-EXOMailbox, matches them to licensed accounts with Get-MgUser, and marks each as Review or Keep for now.",
+          ],
+          [
+            { strong: "How much can a shared mailbox hold without a license?" },
+            " Up to 50 GB. Exchange Online Plan 2 raises the limit to 100 GB. When the limit is reached, the mailbox can still receive mail for some time but cannot send, and later senders get a non-delivery receipt.",
+          ],
+          [
+            {
+              strong: "Do the people who use a shared mailbox need a license?",
+            },
+            " Yes, each user needs their own licensed Exchange Online mailbox. The shared mailbox does not need a separate license for member access.",
+          ],
+          [
+            { strong: "Can I remove the license from a shared mailbox?" },
+            " Yes, when the mailbox is below 50 GB and nothing requires the license: no hold, no archive expansion and no advanced feature. Keep the user account and keep its sign-in blocked, because the shared mailbox depends on that account.",
+          ],
+          [
+            { strong: "Why is a shared mailbox licensed in my tenant?" },
+            " A common reason is that it started as a user mailbox. Converting a user mailbox to a shared mailbox leaves the license in place, and the license has to be removed in a separate step. Some are licensed on purpose for a hold or a larger size.",
+          ],
+          [
+            { strong: "Does the script change anything in my tenant?" },
+            " No. It reads users, SKUs, shared mailboxes and mailbox statistics, and writes a CSV on your machine. Removing a license is a separate step with a write permission.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "no-script-licensemeter-free",
+        text: "No script: the same check with the LicenseMeter Free plan",
+      },
+      {
+        type: "p",
+        text: [
+          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan covers the licensing half of it. Connect a Microsoft 365 tenant read-only with admin consent. LicenseMeter's ",
+          { strong: "Disabled account still licensed" },
+          " finding lists disabled directory accounts that keep a paid license, and a shared mailbox account with blocked sign-in appears there when it still holds one. Accounts you have confirmed as intentional, such as a shared mailbox you license on purpose, can be kept out of per-user findings with ",
+          { strong: "Excluded accounts" },
+          " in Settings.",
+          " LicenseMeter reads directory and license data, not mailbox content or mailbox type, so size, holds and archive stay a check in Exchange, which the script above automates.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Free has no time limit, needs no card and has no seat or tenant limit. You can connect as many tenants as you like, and the portfolio view across client tenants is included, so an MSP can compare client tenants side by side without a paid plan. Free comes without support. Pro and MSP add email support, a signed DPA and optional one-click ",
+          {
+            text: "Reclaim",
+            href: "https://docs.licensemeter.com/findings/reclaim/",
+          },
+          ". See ",
+          { text: "the plans", href: "/pricing" },
+          " and ",
+          { text: "how MSPs use the portfolio", href: "/msp" },
+          ".",
+        ],
+      },
+      { type: "h2", id: "sources", text: "Sources" },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-22. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "About shared mailboxes in Microsoft 365",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/email/about-shared-mailboxes?view=o365-worldwide",
+            },
+            ": the 50 GB limit, the license scenarios, member licensing and blocked sign-in.",
+          ],
+          [
+            {
+              text: "Get-EXOMailbox",
+              href: "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-exomailbox",
+            },
+            " and ",
+            {
+              text: "Get-EXOMailboxStatistics",
+              href: "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-exomailboxstatistics",
+            },
+            ": the parameters, RecipientTypeDetails values and the output used by the script.",
+          ],
+          [
+            {
+              text: "Property sets in Exchange Online PowerShell module cmdlets",
+              href: "https://learn.microsoft.com/en-us/powershell/exchange/cmdlet-property-sets",
+            },
+            ": the Minimum, Hold and Archive property sets, including ExternalDirectoryObjectId, LitigationHoldEnabled, InPlaceHolds and ArchiveStatus.",
+          ],
+          [
+            {
+              text: "Permissions in Exchange Online",
+              href: "https://learn.microsoft.com/en-us/exchange/permissions-exo/permissions-exo",
+            },
+            ": how the Global Reader and Exchange Administrator roles map to Exchange role groups.",
+          ],
+          [
+            {
+              text: "List users",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            },
+            " and ",
+            {
+              text: "user resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0",
+            },
+            ": User.Read.All, the assignedLicenses filter and licenseAssignmentStates.",
+          ],
+          [
+            {
+              text: "LicenseMeter detection rules",
+              href: "https://docs.licensemeter.com/findings/rules/",
+            },
+            " and ",
+            { text: "pricing", href: "/pricing" },
+            ": product behavior and plan availability, read on 2026-12-22.",
+          ],
         ],
       },
     ],
@@ -10114,6 +10907,9 @@ export const SCRIPT_GUIDE_SLUGS = [
   "remove-license-from-disabled-user",
   "check-microsoft-365-copilot-usage",
   "check-microsoft-365-e5-assignments",
+  "find-unassigned-microsoft-365-licenses",
+  "shared-mailbox-license",
+  "find-licensed-guest-users-microsoft-365",
 ] as const;
 
 export const blogPost = (slug: string): BlogPost | undefined =>
