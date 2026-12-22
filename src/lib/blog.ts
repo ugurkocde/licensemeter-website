@@ -67,7 +67,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to find licensed guest users in Microsoft 365",
     seoTitle: "Find licensed guest users in Entra ID (Graph PowerShell)",
     seoDescription:
-      "Read-only Microsoft Graph PowerShell script that lists guest and external accounts holding paid Microsoft 365 licenses, with what it misses and a no-script option.",
+      "Read-only Graph PowerShell script that lists guest and external accounts holding paid Microsoft 365 licenses, with what it misses and a no-script option.",
     description:
       "Read-only Microsoft Graph PowerShell script to find guest users that hold paid Microsoft 365 licenses, with invitation state, group licensing and what the script misses.",
     excerpt:
@@ -97,7 +97,7 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "To find guest users who hold a paid Microsoft 365 license, read every licensed account from Microsoft Graph and keep the ones with ",
           { strong: "userType" },
-          " Guest, plus B2B accounts that were invited as Member, whose user principal name contains #EXT#. The script below does that read-only with Get-MgUser and writes a CSV. Microsoft says guests do not require a license for most features of collaboration, so each licensed guest is a decision to make: keep the license on purpose, or remove it.",
+          " Guest, plus B2B accounts that were invited as Member, found by #EXT# in the user principal name or by an invitation on record. The script below does that read-only with Get-MgUser and writes a CSV. Microsoft says guests do not require a license for most features of collaboration, so each licensed guest is a decision to make: keep the license on purpose, or remove it.",
         ],
       },
       {
@@ -135,7 +135,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "code",
         label:
           "Microsoft Graph PowerShell: licensed guests and external members",
-        code: "# Read-only. User.Read.All reads the accounts, LicenseAssignment.Read.All reads the SKU names.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n$users = Get-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,DisplayName,UserPrincipalName,Mail,UserType,AccountEnabled,CreatedDateTime,CreationType,ExternalUserState,AssignedLicenses,LicenseAssignmentStates\n\n$report = foreach ($u in $users) {\n  # userType Guest, plus B2B accounts invited as Member (their UPN contains #EXT#)\n  $kind = if ($u.UserType -eq 'Guest') { 'Guest' } elseif ($u.UserPrincipalName -like '*#EXT#*') { 'ExternalMember' }\n  if ($kind) {\n    [pscustomobject]@{\n      UserPrincipalName = $u.UserPrincipalName\n      Mail              = $u.Mail\n      Kind              = $kind\n      Invitation        = $u.ExternalUserState\n      CreationType      = $u.CreationType\n      AccountEnabled    = $u.AccountEnabled\n      Created           = '{0:yyyy-MM-dd}' -f $u.CreatedDateTime\n      Licenses          = ($u.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup          = [bool]($u.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n    }\n  }\n}\n\n$report | Sort-Object Created | Export-Csv .\\licensed-guests.csv -NoTypeInformation\n\"$(@($report).Count) of $licensedCount licensed accounts are guests or external members.\"",
+        code: "# Read-only. User.Read.All reads the accounts, LicenseAssignment.Read.All reads the SKU names.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n$users = Get-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,DisplayName,UserPrincipalName,Mail,UserType,AccountEnabled,CreatedDateTime,CreationType,ExternalUserState,AssignedLicenses,LicenseAssignmentStates\n\n$report = foreach ($u in $users) {\n  # userType Guest, plus B2B accounts invited as Member (#EXT# in the UPN, or an invitation on record)\n  $kind = if ($u.UserType -eq 'Guest') { 'Guest' }\n          elseif ($u.UserPrincipalName -like '*#EXT#*' -or $u.ExternalUserState -or $u.CreationType -eq 'Invitation') { 'ExternalMember' }\n  if ($kind) {\n    [pscustomobject]@{\n      UserPrincipalName = $u.UserPrincipalName\n      Mail              = $u.Mail\n      Kind              = $kind\n      Invitation        = $u.ExternalUserState\n      CreationType      = $u.CreationType\n      AccountEnabled    = $u.AccountEnabled\n      Created           = '{0:yyyy-MM-dd}' -f $u.CreatedDateTime\n      Licenses          = ($u.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup          = [bool]($u.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n    }\n  }\n}\n\nif ($report) { $report | Sort-Object Created | Export-Csv .\\licensed-guests.csv -NoTypeInformation }\n\"$(@($report).Count) of $licensedCount licensed accounts are guests or external members.\"",
       },
       {
         type: "p",
@@ -145,11 +145,11 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "externalUserState" },
           ", which Microsoft documents as PendingAcceptance or Accepted for a guest invited with the invitation API, and empty for other users. ",
           { strong: "CreationType" },
-          " is Invitation for an external account and empty for a regular account, which makes it easy to spot an internal guest. ",
+          " is Invitation for an invited external account, SelfServiceSignUp for a guest who signed up through a user flow, and empty for a regular account, which makes it easy to spot an internal guest. ",
           { strong: "ViaGroup" },
           " reads ",
           { strong: "licenseAssignmentStates" },
-          ", because Microsoft says assignedLicenses does not tell direct and inherited licenses apart. The script lists every licensed guest, including ones that hold only a free license, so read the Licenses column before you count a cost.",
+          " and is true when at least one license comes from a group, because Microsoft says assignedLicenses does not tell direct and inherited licenses apart. The script lists every licensed guest, including ones that hold only a free license, so read the Licenses column before you count a cost.",
         ],
       },
       {
@@ -171,7 +171,9 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             ["Guest licensed through a group"],
-            ["Lists it with ViaGroup True"],
+            [
+              "Lists it with ViaGroup True when at least one license comes from a group",
+            ],
             [
               "Change the group's membership rule or license. You cannot remove an inherited license on the user.",
             ],
@@ -191,10 +193,21 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["B2B account invited as Member"],
             [
-              "Lists it as ExternalMember, found by #EXT# in the user principal name",
+              "Lists it as ExternalMember, found by #EXT# in the user principal name, an invitation state or an Invitation creation type",
             ],
             [
               "Often deliberate in organizations with several tenants. Microsoft notes that member users might require more licenses.",
+            ],
+          ],
+          [
+            [
+              "Internal user later invited to B2B, with userType Member and a normal user principal name",
+            ],
+            [
+              "Lists it only if an invitation state or creation type is on record, otherwise misses it",
+            ],
+            [
+              "Compare Member accounts that use an external email domain with your list of employees.",
             ],
           ],
           [
@@ -220,7 +233,7 @@ export const BLOG_POSTS: BlogPost[] = [
             ["Last sign-in of the guest"],
             ["Not in the script"],
             [
-              "Add the AuditLog.Read.All scope and SignInActivity to -Property. It needs Entra ID P1 or P2, and Microsoft lowers the page size to 500.",
+              "Add the AuditLog.Read.All scope and SignInActivity to -Property, and change -PageSize 999 to 500. It needs Entra ID P1 or P2, and Microsoft lowers the page size to 500.",
             ],
           ],
           [
@@ -314,7 +327,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Why does a guest have a paid license?" },
-            " Typically a group rule matched external accounts, someone assigned a license by hand to unblock a project, or a contractor account outlived the contract. The ViaGroup column in the script shows which of the first two applies.",
+            " Typically a group rule matched external accounts, someone assigned a license by hand to unblock a project, or a contractor account outlived the contract. The ViaGroup column is true when at least one license comes from a group, which points to the first cause. False means every license was assigned directly.",
           ],
           [
             {
@@ -328,7 +341,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Why does the script also list users with userType Member?",
             },
-            " A B2B account can be invited as a Member instead of a Guest. Its user principal name still contains #EXT#, so the script lists it as ExternalMember. Review these separately, because they are often deliberate.",
+            " A B2B account can be invited as a Member instead of a Guest. Its user principal name contains #EXT#, or an invitation state or creation type is on record, so the script lists it as ExternalMember. Review these separately, because they are often deliberate.",
           ],
           [
             { strong: "Does the script change anything in my tenant?" },
@@ -344,12 +357,12 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan runs the same check without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync raises the ",
+          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan covers the userType Guest part of this check without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync raises the ",
           {
             text: "Licensed guest account",
             href: "/waste/licensed-guest-accounts",
           },
-          " finding for every enabled account with userType Guest that holds a paid license, priced at the sum of the SKUs the guest carries from your editable price book. A guest that holds only free licenses is not flagged, and a disabled guest with a license appears under ",
+          " finding for every enabled account with userType Guest that holds a paid license and is not under Excluded accounts, priced at the sum of the SKUs the guest carries from your editable price book. A guest that holds only free licenses is not flagged, and a disabled guest with a license appears under ",
           {
             text: "Disabled account still licensed",
             href: "/waste/disabled-accounts-still-licensed",
@@ -2745,7 +2758,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to find unassigned Microsoft 365 licenses by product or SKU",
     seoTitle: "Find unassigned Microsoft 365 licenses (Graph PowerShell)",
     seoDescription:
-      "Read-only Microsoft Graph PowerShell script that lists unassigned paid Microsoft 365 licenses per SKU, leaves out trial seats, and what to check before you reduce.",
+      "Read-only Graph PowerShell script that lists unassigned paid Microsoft 365 licenses per SKU, leaves out trial seats, and what to check before you reduce.",
     description:
       "Read-only Microsoft Graph PowerShell script for unassigned Microsoft 365 licenses per SKU, with trial seats removed, what it misses and the checks before you reduce seats.",
     excerpt:
@@ -2813,7 +2826,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Microsoft Graph PowerShell: unassigned paid licenses per SKU",
-        code: '# Read-only. LicenseAssignment.Read.All reads the SKUs, Organization.Read.All reads the subscriptions.\nConnect-MgGraph -Scopes "LicenseAssignment.Read.All","Organization.Read.All" -NoWelcome\n\n# Units on enabled trial subscriptions, per SKU. Trial seats are not paid seats.\n$trial = @{}\nGet-MgDirectorySubscription -All |\n  Where-Object { $_.IsTrial -and $_.Status -eq \'Enabled\' } |\n  ForEach-Object { $trial["$($_.SkuId)"] += $_.TotalLicenses }\n\n$report = Get-MgSubscribedSku -All |\n  Where-Object { $_.AppliesTo -eq \'User\' } |\n  ForEach-Object {\n    $trialUnits = [int]$trial["$($_.SkuId)"]\n    $paidEnabled = $_.PrepaidUnits.Enabled - $trialUnits\n    [pscustomobject]@{\n      Sku           = $_.SkuPartNumber\n      Status        = $_.CapabilityStatus\n      Enabled       = $_.PrepaidUnits.Enabled\n      TrialUnits    = $trialUnits\n      Assigned      = $_.ConsumedUnits\n      Unassigned    = $paidEnabled - $_.ConsumedUnits\n      Subscriptions = @($_.SubscriptionIds).Count\n      Check         = if ($_.PrepaidUnits.Enabled -ge 10000) { \'Very large count: probably a free SKU\' }\n    }\n  } |\n  Where-Object { $_.Unassigned -gt 0 } |\n  Sort-Object Unassigned -Descending\n\n$report | Format-Table -AutoSize\n$report | Export-Csv .\\unassigned-licenses.csv -NoTypeInformation',
+        code: '# Read-only. LicenseAssignment.Read.All reads the SKUs, Organization.Read.All reads the subscriptions.\nConnect-MgGraph -Scopes "LicenseAssignment.Read.All","Organization.Read.All" -NoWelcome\n\n# Units on enabled trial subscriptions, per SKU. Trial seats are not paid seats.\n$trial = @{}\nGet-MgDirectorySubscription -All -ErrorAction Stop |\n  Where-Object { $_.IsTrial -and $_.Status -eq \'Enabled\' } |\n  ForEach-Object { $trial["$($_.SkuId)"] += $_.TotalLicenses }\n\n$report = Get-MgSubscribedSku -All |\n  Where-Object { $_.AppliesTo -eq \'User\' } |\n  ForEach-Object {\n    $trialUnits = [int]$trial["$($_.SkuId)"]\n    $paidEnabled = $_.PrepaidUnits.Enabled - $trialUnits\n    [pscustomobject]@{\n      Sku           = $_.SkuPartNumber\n      Status        = $_.CapabilityStatus\n      Enabled       = $_.PrepaidUnits.Enabled\n      TrialUnits    = $trialUnits\n      Assigned      = $_.ConsumedUnits\n      Unassigned    = $paidEnabled - $_.ConsumedUnits\n      Subscriptions = @($_.SubscriptionIds).Count\n      Check         = if ($_.PrepaidUnits.Enabled -ge 10000) { \'Probably a free SKU\' }\n    }\n  } |\n  Where-Object { $_.Unassigned -gt 0 } |\n  Sort-Object Unassigned -Descending\n\n$report | Format-Table -AutoSize -Wrap\n$report | Export-Csv .\\unassigned-licenses.csv -NoTypeInformation',
       },
       {
         type: "p",
@@ -2865,7 +2878,7 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["Free user SKUs such as FLOW_FREE"],
             [
-              "Lists them. The Check column flags 10,000 or more enabled units as probably free",
+              "Lists them. The Check column flags 10,000 or more enabled units as a probably free SKU",
             ],
             [
               "Leave free SKUs out of a paid-seat review. The threshold is a hint, not proof.",
@@ -2893,8 +2906,10 @@ export const BLOG_POSTS: BlogPost[] = [
             ],
           ],
           [
-            ["SKU with more assignments than enabled units"],
-            ["Does not list it, because the gap is not positive"],
+            ["SKU with more assignments than enabled units, after trial units"],
+            [
+              "Does not list it, because the gap is not positive. That also hides a SKU whose assignments exceed enabled units minus trial units",
+            ],
             [
               "Check the subscription status. The SKU might be in a grace period or suspended.",
             ],
@@ -3314,7 +3329,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Why does a product show many enabled units and none assigned?",
             },
-            " Check appliesTo and the product name. WINDOWS_STORE is a company-level SKU and FLOW_FREE is a free user SKU. Both can show large enabled counts that should be excluded from a paid-seat review. The script skips company SKUs and flags 10,000 or more enabled units in its Check column.",
+            " Check appliesTo and the product name. WINDOWS_STORE is a company-level SKU and FLOW_FREE is a free user SKU. Both can show large enabled counts that should be excluded from a paid-seat review. The script skips company SKUs and flags 10,000 or more enabled units in its Check column, which is in the CSV even when your console hides it.",
           ],
           [
             { strong: "Can I reduce below the number of assigned licenses?" },
@@ -10319,7 +10334,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     seoTitle:
       "Shared mailbox license: find licensed shared mailboxes (PowerShell)",
     seoDescription:
-      "A shared mailbox needs no license up to 50 GB. A read-only Graph and Exchange Online PowerShell script lists the shared mailboxes that hold a paid license anyway.",
+      "A shared mailbox needs no license up to 50 GB. A read-only Graph and Exchange Online PowerShell script lists the ones that hold a paid license anyway.",
     description:
       "A shared mailbox needs no license up to 50 GB. Find the ones holding a paid license with a read-only Graph and Exchange Online PowerShell script, and check holds and archive first.",
     excerpt:
@@ -10382,31 +10397,33 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "Get-EXOMailboxStatistics",
             href: "https://learn.microsoft.com/en-us/powershell/module/exchangepowershell/get-exomailboxstatistics",
           },
-          ". Sign in with an account that has read access to recipients in Exchange Online. Microsoft maps the Global Reader role to the View-Only Organization Management role group and the Exchange Administrator role to Organization Management, so either role works.",
+          ". Sign in with an account that can read both halves. Microsoft maps the Global Reader role to the View-Only Organization Management role group in Exchange Online, and lists Global Reader and Directory Readers as supported roles for the SKU call, so Global Reader covers both. An Exchange Administrator maps to Organization Management but also needs Directory Readers for the Graph calls.",
         ],
       },
       {
         type: "code",
         label:
           "Microsoft Graph and Exchange Online PowerShell: licensed shared mailboxes",
-        code: "# Read-only. Graph reads the users and SKUs, Exchange Online reads the shared mailboxes.\n# Needs Global Reader, or Exchange and license read roles, on the account you sign in with.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\nConnect-ExchangeOnline -ShowBanner:$false\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n# Every licensed account, keyed by object id (the Exchange ExternalDirectoryObjectId)\n$licensed = @{}\nGet-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,AccountEnabled,AssignedLicenses,LicenseAssignmentStates |\n  ForEach-Object { $licensed[$_.Id] = $_ }\n\nfunction Get-Bytes($size) { if (\"$size\" -match '\\(([\\d,]+) bytes\\)') { [int64]($Matches[1] -replace ',', '') } else { 0 } }\n\n$shared = @(Get-EXOMailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited -PropertySets Minimum,Hold,Archive)\n\n$report = foreach ($m in $shared) {\n  $user = $licensed[[string]$m.ExternalDirectoryObjectId]\n  if ($user) {\n    $stats = Get-EXOMailboxStatistics -UserPrincipalName $m.UserPrincipalName\n    $sizeGb = [math]::Round(((Get-Bytes $stats.TotalItemSize) + (Get-Bytes $stats.TotalDeletedItemSize)) / 1GB, 1)\n\n    $keep = @()\n    if ($sizeGb -ge 45)                            { $keep += 'near the 50 GB limit' }\n    if ($m.LitigationHoldEnabled)                  { $keep += 'litigation hold' }\n    if (@($m.InPlaceHolds).Count -gt 0)            { $keep += 'in-place or retention hold' }\n    if ($m.ComplianceTagHoldApplied)               { $keep += 'compliance tag hold' }\n    if ($m.ArchiveStatus -eq 'Active' -or $m.AutoExpandingArchiveEnabled) { $keep += 'archive' }\n\n    [pscustomobject]@{\n      Mailbox       = $m.PrimarySmtpAddress\n      Licenses      = ($user.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup      = [bool]($user.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n      SizeGB        = $sizeGb\n      SignInBlocked = -not $user.AccountEnabled\n      Verdict       = if ($keep) { 'Keep for now: ' + ($keep -join ', ') } else { 'Review: no hold, no archive, under 45 GB' }\n    }\n  }\n}\n\n$report | Sort-Object Verdict, Mailbox | Export-Csv .\\licensed-shared-mailboxes.csv -NoTypeInformation\n\"$(@($report).Count) of $($shared.Count) shared mailboxes hold a license.\"",
+        code: "# Read-only. Graph reads the users and SKUs, Exchange Online reads the shared mailboxes.\n# Needs Global Reader, or Exchange and license read roles, on the account you sign in with.\nConnect-MgGraph -Scopes \"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\nConnect-ExchangeOnline -ShowBanner:$false\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames[\"$($_.SkuId)\"] = $_.SkuPartNumber }\n\n# Every licensed account, keyed by object id (the Exchange ExternalDirectoryObjectId)\n$licensed = @{}\nGet-MgUser -All -PageSize 999 -Filter 'assignedLicenses/$count ne 0' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,AccountEnabled,AssignedLicenses,LicenseAssignmentStates |\n  ForEach-Object { $licensed[$_.Id] = $_ }\n\nfunction Get-Bytes($size) { if (\"$size\" -match '\\(([\\d,]+) bytes\\)') { [int64]($Matches[1] -replace ',', '') } }\n\n$shared = @(Get-EXOMailbox -RecipientTypeDetails SharedMailbox -ResultSize Unlimited -PropertySets Minimum,Hold,Archive)\n\n$report = foreach ($m in $shared) {\n  $user = $licensed[[string]$m.ExternalDirectoryObjectId]\n  if ($user) {\n    $stats = Get-EXOMailboxStatistics -UserPrincipalName $m.UserPrincipalName -ErrorAction SilentlyContinue\n    $items = Get-Bytes $stats.TotalItemSize\n    $deleted = Get-Bytes $stats.TotalDeletedItemSize\n    $sizeGb = if ($null -ne $items -and $null -ne $deleted) { [math]::Round(($items + $deleted) / 1GB, 1) }\n\n    $keep = @()\n    if ($null -eq $sizeGb)                         { $keep += 'size unknown' }\n    elseif ($sizeGb -ge 45)                        { $keep += 'near the 50 GB limit' }\n    if ($m.LitigationHoldEnabled)                  { $keep += 'litigation hold' }\n    # A value that starts with -mbx means the mailbox is excluded from a policy, not held by it\n    if (@($m.InPlaceHolds | Where-Object { $_ -and $_ -notlike '-mbx*' }).Count -gt 0) { $keep += 'in-place, eDiscovery or retention hold' }\n    if ($m.ComplianceTagHoldApplied)               { $keep += 'retention label hold' }\n    if ($m.DelayHoldApplied)                       { $keep += 'delay hold' }\n    if ($m.ArchiveStatus -eq 'Active' -or $m.AutoExpandingArchiveEnabled) { $keep += 'archive' }\n\n    [pscustomobject]@{\n      Mailbox       = $m.PrimarySmtpAddress\n      Licenses      = ($user.AssignedLicenses | ForEach-Object { $skuNames[\"$($_.SkuId)\"] }) -join '; '\n      ViaGroup      = [bool]($user.LicenseAssignmentStates | Where-Object { $_.AssignedByGroup })\n      SizeGB        = $sizeGb\n      SignInBlocked = -not $user.AccountEnabled\n      Verdict       = if ($keep) { 'Keep for now: ' + ($keep -join ', ') } else { 'Review: no mailbox-level hold, no archive, under 45 GB' }\n    }\n  }\n}\n\nif ($report) { $report | Sort-Object Verdict, Mailbox | Export-Csv .\\licensed-shared-mailboxes.csv -NoTypeInformation }\n\"$(@($report).Count) of $($shared.Count) shared mailboxes hold a license.\"",
       },
       {
         type: "p",
         text: [
           "The script matches each shared mailbox to a licensed account by object id, which Exchange returns as ",
           { strong: "ExternalDirectoryObjectId" },
-          ". Unlicensed shared mailboxes are skipped, because they are the intended setup. For a licensed one it reads the size, adds deleted items to stay on the safe side, and checks the signals Microsoft names as reasons to keep a license: ",
+          ". Unlicensed shared mailboxes are skipped, because they are the intended setup. For a licensed one it reads the size, adds deleted items to stay on the safe side, and checks the archive state and the hold properties that point to the reasons Microsoft names to keep a license: ",
           { strong: "LitigationHoldEnabled" },
           ", ",
           { strong: "InPlaceHolds" },
           ", ",
           { strong: "ComplianceTagHoldApplied" },
-          " and the archive state. It marks a mailbox ",
+          " and ",
+          { strong: "DelayHoldApplied" },
+          ". InPlaceHolds values that start with -mbx mean the mailbox is excluded from a policy, so the script ignores them. If the size cannot be read, it says so instead of guessing. It marks a mailbox ",
           { strong: "Review" },
-          " only when none of them applies and the size is under 45 GB, which leaves a margin below the 50 GB limit. ",
+          " only when none of these applies and the size is under 45 GB, which leaves a margin below the 50 GB limit. ",
           { strong: "ViaGroup" },
-          " is true when a group assigned the license, which you must change at the group. ",
+          " is true when at least one license comes from a group, which you must change at the group. ",
           { strong: "SignInBlocked" },
           " is false when the account can still sign in, which Microsoft says it should not.",
         ],
@@ -10427,7 +10444,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             ],
             ["Marks it Review"],
             [
-              "Confirm that no advanced feature needs the license, then remove it and keep the account.",
+              "Confirm that no advanced feature or organization-wide policy needs the license, then remove it and keep the account.",
             ],
           ],
           [
@@ -10461,8 +10478,22 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             ],
           ],
           [
+            ["Organization-wide retention policies"],
+            ["Not caught. InPlaceHolds can be empty while one still applies"],
+            [
+              "Run Get-OrganizationConfig | FL InPlaceHolds and check the retention policies in Microsoft Purview, as Microsoft advises.",
+            ],
+          ],
+          [
+            ["Mailbox statistics that cannot be read"],
+            ["Marks it Keep for now: size unknown"],
+            ["Check the size in the Exchange admin center."],
+          ],
+          [
             ["License assigned through a group"],
-            ["Shows ViaGroup as True"],
+            [
+              "Shows ViaGroup as True when at least one license comes from a group",
+            ],
             [
               "Change the group membership or the group license. You cannot remove an inherited license on the user.",
             ],
@@ -10598,7 +10629,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "How much can a shared mailbox hold without a license?" },
-            " Up to 50 GB. Exchange Online Plan 2 raises the limit to 100 GB. When the limit is reached, the mailbox can still receive mail for some time but cannot send, and later senders get a non-delivery receipt.",
+            " Up to 50 GB, except that unlicensed shared mailboxes created before July 2018 have 100 GB. Exchange Online Plan 2 raises the limit to 100 GB. When the limit is reached, the mailbox can still receive mail for some time but cannot send, and later senders get a non-delivery receipt.",
           ],
           [
             {
