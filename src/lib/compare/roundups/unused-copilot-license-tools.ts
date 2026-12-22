@@ -107,5 +107,18 @@ export const copilotTools: Roundup = {
     "publicPricing",
     "selfHost",
   ],
-  updated: "2026-12-10",
+  related: [
+    {
+      href: "/blog/check-microsoft-365-copilot-usage",
+      label: {
+        en: "Find unused Copilot licenses with PowerShell",
+        de: "Ungenutzte Copilot-Lizenzen mit PowerShell finden",
+      },
+      body: {
+        en: "Join Copilot license holders with the Graph usage report to list idle seats.",
+        de: "Copilot-Lizenzinhaber mit dem Graph-Nutzungsbericht verknüpfen, um ungenutzte Plätze aufzulisten.",
+      },
+    },
+  ],
+  updated: "2026-12-22",
 };
