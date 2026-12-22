@@ -1,18 +1,34 @@
 import type { Roundup } from "../types";
+import { planPriceLabel } from "~/lib/pricing";
+
 import { CURRENT, LICENSEMETER_GAPS, SOURCED } from "./shared";
 
 export const bestM365Tools: Roundup = {
   slug: "best-microsoft-365-license-management-tools",
-  seoTitle: "7 Microsoft 365 license management tools compared",
+  seoTitle: "Microsoft 365 license management: tools, prices",
   seoDescription:
-    "7 tools that find unused Microsoft 365 licenses compared: admin center, CIPP, CoreView, AdminDroid, AvePoint, ENow and LicenseMeter. Sourced prices.",
+    "Office 365 and Microsoft 365 license management tools with prices: admin center, CIPP, AdminDroid, CoreView, AvePoint, ENow and LicenseMeter (free).",
   title: {
-    en: "The best Microsoft 365 license management tools",
+    en: "Microsoft 365 license management tools, compared with prices",
     de: "Die besten Tools für Microsoft-365-Lizenzmanagement",
   },
   description: {
-    en: "An honest comparison of tools that find unused Microsoft 365 licenses: LicenseMeter, the admin center, CIPP, CoreView, AdminDroid, AvePoint Elements and ENow, with sourced features, prices and who each one suits.",
+    en: "Microsoft 365 (Office 365) license management tools compared with sourced prices: LicenseMeter, the admin center, CIPP, CoreView, AdminDroid, AvePoint Elements and ENow, with features and who each one suits.",
     de: "Ein ehrlicher Vergleich von Tools, die ungenutzte Microsoft-365-Lizenzen finden: LicenseMeter, Admin Center, CIPP, CoreView, AdminDroid, AvePoint Elements und ENow, mit belegten Funktionen, Preisen und für wen sich welches eignet.",
+  },
+  answer: {
+    en: `Microsoft 365 license management, also searched as Office 365 license management, means finding paid seats nobody uses and taking them back. The admin center does that by hand. LicenseMeter's Free plan finds and prices the waste with no seat or tenant limit and includes the client portfolio view; Pro is ${planPriceLabel("pro", "month")} and MSP is ${planPriceLabel("msp", "month")}. CIPP is free to self-host in your own Azure subscription, or EUR 99 per month hosted. AdminDroid has a free edition. CoreView and AvePoint Elements are quote-based, with no public price.`,
+    de: `Microsoft-365-Lizenzmanagement, auch als Office-365-Lizenzmanagement gesucht, heißt: bezahlte Lizenzen finden, die niemand nutzt, und sie zurückholen. Das Admin Center macht das von Hand. Der Free-Tarif von LicenseMeter findet und beziffert die Verschwendung ohne Nutzer- oder Tenant-Limit und enthält die Portfolio-Ansicht über Kunden-Tenants; Pro kostet ${planPriceLabel("pro", "month").replace("per month", "pro Monat")}, MSP ${planPriceLabel("msp", "month").replace("per month", "pro Monat")}. CIPP ist kostenlos im eigenen Azure-Abonnement selbst zu betreiben oder gehostet für EUR 99 pro Monat. AdminDroid hat eine kostenlose Edition. CoreView und AvePoint Elements arbeiten mit Angeboten und nennen keinen öffentlichen Preis.`,
+  },
+  pricingTable: {
+    title: {
+      en: "What each tool costs",
+      de: "Was jedes Tool kostet",
+    },
+    note: {
+      en: "Prices are as each vendor publishes them, in the vendor's own currency, and each row links its source. Quote-based means the vendor does not publish a price. The section for each tool below says when we last checked it.",
+      de: "Die Preise stehen so da, wie jeder Anbieter sie veröffentlicht, in der Währung des Anbieters, und jede Zeile verlinkt ihre Quelle. Auf Anfrage heißt: Der Anbieter veröffentlicht keinen Preis. Im Abschnitt zu jedem Tool steht, wann wir es zuletzt geprüft haben.",
+    },
   },
   intro: [
     {
@@ -118,5 +134,89 @@ export const bestM365Tools: Roundup = {
     "mspMultiTenant",
     "euHosting",
   ],
-  updated: "2026-12-10",
+  related: [
+    {
+      href: "/compare/unused-copilot-license-tools",
+      deHref: "/de/compare/unused-copilot-license-tools",
+      label: {
+        en: "Unused Copilot license tools",
+        de: "Tools für ungenutzte Copilot-Lizenzen",
+      },
+      body: {
+        en: "Which tools show Copilot seats that nobody uses.",
+        de: "Welche Tools Copilot-Lizenzen zeigen, die niemand nutzt.",
+      },
+    },
+    {
+      href: "/compare/excel-license-tracking",
+      label: {
+        en: "Excel license tracking",
+        de: "Lizenzverwaltung in Excel",
+      },
+      body: {
+        en: "What a spreadsheet can and cannot do for license tracking.",
+        de: "Was eine Tabelle bei der Lizenzverwaltung leisten kann und was nicht.",
+      },
+    },
+    {
+      href: "/compare/coreview-alternatives",
+      deHref: "/de/compare/coreview-alternatives",
+      label: {
+        en: "CoreView alternatives",
+        de: "CoreView-Alternativen",
+      },
+      body: {
+        en: "Options if CoreView is more platform than you need.",
+        de: "Optionen, wenn CoreView mehr Plattform ist, als Sie brauchen.",
+      },
+    },
+    {
+      href: "/compare/zylo-alternatives",
+      deHref: "/de/compare/zylo-alternatives",
+      label: {
+        en: "Zylo alternatives",
+        de: "Zylo-Alternativen",
+      },
+      body: {
+        en: "For SaaS spend beyond Microsoft 365.",
+        de: "Für SaaS-Ausgaben jenseits von Microsoft 365.",
+      },
+    },
+    {
+      href: "/compare/zylo",
+      deHref: "/de/compare/zylo",
+      label: {
+        en: "LicenseMeter vs Zylo",
+        de: "LicenseMeter vs. Zylo",
+      },
+      body: {
+        en: "A SaaS management platform compared with a Microsoft 365 license tool.",
+        de: "Eine SaaS-Management-Plattform im Vergleich mit einem Tool für Microsoft-365-Lizenzen.",
+      },
+    },
+    {
+      href: "/compare/bettercloud",
+      deHref: "/de/compare/bettercloud",
+      label: {
+        en: "LicenseMeter vs BetterCloud",
+        de: "LicenseMeter vs. BetterCloud",
+      },
+      body: {
+        en: "SaaS operations and offboarding compared with seat waste.",
+        de: "SaaS-Betrieb und Offboarding im Vergleich mit Lizenzverschwendung.",
+      },
+    },
+    {
+      href: "/blog/software-metering",
+      label: {
+        en: "Software metering",
+        de: "Software Metering",
+      },
+      body: {
+        en: "Counting app launches on Windows devices is a different job from Microsoft 365 license management.",
+        de: "App-Starts auf Windows-Geräten zu zählen ist eine andere Aufgabe als Microsoft-365-Lizenzmanagement.",
+      },
+    },
+  ],
+  updated: "2026-12-22",
 };

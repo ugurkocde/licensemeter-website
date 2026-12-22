@@ -1,19 +1,36 @@
+import { planPriceLabel } from "~/lib/pricing";
+
 import { listJoin, NON_MICROSOFT_CONNECTORS } from "../licensemeter";
 import type { Roundup } from "../types";
 import { SOURCED } from "./shared";
 
 export const bestOpenSourceTools: Roundup = {
   slug: "best-open-source-license-management-tools",
-  seoTitle: "6 open-source license management tools compared",
+  seoTitle: "Open source license management software: 6 tools",
   seoDescription:
-    "Snipe-IT, GLPI, iTop, Ralph, CIPP and LicenseMeter compared: which find unused Microsoft 365 seats, which keep an asset register, and how each is hosted.",
+    "Open source license management software compared: Snipe-IT, GLPI, iTop, Ralph, CIPP and LicenseMeter. Which find unused Microsoft 365 seats, with prices.",
   title: {
-    en: "The best open-source license management tools",
+    en: "Open source license management software: 6 tools compared with prices",
     de: "Die besten Open-Source-Tools für Lizenzmanagement",
   },
   description: {
-    en: "Open-source tools for software license management compared: LicenseMeter, CIPP, Snipe-IT, GLPI, iTop and Ralph. Which ones find unused Microsoft 365 seats, which keep an asset register, licenses, hosting and sourced features.",
+    en: "Open source license management software compared: LicenseMeter, CIPP, Snipe-IT, GLPI, iTop and Ralph. Which ones find unused Microsoft 365 seats, which keep an asset register, hosting prices, licenses and sourced features.",
     de: "Open-Source-Tools für Software-Lizenzmanagement im Vergleich: LicenseMeter, CIPP, Snipe-IT, GLPI, iTop und Ralph. Welche ungenutzte Microsoft-365-Lizenzen finden, welche ein Asset-Verzeichnis führen, Lizenzen, Hosting und belegte Funktionen.",
+  },
+  answer: {
+    en: `Open source license management software comes in two kinds. Snipe-IT, GLPI, iTop and Ralph are asset registers you fill in by hand. CIPP and LicenseMeter read Microsoft 365 themselves and find unused seats. All six are free to self-host. Hosted, LicenseMeter's Free plan has no seat or tenant limit and includes the client portfolio view (Pro is ${planPriceLabel("pro", "month")}, MSP ${planPriceLabel("msp", "month")}), hosted CIPP is EUR 99 per month, Snipe-IT hosting starts at USD 39.99 per month and GLPI Network Cloud at EUR 19 per IT agent per month. Looking for a CIPP alternative? LicenseMeter is the other tool in this list that reads Microsoft 365 licenses directly.`,
+    de: `Open-Source-Lizenzmanagement gibt es in zwei Arten. Snipe-IT, GLPI, iTop und Ralph sind Asset-Verzeichnisse, die Sie von Hand füllen. CIPP und LicenseMeter lesen Microsoft 365 selbst und finden ungenutzte Lizenzen. Alle sechs lassen sich kostenlos selbst betreiben. Gehostet hat der Free-Tarif von LicenseMeter kein Nutzer- oder Tenant-Limit und enthält die Portfolio-Ansicht über Kunden-Tenants (Pro ${planPriceLabel("pro", "month").replace("per month", "pro Monat")}, MSP ${planPriceLabel("msp", "month").replace("per month", "pro Monat")}), gehostetes CIPP kostet EUR 99 pro Monat, das Hosting von Snipe-IT beginnt bei USD 39,99 pro Monat und GLPI Network Cloud bei EUR 19 pro IT-Agent und Monat. Sie suchen eine CIPP-Alternative? LicenseMeter ist das andere Tool in dieser Liste, das Microsoft-365-Lizenzen direkt liest.`,
+  },
+  pricingTable: {
+    title: {
+      en: "What each tool costs",
+      de: "Was jedes Tool kostet",
+    },
+    note: {
+      en: "Self-hosting is free for all six, so the prices below are for hosted options. Prices are as each project or vendor publishes them, in its own currency, and each row links its source. The section for each tool below says when we last checked it.",
+      de: "Das Selbst-Hosting ist bei allen sechs kostenlos, die Preise unten betreffen also gehostete Varianten. Die Preise stehen so da, wie jedes Projekt oder jeder Anbieter sie veröffentlicht, in der eigenen Währung, und jede Zeile verlinkt ihre Quelle. Im Abschnitt zu jedem Tool steht, wann wir es zuletzt geprüft haben.",
+    },
+    showLicense: true,
   },
   intro: [
     {
@@ -117,5 +134,54 @@ export const bestOpenSourceTools: Roundup = {
     "automatedRemediation",
     "hostedOption",
   ],
-  updated: "2026-11-06",
+  related: [
+    {
+      href: "/compare/best-microsoft-365-license-management-tools",
+      deHref: "/de/compare/best-microsoft-365-license-management-tools",
+      label: {
+        en: "Microsoft 365 license management tools",
+        de: "Tools für Microsoft-365-Lizenzmanagement",
+      },
+      body: {
+        en: "The wider field, including paid platforms, with prices.",
+        de: "Das ganze Feld, auch bezahlte Plattformen, mit Preisen.",
+      },
+    },
+    {
+      href: "/compare/admindroid",
+      deHref: "/de/compare/admindroid",
+      label: {
+        en: "LicenseMeter vs AdminDroid",
+        de: "LicenseMeter vs. AdminDroid",
+      },
+      body: {
+        en: "A free edition, but not open source.",
+        de: "Eine kostenlose Edition, aber nicht quelloffen.",
+      },
+    },
+    {
+      href: "/compare/excel-license-tracking",
+      label: {
+        en: "Excel license tracking",
+        de: "Lizenzverwaltung in Excel",
+      },
+      body: {
+        en: "The hand-kept register most asset tools replace.",
+        de: "Das von Hand gepflegte Verzeichnis, das die meisten Asset-Tools ersetzen.",
+      },
+    },
+    {
+      href: "/compare/unused-copilot-license-tools",
+      deHref: "/de/compare/unused-copilot-license-tools",
+      label: {
+        en: "Unused Copilot license tools",
+        de: "Tools für ungenutzte Copilot-Lizenzen",
+      },
+      body: {
+        en: "Which tools show Copilot seats that nobody uses.",
+        de: "Welche Tools Copilot-Lizenzen zeigen, die niemand nutzt.",
+      },
+    },
+  ],
+  updated: "2026-12-22",
 };
