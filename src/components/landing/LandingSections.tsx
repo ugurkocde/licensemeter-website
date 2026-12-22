@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { SignInButtons } from "~/components/SignInButtons";
 import { DemoLink } from "~/components/demo/DemoBooking";
+import { CompareLinks } from "~/components/landing/CompareLinks";
 import { FeatureShowcase } from "~/components/landing/FeatureShowcase";
 import { PricingTeaser } from "~/components/landing/PricingTeaser";
 import { Reveal } from "~/components/landing/Reveal";
@@ -188,6 +189,7 @@ export function LandingSections({
           </div>
         </div>
       </section>
+      <CompareLinks />
       <PricingTeaser
         signInEnabled={signInOk}
         signInHref={signInHref}

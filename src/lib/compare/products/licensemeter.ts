@@ -28,8 +28,8 @@ export const licensemeter: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: `Free, including continuous monitoring, with no time limit. Optional hosted plans: Pro at ${planPriceLabel("pro", "month")} and MSP at ${planPriceLabel("msp", "month")} for ${MSP_INCLUDED_TENANTS} client tenants. Self-hosted installs include every feature.`,
-    de: `Kostenlos, einschließlich laufender Überwachung, ohne Zeitlimit. Optionale gehostete Tarife: Pro für ${planPriceLabel("pro", "month").replace("per month", "pro Monat")} und MSP für ${planPriceLabel("msp", "month").replace("per month", "pro Monat")} für ${MSP_INCLUDED_TENANTS} Kunden-Tenants. Selbst betriebene Installationen enthalten alle Funktionen.`,
+    en: `Free, including continuous monitoring and the client portfolio view, with no time limit and no seat or tenant limit. Optional hosted plans: Pro at ${planPriceLabel("pro", "month")} and MSP at ${planPriceLabel("msp", "month")} for ${MSP_INCLUDED_TENANTS} client tenants. Self-hosted installs include every feature.`,
+    de: `Kostenlos, einschließlich laufender Überwachung und der Portfolio-Ansicht über Kunden-Tenants, ohne Zeitlimit und ohne Nutzer- oder Tenant-Limit. Optionale gehostete Tarife: Pro für ${planPriceLabel("pro", "month").replace("per month", "pro Monat")} und MSP für ${planPriceLabel("msp", "month").replace("per month", "pro Monat")} für ${MSP_INCLUDED_TENANTS} Kunden-Tenants. Selbst betriebene Installationen enthalten alle Funktionen.`,
   },
   repo: { url: REPO, license: "MIT" },
   features: {

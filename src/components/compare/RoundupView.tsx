@@ -12,6 +12,7 @@ import { compareCopy, comparePath, formatCheckedOn } from "./copy";
 import { CorrectionNote } from "./CorrectionNote";
 import { FeatureMatrix } from "./FeatureMatrix";
 import { LangSwitch } from "./LangSwitch";
+import { RoundupPricingTable } from "./RoundupPricingTable";
 
 const LINK =
   "text-ink hover:text-brand-text text-sm font-medium underline underline-offset-4";
@@ -52,6 +53,21 @@ export const RoundupView = ({
       <h1 className="font-display mt-4 text-4xl tracking-tight text-balance">
         {roundup.title[lang]}
       </h1>
+      {roundup.answer && (
+        <section className="border-line bg-card mt-6 border px-6 py-5">
+          <p className="text-brand-text text-xs font-medium tracking-[0.18em] uppercase">
+            {t.shortAnswer}
+          </p>
+          <p className="text-ink mt-2 max-w-3xl leading-relaxed">
+            {roundup.answer[lang]}
+          </p>
+        </section>
+      )}
+      <RoundupPricingTable
+        roundup={roundup}
+        products={entries.map((e) => e.p)}
+        lang={lang}
+      />
       {roundup.intro.map((para) => (
         <p
           key={para.en}
@@ -158,6 +174,34 @@ export const RoundupView = ({
           );
         })}
       </ol>
+
+      {roundup.related && roundup.related.length > 0 && (
+        <section className="border-line mt-14 border-t pt-10">
+          <h2 className="font-display text-2xl tracking-tight">
+            {t.relatedTitle}
+          </h2>
+          <ul className="mt-5 flex max-w-3xl flex-col gap-3">
+            {roundup.related.map((r) => {
+              const translated = lang === "de" && r.deHref;
+              const href = translated ? r.deHref! : r.href;
+              return (
+                <li key={r.href} className="text-ink-soft leading-relaxed">
+                  <Link href={href} className={LINK}>
+                    {r.label[lang]}
+                    {lang === "de" && !r.deHref ? t.englishOnly : ""}
+                  </Link>
+                  <span className="mt-0.5 block text-sm">{r.body[lang]}</span>
+                </li>
+              );
+            })}
+            <li>
+              <Link href={comparePath(lang)} className={LINK}>
+                {t.allComparisons}
+              </Link>
+            </li>
+          </ul>
+        </section>
+      )}
 
       <CorrectionNote repoPath={roundupSourcePath(roundup.slug)} lang={lang} />
       <CompareCta lang={lang} />

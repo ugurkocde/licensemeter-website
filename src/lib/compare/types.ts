@@ -82,6 +82,16 @@ export type RoundupEntry = {
   verdict: Localized;
 };
 
+/** An internal link a roundup offers to readers whose situation differs. */
+export type RelatedLink = {
+  /** English path, such as /compare/zylo. */
+  href: string;
+  /** German path, when the page has a German edition. */
+  deHref?: string;
+  label: Localized;
+  body: Localized;
+};
+
 /**
  * A "best X tools" or "X alternatives" page, one file per roundup under
  * ./roundups, named after its slug. Entries point at product files, so a
@@ -96,11 +106,25 @@ export type Roundup = {
   /** Optional search metadata for the English page. */
   seoTitle?: string;
   seoDescription?: string;
+  /** A direct answer shown right under the heading. */
+  answer?: Localized;
+  /**
+   * An above-the-fold pricing table with one row per entry, read from each
+   * product's own pricing text so a changed price is one edit in one file.
+   */
+  pricingTable?: {
+    title: Localized;
+    note: Localized;
+    /** Add a license column, for roundups of open-source tools. */
+    showLicense?: boolean;
+  };
   intro: readonly Localized[];
   criteria: readonly Localized[];
   entries: readonly RoundupEntry[];
   /** Rows of the at-a-glance grid. */
   featureKeys: readonly FeatureKey[];
+  /** Links to neighbouring comparisons, shown after the entries. */
+  related?: readonly RelatedLink[];
   /** ISO date the roundup was last reviewed. */
   updated: string;
 };
