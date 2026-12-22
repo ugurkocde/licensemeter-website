@@ -27,8 +27,8 @@ export const bestOpenSourceTools: Roundup = {
       de: "Was jedes Tool kostet",
     },
     note: {
-      en: "Self-hosting is free for all six; where a hosted option exists, its price is listed. Prices are as each project or vendor publishes them, in its own currency, and each row links its source. The section for each tool below says when we last checked it.",
-      de: "Das Selbst-Hosting ist bei allen sechs kostenlos; wo es eine gehostete Variante gibt, steht ihr Preis in der Tabelle. Die Preise stehen so da, wie jedes Projekt oder jeder Anbieter sie veröffentlicht, in der eigenen Währung, und jede Zeile verlinkt ihre Quelle. Im Abschnitt zu jedem Tool steht, wann wir es zuletzt geprüft haben.",
+      en: "Self-hosting is free for all six; where a hosted option exists, the table shows its published price, or says none is published. Prices are as each project or vendor publishes them, in its own currency, and each row links its source. The section for each tool below says when we last checked it.",
+      de: "Das Selbst-Hosting ist bei allen sechs kostenlos; wo es eine gehostete Variante gibt, nennt die Tabelle ihren veröffentlichten Preis oder dass keiner veröffentlicht ist. Die Preise stehen so da, wie jedes Projekt oder jeder Anbieter sie veröffentlicht, in der eigenen Währung, und jede Zeile verlinkt ihre Quelle. Im Abschnitt zu jedem Tool steht, wann wir es zuletzt geprüft haben.",
     },
     showLicense: true,
   },
