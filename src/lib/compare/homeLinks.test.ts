@@ -4,21 +4,27 @@ import { blogPost } from "~/lib/blog";
 
 import { HOME_COMPARE_GROUPS } from "./homeLinks";
 import { STATUS_QUO_COMPARISONS } from ".";
-import { ROUNDUPS, templatedCompareSlugs } from "./registry";
+import { product, ROUNDUPS, templatedCompareSlugs } from "./registry";
 
 const knownCompareSlugs = new Set([
   ...templatedCompareSlugs(),
   ...STATUS_QUO_COMPARISONS.map((c) => c.slug),
 ]);
 
+const germanCompareSlugs = new Set(templatedCompareSlugs());
+
 /** True when a site path points at a page that is built. */
-const exists = (href: string, englishOnly: boolean): boolean => {
+const exists = (href: string, germanEdition: boolean): boolean => {
   const m = /^(\/de)?\/(compare|blog)(?:\/([^/]+))?$/.exec(href);
   if (!m) return false;
   const [, de, section, slug] = m;
-  if (de && englishOnly) return false;
-  if (section === "compare") return !slug || knownCompareSlugs.has(slug);
-  return slug ? blogPost(slug) !== undefined : true;
+  if (Boolean(de) !== germanEdition) return false;
+  if (section === "compare") {
+    // Only templated pages have a German edition.
+    const known = de ? germanCompareSlugs : knownCompareSlugs;
+    return !slug || known.has(slug);
+  }
+  return !de && (slug ? blogPost(slug) !== undefined : true);
 };
 
 describe("homepage compare links", () => {
@@ -64,7 +70,7 @@ describe("roundup answers, pricing tables and related links", () => {
       expect(r.pricingTable).toBeDefined();
       for (const l of r.related ?? []) {
         expect(exists(l.href, false)).toBe(true);
-        if (l.deHref) expect(exists(l.deHref, false)).toBe(true);
+        if (l.deHref) expect(exists(l.deHref, true)).toBe(true);
         expect(l.label.en).not.toContain("—");
         expect(l.body.de).not.toContain("—");
       }
@@ -91,4 +97,22 @@ describe("roundup answers, pricing tables and related links", () => {
       expect(linked).toContain(href);
     }
   });
+});
+
+describe("competitor prices typed into the hub answers", () => {
+  const cases = [
+    ["best-microsoft-365-license-management-tools", "cipp", "EUR 99"],
+    ["best-open-source-license-management-tools", "cipp", "EUR 99"],
+    ["best-open-source-license-management-tools", "snipe-it", "39.99"],
+    ["best-open-source-license-management-tools", "glpi", "EUR 19"],
+  ] as const;
+
+  it.each(cases)(
+    "%s: %s %s still matches the product file",
+    (slug, p, amount) => {
+      const r = ROUNDUPS.find((x) => x.slug === slug)!;
+      expect(r.answer!.en).toContain(amount);
+      expect(product(p)!.pricing.en).toContain(amount);
+    },
+  );
 });
