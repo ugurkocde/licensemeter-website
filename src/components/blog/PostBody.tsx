@@ -9,22 +9,24 @@ const TEXT_LINK =
 
 const Text = ({ parts }: { parts: Inline[] }) => (
   <>
-    {parts.map((part) => {
+    {parts.map((part, i) => {
       if (typeof part === "string") return part;
+      // Position keys: the parts are static, and one paragraph can repeat a
+      // bold term or a link target.
       if ("strong" in part) {
         return (
-          <strong key={part.strong} className="text-ink font-semibold">
+          <strong key={i} className="text-ink font-semibold">
             {part.strong}
           </strong>
         );
       }
       const external = part.href.startsWith("http");
       return external ? (
-        <a key={part.href} href={part.href} className={TEXT_LINK}>
+        <a key={i} href={part.href} className={TEXT_LINK}>
           {part.text}
         </a>
       ) : (
-        <Link key={part.href} href={part.href} className={TEXT_LINK}>
+        <Link key={i} href={part.href} className={TEXT_LINK}>
           {part.text}
         </Link>
       );

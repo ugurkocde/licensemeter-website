@@ -80,9 +80,9 @@ describe("script guides", () => {
       expect(body[0]?.type, slug).toBe("p");
       const firstCode = body.findIndex((b) => b.type === "code");
       const firstH2 = body.findIndex((b) => b.type === "h2");
-      // Only the "script" heading and its intro may come before the code.
+      // Only the script heading and up to two intro paragraphs may come before the code.
       expect(firstCode, slug).toBeGreaterThan(0);
-      expect(firstCode, slug).toBeLessThanOrEqual(firstH2 + 2);
+      expect(firstCode, slug).toBeLessThanOrEqual(firstH2 + 3);
       expect(
         body.some((b) => b.type === "table"),
         slug,

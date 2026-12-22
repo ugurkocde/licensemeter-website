@@ -190,7 +190,7 @@ export const bestOpenSourceTools: Roundup = {
       },
       body: {
         en: "A read-only Microsoft Graph PowerShell script for licensed users with no recent sign-in.",
-        de: "Ein schreibgeschütztes Microsoft-Graph-PowerShell-Skript für lizenzierte Benutzer ohne aktuelle Anmeldung.",
+        de: "Ein Microsoft-Graph-PowerShell-Skript mit reinem Lesezugriff für lizenzierte Benutzer ohne aktuelle Anmeldung.",
       },
     },
   ],

@@ -4614,7 +4614,7 @@ Get-MgBetaSubscribedSku -All |
       {
         type: "p",
         text: [
-          "To find people who have a Microsoft 365 Copilot license but do not use it, pull the per-user Copilot usage report from Microsoft Graph, join it with the users who hold a Copilot license today, and flag seats with no activity inside your window. The read-only script below does that and writes a CSV. Join against current assignments, because the report also lists everyone who held a license in the past 180 days, and a user can sign in to Microsoft 365 every day without ever using Copilot. For the wider tenant review, see ",
+          "To find people who have a Microsoft 365 Copilot license but do not use it, pull the per-user Copilot usage report from Microsoft Graph, join it with the users who hold a Copilot license today, and flag seats with no activity inside your window. The read-only script below does that and writes a CSV. Join against current assignments, because the admin center user table lists everyone who held a license in the past 180 days, and a user can sign in to Microsoft 365 every day without ever using Copilot. For the wider tenant review, see ",
           {
             text: "how to find unused Microsoft 365 licenses",
             href: "/blog/find-unused-microsoft-365-licenses",
@@ -4630,6 +4630,12 @@ Get-MgBetaSubscribedSku -All |
       {
         type: "p",
         text: [
+          "Microsoft conceals user names in usage reports by default, so the report holds hashed values until a Global Administrator clears the conceal setting after internal approval. Without names the join cannot work, and the script stops with an error instead of writing a misleading file.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
           "The usage call is ",
           {
             text: "getMicrosoft365CopilotUsageUserDetail under /copilot/reports in v1.0",
@@ -4639,7 +4645,7 @@ Get-MgBetaSubscribedSku -All |
           {
             strong: "Reports.Read.All",
           },
-          ", and a signed-in admin also needs a supported Entra role such as Reports Reader. The call returns usage only for users who hold a Microsoft 365 Copilot license, and it is not available in the US Government clouds or China operated by 21Vianet. The seat list uses ",
+          ", and a signed-in admin also needs a supported Entra role such as Reports Reader. Reading subscribed SKUs needs a role such as Directory Readers on top of that, because Reports Reader is not on that call's role list. The call returns usage only for users who hold a Microsoft 365 Copilot license, and it is not available in the US Government clouds or China operated by 21Vianet. The seat list uses ",
           {
             strong: "User.Read.All",
           },
@@ -4654,7 +4660,7 @@ Get-MgBetaSubscribedSku -All |
         type: "code",
         label:
           "Microsoft Graph PowerShell: Copilot license holders joined with the usage report",
-        code: "# Read-only. Reports.Read.All needs a supported Entra role, for example Reports Reader.\nConnect-MgGraph -Scopes \"Reports.Read.All\",\"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\n\n$staleDays = 60\n$cutoff    = (Get-Date).AddDays(-$staleDays)\n$csv       = Join-Path $PWD 'copilot-usage.csv'\n\n# 1. Per-user Copilot usage report (v1.0 streams a CSV file)\nInvoke-MgGraphRequest -Method GET -OutputFilePath $csv `\n  -Uri \"https://graph.microsoft.com/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D180')\"\n\n# 2. Who holds a Copilot license today (a tenant can have more than one Copilot SKU)\n$copilotSkus = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -like 'Microsoft_365_Copilot*'\nif (-not $copilotSkus) { throw 'No Microsoft 365 Copilot SKU found. Check Get-MgSubscribedSku.' }\n\n$licensed = foreach ($sku in $copilotSkus) {\n  Get-MgUser -All -PageSize 999 `\n    -Filter \"assignedLicenses/any(x:x/skuId eq $($sku.SkuId))\" `\n    -ConsistencyLevel eventual -CountVariable seatCount `\n    -Property Id,DisplayName,UserPrincipalName,AccountEnabled\n}\n$licensed = $licensed | Sort-Object Id -Unique\n\n# 3. Join on user principal name\n$usage = @{}\nImport-Csv $csv | ForEach-Object {\n  if ($_.'User Principal Name') { $usage[$_.'User Principal Name'.ToLowerInvariant()] = $_ }\n}\nif (-not ($licensed | Where-Object { $usage.ContainsKey($_.UserPrincipalName.ToLowerInvariant()) })) {\n  Write-Warning 'No report row matched a licensed user. User names are probably concealed in usage reports.'\n}\n\n$report = foreach ($u in $licensed) {\n  $row      = $usage[$u.UserPrincipalName.ToLowerInvariant()]\n  $lastText = $row.'Last Activity Date'\n  $last     = if ($lastText) { [datetime]::Parse($lastText, [Globalization.CultureInfo]::InvariantCulture) }\n  $status   = if (-not $row) { 'NotInReportYet' }\n              elseif (-not $last) { 'NeverUsed' }\n              elseif ($last -lt $cutoff) { 'Stale' }\n              else { 'Active' }\n  [pscustomobject]@{\n    UserPrincipalName = $u.UserPrincipalName\n    AccountEnabled    = $u.AccountEnabled\n    Status            = $status\n    LastCopilotActivity = $last\n  }\n}\n\n$report | Sort-Object Status | Export-Csv .\\copilot-seat-review.csv -NoTypeInformation\n$report | Group-Object Status | Select-Object Count, Name",
+        code: "# Read-only. Run as an account with a supported report role (for example Reports Reader) that can also read SKUs (for example Directory Readers).\nConnect-MgGraph -Scopes \"Reports.Read.All\",\"User.Read.All\",\"LicenseAssignment.Read.All\" -NoWelcome\n\n$staleDays = 60\n$cutoff    = (Get-Date).AddDays(-$staleDays)\n$csv       = Join-Path $PWD 'copilot-usage.csv'\n\n# 1. Per-user Copilot usage report (v1.0 streams a CSV file)\nInvoke-MgGraphRequest -Method GET -OutputFilePath $csv `\n  -Uri \"https://graph.microsoft.com/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D180')\"\n\n# 2. Who holds a Copilot license today (a tenant can have more than one Copilot SKU)\n$copilotSkus = Get-MgSubscribedSku -All |\n  Where-Object { $_.SkuPartNumber -like 'Microsoft_365_Copilot*' -or $_.SkuPartNumber -eq 'M365_Copilot' }\nif (-not $copilotSkus) { throw 'No Microsoft 365 Copilot SKU found. Check Get-MgSubscribedSku.' }\n\n$licensed = foreach ($sku in $copilotSkus) {\n  Get-MgUser -All -PageSize 999 `\n    -Filter \"assignedLicenses/any(x:x/skuId eq $($sku.SkuId))\" `\n    -ConsistencyLevel eventual -CountVariable seatCount `\n    -Property Id,DisplayName,UserPrincipalName,AccountEnabled\n}\n$licensed = $licensed | Sort-Object Id -Unique\n\n# 3. Join on user principal name\n$usage = @{}\nImport-Csv $csv | ForEach-Object {\n  if ($_.'User Principal Name') { $usage[$_.'User Principal Name'.ToLowerInvariant()] = $_ }\n}\nif (-not ($licensed | Where-Object { $usage.ContainsKey($_.UserPrincipalName.ToLowerInvariant()) })) {\n  throw 'No report row matched a licensed user. User names are concealed in usage reports by default.'\n}\n\n$report = foreach ($u in $licensed) {\n  $row      = $usage[$u.UserPrincipalName.ToLowerInvariant()]\n  $lastText = $row.'Last Activity Date'\n  $last     = if ($lastText) { [datetime]::Parse($lastText, [Globalization.CultureInfo]::InvariantCulture) }\n  $status   = if (-not $row) { 'NotInReport' }\n              elseif (-not $last) { 'NoActivityRecorded' }\n              elseif ($last -lt $cutoff) { 'Stale' }\n              else { 'Active' }\n  [pscustomobject]@{\n    UserPrincipalName = $u.UserPrincipalName\n    AccountEnabled    = $u.AccountEnabled\n    Status            = $status\n    LastCopilotActivity = $last\n  }\n}\n\n$report | Sort-Object Status | Export-Csv .\\copilot-seat-review.csv -NoTypeInformation\n$report | Group-Object Status | Select-Object Count, Name",
       },
       {
         type: "p",
@@ -4672,7 +4678,7 @@ Get-MgBetaSubscribedSku -All |
             text: "licensing service plan reference",
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists Microsoft_365_Copilot and an education variant.",
+          " lists Microsoft_365_Copilot, M365_Copilot and an education variant.",
         ],
       },
       {
@@ -4692,16 +4698,16 @@ Get-MgBetaSubscribedSku -All |
           ],
           [
             ["Seat holder with a blank Last Activity Date"],
-            ["Flags it as NeverUsed"],
+            ["Flags it as NoActivityRecorded"],
             [
-              "Check when the seat was assigned. A new seat has had no time to be used.",
+              "Check when the seat was assigned. Microsoft says the date can also be blank when someone tried Copilot within 24 hours of assignment and not since.",
             ],
           ],
           [
             ["Seat holder missing from the report"],
-            ["Flags it as NotInReportYet"],
+            ["Flags it as NotInReport"],
             [
-              "Allow for the delay. Microsoft says activity usually appears within 48 hours of the end of the UTC day.",
+              "A new seat or a changed user principal name can cause it. Microsoft says activity usually appears within 48 hours of the end of the UTC day.",
             ],
           ],
           [
@@ -4711,9 +4717,9 @@ Get-MgBetaSubscribedSku -All |
           ],
           [
             ["Tenant conceals user names in usage reports"],
-            ["Prints a warning and matches nobody"],
+            ["Stops with an error, because no report row can match"],
             [
-              "A Global Administrator can show names after internal approval. The setting is logged in the Purview audit log.",
+              "Microsoft hides names by default. A Global Administrator can show them after internal approval. The setting change is logged in the Purview audit log.",
             ],
           ],
           [
@@ -4723,8 +4729,12 @@ Get-MgBetaSubscribedSku -All |
           ],
           [
             ["Several Copilot SKUs"],
-            ["Handled. All SKUs that match the name are read"],
-            ["Confirm the SKU names with Get-MgSubscribedSku."],
+            [
+              "Reads Microsoft_365_Copilot, M365_Copilot and Microsoft_365_Copilot_EDU",
+            ],
+            [
+              "Confirm the SKU names with Get-MgSubscribedSku. Suites that include Copilot, such as Microsoft 365 E7, are not matched, so add their part number by hand.",
+            ],
           ],
           [
             ["Value of Copilot to the person"],
@@ -5337,7 +5347,7 @@ Get-MgBetaSubscribedSku -All |
             text: "Copilot seat unused",
             href: "/waste/unused-copilot-licenses",
           },
-          " finding, priced in euros per month per seat, with PDF and CSV exports. The rule joins the Copilot usage report with current assignments and flags users whose last Copilot activity is more than 60 days old, or who never used Copilot, when per-user reporting is identifiable.",
+          " finding, priced per seat per month, with PDF and CSV exports. The rule joins the Copilot usage report with current assignments and flags users whose last Copilot activity is more than 60 days old, or who never used Copilot, when per-user reporting is identifiable.",
         ],
       },
       {
@@ -6986,7 +6996,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
     slug: "check-microsoft-365-e5-assignments",
     title: "How to check whether Microsoft 365 E5 assignments need review",
     description:
-      "Read-only Graph PowerShell script that lists Microsoft 365 E5 holders with their E5-only service plans and last sign-in, and what to check before moving anyone to E3.",
+      "Graph PowerShell script listing Microsoft 365 E5 holders with E5-only service plans and last sign-in, plus what to check before moving anyone to E3.",
     excerpt:
       "Microsoft Graph cannot tell you whether someone uses E5 features, so no script decides who can move to E3. The script below lists every E5 holder with the E5-only plans still on and the last sign-in, which gives you the first candidates. A sign-in is account activity, so confirm each E5 workload in its own admin portal before you change anything.",
     publishedOn: "2026-11-30",
@@ -7044,24 +7054,28 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             strong: "Directory.Read.All",
           },
-          ", and Entra ID P1 or P2 for ",
+          ", and Entra ID P1 or P2 for signInActivity, per Microsoft's ",
           {
-            text: "signInActivity",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            text: "List users reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
           },
-          ". The E5-only list holds the plan names that the ",
+          ". The ",
+          {
+            strong: "$e5Only",
+          },
+          " list holds the 49 plan names that Microsoft's ",
           {
             text: "licensing service plan reference",
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
-          " shows under SPE_E5 and not under SPE_E3, for example Microsoft Entra ID P2 (AAD_PREMIUM_P2) and Microsoft Defender for Endpoint (WINDEFATP). Read the current reference page before you rely on the list, because Microsoft can change it.",
+          " shows under SPE_E5 and not under SPE_E3, for example Microsoft Entra ID P2 (AAD_PREMIUM_P2) and Microsoft Defender for Endpoint (WINDEFATP). Microsoft changes that list, so refresh it from the reference before you rely on it.",
         ],
       },
       {
         type: "code",
         label:
           "Microsoft Graph PowerShell: E5 holders, E5-only plans still on and last sign-in",
-        code: "# Read-only. Lists Microsoft 365 E5 (SPE_E5) holders with the evidence a downgrade review needs.\nConnect-MgGraph -Scopes \"User.Read.All\",\"AuditLog.Read.All\",\"Directory.Read.All\" -NoWelcome\n\n$days   = 90\n$cutoff = (Get-Date).ToUniversalTime().AddDays(-$days)\n\n# Service plans that Microsoft's reference lists under SPE_E5 but not under SPE_E3\n$e5Only = 'AAD_PREMIUM_P2','WINDEFATP','MIP_S_CLP2','ADALLOM_S_STANDALONE',\n          'MCOEV','BI_AZURE_P2','M365_ADVANCED_AUDITING','INSIDER_RISK'\n\n$e5 = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq 'SPE_E5'\nif (-not $e5) { throw 'No SPE_E5 subscription in this tenant.' }\n$e5Id = \"$($e5.SkuId)\".ToLower()\n\n$planName = @{}\n$e5.ServicePlans | Where-Object { $_.ServicePlanName -in $e5Only } |\n  ForEach-Object { $planName[\"$($_.ServicePlanId)\".ToLower()] = $_.ServicePlanName }\n\n$users = Get-MgUser -All -PageSize 500 `\n  -Filter \"assignedLicenses/any(x:x/skuId eq $($e5.SkuId))\" `\n  -ConsistencyLevel eventual -CountVariable e5Count `\n  -Property Id,DisplayName,UserPrincipalName,AccountEnabled,AssignedLicenses,LicenseAssignmentStates,SignInActivity\n\n$report = foreach ($u in $users) {\n  $lic = $u.AssignedLicenses | Where-Object { \"$($_.SkuId)\".ToLower() -eq $e5Id } | Select-Object -First 1\n  $off = @($lic.DisabledPlans | ForEach-Object { \"$_\".ToLower() })\n  $stillOn = @($planName.Keys | Where-Object { $_ -notin $off } | ForEach-Object { $planName[$_] })\n\n  $newest = @(\n    $u.SignInActivity.LastSuccessfulSignInDateTime,\n    $u.SignInActivity.LastSignInDateTime,\n    $u.SignInActivity.LastNonInteractiveSignInDateTime\n  ) | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1\n\n  $signal = if (-not $u.AccountEnabled) { 'DisabledAccount' }\n            elseif (-not $newest -or $newest -lt $cutoff) { 'NoRecentSignIn' }\n            elseif ($stillOn.Count -eq 0) { 'E5OnlyPlansAllOff' }\n            else { 'E5OnlyPlansOn_CheckWorkloads' }\n\n  $src = $u.LicenseAssignmentStates | Where-Object { \"$($_.SkuId)\".ToLower() -eq $e5Id }\n  [pscustomobject]@{\n    UserPrincipalName = $u.UserPrincipalName\n    Signal            = $signal\n    LastSignIn        = $newest\n    E5OnlyPlansOn     = $stillOn -join '; '\n    AssignedBy        = ($src | ForEach-Object { if ($_.AssignedByGroup) { 'Group' } else { 'Direct' } }) -join ','\n  }\n}\n\n$report | Sort-Object Signal | Export-Csv .\\e5-review.csv -NoTypeInformation\n\"$e5Count users hold SPE_E5.\"\n$report | Group-Object Signal | Select-Object Count, Name",
+        code: "# Read-only. Lists Microsoft 365 E5 (SPE_E5) holders with the evidence a downgrade review needs.\nConnect-MgGraph -Scopes \"User.Read.All\",\"AuditLog.Read.All\",\"Directory.Read.All\" -NoWelcome\n\n$days   = 90\n$cutoff = (Get-Date).ToUniversalTime().AddDays(-$days)\n\n# The 49 service plans in SPE_E5 that are not in SPE_E3, from Microsoft's\n# 'Product names and service plan identifiers for licensing' CSV (checked 2026-12-22).\n# Microsoft changes this list, so refresh it before you rely on it.\n$e5Only = @(\n  'AAD_PREMIUM_P2','ADALLOM_S_O365','ADALLOM_S_STANDALONE','ATA',\n  'BI_AZURE_P2','BPOS_S_TODO_3','CDS_O365_P3','COMMUNICATIONS_COMPLIANCE',\n  'COMMUNICATIONS_DLP','CUSTOMER_KEY','Content_Explorer','CustomerLockboxA_Enterprise',\n  'DATA_INVESTIGATIONS','DYN365_CDS_O365_P3','Defender_for_Iot_Enterprise','EQUIVIO_ANALYTICS',\n  'EXCEL_PREMIUM','EXCHANGE_ANALYTICS','FLOW_O365_P3','FORMS_PLAN_E5',\n  'INFORMATION_BARRIERS','INFO_GOVERNANCE','INSIDER_RISK','INSIDER_RISK_MANAGEMENT',\n  'KAIZALA_STANDALONE','LOCKBOX_ENTERPRISE','M365_ADVANCED_AUDITING','M365_AUDIT_PLATFORM',\n  'MCOEV','MCOMEETADV','MICROSOFTENDPOINTDLP','MICROSOFT_COMMUNICATION_COMPLIANCE',\n  'MIP_S_CLP2','MIP_S_Exchange','ML_CLASSIFICATION','MTP',\n  'PAM_ENTERPRISE','POWERAPPS_O365_P3','POWER_VIRTUAL_AGENTS_O365_P3','PREMIUM_ENCRYPTION',\n  'PROJECT_O365_P3','PURVIEW_DISCOVERY','RECORDS_MANAGEMENT','RMS_S_PREMIUM2',\n  'SAFEDOCS','STREAM_O365_E5','THREAT_INTELLIGENCE','WHITEBOARD_PLAN3',\n  'WINDEFATP'\n)\n\n$e5 = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq 'SPE_E5'\nif (-not $e5) { throw 'No SPE_E5 subscription in this tenant.' }\n$e5Id = \"$($e5.SkuId)\".ToLower()\n\n$planName = @{}\n$e5.ServicePlans | Where-Object { $_.ServicePlanName -in $e5Only } |\n  ForEach-Object { $planName[\"$($_.ServicePlanId)\".ToLower()] = $_.ServicePlanName }\n\n$users = Get-MgUser -All -PageSize 500 `\n  -Filter \"assignedLicenses/any(x:x/skuId eq $($e5.SkuId))\" `\n  -ConsistencyLevel eventual -CountVariable e5Count `\n  -Property Id,DisplayName,UserPrincipalName,AccountEnabled,CreatedDateTime,AssignedLicenses,LicenseAssignmentStates,SignInActivity\n\n$report = foreach ($u in $users) {\n  $lic = $u.AssignedLicenses | Where-Object { \"$($_.SkuId)\".ToLower() -eq $e5Id } | Select-Object -First 1\n  $off = @($lic.DisabledPlans | ForEach-Object { \"$_\".ToLower() })\n  $stillOn = @($planName.Keys | Where-Object { $_ -notin $off } | ForEach-Object { $planName[$_] })\n\n  $newest = @(\n    $u.SignInActivity.LastSuccessfulSignInDateTime,\n    $u.SignInActivity.LastSignInDateTime,\n    $u.SignInActivity.LastNonInteractiveSignInDateTime\n  ) | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1\n\n  $signal = if (-not $u.AccountEnabled) { 'DisabledAccount' }\n            elseif (-not $newest -and $u.CreatedDateTime -ge $cutoff) { 'NewAccount' }\n            elseif (-not $newest -or $newest -lt $cutoff) { 'NoRecentSignIn' }\n            elseif ($stillOn.Count -eq 0) { 'ListedE5PlansAllOff' }\n            else { 'E5PlansOn_CheckWorkloads' }\n\n  $src = $u.LicenseAssignmentStates | Where-Object { \"$($_.SkuId)\".ToLower() -eq $e5Id }\n  [pscustomobject]@{\n    UserPrincipalName = $u.UserPrincipalName\n    Signal            = $signal\n    LastSignIn        = $newest\n    E5OnlyPlansOn     = $stillOn -join '; '\n    AssignedBy        = ($src | ForEach-Object { if ($_.AssignedByGroup) { 'Group' } else { 'Direct' } }) -join ','\n  }\n}\n\n$report | Sort-Object Signal | Export-Csv .\\e5-review.csv -NoTypeInformation\n\"$e5Count users hold SPE_E5.\"\n$report | Group-Object Signal | Select-Object Count, Name",
       },
       {
         type: "h2",
@@ -7088,15 +7102,20 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             ],
           ],
           [
-            ["Every E5-only plan switched off in the assignment"],
-            ["Signal E5OnlyPlansAllOff"],
+            ["Every plan in the $e5Only list switched off in the assignment"],
+            ["Signal ListedE5PlansAllOff"],
             [
               "The seat pays for plans nobody gets. Review it for E3 with the license owner.",
             ],
           ],
           [
+            ["Account created inside the cutoff window"],
+            ["Signal NewAccount"],
+            ["Run the script again after the window passes."],
+          ],
+          [
             ["E5-only plans still on and the user signs in"],
-            ["Signal E5OnlyPlansOn_CheckWorkloads"],
+            ["Signal E5PlansOn_CheckWorkloads"],
             [
               "Not decidable from license data. Ask the workload owners and look in each portal.",
             ],
@@ -7472,12 +7491,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan runs the same check without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync produces the ",
+          "If you would rather not write, schedule and maintain this script, the LicenseMeter Free plan covers the inactive and disabled part of this review without one. Connect a Microsoft 365 tenant read-only with admin consent, and the nightly sync produces the ",
           {
             text: "Inactive seat",
             href: "/waste/inactive-licensed-users",
           },
-          " finding, priced in euros per month per seat, with PDF and CSV exports. It also flags disabled accounts that still hold a license and suites with service plans switched off. It does not tell you that a user can move to E3. That decision stays with the workload checks above.",
+          " finding, priced per seat per month, with PDF and CSV exports. It also flags disabled accounts that still hold a license and suites with service plans switched off. It does not tell you that a user can move to E3. That decision stays with the workload checks above.",
         ],
       },
       {
@@ -8610,7 +8629,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             strong: "Install-Module Microsoft.Graph -Scope CurrentUser",
           },
-          ", then run the script with an account that can read sign-in activity, such as a Reports Reader. The three scopes are ",
+          ", then run the script as an account that can read sign-in activity and subscribed SKUs, such as a Global Reader. The three scopes are ",
           {
             strong: "User.Read.All",
           },
@@ -8618,12 +8637,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             strong: "AuditLog.Read.All",
           },
-          ", which Microsoft documents for ",
+          ", which Microsoft's ",
           {
-            text: "signInActivity",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            text: "List users reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
           },
-          ", and ",
+          " requires for signInActivity, and ",
           {
             strong: "Directory.Read.All",
           },
@@ -8716,7 +8735,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           [
             ["Work done without a new sign-in"],
             [
-              "Not caught. A user who keeps a valid session or only receives mail can look inactive",
+              "Not caught. A mailbox that only receives mail or is used through delegates can look inactive",
             ],
             [
               "Compare with the workload last active dates in the Active users report.",
@@ -9114,7 +9133,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
                 "Get-MgUser last sign-in date for all licensed users, which property do I use and why is it empty?",
             },
             " ",
-            "Use the signInActivity property and request it with -Property SignInActivity. For a reliable date, use lastSuccessfulSignInDateTime, with lastSignInDateTime and lastNonInteractiveSignInDateTime as fallbacks. It is empty when the property was not requested, the tenant has no Entra ID P1 or P2 license, the account never attempted a sign-in, or the last attempt was before April 2020. lastSuccessfulSignInDateTime is not backfilled before December 1, 2023.",
+            "Use the signInActivity property and request it with -Property SignInActivity. For a reliable date, take the newest of lastSuccessfulSignInDateTime, lastSignInDateTime and lastNonInteractiveSignInDateTime, as the script does. It is empty when the property was not requested, the tenant has no Entra ID P1 or P2 license, the account never attempted a sign-in, or the last attempt was before April 2020. lastSuccessfulSignInDateTime is not backfilled before December 1, 2023.",
           ],
           [
             {
@@ -9154,7 +9173,13 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "Inactive seat",
             href: "/waste/inactive-licensed-users",
           },
-          " finding, priced in euros per month per seat, with PDF and CSV exports. It uses sign-in activity where your tenant has Entra ID P1 or P2 and the identifiable usage reports, and Settings > Detection capabilities shows which signals your tenant provides. You set the inactivity window in the workspace.",
+          " finding, priced per seat per month, with PDF and CSV exports. It uses sign-in activity where your tenant has Entra ID P1 or P2 and the identifiable usage reports, and Settings > Detection capabilities shows which signals your tenant provides. You set the inactivity window in the workspace.",
+          " Accounts with no usable activity at all appear under ",
+          {
+            text: "licensed but never active",
+            href: "/waste/licensed-but-never-active",
+          },
+          ".",
         ],
       },
       {
@@ -9295,7 +9320,9 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             ["Shared mailbox with a license"],
-            ["Listed, because shared mailboxes have blocked sign-in"],
+            [
+              "Listed when its sign-in is blocked, which is the default for a new shared mailbox",
+            ],
             [
               "A license can be legitimate for a large mailbox or one on hold. Check it in Exchange before removing anything.",
             ],
@@ -9653,7 +9680,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
                 "How can I find disabled Microsoft 365 accounts that are still consuming paid licenses?",
             },
             " ",
-            "Run Get-MgUser with the filter accountEnabled eq false and assignedLicenses/$count ne 0, using ConsistencyLevel eventual. The script at the top of this guide lists each license on every blocked account and whether it is direct or group-based. Remember that shared mailboxes are blocked by design, so a licensed one appears in the list too.",
+            "Run Get-MgUser with the filter accountEnabled eq false and assignedLicenses/$count ne 0, using ConsistencyLevel eventual. The script at the top of this guide lists each license on every blocked account and whether it is direct or group-based. A new shared mailbox has sign-in blocked by default, so a licensed one can appear in the list too.",
           ],
           [
             {
@@ -9661,7 +9688,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
                 "How do I remove a license from a disabled or offboarded user in Microsoft 365 with PowerShell?",
             },
             " ",
-            "Connect with the LicenseAssignment.ReadWrite.All scope and run Set-MgUserLicense -UserId <upn> -RemoveLicenses @('<skuId>') -AddLicenses @{}. The cmdlet comes from the Microsoft.Graph.Users.Actions module and calls the v1.0 assignLicense API. It removes only direct assignments, so a license inherited from a group has to be removed at the group. Test on one account first and check mailbox retention before you run it.",
+            "Connect with the LicenseAssignment.ReadWrite.All scope and run Set-MgUserLicense -UserId UPN -RemoveLicenses @('SKU-ID') -AddLicenses @{}, with the account's user principal name and the SKU ID of the license. The cmdlet comes from the Microsoft.Graph.Users.Actions module and calls the v1.0 assignLicense API. It removes only direct assignments, so a license inherited from a group has to be removed at the group. Test on one account first and check mailbox retention before you run it.",
           ],
           [
             {
@@ -9735,7 +9762,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "Disabled account still licensed",
             href: "/waste/disabled-accounts-still-licensed",
           },
-          " finding, priced in euros per month per seat, with PDF and CSV exports. You review the accounts in the finding and remove the licenses with the steps above. On Pro and MSP, Reclaim can do it after approval, for direct assignments only.",
+          " finding, priced per seat per month, with PDF and CSV exports. You review the accounts in the finding and remove the licenses with the steps above. On Pro and MSP, Reclaim can do it after approval, for direct assignments only.",
         ],
       },
       {

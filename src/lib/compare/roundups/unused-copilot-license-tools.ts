@@ -120,5 +120,5 @@ export const copilotTools: Roundup = {
       },
     },
   ],
-  updated: "2026-12-10",
+  updated: "2026-12-22",
 };

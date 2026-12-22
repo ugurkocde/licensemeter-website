@@ -225,7 +225,7 @@ export const bestM365Tools: Roundup = {
       },
       body: {
         en: "A read-only Microsoft Graph PowerShell script for licensed users with no recent sign-in.",
-        de: "Ein schreibgeschütztes Microsoft-Graph-PowerShell-Skript für lizenzierte Benutzer ohne aktuelle Anmeldung.",
+        de: "Ein Microsoft-Graph-PowerShell-Skript mit reinem Lesezugriff für lizenzierte Benutzer ohne aktuelle Anmeldung.",
       },
     },
     {
@@ -235,8 +235,8 @@ export const bestM365Tools: Roundup = {
         de: "Deaktivierte Benutzer mit Lizenz",
       },
       body: {
-        en: "A Graph PowerShell script that lists blocked accounts with licenses, and how to remove them.",
-        de: "Ein Graph-PowerShell-Skript, das gesperrte Konten mit Lizenz auflistet, und wie man sie entfernt.",
+        en: "A Graph PowerShell script that lists blocked accounts with licenses, and how to remove the licenses.",
+        de: "Ein Graph-PowerShell-Skript, das gesperrte Konten mit Lizenz auflistet, und wie man die Lizenzen entfernt.",
       },
     },
     {
