@@ -3,6 +3,9 @@ import { CURRENT, LICENSEMETER_GAPS, SOURCED } from "./shared";
 
 export const bestM365Tools: Roundup = {
   slug: "best-microsoft-365-license-management-tools",
+  seoTitle: "7 Microsoft 365 license management tools compared",
+  seoDescription:
+    "7 tools that find unused Microsoft 365 licenses compared: admin center, CIPP, CoreView, AdminDroid, AvePoint, ENow and LicenseMeter. Sourced prices.",
   title: {
     en: "The best Microsoft 365 license management tools",
     de: "Die besten Tools für Microsoft-365-Lizenzmanagement",

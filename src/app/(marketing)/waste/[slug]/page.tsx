@@ -169,6 +169,32 @@ export default async function WasteExplainerPage({
         </p>
       </section>
 
+      {entry.further && entry.further.length > 0 && (
+        <section className="mt-12">
+          <h2 className="font-display text-2xl tracking-tight">
+            Guides and comparisons
+          </h2>
+          <ul className="text-ink-soft mt-4 flex flex-col gap-2 text-sm leading-relaxed">
+            {entry.further.map(({ label, href, note }) => (
+              <li key={href} className="flex gap-3">
+                <span aria-hidden="true" className="text-brand-text mt-0.5">
+                  ·
+                </span>
+                <span>
+                  <Link
+                    href={href}
+                    className="text-ink hover:text-brand-text font-medium underline underline-offset-4"
+                  >
+                    {label}
+                  </Link>
+                  {note && ` (${note})`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="mt-12">
         <h2 className="font-display text-2xl tracking-tight">
           Related waste patterns

@@ -4,6 +4,9 @@ import { SOURCED } from "./shared";
 
 export const bestOpenSourceTools: Roundup = {
   slug: "best-open-source-license-management-tools",
+  seoTitle: "6 open-source license management tools compared",
+  seoDescription:
+    "Snipe-IT, GLPI, iTop, Ralph, CIPP and LicenseMeter compared: which find unused Microsoft 365 seats, which keep an asset register, and how each is hosted.",
   title: {
     en: "The best open-source license management tools",
     de: "Die besten Open-Source-Tools für Lizenzmanagement",

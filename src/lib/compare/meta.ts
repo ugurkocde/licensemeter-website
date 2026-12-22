@@ -33,8 +33,11 @@ export const compareSlugMetadata = (
   const r = roundup(slug);
   if (r) {
     return {
-      title: r.title[lang],
-      description: r.description[lang],
+      title: lang === "en" ? (r.seoTitle ?? r.title.en) : r.title.de,
+      description:
+        lang === "en"
+          ? (r.seoDescription ?? r.description.en)
+          : r.description.de,
       alternates: alternates(lang, slug),
     };
   }
@@ -44,11 +47,12 @@ export const compareSlugMetadata = (
       title:
         lang === "de"
           ? `LicenseMeter vs. ${p.name}`
-          : `LicenseMeter vs ${p.name}`,
+          : (p.seoTitle ?? `LicenseMeter vs ${p.name}`),
       description:
         lang === "de"
           ? `Ein ehrlicher Vergleich von LicenseMeter und ${p.name}: wo ${p.name} stärker ist, eine belegte Funktionstabelle, Preise und für wen sich was eignet.`
-          : `An honest comparison of LicenseMeter and ${p.name}: where ${p.name} is stronger, a sourced feature table, pricing, and who should pick which.`,
+          : (p.seoDescription ??
+            `An honest comparison of LicenseMeter and ${p.name}: where ${p.name} is stronger, a sourced feature table, pricing, and who should pick which.`),
       alternates: alternates(lang, slug),
     };
   }

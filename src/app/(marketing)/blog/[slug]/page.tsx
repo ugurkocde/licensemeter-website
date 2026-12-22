@@ -27,12 +27,14 @@ export const generateMetadata = async ({
   const post = blogPost((await params).slug);
   if (!post) return {};
   const path = `/blog/${post.slug}`;
+  const title = post.seoTitle ?? post.title;
+  const description = post.seoDescription ?? post.description;
   return {
-    title: post.title,
-    description: post.description,
+    title,
+    description,
     alternates: { canonical: path },
     authors: [{ name: post.author.name, url: post.author.url }],
-    ...socialMetadata(post.title, post.description, path, {
+    ...socialMetadata(title, description, path, {
       type: "article",
       publishedTime: post.publishedOn,
       modifiedTime: post.updatedOn,
