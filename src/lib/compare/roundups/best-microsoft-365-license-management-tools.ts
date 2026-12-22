@@ -217,6 +217,50 @@ export const bestM365Tools: Roundup = {
         de: "App-Starts auf Windows-Geräten zu zählen ist eine andere Aufgabe als Microsoft-365-Lizenzmanagement.",
       },
     },
+    {
+      href: "/blog/find-inactive-users-microsoft-365",
+      label: {
+        en: "Find inactive licensed users with PowerShell",
+        de: "Inaktive lizenzierte Benutzer mit PowerShell finden",
+      },
+      body: {
+        en: "A read-only Microsoft Graph PowerShell script for licensed users with no recent sign-in.",
+        de: "Ein schreibgeschütztes Microsoft-Graph-PowerShell-Skript für lizenzierte Benutzer ohne aktuelle Anmeldung.",
+      },
+    },
+    {
+      href: "/blog/remove-license-from-disabled-user",
+      label: {
+        en: "Disabled users that still hold licenses",
+        de: "Deaktivierte Benutzer mit Lizenz",
+      },
+      body: {
+        en: "A Graph PowerShell script that lists blocked accounts with licenses, and how to remove them.",
+        de: "Ein Graph-PowerShell-Skript, das gesperrte Konten mit Lizenz auflistet, und wie man sie entfernt.",
+      },
+    },
+    {
+      href: "/blog/check-microsoft-365-copilot-usage",
+      label: {
+        en: "Find unused Copilot licenses with PowerShell",
+        de: "Ungenutzte Copilot-Lizenzen mit PowerShell finden",
+      },
+      body: {
+        en: "Join Copilot license holders with the Graph usage report to list idle seats.",
+        de: "Copilot-Lizenzinhaber mit dem Graph-Nutzungsbericht verknüpfen, um ungenutzte Plätze aufzulisten.",
+      },
+    },
+    {
+      href: "/blog/check-microsoft-365-e5-assignments",
+      label: {
+        en: "Check E5 assignments before an E3 downgrade",
+        de: "E5-Zuweisungen vor einem Wechsel zu E3 prüfen",
+      },
+      body: {
+        en: "A script for E5 holders, their E5-only plans and last sign-in, and what it cannot show.",
+        de: "Ein Skript für E5-Inhaber, ihre E5-spezifischen Pläne und die letzte Anmeldung, und was es nicht zeigen kann.",
+      },
+    },
   ],
   updated: "2026-12-22",
 };

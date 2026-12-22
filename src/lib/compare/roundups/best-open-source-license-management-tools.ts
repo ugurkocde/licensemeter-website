@@ -182,6 +182,17 @@ export const bestOpenSourceTools: Roundup = {
         de: "Welche Tools Copilot-Lizenzen zeigen, die niemand nutzt.",
       },
     },
+    {
+      href: "/blog/find-inactive-users-microsoft-365",
+      label: {
+        en: "Find inactive licensed users with PowerShell",
+        de: "Inaktive lizenzierte Benutzer mit PowerShell finden",
+      },
+      body: {
+        en: "A read-only Microsoft Graph PowerShell script for licensed users with no recent sign-in.",
+        de: "Ein schreibgeschütztes Microsoft-Graph-PowerShell-Skript für lizenzierte Benutzer ohne aktuelle Anmeldung.",
+      },
+    },
   ],
   updated: "2026-12-22",
 };

@@ -3,7 +3,13 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { publicSiteUrl } from "~/env";
-import { BLOG_POSTS, formatPostDate, readingMinutes } from "~/lib/blog";
+import {
+  BLOG_POSTS,
+  SCRIPT_GUIDE_SLUGS,
+  blogPost,
+  formatPostDate,
+  readingMinutes,
+} from "~/lib/blog";
 
 export const metadata: Metadata = {
   title: "Blog",
@@ -61,6 +67,10 @@ const Meta = ({ post }: { post: (typeof BLOG_POSTS)[number] }) => (
 
 export default function BlogIndexPage() {
   const [latest, ...older] = BLOG_POSTS;
+  const scriptGuides = SCRIPT_GUIDE_SLUGS.flatMap((slug) => {
+    const post = blogPost(slug);
+    return post ? [post] : [];
+  });
 
   return (
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-24 sm:px-6 sm:pt-14">
@@ -99,6 +109,41 @@ export default function BlogIndexPage() {
             </p>
           </div>
         </article>
+      )}
+
+      {scriptGuides.length > 0 && (
+        <section aria-labelledby="script-guides" className="mt-14">
+          <h2
+            id="script-guides"
+            className="text-ink-faint text-xs font-medium tracking-[0.18em] uppercase"
+          >
+            Microsoft Graph PowerShell guides
+          </h2>
+          <p className="text-ink-soft mt-3 max-w-2xl text-sm leading-relaxed">
+            Copy-and-run scripts for the Microsoft 365 license questions admins
+            ask most, each with what the script misses.
+          </p>
+          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+            {scriptGuides.map((post) => (
+              <li
+                key={post.slug}
+                className="border-line bg-card group relative rounded-2xl border p-6"
+              >
+                <h3 className="text-lg leading-snug font-semibold tracking-tight">
+                  <Link
+                    href={`/blog/${post.slug}`}
+                    className="group-hover:text-brand-text after:absolute after:inset-0 after:content-['']"
+                  >
+                    {post.title}
+                  </Link>
+                </h3>
+                <p className="text-ink-soft mt-2 text-sm leading-relaxed">
+                  {post.description}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {older.length > 0 && (

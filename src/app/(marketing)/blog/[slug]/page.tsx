@@ -10,6 +10,7 @@ import {
   formatPostDate,
   readingMinutes,
 } from "~/lib/blog";
+import { blogFaqPage } from "~/lib/blogFaq";
 import { socialMetadata } from "~/lib/socialMetadata";
 
 type Params = { slug: string };
@@ -54,6 +55,7 @@ export default async function BlogPostPage({
   if (!post) notFound();
   const url = `${BASE}/blog/${post.slug}`;
   const external = (href: string) => href.startsWith("http");
+  const faqPage = blogFaqPage(post, url);
 
   /* Static article and breadcrumb; "<" escaped so nothing can terminate the
    * script. */
@@ -91,6 +93,7 @@ export default async function BlogPostPage({
           { "@type": "ListItem", position: 3, name: post.title, item: url },
         ],
       },
+      ...(faqPage ? [faqPage] : []),
     ],
   };
 
