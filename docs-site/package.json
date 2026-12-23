@@ -26,5 +26,12 @@
   "devDependencies": {
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": {
+        "domutils": "^4.1.2"
+      }
+    }
   }
 }
