@@ -67,11 +67,11 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "Is a PowerShell license audit enough, or do you need a tool?",
     seoTitle: "Is a PowerShell license audit enough? When a script stops",
     seoDescription:
-      "A Graph PowerShell script covers a one-off license snapshot. See where it stops: sign-in data, hidden names, history, cost and finance handoff.",
+      "A Graph PowerShell script gives you a license snapshot. See what it takes to add sign-in data, usage, history and costs.",
     description:
       "A Microsoft Graph PowerShell license audit is enough for a one-off snapshot. Learn where it stops, a checklist to decide, and how to make the script safer.",
     excerpt:
-      "A Graph PowerShell script is enough for a one-off snapshot of who holds which license and how many seats are unassigned. It stops being enough when you need recurring runs, joined activity signals, a history of decisions, cost figures or a finance handoff.",
+      "A Graph PowerShell script is enough for a one-off snapshot of who holds which license and how many seats are unassigned. Recurring audits also need scheduling, activity data, decision history and contract prices.",
     publishedOn: "2026-12-23",
     author: {
       name: "Ugur Koc",
@@ -95,17 +95,17 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "A Graph PowerShell script is enough for a one-off snapshot of who holds which Microsoft 365 license and how many seats are unassigned. It stops being enough when you need recurring runs, joined activity signals, a history of decisions, cost figures or a finance handoff.",
+          "A Graph PowerShell script is enough for a one-off snapshot of who holds which Microsoft 365 license and how many seats are unassigned. Recurring audits also need scheduling, activity data, decision history and contract prices.",
         ],
       },
       {
         type: "p",
         text: [
-          "This guide shows what a script audit covers well, where it stops, a short checklist to decide which side you are on, and how to make the script audit safer if you keep it. It is written for an admin who already runs ",
-          { strong: "Get-MgUser" },
+          "Start with two Microsoft Graph PowerShell cmdlets, ",
+          { strong: "Get-MgBetaUser" },
           " and ",
-          { strong: "Get-MgSubscribedSku" },
-          " and wants to know whether that is the whole job.",
+          { strong: "Get-MgBetaSubscribedSku" },
+          ". Both use Microsoft Graph beta.",
         ],
       },
       {
@@ -116,43 +116,82 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Two cmdlets answer the snapshot question. Microsoft's ",
+          "The ",
           {
-            text: "guide to viewing licenses and services with PowerShell",
-            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-licenses-and-services-with-microsoft-365-powershell?view=o365-worldwide",
+            text: "subscribedSku reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-beta",
           },
-          " describes the output of Get-MgSubscribedSku: ",
-          { strong: "Enabled" },
-          " is the number of licenses you purchased for a licensing plan, and ",
-          { strong: "ConsumedUnits" },
-          " is the number you assigned to users. Purchased minus assigned is your unassigned seat count. Reading the plans needs the Organization.Read.All scope, or one of the other permissions listed on the List subscribedSkus reference.",
+          " defines ConsumedUnits as the number of assigned licenses. PrepaidUnits.Enabled counts enabled units. Subtract ConsumedUnits from Enabled for a quick view of the enabled-seat balance. Check the SKU status and units in warning, suspended or locked-out states before treating that balance as available capacity. Use your subscription and billing records to distinguish paid seats from trials and free products.",
         ],
       },
       {
         type: "p",
         text: [
-          "Microsoft's ",
+          "For this script, use the Microsoft.Graph.Authentication, Microsoft.Graph.Beta.Identity.DirectoryManagement and Microsoft.Graph.Beta.Users modules. The signed-in work account needs a role that can ",
           {
-            text: "guide to licensed and unlicensed users",
-            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-licensed-and-unlicensed-users-with-microsoft-365-powershell?view=o365-worldwide",
+            text: "list subscribed SKUs",
+            href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-beta",
           },
-          " covers the other half. Reading user properties including license details needs the User.Read.All scope, and the licensed accounts are found with the filter ",
-          { strong: "assignedLicenses/$count ne 0" },
-          ", which Microsoft pairs with ",
-          { strong: "-ConsistencyLevel eventual" },
-          " and a count variable. The script below combines both and writes two timestamped CSV files.",
+          ", such as Directory Readers. The delegated scopes are LicenseAssignment.Read.All for SKUs and User.Read.All for the selected user properties. The assignedLicenses/$count ne 0 filter uses eventual consistency, so recent assignment changes can take time to appear. The script follows all result pages and stores two local CSV files. Keep those exports in an approved location because they contain account names and license assignments.",
         ],
       },
       {
         type: "code",
         label:
           "Microsoft Graph PowerShell: read-only seat and license snapshot",
-        code: '# Read-only snapshot of seats and licensed users. It changes nothing in the tenant.\nConnect-MgGraph -Scopes "User.Read.All","Organization.Read.All" -NoWelcome\n\n$stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmm")\n$skus  = Get-MgSubscribedSku -All\n\n# Seats per SKU: purchased, assigned and the difference\n$seats = foreach ($s in $skus) {\n  [pscustomobject]@{\n    Sku        = $s.SkuPartNumber\n    Purchased  = $s.PrepaidUnits.Enabled\n    Assigned   = $s.ConsumedUnits\n    Unassigned = $s.PrepaidUnits.Enabled - $s.ConsumedUnits\n  }\n}\n$seats | Sort-Object Unassigned -Descending | Format-Table -AutoSize\n$seats | Export-Csv ".\\seats-$stamp.csv" -NoTypeInformation\n\n# Who holds which license\n$skuNames = @{}\nforeach ($s in $skus) { $skuNames["$($s.SkuId)"] = $s.SkuPartNumber }\n\n$users = Get-MgUser -All -Filter \'assignedLicenses/$count ne 0\' -ConsistencyLevel eventual -CountVariable licensedCount `\n  -Property Id,DisplayName,UserPrincipalName,AccountEnabled,AssignedLicenses\n\n$users | ForEach-Object {\n  [pscustomobject]@{\n    UserPrincipalName = $_.UserPrincipalName\n    DisplayName       = $_.DisplayName\n    AccountEnabled    = $_.AccountEnabled\n    Licenses          = ($_.AssignedLicenses | ForEach-Object { $skuNames["$($_.SkuId)"] }) -join "; "\n  }\n} | Export-Csv ".\\licensed-users-$stamp.csv" -NoTypeInformation\n\n"Snapshot $stamp (UTC): $licensedCount licensed users, $(@($skus).Count) SKUs."',
+        code: `# Read-only tenant data snapshot. Run in PowerShell with the Graph modules listed above.
+$tenantId = Read-Host "Microsoft Entra tenant ID"
+Connect-MgGraph -TenantId $tenantId -Scopes "User.Read.All","LicenseAssignment.Read.All" -ContextScope Process -NoWelcome -ErrorAction Stop
+
+$stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmmss")
+$skus = @(Get-MgBetaSubscribedSku -All -Property SkuId,SkuPartNumber,CapabilityStatus,PrepaidUnits,ConsumedUnits -ErrorAction Stop)
+$skuNames = @{}
+$seats = foreach ($sku in $skus) {
+  $skuNames[[string]$sku.SkuId] = $sku.SkuPartNumber
+  [pscustomobject]@{
+    Sku                  = $sku.SkuPartNumber
+    SkuId                = $sku.SkuId
+    Status               = $sku.CapabilityStatus
+    Enabled              = $sku.PrepaidUnits.Enabled
+    Assigned             = $sku.ConsumedUnits
+    EnabledMinusAssigned = $sku.PrepaidUnits.Enabled - $sku.ConsumedUnits
+    Warning              = $sku.PrepaidUnits.Warning
+    Suspended            = $sku.PrepaidUnits.Suspended
+    LockedOut            = $sku.PrepaidUnits.LockedOut
+  }
+}
+
+$userQuery = @{
+  All              = $true
+  Filter           = 'assignedLicenses/$count ne 0'
+  ConsistencyLevel = 'eventual'
+  CountVariable    = 'licensedCount'
+  Property         = 'Id','DisplayName','UserPrincipalName','AccountEnabled','AssignedLicenses'
+  ErrorAction      = 'Stop'
+}
+$users = @(Get-MgBetaUser @userQuery)
+$assignments = foreach ($user in $users) {
+  $licenses = foreach ($license in $user.AssignedLicenses) {
+    $id = [string]$license.SkuId
+    if ($skuNames.ContainsKey($id)) { $skuNames[$id] } else { $id }
+  }
+  [pscustomobject]@{
+    UserId            = $user.Id
+    UserPrincipalName = $user.UserPrincipalName
+    DisplayName       = $user.DisplayName
+    AccountEnabled    = $user.AccountEnabled
+    Licenses          = $licenses -join " | "
+  }
+}
+
+$seats | Export-Csv "seats-$stamp.csv" -NoTypeInformation -Encoding UTF8 -NoClobber -ErrorAction Stop
+$assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encoding UTF8 -NoClobber -ErrorAction Stop
+"Snapshot $stamp (UTC): $($users.Count) licensed users, $($skus.Count) SKUs."`,
       },
       {
         type: "p",
         text: [
-          'For a first look at a tenant, or an answer to a single question such as "how many E5 seats are unassigned today", this is the right tool. It costs nothing, you control every line, and no third party touches your tenant. If that is all you need, stop here. For the sign-in side of the same check, see ',
+          "For a one-off inventory you can run the script yourself with no separate audit subscription. For the sign-in side of the same check, see ",
           {
             text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
@@ -199,14 +238,14 @@ export const BLOG_POSTS: BlogPost[] = [
             ["A trend"],
             ["One point in time, as of the run."],
             [
-              "A CSV shows the tenant at the moment of the run. Last quarter's picture exists only if someone saved it.",
+              "The CSV records what Graph returned during the run. Keep prior exports if you need to compare seat balances across quarters.",
             ],
           ],
           [
             ["Cost per seat"],
             ["SKU part numbers and GUIDs."],
             [
-              "The subscribedSku resource lists SKU identifiers, unit counts and service plans, and no price. You map part numbers such as ENTERPRISEPACK to a plan name and a price yourself.",
+              "The subscribedSku resource lists SKU identifiers, unit counts and service plans. For costs, match each SKU to the per-seat price in your agreement.",
             ],
           ],
           [
@@ -236,9 +275,9 @@ export const BLOG_POSTS: BlogPost[] = [
           "Most inactivity audits depend on the last sign-in. In Microsoft's ",
           {
             text: "List users reference",
-            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
           },
-          ", the example that returns users with their last sign-in time notes that the signInActivity details require a Microsoft Entra ID P1 or P2 license and the AuditLog.Read.All permission. When you select or filter on signInActivity, the maximum page size is 500 instead of 999.",
+          ", the example that returns users with their last sign-in time notes that the signInActivity details require a Microsoft Entra ID P1 or P2 license and AuditLog.Read.All in addition to the user-read scope. Select signInActivity explicitly. Pages hold up to 500 users when you select or filter on it. If you also need a license filter, apply one of the conditions locally because Graph does not support combining a signInActivity filter with other property filters.",
         ],
       },
       {
@@ -247,9 +286,9 @@ export const BLOG_POSTS: BlogPost[] = [
           "Microsoft's ",
           {
             text: "signInActivity resource type",
-            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
           },
-          " also separates two dates. lastSignInDateTime records the last interactive sign-in attempt, whether it succeeded or not, so Microsoft says it might not reflect actual use. lastSuccessfulSignInDateTime is the most recent successful interactive or non-interactive sign-in, and Microsoft says to use it to determine when an account was truly accessed. An inactivity report built on the first property can miss accounts that nobody has really used.",
+          " also separates two dates. lastSignInDateTime records the last interactive sign-in attempt, whether it succeeded or not, so Microsoft says it might not reflect actual use. lastSuccessfulSignInDateTime is the most recent successful interactive or non-interactive sign-in. Microsoft started collecting it on December 1, 2023, without backfilling earlier events. A blank date alone cannot establish that the account has never been used.",
         ],
       },
       {
@@ -260,18 +299,23 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "When sign-in data is missing, admins usually turn to the Microsoft 365 usage reports. Microsoft's ",
+          "Microsoft 365 usage reports can supply workload activity. Microsoft's ",
           {
             text: "usage reports overview",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
           },
-          " says the reports are available for the last 7, 30, 90 and 180 days and typically appear within 24 to 72 hours, but sometimes take several days. By default, all reports hide user information such as usernames, display names, groups and sites. A Global Administrator can show them under Settings, Org Settings, Reports, and Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview audit log.",
+          " says reports generally cover the last 7, 30, 90 and 180 days, depending on the report. They typically become available within 24 to 72 hours and can take several days. By default, all reports hide user information such as usernames, display names, groups and sites. A Global Administrator can show them under Settings, Org Settings, Reports, and Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview audit log.",
         ],
       },
       {
         type: "p",
         text: [
-          "The same page defines the last activity date as the most recent date on which a user performed any intentional activity within the app, and says usage reports do not include perpetual license models. A script that joins report rows to accounts therefore works only after names are shown, and only for the services those reports cover.",
+          "The same page defines the last activity date as the most recent date on which a user performed any intentional activity within the app, and says usage reports do not include perpetual license models. For a per-user join, use identifiable rows and check which workloads the report covers. The ",
+          {
+            text: "Microsoft 365 active user detail endpoint",
+            href: "https://learn.microsoft.com/en-us/graph/api/reportroot-getoffice365activeuserdetail?view=graph-rest-beta",
+          },
+          " uses the separate Reports.Read.All permission. Workload dates tell you about activity in those services. Assess gaps before drawing a conclusion about the whole account.",
         ],
       },
       {
@@ -290,15 +334,15 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Will you run this again?" },
-            " If the audit repeats every month or every quarter, someone has to remember to run it, keep the files and compare them.",
+            " If the audit repeats every month or quarter, set up a schedule, retain the results and compare them.",
           ],
           [
             { strong: "Do you need to know who is inactive?" },
-            " That needs sign-in activity, which needs Entra ID P1 or P2, or usage reports with names shown. Check both before you promise the result.",
+            " Check whether you can read Entra sign-in activity and match identifiable workload reports to users. Record any gaps in coverage.",
           ],
           [
             { strong: "Will anyone ask what a finding costs?" },
-            " Graph returns seat counts, not prices, so every figure depends on a price list you maintain.",
+            " The SKU inventory gives you seat counts. Use contract prices to estimate what those seats cost.",
           ],
           [
             { strong: "Do you need to show what you decided?" },
@@ -327,7 +371,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Keep the permissions read-only",
             body: [
-              "The snapshot script uses User.Read.All and Organization.Read.All, which Microsoft lists as the read scopes for user properties and subscription plans. Add AuditLog.Read.All only if your tenant has Entra ID P1 or P2 and you need sign-in activity. Do not put Set-MgUserLicense or any other write cmdlet in the same script. See ",
+              "The snapshot script requests User.Read.All and LicenseAssignment.Read.All. Add AuditLog.Read.All if you need sign-in activity and your tenant has Entra ID P1 or P2. Keep any write commands in a separate, reviewed workflow. See ",
               {
                 text: "what the LicenseAssignment.Read.All permission allows",
                 href: "/blog/microsoft-graph-licenseassignment-read-all",
@@ -356,7 +400,12 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Review before you remove anything",
             body: [
-              "A list from a script is a list of candidates. Confirm each account with its owner, and make license removal a separate, reviewed step. The ",
+              "Confirm each candidate with its owner. Before any removal, check whether the license is assigned directly or inherited from a group. Microsoft exposes the assignment source through ",
+              {
+                text: "licenseAssignmentStates",
+                href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-beta",
+              },
+              ". Keep removal a separate, reviewed step. The ",
               {
                 text: "inactive licensed users finding",
                 href: "/waste/inactive-licensed-users",
@@ -374,7 +423,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter automates the same read-only checks. The Microsoft 365 connector is read-only: per the LicenseMeter documentation it reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports and report-privacy settings, and it does not disable users or change your tenant on its own. It does not read mailbox, calendar, Teams message, OneDrive file or SharePoint document content.",
+          "LicenseMeter automates the same read-only checks. The Microsoft 365 connector uses read-only permissions to read directory users, assigned licenses, seat counts and any available sign-in, usage and Copilot data. Its permissions exclude mailbox, calendar, Teams message, OneDrive file and SharePoint document content.",
         ],
       },
       {
@@ -390,22 +439,22 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "A findings workflow." },
-            " An Admin can acknowledge a finding, assign an owner, add a due date and link a ticket. Findings persist across syncs, so a reviewed account does not come back as new. History is kept for 12 months on Free and 24 months on Pro and MSP.",
+            " An Admin can acknowledge a finding, assign an owner, add a due date and link a ticket. Finding statuses persist across syncs and can be reopened. The pricing page lists 12 months of waste history on Free and 24 months on Pro and MSP.",
           ],
           [
             { strong: "Cost figures and exports." },
-            " Findings are priced from a price book you can edit, and you can export a PDF waste report and a CSV of findings.",
+            " Findings with a price carry estimated costs from the workspace price book. Enter your contract prices for a finance review. You can export a PDF waste report and a CSV of findings.",
           ],
           [
             { strong: "Generated PowerShell scripts." },
-            " For the accounts you choose, LicenseMeter generates a remediation script. Downloading it does not run it: your admins review the target accounts and operations and run it themselves. The pricing page lists generated PowerShell scripts on every plan, including Free. On Pro and MSP an Owner can optionally connect one-click reclaim, a separate app that removes directly assigned licenses only after an approved request, with a 14-day undo.",
+            " For the accounts you choose, LicenseMeter generates a remediation script. Downloading it does not run it: your admins review the target accounts and operations and run it themselves. The pricing page lists generated PowerShell scripts on every plan, including Free. On Pro and MSP an Owner can optionally connect one-click reclaim, a separate app that removes directly assigned licenses after approval. Undo is available for 14 days while reclaim is connected and a seat is available.",
           ],
         ],
       },
       {
         type: "p",
         text: [
-          "Some limits are worth stating. Connecting requires admin consent that grants tenant-wide read access to the listed data, so check your approval process first. If you cannot grant that, the documentation describes importing Microsoft CSV exports instead, which gives a one-off assessment and not a nightly connection. And the documentation is plain that a zero finding count is not proof that every possible source of waste was assessed. The side-by-side table is on the ",
+          "Some limits are worth stating. Connecting requires admin consent that grants tenant-wide read access to the listed data, so check your approval process first. If you cannot grant that, the documentation describes importing Microsoft CSV exports instead, which gives a one-off assessment from the uploaded files. The user export supplies assignments, and an optional usage export supplies available activity dates. Those files do not establish purchased seat totals. And the documentation is plain that a zero finding count is not proof that every possible source of waste was assessed. The side-by-side table is on the ",
           {
             text: "LicenseMeter vs a manual PowerShell audit page",
             href: "/compare/powershell-audit",
@@ -426,11 +475,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Is a PowerShell license audit enough?" },
-            " For a one-off snapshot of who holds which license and how many seats are unassigned, yes. It stops being enough when you need recurring runs, joined activity signals, a history of decisions, cost figures or a finance handoff.",
+            " For a one-off snapshot of who holds which license and how many seats are unassigned, yes. Recurring audits also need scheduling, activity data, decision history and contract prices.",
           ],
           [
             { strong: "Can PowerShell show who has not signed in?" },
-            " Yes, through the signInActivity property, but Microsoft says its details require a Microsoft Entra ID P1 or P2 license and the AuditLog.Read.All permission. Without that license you need another source, such as the usage reports.",
+            " Yes, through the signInActivity property, but Microsoft says its details require a Microsoft Entra ID P1 or P2 license and the AuditLog.Read.All permission. Without that license, identifiable usage reports can show activity in covered workloads.",
           ],
           [
             { strong: "Why do my usage report rows show no names?" },
@@ -442,7 +491,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "How do I find the unassigned seats?" },
-            " Run Get-MgSubscribedSku and subtract ConsumedUnits from the Enabled unit count for each plan, as in the script above.",
+            " Run Get-MgBetaSubscribedSku and subtract ConsumedUnits from PrepaidUnits.Enabled for each SKU. Check the other unit states and confirm which subscriptions are paid before using the result for a renewal.",
           ],
           [
             { strong: "Does a tool need write access to my tenant?" },
@@ -474,24 +523,51 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "View licensed and unlicensed Microsoft 365 users with PowerShell",
               href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/view-licensed-and-unlicensed-users-with-microsoft-365-powershell?view=o365-worldwide",
             },
-            ": Get-MgSubscribedSku output, ConsumedUnits, the read scopes and the assignedLicenses filter.",
+            ": ConsumedUnits and the assignedLicenses filter.",
           ],
           [
             {
               text: "subscribedSku resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-beta",
             },
-            ": the properties of a subscribed SKU, with no price property.",
+            ", ",
+            {
+              text: "licenseUnitsDetail resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseunitsdetail?view=graph-rest-beta",
+            },
+            ", and ",
+            {
+              text: "List subscribedSkus",
+              href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-beta",
+            },
+            ": SKU fields, seat states, scopes and roles.",
+          ],
+          [
+            {
+              text: "Get-MgBetaUser",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.users/get-mgbetauser",
+            },
+            ", ",
+            {
+              text: "Get-MgBetaSubscribedSku",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.beta.identity.directorymanagement/get-mgbetasubscribedsku",
+            },
+            ", and ",
+            {
+              text: "Connect-MgGraph",
+              href: "https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph",
+            },
+            ": modules, authentication and command parameters.",
           ],
           [
             {
               text: "List users",
-              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-beta",
             },
             " and ",
             {
               text: "signInActivity resource type",
-              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-beta",
             },
             ": the Entra ID P1 or P2 and AuditLog.Read.All requirement, the 500 page size and the two sign-in dates.",
           ],
@@ -3825,12 +3901,12 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "Unassigned paid seats",
             href: "/waste/unassigned-microsoft-365-licenses",
           },
-          " finding, skips catalog-identified free and capacity SKUs and subtracts enabled trial quantities when they are available. Enter your contract price per seat under Licenses & prices to price the gap, and export the result as PDF or CSV. If you are unsure whether to keep running the script, ",
+          " finding, skips catalog-identified free and capacity SKUs and subtracts enabled trial quantities when they are available. Enter your contract price per seat under Licenses & prices to price the gap, and export the result as PDF or CSV. For recurring reviews, see ",
           {
-            text: "is a PowerShell license audit enough, or do you need a tool",
+            text: "the guide to PowerShell license audits",
             href: "/blog/powershell-license-audit-enough",
           },
-          " lists where a script stops.",
+          ".",
         ],
       },
       {
@@ -7446,9 +7522,9 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "Settings > Detection capabilities",
             href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
           },
-          " shows which signals your workspace has. To judge whether a script audit is enough for your tenant, read ",
+          " shows which signals your workspace has. For help choosing between a script and a tool, see ",
           {
-            text: "is a PowerShell license audit enough, or do you need a tool",
+            text: "the guide to PowerShell license audits",
             href: "/blog/powershell-license-audit-enough",
           },
           ".",
@@ -10178,7 +10254,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           },
           " finding, priced per seat per month, with PDF and CSV exports. It uses sign-in activity where your tenant has Entra ID P1 or P2 and the identifiable usage reports, and Settings > Detection capabilities shows which signals your tenant provides. You set the inactivity window in the workspace. For the wider question of where a script audit stops, see ",
           {
-            text: "is a PowerShell license audit enough, or do you need a tool",
+            text: "the guide to PowerShell license audits",
             href: "/blog/powershell-license-audit-enough",
           },
           ".",
