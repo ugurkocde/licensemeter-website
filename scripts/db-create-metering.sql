@@ -38,6 +38,8 @@ ALTER TABLE "metering_consent_states" ADD CONSTRAINT "metering_consent_states_co
 DO $$
 DECLARE
   metering_table text;
+  predicate text := $policy$nullif(current_setting('app.tenant_id', true), '') IS NULL OR
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid$policy$;
 BEGIN
   FOREACH metering_table IN ARRAY ARRAY[
     'metering_connections', 'metering_consent_states'
@@ -54,8 +56,8 @@ BEGIN
       EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO licensemeter_app', metering_table);
       EXECUTE format('DROP POLICY IF EXISTS app_all ON public.%I', metering_table);
       EXECUTE format(
-        'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (true) WITH CHECK (true)',
-        metering_table
+        'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (%s) WITH CHECK (%s)',
+        metering_table, predicate, predicate
       );
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'licensemeter_tenant') THEN
