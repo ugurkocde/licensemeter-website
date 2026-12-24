@@ -335,7 +335,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft documents a beta request that filters Cloud PCs by the inGracePeriod status. The read-only example uses the Microsoft Graph Authentication PowerShell module and CloudPC.Read.All. It follows @odata.nextLink when Graph returns more pages. If the request fails, check your role and permission consent before treating the result as an empty list.",
+          "Microsoft documents a beta request that filters Cloud PCs by the inGracePeriod status. The read-only example uses the Microsoft Graph Authentication PowerShell module and CloudPC.Read.All. Your organization needs an active Windows 365 license. The example follows @odata.nextLink when Graph returns more pages. If the request fails, check the license, your role and permission consent.",
         ],
       },
       {
@@ -540,7 +540,12 @@ while ($uri) {
               text: "cloudPC: endGracePeriod",
               href: "https://learn.microsoft.com/en-us/graph/api/cloudpc-endgraceperiod?view=graph-rest-beta",
             },
-            ": the inGracePeriod filter and the permissions.",
+            ": the inGracePeriod filter and the permissions. See also ",
+            {
+              text: "Microsoft Graph Cloud PC API overview",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/cloudpc-api-overview?view=graph-rest-beta",
+            },
+            " for the licensing prerequisite.",
           ],
           [
             {
