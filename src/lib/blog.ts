@@ -63,6 +63,483 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "find-underused-windows-365-cloud-pcs",
+    title: "How to find and reclaim underused Windows 365 Cloud PCs",
+    seoTitle: "Find underused Windows 365 Cloud PCs (Intune reports)",
+    seoDescription:
+      "Use the Intune Cloud PC utilization and recommendations reports to find Cloud PCs with little connected time, then reassign, resize or remove the license.",
+    description:
+      "Find underused Windows 365 Cloud PCs with the Intune utilization and recommendations reports, then reassign, resize or remove licenses without surprises.",
+    excerpt:
+      "Use the Cloud PC utilization report in the Intune admin center to see how many hours each Cloud PC was connected, and the Cloud PC recommendations report to see which ones are underutilized. Then reassign the license, resize the Cloud PC or remove the license.",
+    publishedOn: "2026-12-24",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "Check the license side of the same review",
+      body: "LicenseMeter's read-only Microsoft 365 connector shows accounts that are disabled or inactive in Entra but still hold licenses. Look those accounts up in the Intune reports to see whether they also own a Cloud PC.",
+      primary: {
+        label: "Review inactive licensed users",
+        href: "/waste/inactive-licensed-users",
+      },
+      secondary: {
+        label: "Find inactive users in Microsoft 365",
+        href: "/blog/find-inactive-users-microsoft-365",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To find underused Windows 365 Cloud PCs, open the Cloud PC utilization report in the Microsoft Intune admin center, which groups Cloud PCs by time connected (none, under 40 hours, 40 to 80 hours and over 80 hours), and the Cloud PC recommendations report, which marks a Cloud PC as Underutilized when it has less than 40 hours of active connected time over 28 days. Then reassign the license to someone who will use it, resize the Cloud PC, or remove the license, which starts a seven-day grace period before the Cloud PC and its storage are deleted.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Connection time is the signal here, not sign-in activity. An account can sign in to Microsoft 365 every day and never open its Cloud PC, and the other way round. The sections below cover where the reports are, how to read them, how to choose between the four actions and what removing a license does.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "where-the-reports-are",
+        text: "Where the reports are",
+      },
+      {
+        type: "p",
+        text: [
+          "Both reports are in the Microsoft Intune admin center. Sign in and open them from these paths.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Cloud PC utilization:" },
+            " Devices > Cloud PC performance > Cloud PC utilization, or Reports > Cloud PC overview > Cloud PC utilization. For a single device, select it and then select Performance (preview).",
+          ],
+          [
+            { strong: "Cloud PC recommendations:" },
+            " Reports > Cloud PC overview > Cloud PC recommendations.",
+          ],
+          [
+            { strong: "License and utilization page (preview):" },
+            " Devices > Manage Windows 365 Cloud PCs > Monitor Cloud PCs. Microsoft describes it as showing assigned and available licenses by SKU, peak concurrent Cloud PC connections and total usage hours. The older reports remain available under Reports > Cloud PC overview.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft documents both reports in ",
+          {
+            text: "Cloud PC utilization report for Windows 365",
+            href: "https://learn.microsoft.com/en-us/windows-365/enterprise/report-cloud-pc-utilization",
+          },
+          " and ",
+          {
+            text: "Cloud PC recommendations report for Windows 365",
+            href: "https://learn.microsoft.com/en-us/windows-365/enterprise/report-cloud-pc-recommendations",
+          },
+          ". Microsoft's own cost guidance for Windows 365 is to review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "read-the-buckets",
+        text: "How to read the buckets and columns",
+      },
+      {
+        type: "p",
+        text: [
+          "The utilization report aggregates tenant data for the timespan you choose, 28, 60 or 90 days, and shows how many Cloud PCs fall into each time connected bucket.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Time connected buckets in the Cloud PC utilization report",
+        head: ["Bucket", "Time connected", "How to treat it"],
+        rows: [
+          [
+            ["None"],
+            ["Zero hours"],
+            [
+              "First to review. Find out whether the Cloud PC was just created, or whether the person has left or never needed it.",
+            ],
+          ],
+          [
+            ["Low"],
+            ["Less than 40 hours"],
+            [
+              "Review each one with its user. This is the range the recommendations report calls Underutilized when it covers 28 days.",
+            ],
+          ],
+          [
+            ["Average"],
+            ["40 to 80 hours"],
+            ["Normally leave alone, unless the Cloud PC is oversized."],
+          ],
+          [
+            ["High"],
+            ["More than 80 hours"],
+            ["In regular use. Check for undersizing, not for removal."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Below the histogram the report lists individual Cloud PCs with these columns: device name, user UPN, PC type, time connected (total hours over the last four weeks), date last connected (within the last 60 days), date created and device type. Device type is Enterprise, Windows 365 Flex dedicated or Windows 365 Flex shared. You can filter by PC type, time connected and date last connected.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Check the date created first." },
+            " A Cloud PC created last week has had little time to be connected. Leave it out of the first list.",
+          ],
+          [
+            { strong: "Read an empty last connected date carefully." },
+            " The column covers the last 60 days, so an older connection does not show up there. Confirm with the user before you treat it as never used.",
+          ],
+          [
+            { strong: "Pick a timespan that fits the work." },
+            " A person who connects only at quarter end can look idle over 28 days. Use 90 days for seasonal roles.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The recommendations report sorts Cloud PCs into four groups: Rightsized, Undersized, Oversized and Underutilized. Underutilized means Cloud PCs used rarely or not at all, with less than 40 hours of active connected time over a 28 day period. Oversized means the Cloud PC has more resources than the workload needs, and Microsoft says to resize it to a smaller SKU. Select a Cloud PC to see an explanation of its recommendation. Only Cloud PCs with some level of user utilization have CPU and RAM details.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "reassign-resize-flex-remove",
+        text: "Decide: reassign, resize, move to Flex or remove",
+      },
+      {
+        type: "p",
+        text: [
+          "For each Cloud PC on your shortlist, ask the user or their manager first, then choose one of four actions. Microsoft's documentation names each of them as a way to cut cost.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Which action fits which finding",
+        head: ["What you see", "Action", "Notes"],
+        rows: [
+          [
+            ["Underutilized, and another person needs a Cloud PC"],
+            [{ strong: "Reassign" }],
+            [
+              "Microsoft's utilization report describes reassigning under-used licenses to other users who might use them more often.",
+            ],
+          ],
+          [
+            ["Oversized"],
+            [{ strong: "Resize" }],
+            [
+              "Move to a smaller SKU. The person keeps a Cloud PC, with fewer resources.",
+            ],
+          ],
+          [
+            ["Low hours, and the work is shift based or part time"],
+            [{ strong: "Windows 365 Flex" }],
+            [
+              "Microsoft's operations guide suggests Windows 365 Flex licensing for shift workers or users who do not need a dedicated Cloud PC around the clock.",
+            ],
+          ],
+          [
+            ["None or very low, and nobody needs it"],
+            [{ strong: "Remove the license" }],
+            [
+              "This starts the grace period described below. Confirm first that the person does not need the data.",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "A Cloud PC with an Undersized recommendation is the opposite problem. Microsoft says those are underpowered and the user may have a poor experience, so they are not cost candidates.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "remove-the-license-safely",
+        text: "What happens when you remove the license",
+      },
+      {
+        type: "p",
+        text: [
+          "Removing access does not delete the Cloud PC straight away. Microsoft says that if you remove the user's license or targeted provisioning policy, the Cloud PC moves into a seven-day grace period. These changes trigger it:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          ["The user is removed from the group the license is inherited from."],
+          ["A directly assigned license is removed."],
+          [
+            "The user is removed from the group assigned to the provisioning policy.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "During the grace period the user can keep using the Cloud PC for seven days. When it expires, the user is logged off and loses access. After the grace period expires, Windows 365 deprovisions the Cloud PC and its storage completely. So the seven days are your last chance to catch a mistake. Tell the user before you start, and save anything that must be kept.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Deprovision now is destructive.",
+        text: [
+          "You can end the grace period early under Devices > All Cloud PCs. Filter on the In grace period status, select Deprovision now and confirm. Microsoft's own wording is that this is a destructive act that deletes the operating system and data, and the bulk version of the action cannot be undone. Use it only when you are certain, and never as a shortcut on a Cloud PC you have not confirmed with its user.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft documents the bulk action in ",
+          {
+            text: "Deprovision or end grace period for Cloud PCs",
+            href: "https://learn.microsoft.com/en-us/windows-365/enterprise/end-grace-period",
+          },
+          ". It covers Windows 365 Enterprise Cloud PCs and Flex Cloud PCs created in Dedicated mode that are in grace period, and it removes the data saved on them.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-grace-period-check",
+        text: "Optional: list Cloud PCs in grace period with Graph",
+      },
+      {
+        type: "p",
+        text: [
+          "To see which Cloud PCs are currently counting down, you can ask Microsoft Graph for those with the status inGracePeriod. The request uses the beta endpoint and the CloudPC.Read.All permission, so it only reads. Beta endpoints can change, so check the current reference before you build anything on it.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: read-only list of Cloud PCs in grace period",
+        code: `# Read-only. Lists Cloud PCs whose status is inGracePeriod (Microsoft Graph beta).
+Connect-MgGraph -Scopes "CloudPC.Read.All" -ContextScope Process -NoWelcome
+$uri = "https://graph.microsoft.com/beta/deviceManagement/virtualEndpoint/cloudPCs?\`$filter=status%20eq%20%27inGracePeriod%27"
+$result = Invoke-MgGraphRequest -Method GET -Uri $uri
+$result.value | ForEach-Object {
+  [pscustomobject]@{
+    DisplayName       = $_.displayName
+    UserPrincipalName = $_.userPrincipalName
+    Status            = $_.status
+  }
+}`,
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft shows the same filter in its ",
+          {
+            text: "guide to deprovisioning Cloud PCs in grace period with Graph Explorer",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/windows-365/how-to-deprovision-business-grace-with-graph-explorer",
+          },
+          ". There is also an endGracePeriod action in Graph (see ",
+          {
+            text: "cloudPC: endGracePeriod",
+            href: "https://learn.microsoft.com/en-us/graph/api/cloudpc-endgraceperiod",
+          },
+          "). It needs write access and has the same effect as Deprovision now, so this guide does not call it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter-part",
+        text: "Where LicenseMeter fits, and where it does not",
+      },
+      {
+        type: "p",
+        text: [
+          "The Intune reports are the source for Cloud PC usage. LicenseMeter does not read Cloud PC connection time, so it cannot tell you how many hours a Cloud PC was connected and it does not replace the reports above.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "It helps with the license side. LicenseMeter's Microsoft 365 connector is read-only and reads directory users, assigned licenses, purchased and assigned SKU counts and available sign-in activity. That shows accounts that are disabled or inactive in Entra but still hold licenses. If one of them owns a Cloud PC, the Cloud PC utilization report is where you confirm it is idle. See ",
+          {
+            text: "inactive licensed users",
+            href: "/waste/inactive-licensed-users",
+          },
+          " for how those seats are detected, ",
+          {
+            text: "how to find inactive users in Microsoft 365",
+            href: "/blog/find-inactive-users-microsoft-365",
+          },
+          " for the manual route, and ",
+          {
+            text: "how to prepare a license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          " if a renewal date is driving the work. For Windows apps rather than Cloud PCs, see ",
+          {
+            text: "software metering in Microsoft Intune",
+            href: "/blog/intune-software-metering",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "checklist",
+        text: "A short checklist",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Open the utilization report",
+            body: [
+              "Choose a timespan that matches the work, and filter on the None and Low time connected buckets.",
+            ],
+          },
+          {
+            title: "Drop the recent ones",
+            body: [
+              "Check the date created and remove Cloud PCs that are only a few weeks old.",
+            ],
+          },
+          {
+            title: "Cross-check the recommendations report",
+            body: [
+              "Note which Cloud PCs are Underutilized and which are Oversized.",
+            ],
+          },
+          {
+            title: "Ask the user or manager",
+            body: [
+              "Confirm the Cloud PC is not needed for seasonal or shift work, and decide: reassign, resize, move to Flex or remove.",
+            ],
+          },
+          {
+            title: "Remove the license on purpose",
+            body: [
+              "Use the license or group change that matches how the license is assigned. Note the date, because the grace period lasts seven days.",
+            ],
+          },
+          {
+            title: "Leave Deprovision now alone",
+            body: [
+              "Let the grace period run unless you are sure the data is not needed.",
+            ],
+          },
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "How many hours counts as an underused Cloud PC?",
+            },
+            " The recommendations report marks a Cloud PC as Underutilized when it has less than 40 hours of active connected time over a 28 day period. The utilization report shows the same line as its Low bucket, and a separate None bucket for zero hours.",
+          ],
+          [
+            {
+              strong:
+                "What happens to the data when I remove a Cloud PC license?",
+            },
+            " The Cloud PC moves into a seven-day grace period and the user can keep using it. After that Windows 365 deprovisions the Cloud PC and its storage completely, so save anything that matters before the period ends.",
+          ],
+          [
+            {
+              strong: "Can I undo Deprovision now?",
+            },
+            " No. Microsoft calls it a destructive act that deletes the operating system and data, and says the bulk action cannot be undone.",
+          ],
+          [
+            {
+              strong: "Does LicenseMeter show Cloud PC usage?",
+            },
+            " No. It does not read Cloud PC connection time. Use the Intune reports for that. LicenseMeter covers the license side, such as disabled or inactive accounts that still hold licenses.",
+          ],
+        ],
+      },
+      { type: "h2", id: "sources", text: "Sources" },
+      {
+        type: "p",
+        text: [
+          "All Microsoft pages were read on 2026-12-24. Microsoft can change them, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "Cloud PC utilization report for Windows 365",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/report-cloud-pc-utilization",
+            },
+            ": report location, buckets, columns, filters and cost guidance.",
+          ],
+          [
+            {
+              text: "Cloud PC recommendations report for Windows 365",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/report-cloud-pc-recommendations",
+            },
+            ": the four categories and the 40 hour, 28 day rule.",
+          ],
+          [
+            {
+              text: "Windows 365 operations guide",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/windows-365-operations-guide",
+            },
+            ": capacity and cost optimization, Flex licensing and the monitoring pages.",
+          ],
+          [
+            {
+              text: "Cloud PC lifecycle in Windows 365",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/lifecycle",
+            },
+            " and ",
+            {
+              text: "Deprovision or end grace period for Cloud PCs",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/end-grace-period",
+            },
+            ": the seven-day grace period, deprovisioning and Deprovision now.",
+          ],
+          [
+            {
+              text: "Deprovision Cloud PCs in grace period with Graph Explorer",
+              href: "https://learn.microsoft.com/en-us/troubleshoot/windows-365/how-to-deprovision-business-grace-with-graph-explorer",
+            },
+            " and ",
+            {
+              text: "cloudPC: endGracePeriod",
+              href: "https://learn.microsoft.com/en-us/graph/api/cloudpc-endgraceperiod",
+            },
+            ": the inGracePeriod filter and the permissions.",
+          ],
+          [
+            {
+              text: "LicenseMeter documentation",
+              href: "https://docs.licensemeter.com/llms-full.txt",
+            },
+            ": what the Microsoft 365 connector reads, read on 2026-12-24.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "powershell-license-audit-enough",
     title: "Is a PowerShell license audit enough, or do you need a tool?",
     seoTitle: "Is a PowerShell license audit enough? When a script stops",
@@ -7940,6 +8417,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             },
             ".",
           ],
+          [
+            { strong: "Windows 365 Cloud PCs." },
+            " Cloud PC usage comes from Intune's connection time reports, not from sign-in data. See ",
+            {
+              text: "how to find and reclaim underused Windows 365 Cloud PCs",
+              href: "/blog/find-underused-windows-365-cloud-pcs",
+            },
+            ".",
+          ],
         ],
       },
       {
@@ -9600,6 +10086,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "how to find inactive users in Microsoft 365",
             href: "/blog/find-inactive-users-microsoft-365",
           },
+          ". For Windows 365 Cloud PCs, which have their own connection time reports, see ",
+          {
+            text: "how to find and reclaim underused Windows 365 Cloud PCs",
+            href: "/blog/find-underused-windows-365-cloud-pcs",
+          },
           ".",
         ],
       },
@@ -10186,6 +10677,17 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "how CIPP's inactive users report compares",
             href: "/compare/cipp",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sign-in activity does not show whether someone uses a Windows 365 Cloud PC. For those, see ",
+          {
+            text: "how to find and reclaim underused Windows 365 Cloud PCs",
+            href: "/blog/find-underused-windows-365-cloud-pcs",
           },
           ".",
         ],
