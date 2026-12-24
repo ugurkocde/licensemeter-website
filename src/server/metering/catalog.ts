@@ -207,9 +207,9 @@ export async function collectorScript(programs: string[]): Promise<string> {
   const script = template
     .replace(
       "$CatalogId = 'LM_CATALOG_ID'",
-      `$CatalogId = '${catalogId(programs)}'`,
+      () => `$CatalogId = '${catalogId(programs)}'`,
     )
-    .replace("$Programs = @('LM_PROGRAMS')", `$Programs = @(${list})`);
+    .replace("$Programs = @('LM_PROGRAMS')", () => `$Programs = @(${list})`);
   if (script.includes("LM_CATALOG_ID") || script.includes("LM_PROGRAMS"))
     throw new Error("Collector template changed");
   // Windows PowerShell 5.1 reads BOM-less files as ANSI; keep the script ASCII.
