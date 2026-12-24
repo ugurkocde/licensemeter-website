@@ -4,6 +4,7 @@ import { env } from "~/env";
 import { GUID } from "~/lib/metering";
 import { AADSTS, aadsts } from "~/lib/msAuthError";
 import { reclaimRoles, RECLAIM_ROLE } from "~/lib/reclaim";
+import { logErrorText } from "~/server/opsError";
 
 /** How the reclaim app authenticates in one customer tenant. */
 export type ReclaimCredential =
@@ -207,7 +208,7 @@ export async function reclaimToken(cred: ReclaimCredential): Promise<string> {
     });
     token = result?.accessToken;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = logErrorText(err);
     // Log only the message: MSAL errors can carry request context.
     console.error("[reclaim] token acquisition failed:", message);
     throw new ReclaimError(tokenErrorCode(message, cred.mode));

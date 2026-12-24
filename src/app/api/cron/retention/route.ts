@@ -2,7 +2,11 @@ import { after, NextResponse, type NextRequest } from "next/server";
 
 import { requireCronAuth } from "~/server/cronAuth";
 import { notifyOps, sendDemoOpenDigest } from "~/server/ops";
-import { opsErrorText, withoutQueryParams } from "~/server/opsError";
+import {
+  logErrorText,
+  opsErrorText,
+  withoutQueryParams,
+} from "~/server/opsError";
 import { runRetention } from "~/server/retention";
 import { migrateLegacySecrets } from "~/server/secretMigration";
 import { ReencryptionAborted } from "~/server/secretReencryption";
@@ -67,7 +71,9 @@ const migrateSecrets = async () => {
     });
     console.error(
       "[retention] secret re-encryption failed",
-      err instanceof ReencryptionAborted ? err.message : opsErrorText(err),
+      err instanceof ReencryptionAborted
+        ? logErrorText(err)
+        : opsErrorText(err),
     );
     return { error: "secret re-encryption failed" } as const;
   }

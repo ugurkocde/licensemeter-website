@@ -21,6 +21,7 @@ import {
   type TrialRecord,
   type TrialSource,
 } from "~/server/trial";
+import { logErrorText } from "~/server/opsError";
 
 /**
  * The key of a tenant's trial: an HMAC of the lower-cased Entra tenant ID,
@@ -59,7 +60,7 @@ const logReadFailure = (err: unknown) => {
   lastReadFailureLog = Date.now();
   console.error(
     "[trial] workspace_trials could not be read; treating as no trial:",
-    err instanceof Error ? err.message : String(err),
+    logErrorText(err),
   );
 };
 
@@ -281,10 +282,7 @@ export async function startTrialOnVisitSafely(
   try {
     return await startTrialOnVisit(tenant, now);
   } catch (err) {
-    console.error(
-      "[trial] start on visit failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[trial] start on visit failed:", logErrorText(err));
     return false;
   }
 }

@@ -29,6 +29,7 @@ import {
   type M365AppUsageReport,
   type MailboxUsageReport,
 } from "./types";
+import { logErrorText } from "~/server/opsError";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
@@ -384,7 +385,7 @@ export const verifyManagedConsent = async (
       result = "pending_roles";
       errorMessage = undefined;
     } catch (err) {
-      errorMessage = err instanceof Error ? err.message : String(err);
+      errorMessage = logErrorText(err);
     }
     // Evict incomplete tokens even if the schedule or deadline prevents a retry.
     msalApps.delete(cacheKey);
@@ -424,7 +425,7 @@ export const verifyMsCredential = async (
     // A test connection must answer now rather than wait for propagation.
     token = await acquireToken(cred, { waits: [] });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = logErrorText(err);
     // Log only the message: MSAL error objects can carry request context, and
     // the raw secret/key must never reach the logs.
     console.error("[ms verify] token acquisition failed:", message);

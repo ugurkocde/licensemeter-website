@@ -31,7 +31,7 @@ import {
   PSEUDONYMISED_KEY_PREFIX,
   pseudonymisedDedupeKey,
 } from "~/server/retention";
-import { OpsSafeError, opsErrorText } from "~/server/opsError";
+import { logErrorText, OpsSafeError, opsErrorText } from "~/server/opsError";
 import {
   adobeConnections,
   adobeUsers as adobeUsersTable,
@@ -1877,10 +1877,7 @@ export const runSync = async (
       try {
         await startTrialAfterFirstSync(tenant);
       } catch (err) {
-        console.error(
-          "[sync] reverse trial start failed:",
-          err instanceof Error ? err.message : String(err),
-        );
+        console.error("[sync] reverse trial start failed:", logErrorText(err));
       }
     }
     if (nightly && status === "success") {

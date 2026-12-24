@@ -23,7 +23,7 @@ import { db } from "~/server/db";
 import { entitlements } from "~/server/db/schema";
 import { readCapped } from "~/server/httpBody";
 import { notifyOps } from "~/server/ops";
-import { alertId } from "~/server/opsError";
+import { logErrorText, alertId } from "~/server/opsError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ const acknowledge = async (
     return true;
   } catch (err) {
     console.error(
-      `[marketplace] acknowledge ${status} failed: ${err instanceof Error ? err.message : "unknown error"}`,
+      `[marketplace] acknowledge ${status} failed: ${err instanceof Error ? logErrorText(err) : "unknown error"}`,
     );
     return false;
   }
