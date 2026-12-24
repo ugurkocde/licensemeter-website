@@ -22,6 +22,10 @@ const config = {
     "/api/cron/report": ["./node_modules/pdfkit/**/*"],
     "/api/cron/exec-report": ["./node_modules/pdfkit/**/*"],
     "/api/cron/savings-report": ["./node_modules/pdfkit/**/*"],
+    // These jobs share scheduledEmails with the PDF report job.
+    "/api/cron/digest": ["./node_modules/pdfkit/**/*"],
+    "/api/cron/renewal-alerts": ["./node_modules/pdfkit/**/*"],
+    "/api/cron/trial-emails": ["./node_modules/pdfkit/**/*"],
     "/api/reports/executive/pdf": ["./node_modules/pdfkit/**/*"],
     "/api/reports/savings/pdf": ["./node_modules/pdfkit/**/*"],
     "/api/reports/public/[token]/pdf": ["./node_modules/pdfkit/**/*"],
