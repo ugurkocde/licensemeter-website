@@ -92,7 +92,7 @@ export const CONNECTOR_GUIDES: ConnectorGuide[] = [
     summary:
       "Find Creative Cloud seats held by people who are disabled or gone, via Adobe's User Management API. Entitlements only, read-only.",
     intro:
-      "To find Adobe seats that should no longer be assigned, connect Adobe's User Management API and let LicenseMeter cross-check every seat against Entra ID. It reads the user list, filters memberships to product-profile entitlements, and flags active Adobe seats held by accounts that are disabled in Entra ID or have no matching Entra account. The cross-check needs your Microsoft 365 connection. Adobe's API exposes entitlements only, so there is no inactivity signal, and purchased seats that were never assigned to anyone do not appear. Adobe seats are expensive and offboarding rarely reaches the Admin Console.",
+      "To find Adobe seats you may be able to reclaim, connect Adobe's User Management API and Microsoft 365. LicenseMeter reads direct and group-based assignments across Adobe product profiles. It flags seats held by active Adobe users whose email matches a disabled Entra ID account or has no match in the synced directory. LicenseMeter reports assigned seats only, and the User Management API provides no per-user activity data. To find purchased seats that are still unassigned, compare the purchased total with Used licenses on the product page in Adobe Admin Console.",
     steps: [
       {
         title: "Create the API project",
