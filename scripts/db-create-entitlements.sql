@@ -199,6 +199,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.entitlements,
 DO $$
 DECLARE
   t text;
+  predicate text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['entitlements', 'billing_events', 'dpa_acceptances', 'dpa_agreements', 'api_tokens']
   LOOP
@@ -207,9 +208,14 @@ BEGIN
       WHERE schemaname = 'public' AND tablename = t
         AND policyname = 'app_all'
     ) THEN
+      predicate := CASE WHEN EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = t AND column_name = 'tenant_id'
+      ) THEN $policy$nullif(current_setting('app.tenant_id', true), '') IS NULL OR
+        tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid$policy$ ELSE 'true' END;
       EXECUTE format(
-        'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (true) WITH CHECK (true)',
-        t
+        'CREATE POLICY app_all ON public.%I FOR ALL TO licensemeter_app USING (%s) WITH CHECK (%s)',
+        t, predicate, predicate
       );
     END IF;
   END LOOP;
