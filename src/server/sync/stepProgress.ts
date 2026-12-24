@@ -4,6 +4,7 @@ import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { syncRuns } from "~/server/db/schema";
 import type { SyncStep } from "~/server/types";
+import { logErrorText } from "~/server/opsError";
 
 /**
  * The step log of one sync run. `record` appends a step and persists the log
@@ -51,10 +52,7 @@ export const createStepLog = (
       } catch (err) {
         if (!warned) {
           warned = true;
-          console.warn(
-            "[sync] progress write failed",
-            err instanceof Error ? err.message : String(err),
-          );
+          console.warn("[sync] progress write failed", logErrorText(err));
         }
       }
     }

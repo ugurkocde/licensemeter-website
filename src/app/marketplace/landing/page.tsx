@@ -26,6 +26,7 @@ import {
   safeReturnPath,
   type LandingError,
 } from "./linking";
+import { logErrorText } from "~/server/opsError";
 
 export const metadata = {
   title: "Activate your Microsoft Marketplace purchase",
@@ -129,7 +130,7 @@ export default async function MarketplaceLandingPage({
     const invalid = err instanceof MarketplaceApiError && err.status === 400;
     if (!invalid) {
       console.error(
-        `[marketplace] resolve failed: ${err instanceof Error ? err.message : "unknown error"}`,
+        `[marketplace] resolve failed: ${err instanceof Error ? logErrorText(err) : "unknown error"}`,
       );
     }
     return (

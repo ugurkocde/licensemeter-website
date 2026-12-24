@@ -13,7 +13,7 @@ import {
 import { requireCronAuth } from "~/server/cronAuth";
 import { db } from "~/server/db";
 import { entitlements } from "~/server/db/schema";
-import { alertId } from "~/server/opsError";
+import { logErrorText, alertId } from "~/server/opsError";
 import { notifyOps } from "~/server/ops";
 
 export const maxDuration = 300;
@@ -93,7 +93,7 @@ export const GET = async (req: NextRequest) => {
     } catch (err) {
       counts.failed += 1;
       console.error(
-        `[marketplace] reconcile failed for ${subscriptionId}: ${err instanceof Error ? err.message : "unknown error"}`,
+        `[marketplace] reconcile failed for ${subscriptionId}: ${err instanceof Error ? logErrorText(err) : "unknown error"}`,
       );
     }
   };

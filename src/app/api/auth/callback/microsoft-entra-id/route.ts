@@ -32,7 +32,7 @@ import { firstSignInAlert, recordSignin } from "~/server/signinStats";
 import { startTrialsAtSignIn } from "~/server/trialStore";
 import { resolveScanTenant, runDelegatedScan } from "~/server/scan";
 import { requestDeadline } from "~/server/sync/deadline";
-import { withoutQueryParams } from "~/server/opsError";
+import { logErrorText, withoutQueryParams } from "~/server/opsError";
 
 /** The delegated instant scan runs inside after() on this route. */
 export const maxDuration = 300;
@@ -124,7 +124,7 @@ const handleScanCallback = async (
       env.AUTH_MICROSOFT_ENTRA_ID_ID ?? "",
     );
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = logErrorText(err);
     return backToConnect(
       req,
       NEEDS_ADMIN_PATTERN.test(detail) ? "scan_needs_admin" : "scan_declined",
@@ -221,7 +221,7 @@ export const GET = async (req: NextRequest) => {
     return backToSignIn(
       req,
       "failed",
-      `token redemption failed: ${err instanceof Error ? err.message : String(err)}`,
+      `token redemption failed: ${logErrorText(err)}`,
     );
   }
 
@@ -250,10 +250,7 @@ export const GET = async (req: NextRequest) => {
   try {
     await startTrialsAtSignIn(claims.oid);
   } catch (err) {
-    console.error(
-      "[auth] reverse trial start failed",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[auth] reverse trial start failed", logErrorText(err));
   }
 
   const token = await createSessionToken(identity);

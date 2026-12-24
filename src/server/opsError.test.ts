@@ -2,6 +2,7 @@ import { inspect } from "node:util";
 
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
 
@@ -9,8 +10,10 @@ import {
   dbErrorFields,
   isDatabaseOutageError,
   isDbUnavailableError,
+  logErrorText,
   OpsSafeError,
   opsErrorText,
+  withoutQueryParams,
 } from "./opsError";
 
 /** The fields a Postgres server error response always carries. */
@@ -227,4 +230,27 @@ describe("isDatabaseOutageError", () => {
       isDatabaseOutageError(new Error("fetch failed", { cause: reset })),
     ).toBe(false);
   });
+});
+
+it("removes a nested failed query even without a Postgres response", () => {
+  const query = new DrizzleQueryError(
+    "select $1",
+    ["bound-value"],
+    new Error("ECONNRESET"),
+  );
+  const outer = new Error("operation failed", { cause: query });
+  expect(inspect(withoutQueryParams(outer))).not.toContain("bound-value");
+});
+
+it("redacts query parameters and keeps ordinary log text", () => {
+  const query = new DrizzleQueryError(
+    "select $1",
+    ["bound-value"],
+    new Error("ECONNRESET"),
+  );
+  expect(logErrorText(query)).toBe(
+    "Failed query: select $1\nparams: <redacted>",
+  );
+  expect(logErrorText(new Error("timeout"))).toBe("timeout");
+  expect(logErrorText("offline")).toBe("offline");
 });

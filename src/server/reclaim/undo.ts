@@ -26,6 +26,7 @@ import {
   reclaimToken,
   ReclaimWriteError,
 } from "./graph";
+import { logErrorText } from "~/server/opsError";
 
 export type UndoResult = { ok: true } | { ok: false; error: string };
 
@@ -232,10 +233,7 @@ export async function undoReclaimAction(
       }
     }
   } catch (err) {
-    console.error(
-      "[reclaim] undo failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] undo failed:", logErrorText(err));
     return back(
       err instanceof UnclearRestore
         ? "The restore may not have finished. Check the user in Microsoft 365, or undo again."
@@ -337,10 +335,7 @@ export async function undoReclaimAction(
   } catch (err) {
     // Microsoft has the license back. Record that much; the next sync sees
     // the returned seat and reverses the saving on its own.
-    console.error(
-      "[reclaim] saving an undo failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] saving an undo failed:", logErrorText(err));
     await withTenant(db, ctx.tenant.id, (session) =>
       session
         .update(reclaimActions)
@@ -353,10 +348,7 @@ export async function undoReclaimAction(
         .where(eq(reclaimActions.id, action.id)),
     ).catch((e: unknown) =>
       // Left restoring: the next undo of this row takes it over.
-      console.error(
-        "[reclaim] recording an undo failed:",
-        e instanceof Error ? e.message : String(e),
-      ),
+      console.error("[reclaim] recording an undo failed:", logErrorText(e)),
     );
   }
   await audit(ctx, "reclaim_undone", {

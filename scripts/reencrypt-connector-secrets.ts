@@ -27,6 +27,7 @@ import { deriveKey } from "../src/server/cryptoCore";
 import type { Db } from "../src/server/db";
 import { resolvePostgresSsl } from "../src/server/db/ssl";
 import { reencryptSecrets } from "../src/server/secretReencryption";
+import { logErrorText } from "../src/server/opsError";
 
 const required = (name: string): string => {
   const value = process.env[name];
@@ -75,6 +76,8 @@ const main = async (): Promise<void> => {
 main()
   .then(() => process.exit(0))
   .catch((err: unknown) => {
-    console.error(err instanceof Error ? err.message : "Migration failed");
+    console.error(
+      err instanceof Error ? logErrorText(err) : "Migration failed",
+    );
     process.exit(1);
   });

@@ -44,6 +44,7 @@ import {
   type ActionRow,
   type BatchRow,
 } from "./requests";
+import { logErrorText } from "~/server/opsError";
 
 export const UNDO_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -443,10 +444,7 @@ async function removeForUser(
   try {
     live = await reader.getUserLicenses(action.graphUserId);
   } catch (err) {
-    console.error(
-      "[reclaim] live read failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] live read failed:", logErrorText(err));
     if (transient(err)) return requeue(action, BUSY);
     return settle(
       "failed",
@@ -773,10 +771,7 @@ async function finalize(
     );
     return "removed";
   } catch (err) {
-    console.error(
-      "[reclaim] saving a removal failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] saving a removal failed:", logErrorText(err));
     return "remaining";
   }
 }

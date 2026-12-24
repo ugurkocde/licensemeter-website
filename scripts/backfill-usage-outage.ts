@@ -23,6 +23,7 @@ import { latestActivity, WORKLOAD_KEYS } from "~/server/sync/join";
 import { lockTenant } from "~/server/sync/lockTenant";
 import type { FindingStatusChange } from "~/server/sync/runSync";
 import type { SyncStep, WorkloadActivity } from "~/server/types";
+import { logErrorText } from "~/server/opsError";
 
 const DEFAULT_SINCE = "2026-11-21";
 const DRY_RUN_MESSAGE =
@@ -1022,7 +1023,7 @@ if (
     // Driver errors may include URLs, SQL parameters or other private data.
     console.error(
       error instanceof BackfillError
-        ? error.message
+        ? logErrorText(error)
         : "Backfill failed. Check the database connection, schema, and maintenance-role permissions.",
     );
     process.exitCode = 1;

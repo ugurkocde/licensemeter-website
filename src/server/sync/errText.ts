@@ -1,5 +1,10 @@
 import { GraphHttpError } from "~/server/graph/types";
-import { dbErrorFields, isQueryError, opsErrorText } from "~/server/opsError";
+import {
+  logErrorText,
+  dbErrorFields,
+  isQueryError,
+  opsErrorText,
+} from "~/server/opsError";
 import type { SyncStep } from "~/server/types";
 
 type ErrorTextOptions = {
@@ -31,7 +36,9 @@ export const errText = (
   // allowlisted form; workspace members still see the full text.
   if (log) {
     const logMessage =
-      dbErrorFields(err) || isQueryError(err) ? opsErrorText(err) : message;
+      dbErrorFields(err) || isQueryError(err)
+        ? opsErrorText(err)
+        : logErrorText(err);
     if (warning) {
       const { tenantId, step } = warning;
       const graphContext =

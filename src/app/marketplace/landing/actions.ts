@@ -32,7 +32,7 @@ import {
 } from "~/server/billing/mspAccount";
 
 import { notifyOps } from "~/server/ops";
-import { alertId } from "~/server/opsError";
+import { logErrorText, alertId } from "~/server/opsError";
 
 import {
   callerOwnsLink,
@@ -176,7 +176,7 @@ export async function activateMarketplacePurchase(
       await activateSubscription(subscription.id);
     } catch (err) {
       console.error(
-        `[marketplace] activate failed: ${err instanceof Error ? err.message : "unknown error"}`,
+        `[marketplace] activate failed: ${err instanceof Error ? logErrorText(err) : "unknown error"}`,
       );
       return fail("activateFailed");
     }

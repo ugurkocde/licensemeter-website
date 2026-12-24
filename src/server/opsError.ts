@@ -112,7 +112,17 @@ export const dbErrorSummary = (fields: DbErrorFields): string =>
 export const withoutQueryParams = (err: unknown): unknown => {
   if (!(err instanceof Error)) return err;
   const db = dbErrorFields(err);
-  if (!isQueryError(err) && !db) return err;
+  if (!isQueryError(err) && !db) {
+    // Node prints nested causes even when the query failed before Postgres replied.
+    const seen = new Set<unknown>();
+    let cause = err.cause;
+    while (cause instanceof Error && !seen.has(cause)) {
+      if (isQueryError(cause)) return withoutQueryParams(cause);
+      seen.add(cause);
+      cause = cause.cause;
+    }
+    return err;
+  }
   const message = [
     isQueryError(err) ? `Failed query: ${err.query}` : null,
     db ? dbErrorSummary(db) : null,
@@ -132,6 +142,12 @@ export const withoutQueryParams = (err: unknown): unknown => {
     ? err.stack.replace(err.message, () => message)
     : `${err.name}: ${message}`;
   return safe;
+};
+
+/** Keep provider request context out of message-only logs. */
+export const logErrorText = (err: unknown): string => {
+  const safe = withoutQueryParams(err);
+  return safe instanceof Error ? safe.message : String(safe);
 };
 
 /**

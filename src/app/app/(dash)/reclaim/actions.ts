@@ -54,6 +54,7 @@ import {
   verifyReclaimCredential,
   type ReclaimCredential,
 } from "~/server/reclaim/graph";
+import { logErrorText } from "~/server/opsError";
 
 export type ReclaimActionResult = { ok: true } | { ok: false; error: string };
 
@@ -311,10 +312,7 @@ export async function connectReclaimByo(
       return null;
     }),
   ).catch((err: unknown) => {
-    console.error(
-      "[reclaim] saving the own app failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] saving the own app failed:", logErrorText(err));
     return "Could not save the app. Nothing was saved. Try again.";
   });
   if (saved) return fail(saved);
@@ -550,10 +548,7 @@ async function runSafely(
       );
     return done();
   } catch (err) {
-    console.error(
-      "[reclaim] run failed:",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[reclaim] run failed:", logErrorText(err));
     return fail(
       err instanceof ReclaimError
         ? `Approved, but nothing was removed yet: ${err.message}`

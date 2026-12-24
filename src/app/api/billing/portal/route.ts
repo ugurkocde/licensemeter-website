@@ -13,6 +13,7 @@ import {
   PolarApiError,
 } from "~/server/billing/polar";
 import { rateLimitDurable } from "~/server/rateLimit";
+import { logErrorText } from "~/server/opsError";
 
 /** Which plan to manage. Without it the workspace's own plan comes first. */
 const bodySchema = z.object({ owner: z.enum(["workspace", "msp"]).optional() });
@@ -69,7 +70,7 @@ export const POST = async (req: Request) => {
       return NextResponse.json({ url });
     } catch (err) {
       if (!(err instanceof PolarApiError)) throw err;
-      console.error(`[billing] ${err.message}`);
+      console.error(`[billing] ${logErrorText(err)}`);
       return NextResponse.json({ error: "providerError" }, { status: 502 });
     }
   }

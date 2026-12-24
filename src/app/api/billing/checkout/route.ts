@@ -29,6 +29,7 @@ import {
 import { loadEntitlement } from "~/server/entitlementStore";
 import { rateLimitDurable } from "~/server/rateLimit";
 import { loadTrial } from "~/server/trialStore";
+import { logErrorText } from "~/server/opsError";
 
 const bodySchema = z.object({
   plan: z.enum(["pro", "msp"]),
@@ -157,7 +158,7 @@ export const POST = async (req: Request) => {
       ));
     } catch (err) {
       if (!(err instanceof PolarApiError)) throw err;
-      console.error(`[billing] ${err.message}`);
+      console.error(`[billing] ${logErrorText(err)}`);
       return NextResponse.json({ error: "providerError" }, { status: 502 });
     }
   }

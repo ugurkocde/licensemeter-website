@@ -11,6 +11,7 @@ import { syncRuns } from "~/server/db/schema";
 import { rateLimitDurable } from "~/server/rateLimit";
 import { requestDeadline } from "~/server/sync/deadline";
 import { runSync } from "~/server/sync/runSync";
+import { logErrorText } from "~/server/opsError";
 
 export const maxDuration = 300;
 
@@ -64,10 +65,7 @@ export const POST = async (req: Request) => {
   } catch (err) {
     // runSync records per-step failures itself; anything that still throws
     // (credential resolution, lock bookkeeping) becomes a clean 500.
-    console.error(
-      "[api/sync]",
-      err instanceof Error ? err.message : String(err),
-    );
+    console.error("[api/sync]", logErrorText(err));
     return NextResponse.json({ error: "sync_failed" }, { status: 500 });
   }
   if (result.runId === null) {
