@@ -63,6 +63,15 @@ export default tseslint.config(
           message:
             "Microsoft error codes live in AADSTS in ~/lib/msAuthError; import the code from there instead of copying it.",
         },
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.name=/^replace(All)?$/][arguments.length=2]" +
+            ":not([arguments.1.type='Literal'][arguments.1.value=type(string)])" +
+            ":not([arguments.1.type='TemplateLiteral'][arguments.1.expressions.length=0])" +
+            ":not([arguments.1.type=/^(FunctionExpression|ArrowFunctionExpression|ObjectExpression)$/])",
+          message:
+            "Pass the replacement as a function, () => text: a dynamic replacement string expands $& and $1 patterns.",
+        },
       ],
     },
   },

@@ -36,7 +36,7 @@ export type PlanId = (typeof PLAN_IDS)[number];
 export const formatEuro = (amount: number, lang: PricingLang): string => {
   const grouped = String(Math.round(amount)).replace(
     /\B(?=(\d{3})+(?!\d))/g,
-    lang === "de" ? "." : ",",
+    () => (lang === "de" ? "." : ","),
   );
   return lang === "de" ? `${grouped}\u00a0€` : `€${grouped}`;
 };
