@@ -7,6 +7,7 @@
 !tsconfig.json
 !postcss.config.js
 !eslint.config.js
+!eslint-rules/**
 !prettier.config.js
 !src/**
 !public/**
