@@ -61,13 +61,12 @@ const noRawErrorLog = {
         let scope = source.getScope(node);
         while (!scope.set.has(node.name) && scope.upper) scope = scope.upper;
         const variable = scope.set.get(node.name);
-        // Promise.catch parameters default to any. A later assignment doesn't
-        // rule out logging the original argument.
+        if (variable?.defs.some((def) => def.type === "CatchClause"))
+          return risky || !!(type.flags & ts.TypeFlags.Any);
+        // Later writes don't rule out logging the original parameter value.
         if (
           (risky || type.flags & ts.TypeFlags.Any) &&
-          variable?.defs.some(
-            (def) => def.type === "CatchClause" || def.type === "Parameter",
-          )
+          variable?.defs.some((def) => def.type === "Parameter")
         )
           return true;
         // Scope references cover both declarations and later assignments.

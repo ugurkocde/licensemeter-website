@@ -29,6 +29,7 @@ it("keeps raw errors and derived text out of console arguments", async () => {
     "console.warn(`failure: ${opsErrorText(err)}`)",
     'const result = { message: "done" }; console.info(result.message)',
     'console.log(err instanceof Error ? err.name : "unknown")',
+    'try {} catch (err) { if (err === 404) console.log(err); else err = new Error("failed"); throw err; }',
     "Promise.resolve().catch((err) => console.log(err.name, logErrorText(err)))",
     'const data = JSON.parse("{}"); console.log(data)',
   ];
