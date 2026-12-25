@@ -48,7 +48,16 @@ const SITE_LD = {
         email: SUPPORT_EMAIL,
         availableLanguage: ["English", "German"],
       },
-      sameAs: ["https://github.com/ugurkocde/licensemeter-website"],
+      sameAs: [
+        "https://github.com/ugurkocde/licensemeter-website",
+        "https://www.linkedin.com/company/licensemeter",
+        "https://docs.licensemeter.com",
+      ],
+      parentOrganization: {
+        "@type": "Organization",
+        name: "Ugurlabs",
+        url: "https://ugurlabs.com",
+      },
       knowsAbout: [
         "Microsoft 365 license management",
         "SaaS license optimization",
