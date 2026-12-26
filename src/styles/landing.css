@@ -1087,8 +1087,7 @@
   }
 
   .lm-clip,
-  .lm-price [data-period],
-  .lm-gauge .lm-amount [data-period] {
+  .lm-price [data-period] {
     animation: rise 0.4s ease-out;
   }
 

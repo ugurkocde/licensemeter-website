@@ -14,12 +14,17 @@ test.beforeEach(async ({ page }) => {
 test("home shows the connector strip below the sample savings", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
   const savings = page.locator("#sample-tenant");
   const connector = page
     .locator("#get-started")
     .getByRole("link", { name: "Microsoft 365", exact: true });
   await expect(savings).toBeVisible();
+  await expect(savings.getByText("€3,218.91")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
   await expect(connector).toBeVisible();
   const panel = await savings.boundingBox();
   const logo = await connector.boundingBox();
