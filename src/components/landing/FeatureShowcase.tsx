@@ -18,28 +18,28 @@ const FEATURES: Feature[] = [
   {
     id: "overview",
     title: "See the waste in euros",
-    body: "The overview prices every unused seat and tracks spend against waste over time.",
+    body: "See which seats sit unused and what they cost. Add your contract prices to refine the estimates.",
     video: "/videos/feature-overview.mp4",
     poster: "/videos/feature-overview.webp",
   },
   {
     id: "findings",
     title: "Act on findings in bulk",
-    body: "Filter by rule, select the seats that leaked, and acknowledge them in one click.",
+    body: "Review accounts together, export a report for finance or generate a PowerShell script for IT.",
     video: "/videos/feature-findings.mp4",
     poster: "/videos/feature-findings.webp",
   },
   {
     id: "ai-costs",
     title: "Track AI spend daily",
-    body: "OpenAI and Anthropic API costs side by side, shown as billed.",
+    body: "Compare daily OpenAI and Anthropic API costs separately from per-seat charges.",
     video: "/videos/feature-ai-costs.mp4",
     poster: "/videos/feature-ai-costs.webp",
   },
   {
     id: "connectors",
     title: "Connect a tool in minutes",
-    body: "Read-only connectors for Microsoft 365, Adobe, Atlassian, Zoom and more.",
+    body: "Connect Microsoft 365 and your SaaS apps with read-only access. Revoke consent at any time.",
     video: "/videos/feature-connectors.mp4",
     poster: "/videos/feature-connectors.webp",
   },
@@ -48,7 +48,7 @@ const FEATURES: Feature[] = [
 /**
  * Landing-page product tour. Desktop: a slim feature rail on the left, a
  * large demo clip on the right; clicking the clip opens it in a lightbox
- * (backdrop or Escape closes). Mobile: a horizontal chip row with the video
+ * (backdrop or Escape closes). Mobile: a two-column tab list with the video
  * below it. The active clip and its optimized poster receive no source until
  * the panel nears the viewport. Autoplay is muted, begins only while genuinely
  * visible, reacts to prefers-reduced-motion changes, and pauses offscreen or on
@@ -201,7 +201,7 @@ export const FeatureShowcase = () => {
           : undefined
       }
       aria-label={`Product demo: ${feature.title}`}
-      className="block aspect-video w-full bg-white"
+      className="lm-clip block aspect-video w-full bg-white"
     />
   ) : (
     <span
@@ -213,13 +213,12 @@ export const FeatureShowcase = () => {
   );
 
   return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[280px_1fr] lg:items-center lg:gap-6">
-      {/* Mobile: horizontal chip row. Desktop: vertical rail with descriptions. */}
+    <div className="grid items-center gap-5 lg:grid-cols-[1fr_2.1fr] lg:gap-[6%]">
       <div className="flex flex-col gap-2 lg:gap-3">
         <div
           role="tablist"
           aria-label="Product features"
-          className="-mx-6 flex [scrollbar-width:none] gap-2 overflow-x-auto px-6 pb-1 lg:mx-0 lg:flex-col lg:gap-3 lg:overflow-visible lg:px-0 lg:pb-0 [&::-webkit-scrollbar]:hidden"
+          className="grid grid-cols-2 gap-x-4 lg:grid-cols-1"
         >
           {FEATURES.map((f, index) => {
             const selected = index === active;
@@ -254,16 +253,18 @@ export const FeatureShowcase = () => {
                     moveTabFocus(FEATURES.length - 1);
                   }
                 }}
-                className={`focus-visible:ring-brand relative min-h-11 shrink-0 cursor-pointer touch-manipulation overflow-hidden rounded-full border px-4 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 lg:shrink lg:rounded-2xl lg:px-4 lg:py-3.5 lg:whitespace-normal ${
-                  selected
-                    ? "border-brand bg-brand-soft/60 text-brand-deep shadow-card"
-                    : "border-line bg-card text-ink hover:border-line-strong"
-                }`}
+                className="lm-feature-tab"
               >
-                <span className="font-display block text-sm font-semibold tracking-tight">
+                <span className="flex items-center justify-between gap-2">
                   {f.title}
+                  <span
+                    className="hidden font-mono text-sm lg:block"
+                    aria-hidden="true"
+                  >
+                    0{index + 1}
+                  </span>
                 </span>
-                <span className="text-ink-soft mt-1 hidden text-[13px] leading-snug font-normal lg:block">
+                <span className="mt-2 hidden text-[0.9375rem] leading-relaxed font-normal tracking-normal lg:block">
                   {f.body}
                 </span>
                 {autoAdvance && selected && !reducedMotion && (
@@ -304,7 +305,7 @@ export const FeatureShowcase = () => {
           role="tabpanel"
           aria-labelledby={`feature-tab-${feature.id}`}
           ref={panelRef}
-          className="border-line shadow-hero group relative overflow-hidden rounded-2xl border lg:rounded-3xl"
+          className="lm-film group relative overflow-hidden rounded-xl border border-white lg:rounded-2xl"
         >
           {reducedMotion ? (
             videoElement

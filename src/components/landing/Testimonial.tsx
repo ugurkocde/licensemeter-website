@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
-import { Reveal } from "~/components/landing/Reveal";
+import { Reveal } from "./Reveal";
 
 /* Customer quote, published with the author's permission. The author also
  * supplied a French original; the site is English, so only the English
@@ -17,50 +17,43 @@ const QUOTE = {
 };
 
 export const Testimonial = () => (
-  <section
-    className="border-line border-t px-6 py-16 lg:py-20"
-    aria-label="What customers say"
-  >
-    <Reveal className="mx-auto max-w-3xl text-center">
-      <p className="text-brand-text text-xs font-medium tracking-[0.12em] uppercase">
-        From the field
-      </p>
-      <figure className="mt-8">
-        <blockquote className="font-display text-2xl leading-snug font-medium tracking-[-0.03em] text-balance sm:text-3xl">
-          <p>&ldquo;{QUOTE.text}&rdquo;</p>
+  <section className="lm-story lm-section" aria-label="What customers say">
+    <Reveal>
+      <figure className="lm-wrap grid items-start gap-8 md:grid-cols-[1fr_4.5fr] md:gap-x-14">
+        <Image
+          src={QUOTE.photo}
+          alt=""
+          width={160}
+          height={160}
+          className="size-20 rounded-2xl object-cover md:row-span-2 md:size-full md:max-h-40 md:max-w-40"
+        />
+        <blockquote>
+          <span aria-hidden="true">“</span>
+          {QUOTE.text}”
         </blockquote>
-        <figcaption className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:text-left">
-          <Image
-            src={QUOTE.photo}
-            alt=""
-            width={56}
-            height={56}
-            className="bg-subtle size-14 shrink-0 rounded-full object-cover"
-          />
-          <span className="text-sm leading-6">
+        <figcaption className="text-[0.9375rem] leading-relaxed">
+          <a
+            href={QUOTE.linkedinUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mb-1 inline-flex items-center gap-1 text-base font-semibold hover:underline hover:underline-offset-4"
+          >
+            {QUOTE.name}
+            <ArrowUpRight size={16} aria-hidden="true" />
+            <span className="sr-only">(LinkedIn profile)</span>
+          </a>
+          <p>
+            {QUOTE.title},{" "}
             <a
-              href={QUOTE.linkedinUrl}
+              href={QUOTE.companyUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-ink inline-flex items-center gap-1 font-semibold hover:underline hover:underline-offset-4"
+              className="underline underline-offset-4"
             >
-              {QUOTE.name}
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              <span className="sr-only">(LinkedIn profile)</span>
+              {QUOTE.company}
             </a>
-            <span className="text-ink-soft block">
-              {QUOTE.title},{" "}
-              <a
-                href={QUOTE.companyUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-ink whitespace-nowrap underline underline-offset-4"
-              >
-                {QUOTE.company}
-              </a>
-            </span>
-            <span className="text-ink-faint block">{QUOTE.companyAbout}</span>
-          </span>
+          </p>
+          <p>{QUOTE.companyAbout}</p>
         </figcaption>
       </figure>
     </Reveal>

@@ -1,3 +1,4 @@
+import "~/styles/landing.css";
 import type { Metadata } from "next";
 import {
   isDemoMode,
@@ -94,20 +95,13 @@ const HOME_LD = {
 export const revalidate = 86400;
 
 export default function LandingPage() {
-  const signInOk = signInEnabled();
-  const signInHref = signInPath();
-  const demoEnabled = isDemoMode();
+  const scan = { signInEnabled: signInEnabled(), signInHref: signInPath() };
   return (
-    <main>
-      <HomeHero
-        signInEnabled={signInOk}
-        signInHref={signInHref}
-        demoEnabled={demoEnabled}
-      />
+    <main className="landing-page">
+      <HomeHero {...scan} />
       <LandingSections
-        signInEnabled={signInOk}
-        signInHref={signInHref}
-        demoEnabled={demoEnabled}
+        {...scan}
+        demoEnabled={isDemoMode()}
         reverseTrial={reverseTrialEnabled()}
       />
       <script

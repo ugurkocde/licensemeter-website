@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useSelectedLayoutSegment } from "next/navigation";
 
 import { BrandMark } from "~/components/BrandMark";
 import { SUPPORT_MAILTO } from "~/lib/support";
@@ -129,10 +129,15 @@ const GERMAN = {
 } as const;
 
 export const MarketingFooter = ({ year }: { year: number }) => {
-  const german = usePathname().startsWith("/de/");
+  const segment = useSelectedLayoutSegment();
+  const german = segment === "de";
   const copy = german ? GERMAN : ENGLISH;
   return (
-    <footer className="border-line bg-card border-t">
+    <footer
+      className={
+        segment === null ? "lm-footer" : "border-line bg-card border-t"
+      }
+    >
       <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <div className="font-display flex items-center gap-2 text-lg tracking-tight">
@@ -201,6 +206,16 @@ export const MarketingFooter = ({ year }: { year: number }) => {
           </div>
         ))}
       </div>
+      {segment === null && (
+        <Link
+          href="/"
+          className="lm-wordmark lm-wrap"
+          aria-label="LicenseMeter home"
+        >
+          <BrandMark />
+          LicenseMeter
+        </Link>
+      )}
       <div className="border-line text-ink-faint mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t px-6 py-6 text-xs">
         <span>
           &copy; {year} LicenseMeter, {copy.copyright}

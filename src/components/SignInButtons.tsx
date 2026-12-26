@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { buttonClass, type ButtonVariant } from "~/components/ui";
+import { buttonClass } from "~/components/ui";
 
 /**
  * Sign-in CTA hierarchy: the primary action leads to the sign-in page, where
@@ -14,9 +14,6 @@ export const SignInButtons = ({
   demoEnabled,
   showNote = true,
   primaryLabel = "Sign in with Microsoft",
-  centered = false,
-  primaryVariant = "primary",
-  afterPrimary,
 }: {
   /** Whether sign-in is configured on this deployment. */
   signInEnabled: boolean;
@@ -24,31 +21,21 @@ export const SignInButtons = ({
   signInHref: string;
   demoEnabled: boolean;
   showNote?: boolean;
-  /** Primary CTA text. The hero echoes the free-scan offer instead. */
   primaryLabel?: string;
-  centered?: boolean;
-  primaryVariant?: ButtonVariant;
-  afterPrimary?: React.ReactNode;
 }) => {
   const width = "w-full sm:w-auto";
   return (
     <div>
-      <div
-        className={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${centered ? "sm:justify-center" : ""}`}
-      >
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         {signInEnabled ? (
-          <a href={signInHref} className={buttonClass(primaryVariant, width)}>
+          <a href={signInHref} className={buttonClass("primary", width)}>
             {primaryLabel}
           </a>
         ) : (
-          <Link
-            href="/#get-started"
-            className={buttonClass(primaryVariant, width)}
-          >
+          <Link href="/#get-started" className={buttonClass("primary", width)}>
             Request scan access
           </Link>
         )}
-        {afterPrimary}
         {demoEnabled && (
           <form action="/api/auth/demo" method="post">
             <button className={buttonClass("secondary", width)}>
@@ -66,9 +53,7 @@ export const SignInButtons = ({
         )}
       </div>
       {signInEnabled && (
-        <p
-          className={`text-ink-faint mt-3 text-xs ${centered ? "text-center" : ""}`}
-        >
+        <p className="text-ink-faint mt-3 text-xs">
           By signing in you agree to the{" "}
           <Link href="/terms" className="hover:text-ink underline">
             Terms
