@@ -22,7 +22,7 @@ export default function MarketingLayout({
         Skip to content
       </a>
       <AnnouncementBanner />
-      <div className="px-2 py-3 sm:p-5 lg:p-7">
+      <div className="marketing-inset px-2 py-3 sm:p-5 lg:p-7">
         <div className="marketing-frame relative mx-auto max-w-[1600px] rounded-[24px] border border-white bg-white sm:rounded-[32px]">
           <MarketingLanguageSync />
           <DemoBookingProvider>

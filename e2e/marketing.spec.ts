@@ -26,6 +26,43 @@ test("home shows the connector strip below the sample savings", async ({
   expect(logo!.y).toBeGreaterThan(panel!.y + panel!.height);
 });
 
+test("home savings and plan periods work independently without JavaScript", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    javaScriptEnabled: false,
+    reducedMotion: "reduce",
+    viewport: { width: 320, height: 800 },
+  });
+  try {
+    await page.goto("/");
+    const sample = page.getByRole("region", { name: "Sample tenant" });
+    const plans = page.locator("#plans");
+    await expect(sample.getByText("€3.218,91")).toBeVisible();
+    await sample.getByText("Yearly", { exact: true }).click();
+    await expect(sample.getByText("€38.626,92")).toBeVisible();
+    await expect(sample.getByText("€3.218,91")).toBeHidden();
+    await sample.getByText("Other findings").click();
+    await expect(sample.getByText("€4.720,80")).toBeVisible();
+    await expect(plans.getByText("€99 / month", { exact: true })).toBeVisible();
+    await plans.getByText("Yearly", { exact: true }).click();
+    await expect(plans.getByText("€990 / year")).toBeVisible();
+    await expect(plans.getByText("€2,990 / year")).toBeVisible();
+    await expect(plans.getByText("€250 / year")).toBeVisible();
+    await sample.getByText("Monthly", { exact: true }).click();
+    await expect(sample.getByText("€393,40")).toBeVisible();
+    await expect(plans.getByText("€990 / year")).toBeVisible();
+    await expect(page.getByText("View the source on GitHub")).toBeHidden();
+    await page.getByText("Can I host LicenseMeter myself?").click();
+    await expect(page.getByText("View the source on GitHub")).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+  } finally {
+    await page.close();
+  }
+});
+
 test("home page fits a mobile viewport and menu closes with Escape", async ({
   page,
 }) => {

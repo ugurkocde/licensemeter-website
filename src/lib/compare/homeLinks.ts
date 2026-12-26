@@ -5,7 +5,7 @@
  */
 export const HOME_COMPARE_GROUPS = [
   {
-    title: "Roundups",
+    title: "Microsoft 365 and open source roundups",
     links: [
       {
         href: "/compare/best-microsoft-365-license-management-tools",
@@ -22,7 +22,7 @@ export const HOME_COMPARE_GROUPS = [
     ],
   },
   {
-    title: "LicenseMeter against",
+    title: "LicenseMeter vs. other tools",
     links: [
       { href: "/compare/cipp", label: "CIPP" },
       { href: "/compare/coreview", label: "CoreView" },

@@ -1,0 +1,7 @@
+{
+  "title": "Explore potential license savings on the homepage",
+  "summary": "Switch between monthly and yearly estimates for a sample tenant and expand the breakdown to see which licenses account for the cost. The redesigned homepage also lets you compare plan prices and explore the product tour before signing in.",
+  "type": "improved",
+  "publishedOn": "2026-12-26",
+  "idempotencyKey": "licensemeter:homepage-savings-preview"
+}
