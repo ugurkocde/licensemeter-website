@@ -63,6 +63,39 @@ test("home savings and plan periods work independently without JavaScript", asyn
   }
 });
 
+test("home respects reduced motion and marks the active period in forced colors", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
+  await page.goto("/");
+
+  const connector = page.getByRole("link", {
+    name: "Microsoft 365",
+    exact: true,
+  });
+  await connector.hover();
+  await expect(connector).toHaveCSS("transition-duration", "0s");
+  await expect(connector).toHaveCSS("transform", "none");
+
+  const questions = page.getByRole("region", { name: "Before you connect." });
+  const question = questions.locator("summary").first();
+  await question.hover();
+  await expect(question).toHaveCSS("transition-duration", "0s");
+  await expect(question).toHaveCSS("padding-inline-start", "0px");
+  await expect(question.locator("svg")).toHaveCSS("transition-duration", "0s");
+  await expect(
+    page.getByRole("region", { name: "Compare tools." }),
+  ).toBeVisible();
+
+  const period = page.getByRole("group", { name: "Savings period" });
+  const monthly = period.getByText("Monthly");
+  const yearly = period.getByText("Yearly");
+  await expect(monthly).toHaveCSS("text-decoration-line", "underline");
+  await yearly.click();
+  await expect(yearly).toHaveCSS("text-decoration-line", "underline");
+  await expect(monthly).toHaveCSS("text-decoration-line", "none");
+});
+
 test("home page fits a mobile viewport and menu closes with Escape", async ({
   page,
 }) => {

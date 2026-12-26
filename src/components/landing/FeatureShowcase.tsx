@@ -18,7 +18,7 @@ const FEATURES: Feature[] = [
   {
     id: "overview",
     title: "See the waste in euros",
-    body: "See which seats sit unused and what they cost at your contract prices.",
+    body: "See which seats sit unused and what they cost. Add your contract prices to refine the estimates.",
     video: "/videos/feature-overview.mp4",
     poster: "/videos/feature-overview.webp",
   },

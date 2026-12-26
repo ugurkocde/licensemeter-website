@@ -69,59 +69,60 @@ const QUESTIONS = [
 
 export function CompareLinks() {
   return (
-    <section
-      className="lm-wrap lm-resources lm-section"
-      aria-labelledby="trust-heading"
-    >
-      <div>
-        <h2 className="lm-heading" id="trust-heading">
-          Before you <em>connect.</em>
-        </h2>
-        <Link href="/faq" className="lm-text-link mt-4">
-          All questions <ArrowRight size={16} aria-hidden="true" />
-        </Link>
-      </div>
-      <div>
-        {QUESTIONS.map(({ question, answer }, index) => (
-          <details name="license-questions" key={question} open={index === 0}>
-            <summary>
-              <span aria-hidden="true">0{index + 1}</span>
-              {question}
-              <Plus size={19} aria-hidden="true" />
-            </summary>
-            <p>{answer}</p>
-          </details>
-        ))}
-      </div>
-      <div>
-        <h2 className="lm-heading" id="compare-heading">
-          Compare <em>tools.</em>
-        </h2>
-        <Link href="/compare" className="lm-text-link mt-4">
-          All comparisons <ArrowRight size={16} aria-hidden="true" />
-        </Link>
-      </div>
-      <div>
-        {HOME_COMPARE_GROUPS.map(({ title, links }, index) => (
-          <details name="license-comparisons" key={title}>
-            <summary>
-              <span aria-hidden="true">0{index + 1}</span>
-              {title}
-              <Plus size={19} aria-hidden="true" />
-            </summary>
-            <ul>
-              {links.map(({ href, label }) => (
-                <li key={href}>
-                  <Link href={href} className="lm-text-link">
-                    {label}
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ))}
-      </div>
-    </section>
+    <div className="lm-wrap lm-resources lm-section">
+      <section aria-labelledby="trust-heading">
+        <div>
+          <h2 className="lm-heading" id="trust-heading">
+            Before you <em>connect.</em>
+          </h2>
+          <Link href="/faq" className="lm-text-link mt-4">
+            All questions <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+        <div>
+          {QUESTIONS.map(({ question, answer }, index) => (
+            <details name="license-questions" key={question} open={index === 0}>
+              <summary>
+                <span aria-hidden="true">0{index + 1}</span>
+                {question}
+                <Plus size={19} aria-hidden="true" />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+      <section aria-labelledby="compare-heading">
+        <div>
+          <h2 className="lm-heading" id="compare-heading">
+            Compare <em>tools.</em>
+          </h2>
+          <Link href="/compare" className="lm-text-link mt-4">
+            All comparisons <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+        <div>
+          {HOME_COMPARE_GROUPS.map(({ title, links }, index) => (
+            <details name="license-comparisons" key={title}>
+              <summary>
+                <span aria-hidden="true">0{index + 1}</span>
+                {title}
+                <Plus size={19} aria-hidden="true" />
+              </summary>
+              <ul>
+                {links.map(({ href, label }) => (
+                  <li key={href}>
+                    <Link href={href} className="lm-text-link">
+                      {label}
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
