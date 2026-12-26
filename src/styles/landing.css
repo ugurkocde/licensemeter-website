@@ -321,7 +321,8 @@
 }
 
 @media (forced-colors: active) {
-  .lm-switch label:has(:checked) {
+  .lm-switch label:has(:checked),
+  .lm-feature-tab[aria-selected="true"] > span:first-child {
     text-decoration: underline 2px;
     text-underline-offset: 0.2em;
   }
@@ -1074,7 +1075,7 @@
 
   .lm-copy,
   .lm-sample {
-    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: lm-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
   .lm-dial {
@@ -1082,7 +1083,7 @@
   }
 
   .lm-story .in-view blockquote {
-    animation: lm-quote 0.4s ease-out;
+    animation: lm-rise 0.4s ease-out;
   }
 
   .lm-clip,
@@ -1104,7 +1105,7 @@
   }
 }
 
-@keyframes lm-quote {
+@keyframes lm-rise {
   from {
     transform: translateY(10px);
   }

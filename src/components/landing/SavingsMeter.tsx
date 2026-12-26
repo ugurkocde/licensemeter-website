@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, ChartNoAxesColumn, ChevronDown } from "lucide-react";
-import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
+import { DEMO_FIGURES } from "~/lib/demoFigures";
 import { PeriodSwitch } from "./PeriodSwitch";
 
 const {
@@ -53,11 +53,17 @@ function Dial() {
   );
 }
 
+// Match the English plan prices on this page, retaining cents for savings.
+const euros = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "EUR",
+});
+
 function Amount({ cents }: { cents: number }) {
   return (
     <span className="lm-amount">
-      <span data-period="month">€{demoEuros(cents)}</span>
-      <span data-period="year">€{demoEuros(cents * 12)}</span>
+      <span data-period="month">{euros.format(cents / 100)}</span>
+      <span data-period="year">{euros.format((cents * 12) / 100)}</span>
     </span>
   );
 }

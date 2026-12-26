@@ -38,19 +38,19 @@ test("home savings and plan periods work independently without JavaScript", asyn
     await page.goto("/");
     const sample = page.getByRole("region", { name: "Sample tenant" });
     const plans = page.locator("#plans");
-    await expect(sample.getByText("€3.218,91")).toBeVisible();
+    await expect(sample.getByText("€3,218.91")).toBeVisible();
     await sample.getByText("Yearly", { exact: true }).click();
-    await expect(sample.getByText("€38.626,92")).toBeVisible();
-    await expect(sample.getByText("€3.218,91")).toBeHidden();
+    await expect(sample.getByText("€38,626.92")).toBeVisible();
+    await expect(sample.getByText("€3,218.91")).toBeHidden();
     await sample.getByText("Other findings").click();
-    await expect(sample.getByText("€4.720,80")).toBeVisible();
+    await expect(sample.getByText("€4,720.80")).toBeVisible();
     await expect(plans.getByText("€99 / month", { exact: true })).toBeVisible();
     await plans.getByText("Yearly", { exact: true }).click();
     await expect(plans.getByText("€990 / year")).toBeVisible();
     await expect(plans.getByText("€2,990 / year")).toBeVisible();
     await expect(plans.getByText("€250 / year")).toBeVisible();
     await sample.getByText("Monthly", { exact: true }).click();
-    await expect(sample.getByText("€393,40")).toBeVisible();
+    await expect(sample.getByText("€393.40")).toBeVisible();
     await expect(plans.getByText("€990 / year")).toBeVisible();
     await expect(page.getByText("View the source on GitHub")).toBeHidden();
     await page.getByText("Can I host LicenseMeter myself?").click();
@@ -63,7 +63,7 @@ test("home savings and plan periods work independently without JavaScript", asyn
   }
 });
 
-test("home respects reduced motion and marks the active period in forced colors", async ({
+test("home respects reduced motion and marks selections in forced colors", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
@@ -94,6 +94,13 @@ test("home respects reduced motion and marks the active period in forced colors"
   await yearly.click();
   await expect(yearly).toHaveCSS("text-decoration-line", "underline");
   await expect(monthly).toHaveCSS("text-decoration-line", "none");
+
+  const first = page.getByText("See the waste in euros");
+  const second = page.getByText("Act on findings in bulk");
+  await expect(first).toHaveCSS("text-decoration-line", "underline");
+  await second.click();
+  await expect(second).toHaveCSS("text-decoration-line", "underline");
+  await expect(first).toHaveCSS("text-decoration-line", "none");
 });
 
 test("home page fits a mobile viewport and menu closes with Escape", async ({
