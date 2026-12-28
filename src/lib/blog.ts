@@ -2758,7 +2758,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       {
         type: "p",
         text: [
-          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved.",
+          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved. To see how this differs from removing licenses by hand in the admin center, read ",
+          {
+            text: "LicenseMeter compared with the Microsoft 365 admin center",
+            href: "/compare/m365-admin-center",
+          },
+          ".",
         ],
       },
       {
@@ -4417,6 +4422,11 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           { text: "the plans", href: "/pricing" },
           " and ",
           { text: "how MSPs use the portfolio", href: "/msp" },
+          ". To compare LicenseMeter with the admin center and other tools, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
           ".",
         ],
       },
@@ -6092,6 +6102,11 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           {
             text: "the detection rules reference",
             href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ". For how LicenseMeter compares with other tools on inactive-seat detection, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
           },
           ".",
         ],
@@ -8023,6 +8038,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "the guide to PowerShell license audits",
             href: "/blog/powershell-license-audit-enough",
           },
+          ". To compare LicenseMeter with other tools and the admin center, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
           ".",
         ],
       },
@@ -9584,7 +9604,8 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          'Microsoft\'s permissions reference lists LicenseAssignment.Read.All in two forms, both with the display text "Read all license assignments." The application permission "Allows an app to read license assignments for users and groups, without a signed-in user" and requires admin consent. The delegated permission allows the same read on behalf of the signed-in user, and Microsoft lists it as not requiring admin consent. See ',
+          "LicenseAssignment.Read.All lets an app read license assignments for users and groups. It cannot assign, change or remove a license. ",
+          'Microsoft\'s permissions reference lists it in two forms, both with the display text "Read all license assignments." The application permission "Allows an app to read license assignments for users and groups, without a signed-in user" and requires admin consent. The delegated permission allows the same read on behalf of the signed-in user, and Microsoft lists it as not requiring admin consent. See ',
           {
             text: "Microsoft's Graph permissions reference",
             href: "https://learn.microsoft.com/en-us/graph/permissions-reference",
@@ -9911,7 +9932,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "Can LicenseAssignment.Read.All assign or remove licenses?",
             },
-            ' No. Microsoft describes it as a read permission. Managing assignments is LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments".',
+            ' No. Microsoft describes it as a read permission. Managing assignments is LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments". LicenseMeter\'s connector never holds it. The separate, opt-in ',
+            {
+              text: "one-click reclaim app",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            " holds it as its single permission.",
           ],
           [
             { strong: "Does the delegated permission need admin consent?" },
@@ -10804,6 +10830,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "how MSPs use the portfolio",
             href: "/msp",
+          },
+          ". To weigh LicenseMeter against other tools that find inactive licensed users, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
           },
           ".",
         ],

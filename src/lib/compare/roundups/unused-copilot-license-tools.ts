@@ -48,8 +48,8 @@ export const copilotTools: Roundup = {
         de: "Ungenutzte Copilot-Lizenzen beziffern und jede Nacht neue finden, kostenlos.",
       },
       verdict: {
-        en: "Unused Copilot is its own finding, priced from your price book next to the rest of your Microsoft 365 waste. It does not remove the seat on its own: it generates a script for your admin, and Pro and MSP can optionally remove it after an approved request.",
-        de: "Ungenutztes Copilot ist ein eigener Fund, beziffert aus Ihrer Preisliste neben der übrigen Microsoft-365-Verschwendung. Die Lizenz entzieht es nicht von selbst: Es erzeugt ein Skript für Ihre Admins, und Pro und MSP können sie optional nach einer freigegebenen Anfrage entziehen.",
+        en: "Unused Copilot is its own finding, priced from your price book next to the rest of your Microsoft 365 waste. By default it generates a script for your admin. The opt-in one-click reclaim (hosted Pro and MSP, or self-hosted, off until an Owner connects it) can remove the seat after an approved request, and every removal can be undone for 14 days.",
+        de: "Ungenutztes Copilot ist ein eigener Fund, beziffert aus Ihrer Preisliste neben der übrigen Microsoft-365-Verschwendung. Standardmäßig erzeugt es ein Skript für Ihre Admins. Der optionale One-Click-Reclaim (gehostet in Pro und MSP oder selbst betrieben, aus, bis ein Owner ihn verbindet) kann die Lizenz nach einer freigegebenen Anfrage entziehen, und jede Entziehung lässt sich 14 Tage rückgängig machen.",
       },
     },
     {
