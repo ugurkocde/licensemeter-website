@@ -13,6 +13,7 @@ import {
   productLinks,
   resourceLinks,
 } from "~/components/marketingNavItems";
+import { isGermanPath } from "~/lib/routeLocale";
 import { SIGN_IN_PAGE } from "~/lib/signIn";
 
 const sheetGroups = [
@@ -21,7 +22,7 @@ const sheetGroups = [
 ];
 
 export function MarketingMobileNav() {
-  const german = usePathname().startsWith("/de/");
+  const german = isGermanPath(usePathname());
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);

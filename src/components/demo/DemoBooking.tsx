@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { shouldOpenInModal } from "~/components/demo/shouldOpenInModal";
 import { buttonClass } from "~/components/ui";
+import { isGermanPath } from "~/lib/routeLocale";
 import { DEMO_BOOKING_URL, DEMO_EMBED_URL } from "~/lib/support";
 
 type Placement = "header" | "menu" | "hero" | "pricing" | "msp" | "landing";
@@ -34,7 +35,7 @@ export function DemoBookingProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const german = usePathname().startsWith("/de/");
+  const german = isGermanPath(usePathname());
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);

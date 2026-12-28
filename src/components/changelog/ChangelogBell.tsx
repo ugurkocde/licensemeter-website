@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { badgeLabel, unreadCount } from "~/lib/changelog";
+import { isGermanPath } from "~/lib/routeLocale";
 import {
   getServerSnapshot,
   getSnapshot,
@@ -29,7 +30,7 @@ const BADGE_DELAY_MS = 1_500;
  * tabs through the store.
  */
 export const ChangelogBell = ({ className = "" }: { className?: string }) => {
-  const german = usePathname().startsWith("/de/");
+  const german = isGermanPath(usePathname());
   const { status, entries, seen } = useSyncExternalStore(
     subscribe,
     getSnapshot,
