@@ -48,8 +48,8 @@ export const copilotTools: Roundup = {
         de: "Ungenutzte Copilot-Lizenzen beziffern und jede Nacht neue finden, kostenlos.",
       },
       verdict: {
-        en: "Unused Copilot is its own finding, priced from your price book next to the rest of your Microsoft 365 waste. By default it generates a script for your admin. The opt-in one-click reclaim (hosted Pro and MSP, or self-hosted, off until an Owner connects it) can remove the seat after an approved request, and every removal can be undone for 14 days.",
-        de: "Ungenutztes Copilot ist ein eigener Fund, beziffert aus Ihrer Preisliste neben der übrigen Microsoft-365-Verschwendung. Standardmäßig erzeugt es ein Skript für Ihre Admins. Der optionale One-Click-Reclaim (gehostet in Pro und MSP oder selbst betrieben, aus, bis ein Owner ihn verbindet) kann die Lizenz nach einer freigegebenen Anfrage entziehen, und jede Entziehung lässt sich 14 Tage rückgängig machen.",
+        en: "Unused Copilot is its own finding, priced from your price book next to the rest of your Microsoft 365 waste. By default it generates a script for your admin. The opt-in one-click reclaim (hosted Pro and MSP, or self-hosted, off until an Owner connects it) can remove a directly assigned seat after an approved request, and a removal can be undone for 14 days while reclaim stays connected.",
+        de: "Ungenutztes Copilot ist ein eigener Fund, beziffert aus Ihrer Preisliste neben der übrigen Microsoft-365-Verschwendung. Standardmäßig erzeugt es ein Skript für Ihre Admins. Der optionale One-Click-Reclaim (gehostet in Pro und MSP oder selbst betrieben, standardmäßig deaktiviert, bis ein Owner ihn verbindet) kann eine direkt zugewiesene Lizenz nach einer freigegebenen Anfrage entziehen, und eine Entziehung lässt sich 14 Tage rückgängig machen, solange der Reclaim verbunden bleibt.",
       },
     },
     {
