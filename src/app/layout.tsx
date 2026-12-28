@@ -51,6 +51,7 @@ const SITE_LD = {
       sameAs: [
         "https://github.com/ugurkocde/licensemeter-website",
         "https://www.linkedin.com/company/licensemeter",
+        "https://marketplace.microsoft.com/en-us/product/ugurkoc.licensemeter",
         "https://docs.licensemeter.com",
       ],
       parentOrganization: {

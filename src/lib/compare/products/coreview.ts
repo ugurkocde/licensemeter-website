@@ -53,8 +53,8 @@ export const coreview: Product = {
       de: `Sie wollen auch ${listJoin(NON_MICROSOFT_CONNECTORS, "und")} mit Entra ID abgleichen.`,
     },
     {
-      en: "You prefer a tool that can only read, or one you can self-host.",
-      de: "Sie bevorzugen ein Werkzeug, das nur lesen kann, oder eines, das Sie selbst betreiben.",
+      en: "You prefer a tool with a read-only core connector, or one you can self-host.",
+      de: "Sie bevorzugen ein Werkzeug mit einem rein lesenden Kern-Connector oder eines, das Sie selbst betreiben.",
     },
   ],
   pricing: {

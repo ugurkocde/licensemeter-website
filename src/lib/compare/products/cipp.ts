@@ -37,8 +37,8 @@ export const cipp: Product = {
       de: "Tiefere Analyse von Microsoft-365-Lizenzen: Vorschläge zu Verkleinerung, Bündelung und Wechsel von monatlicher zu jährlicher Laufzeit anhand der tatsächlichen Nutzung, nicht nur ungenutzte Lizenzen.",
     },
     {
-      en: "Removes licenses from the same screen, in bulk, while LicenseMeter only generates a script for your admin to run.",
-      de: "Entzieht Lizenzen direkt aus derselben Ansicht, auch gesammelt, während LicenseMeter nur ein Skript für Ihre Admins erzeugt.",
+      en: "Removes licenses from the same screen, in bulk. LicenseMeter removes licenses only through its opt-in one-click reclaim (hosted Pro and MSP, or self-hosted, off until an Owner connects it) after an approved request, and otherwise generates a script for your admin to run.",
+      de: "Entzieht Lizenzen direkt aus derselben Ansicht, auch gesammelt. LicenseMeter entzieht Lizenzen nur über den optionalen One-Click-Reclaim (gehostet in Pro und MSP oder selbst betrieben, standardmäßig deaktiviert, bis ein Owner ihn verbindet) nach einer freigegebenen Anfrage und erzeugt sonst ein Skript, das Ihre Admins ausführen.",
     },
     {
       en: "Multi-tenant by design through GDAP, with broad Microsoft 365 administration (standards and drift, security, Intune, Exchange) in the same tool.",
