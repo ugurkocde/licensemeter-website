@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegment } from "next/navigation";
 
 import { BrandMark } from "~/components/BrandMark";
+import { useMarketingRoute } from "~/components/useMarketingRoute";
 import { SUPPORT_MAILTO } from "~/lib/support";
 
 const SOCIAL_LINKS = [
@@ -129,15 +129,10 @@ const GERMAN = {
 } as const;
 
 export const MarketingFooter = ({ year }: { year: number }) => {
-  const segment = useSelectedLayoutSegment();
-  const german = segment === "de";
+  const { german, home } = useMarketingRoute();
   const copy = german ? GERMAN : ENGLISH;
   return (
-    <footer
-      className={
-        segment === null ? "lm-footer" : "border-line bg-card border-t"
-      }
-    >
+    <footer className={home ? "lm-footer" : "border-line bg-card border-t"}>
       <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <div className="font-display flex items-center gap-2 text-lg tracking-tight">
@@ -206,7 +201,7 @@ export const MarketingFooter = ({ year }: { year: number }) => {
           </div>
         ))}
       </div>
-      {segment === null && (
+      {home && (
         <Link
           href="/"
           className="lm-wordmark lm-wrap"

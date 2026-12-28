@@ -2,10 +2,10 @@
 
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSelectedLayoutSegment } from "next/navigation";
 
 import { DemoButton } from "~/components/demo/DemoBooking";
 import { ButtonAnchor, ButtonLink } from "~/components/ui";
+import { useMarketingRoute } from "~/components/useMarketingRoute";
 import { SIGN_IN_PAGE } from "~/lib/signIn";
 
 /**
@@ -16,8 +16,7 @@ import { SIGN_IN_PAGE } from "~/lib/signIn";
  */
 export function HeaderAuthCta() {
   const [signedIn, setSignedIn] = useState(false);
-  const segment = useSelectedLayoutSegment();
-  const german = segment === "de";
+  const { german, home } = useMarketingRoute();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -45,7 +44,7 @@ export function HeaderAuthCta() {
     </ButtonLink>
   ) : (
     <>
-      {segment !== null && (
+      {!home && (
         <div className={german ? "hidden xl:block" : "hidden lg:block"}>
           <DemoButton placement="header" className="marketing-header-cta" />
         </div>
@@ -65,7 +64,7 @@ export function HeaderAuthCta() {
         ) : (
           "Start free"
         )}
-        {segment === null && <ArrowRight size={16} aria-hidden="true" />}
+        {home && <ArrowRight size={16} aria-hidden="true" />}
       </ButtonAnchor>
     </>
   );

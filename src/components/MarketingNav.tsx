@@ -12,6 +12,7 @@ import {
   productLinks,
   resourceLinks,
 } from "~/components/marketingNavItems";
+import { isGermanPath } from "~/lib/routeLocale";
 
 const groups = [
   { title: "Product", items: productLinks },
@@ -20,7 +21,7 @@ const groups = [
 
 export function MarketingNav() {
   const pathname = usePathname();
-  return pathname.startsWith("/de/") ? (
+  return isGermanPath(pathname) ? (
     <nav
       aria-label="Hauptnavigation"
       className="hidden items-center gap-2 lg:flex xl:gap-3"
