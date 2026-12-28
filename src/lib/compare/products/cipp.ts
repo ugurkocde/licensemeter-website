@@ -74,8 +74,8 @@ export const cipp: Product = {
     },
   ],
   pricing: {
-    en: "Free to self-host in your own Azure subscription. Hosted CIPP from CyberDrain costs EUR 99 per month.",
-    de: "Kostenlos im Eigenbetrieb in Ihrem eigenen Azure-Abonnement. Gehostetes CIPP von CyberDrain kostet 99 EUR pro Monat.",
+    en: "Free to self-host in your own Azure subscription, where you pay the Azure costs. Hosted CIPP from CyberDrain costs EUR 99 per month.",
+    de: "Kostenlos im Eigenbetrieb in Ihrem eigenen Azure-Abonnement, dessen Azure-Kosten Sie tragen. Gehostetes CIPP von CyberDrain kostet 99 EUR pro Monat.",
   },
   features: {
     m365InactiveUsers: {

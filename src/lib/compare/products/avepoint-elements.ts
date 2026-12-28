@@ -62,8 +62,8 @@ export const avepointElements: Product = {
     },
   ],
   pricing: {
-    en: "Quote-based for partners (Request Pricing). License Optimization is included at no extra cost with Baseline, Workspace or User and Device Management.",
-    de: "Auf Anfrage für Partner (Request Pricing). License Optimization ist ohne Aufpreis enthalten bei Baseline, Workspace oder User and Device Management.",
+    en: "No public price (Request Pricing). License Optimization is included at no extra cost with Baseline, Workspace or User and Device Management.",
+    de: "Kein öffentlicher Preis (Request Pricing). License Optimization ist ohne Aufpreis enthalten bei Baseline, Workspace oder User and Device Management.",
   },
   features: {
     m365InactiveUsers: {

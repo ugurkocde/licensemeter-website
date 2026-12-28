@@ -58,8 +58,8 @@ export const coreview: Product = {
     },
   ],
   pricing: {
-    en: "Quote-based, by number of Microsoft 365 licensed identities. Every plan says Request pricing; there is no free plan.",
-    de: "Auf Anfrage, nach Anzahl lizenzierter Microsoft-365-Identitäten. Jeder Tarif nennt nur Preis anfragen; einen kostenlosen Tarif gibt es nicht.",
+    en: "Quote-based, by number of Microsoft 365 licensed identities. Every platform plan says Request pricing and none is free; a separate read-only tool, Tenant Observer, is free.",
+    de: "Auf Anfrage, nach Anzahl lizenzierter Microsoft-365-Identitäten. Jeder Tarif der Plattform nennt nur Preis anfragen, keiner ist kostenlos; ein separates, nur lesendes Werkzeug, Tenant Observer, ist kostenlos.",
   },
   features: {
     m365InactiveUsers: {

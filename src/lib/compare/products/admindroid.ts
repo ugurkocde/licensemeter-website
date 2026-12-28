@@ -65,8 +65,8 @@ export const admindroid: Product = {
     },
   ],
   pricing: {
-    en: "Free edition with no expiry. Paid editions are yearly and priced by licensed users: for 150 users, Standard $198, Pro $298 and Pro Plus $347 per year. Multi-tenant support is an add-on.",
-    de: "Kostenlose Edition ohne Ablauf. Bezahl-Editionen laufen jährlich und richten sich nach lizenzierten Konten: für 150 Konten Standard 198 $, Pro 298 $ und Pro Plus 347 $ pro Jahr. Mandantenfähigkeit ist ein Zusatzmodul.",
+    en: "Free edition with no expiry. Paid editions are yearly and priced by licensed users: Insights (reporting) for 150 users costs $198 for Standard, $298 for Pro and $347 for Pro Plus per year. Management is selected separately, and managing several tenants takes an add-on.",
+    de: "Kostenlose Edition ohne Ablauf. Bezahl-Editionen laufen jährlich und richten sich nach lizenzierten Nutzern: Insights (Berichte) für 150 Nutzer kostet 198 $ in Standard, 298 $ in Pro und 347 $ in Pro Plus pro Jahr. Management wird separat gewählt, und für mehrere Tenants braucht es ein Zusatzmodul.",
   },
   features: {
     m365InactiveUsers: {
