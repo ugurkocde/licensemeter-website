@@ -57,10 +57,11 @@ describe("homepage compare links", () => {
 describe("roundup answers, pricing tables and related links", () => {
   const hubs = ROUNDUPS.filter((r) => r.answer);
 
-  it("covers both search hubs", () => {
+  it("covers the search hubs and the CoreView alternatives page", () => {
     expect(hubs.map((r) => r.slug).sort()).toEqual([
       "best-microsoft-365-license-management-tools",
       "best-open-source-license-management-tools",
+      "coreview-alternatives",
     ]);
   });
 

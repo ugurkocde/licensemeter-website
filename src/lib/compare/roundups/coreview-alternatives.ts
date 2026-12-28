@@ -4,6 +4,9 @@ import { CURRENT, LICENSEMETER_GAPS, SOURCED } from "./shared";
 export const coreviewAlternatives: Roundup = {
   slug: "coreview-alternatives",
   subject: "coreview",
+  seoTitle: "CoreView alternatives: 6 tools and prices compared",
+  seoDescription:
+    "CoreView alternatives for Microsoft 365 license optimization, with prices where published: LicenseMeter (free plan), CIPP, AvePoint Elements, AdminDroid, ENow and the admin center.",
   title: {
     en: "CoreView alternatives for Microsoft 365 license optimization",
     de: "CoreView-Alternativen für die Optimierung von Microsoft-365-Lizenzen",
@@ -11,6 +14,20 @@ export const coreviewAlternatives: Roundup = {
   description: {
     en: "Alternatives to CoreView for finding and reclaiming unused Microsoft 365 licenses: LicenseMeter, CIPP, AvePoint Elements, AdminDroid, ENow and the admin center, with sourced features and prices.",
     de: "Alternativen zu CoreView, um ungenutzte Microsoft-365-Lizenzen zu finden und zurückzuholen: LicenseMeter, CIPP, AvePoint Elements, AdminDroid, ENow und das Admin Center, mit belegten Funktionen und Preisen.",
+  },
+  answer: {
+    en: "If you use CoreView mainly to find unused Microsoft 365 licenses, the alternatives to compare are LicenseMeter, CIPP, AvePoint Elements, AdminDroid, ENow and the Microsoft 365 admin center. LicenseMeter's Free plan finds inactive, disabled and unassigned seats and unused Copilot licenses with read-only access and puts a monthly cost on each, with no seat or tenant limit and the client portfolio view included. CIPP and AvePoint Elements are built for MSPs. AdminDroid runs on your own server and has a free edition. ENow focuses on Enterprise Agreement renewals. If you also rely on CoreView's administration, automation or configuration backup, LicenseMeter does not replace those.",
+    de: "Wenn Sie CoreView vor allem nutzen, um ungenutzte Microsoft-365-Lizenzen zu finden, kommen als Alternativen LicenseMeter, CIPP, AvePoint Elements, AdminDroid, ENow und das Microsoft 365 Admin Center infrage. Der Free-Tarif von LicenseMeter findet inaktive, deaktivierte und nicht zugewiesene Lizenzen sowie ungenutzte Copilot-Lizenzen nur lesend und beziffert jede pro Monat, ohne Nutzer- oder Tenant-Limit und einschließlich der Portfolio-Ansicht über Kunden-Tenants. CIPP und AvePoint Elements sind für MSPs gebaut. AdminDroid läuft auf dem eigenen Server und hat eine kostenlose Edition. ENow konzentriert sich auf die Verlängerung von Enterprise Agreements. Wenn Sie auch Administration, Automatisierung oder Konfigurationssicherung von CoreView brauchen, ersetzt LicenseMeter diese nicht.",
+  },
+  pricingTable: {
+    title: {
+      en: "What the CoreView alternatives cost",
+      de: "Was die CoreView-Alternativen kosten",
+    },
+    note: {
+      en: "CoreView itself is quote-based, priced by the number of Microsoft 365 licensed identities. Prices are as each vendor publishes them, in the vendor's own currency, and each row links its source.",
+      de: "CoreView selbst gibt es nur auf Anfrage, berechnet nach der Anzahl lizenzierter Microsoft-365-Identitäten. Die Preise stehen so da, wie jeder Anbieter sie veröffentlicht, in der Währung des Anbieters, und jede Zeile verlinkt ihre Quelle.",
+    },
   },
   intro: [
     {
@@ -108,5 +125,31 @@ export const coreviewAlternatives: Roundup = {
     "mspMultiTenant",
     "euHosting",
   ],
-  updated: "2026-12-10",
+  related: [
+    {
+      href: "/compare/best-microsoft-365-license-management-tools",
+      deHref: "/de/compare/best-microsoft-365-license-management-tools",
+      label: {
+        en: "Microsoft 365 license management tools",
+        de: "Tools für Microsoft-365-Lizenzmanagement",
+      },
+      body: {
+        en: "The same tools compared for teams that do not use CoreView today.",
+        de: "Dieselben Tools im Vergleich für Teams, die CoreView heute nicht nutzen.",
+      },
+    },
+    {
+      href: "/compare/unused-copilot-license-tools",
+      deHref: "/de/compare/unused-copilot-license-tools",
+      label: {
+        en: "Unused Copilot license tools",
+        de: "Tools für ungenutzte Copilot-Lizenzen",
+      },
+      body: {
+        en: "Which tools show Copilot seats that nobody uses, CoreView included.",
+        de: "Welche Tools Copilot-Lizenzen zeigen, die niemand nutzt, CoreView eingeschlossen.",
+      },
+    },
+  ],
+  updated: "2026-12-28",
 };
