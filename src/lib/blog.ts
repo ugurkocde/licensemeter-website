@@ -81,7 +81,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "See the seats that deleted users leave behind",
-      body: "LicenseMeter's read-only Microsoft 365 connector compares purchased and assigned seats on every sync and prices the paid seats nobody holds.",
+      body: "LicenseMeter's read-only Microsoft 365 connector compares purchased and assigned seats after it verifies the Microsoft 365 inventory. The unassigned paid seats finding estimates monthly cost from your price book.",
       primary: {
         label: "Review unassigned paid seats",
         href: "/waste/unassigned-microsoft-365-licenses",
@@ -430,7 +430,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Does a restored user get the license back?" },
-            " In our test the directly assigned license came back with the user. Microsoft Entra documentation says this happens even when no license is available, so check your assigned and purchased counts after a restore.",
+            " In our Microsoft Graph test, the directly assigned license came back. Microsoft Entra says prior licenses can return even when no seats are available. The Microsoft 365 admin center guide tells you to check seat availability and add a license after restoring the user if they need Microsoft 365. Verify the user's assignments after restoring them.",
           ],
         ],
       },
