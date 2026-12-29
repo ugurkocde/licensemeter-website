@@ -154,10 +154,28 @@ Get-MgUser -All -Property 'displayName,userPrincipalName,createdDateTime,signInA
     slug: "inactive-licensed-users",
     rule: "inactive_90d",
     name: "Inactive seat",
-    metaTitle: "Inactive Microsoft 365 users who still hold licenses",
+    metaTitle: "Find inactive Microsoft 365 (Office 365) licenses",
     metaDescription:
-      "Find Microsoft 365 users with no sign-in or workload activity for 90+ days. See how LicenseMeter uses sign-ins and usage reports to price idle seats.",
-    h1: "Inactive users still holding Microsoft 365 licenses",
+      "Find inactive Microsoft 365 users who still hold E3, E5 or other licenses. Review sign-in and workload activity over 90 days and estimate monthly seat costs.",
+    h1: "How to find inactive Microsoft 365 licenses",
+    further: [
+      {
+        label: "Find inactive users in Microsoft 365 with PowerShell",
+        href: "/blog/find-inactive-users-microsoft-365",
+      },
+      {
+        label: "Check whether E5 assignments need review",
+        href: "/blog/check-microsoft-365-e5-assignments",
+      },
+      {
+        label: "Reclaim licenses from deleted users",
+        href: "/blog/reclaim-licenses-from-deleted-users",
+      },
+      {
+        label: "Microsoft 365 license management tools compared",
+        href: "/compare/best-microsoft-365-license-management-tools",
+      },
+    ],
     intro:
       "To find Microsoft 365 users with assigned licenses who have been inactive for 90 days, start with licensed accounts in Users > Active users in the Microsoft 365 admin center. Compare each user's Exchange, OneDrive, SharePoint and Teams last activity dates under Reports > Usage > Microsoft 365 apps > Active users with their last successful Entra sign-in. For Microsoft Graph app access, select assignedLicenses and signInActivity on /beta/users, follow all pages, and read lastSuccessfulSignInDateTime. This requires User.Read.All and AuditLog.Read.All application permissions and Microsoft Entra ID P1 or P2. Review licensed accounts whose most recent recorded activity is at least 90 days old, and verify any missing dates separately. LicenseMeter combines available Entra sign-in attempts and workload activity dates to flag review candidates using a 90-day default and estimate their monthly license cost. The core Microsoft 365 connector is read-only. LicenseMeter can generate a script for admins to review and run. On Pro and MSP, an Owner can opt in to one-click reclaim, a separate app that removes directly assigned licenses after approval, with a 14-day undo while the app stays connected and a seat is available.",
     summary:
@@ -209,6 +227,10 @@ Get-MgUser -All -Filter "signInActivity/lastSignInDateTime le $cutoff" -Property
       {
         label: "Find unassigned Microsoft 365 licenses with PowerShell",
         href: "/blog/find-unassigned-microsoft-365-licenses",
+      },
+      {
+        label: "Reclaim licenses from deleted users",
+        href: "/blog/reclaim-licenses-from-deleted-users",
       },
     ],
     intro:
