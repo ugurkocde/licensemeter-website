@@ -7,18 +7,18 @@ export const bestM365Tools: Roundup = {
   slug: "best-microsoft-365-license-management-tools",
   seoTitle: "Microsoft 365 license management: tools, prices",
   seoDescription:
-    "Office 365 and Microsoft 365 license management tools with prices: admin center, CIPP, AdminDroid, CoreView, AvePoint, ENow and LicenseMeter (free).",
+    "Office 365 and Microsoft 365 license management tools with prices: admin center, CIPP, AdminDroid, CoreView, Syskit, ManageEngine and LicenseMeter (free).",
   title: {
     en: "Microsoft 365 license management tools, compared with prices",
     de: "Die besten Tools für Microsoft-365-Lizenzmanagement",
   },
   description: {
-    en: "Microsoft 365 (Office 365) license management tools compared with sourced prices: LicenseMeter, the admin center, CIPP, CoreView, AdminDroid, AvePoint Elements and ENow, with features and who each one suits.",
-    de: "Ein ehrlicher Vergleich von Tools, die ungenutzte Microsoft-365-Lizenzen finden: LicenseMeter, Admin Center, CIPP, CoreView, AdminDroid, AvePoint Elements und ENow, mit belegten Funktionen, Preisen und für wen sich welches eignet.",
+    en: "Microsoft 365 (Office 365) license management tools compared with sourced prices: LicenseMeter, the admin center, CIPP, CoreView, AdminDroid, Syskit Point, ManageEngine M365 Manager Plus, AvePoint Elements and ENow, with features and who each one suits.",
+    de: "Ein ehrlicher Vergleich von Tools, die ungenutzte Microsoft-365-Lizenzen finden: LicenseMeter, Admin Center, CIPP, CoreView, AdminDroid, Syskit Point, ManageEngine M365 Manager Plus, AvePoint Elements und ENow, mit belegten Funktionen, Preisen und für wen sich welches eignet.",
   },
   answer: {
-    en: `Microsoft 365 license management (Office 365 license management) means finding paid seats nobody uses and taking them back. The admin center does that by hand. LicenseMeter's Free plan finds and prices the waste with no seat or tenant limit and includes the client portfolio view; Pro is ${planPriceLabel("pro", "month")} and MSP is ${planPriceLabel("msp", "month")}. CIPP is free to self-host in your own Azure subscription, or EUR 99 per month hosted. AdminDroid has a free edition. CoreView and AvePoint Elements are quote-based, with no public price.`,
-    de: `Microsoft-365-Lizenzmanagement (Office-365-Lizenzmanagement) heißt: bezahlte Lizenzen finden, die niemand nutzt, und sie zurückholen. Das Admin Center macht das von Hand. Der Free-Tarif von LicenseMeter findet und beziffert die Verschwendung ohne Nutzer- oder Tenant-Limit und enthält die Portfolio-Ansicht über Kunden-Tenants; Pro kostet ${planPriceLabel("pro", "month").replace("per month", "pro Monat")}, MSP ${planPriceLabel("msp", "month").replace("per month", "pro Monat")}. CIPP ist kostenlos im eigenen Azure-Abonnement selbst zu betreiben oder gehostet für EUR 99 pro Monat. AdminDroid hat eine kostenlose Edition. CoreView und AvePoint Elements arbeiten mit Angeboten und nennen keinen öffentlichen Preis.`,
+    en: `Microsoft 365 license management (Office 365 license management) means finding paid seats nobody uses and taking them back. The admin center does that by hand. LicenseMeter's Free plan finds and prices the waste with no seat or tenant limit and includes the client portfolio view; Pro is ${planPriceLabel("pro", "month")} and MSP is ${planPriceLabel("msp", "month")}. CIPP is free to self-host in your own Azure subscription, or EUR 99 per month hosted. AdminDroid has a free edition. For 500 users, ManageEngine M365 Manager Plus lists $945 (Standard) or $1,545 (Professional) per year, and Syskit Point starts at EUR 5,000 per year plus an unpriced license add-on; LicenseMeter costs the same at any user count. CoreView and AvePoint Elements are quote-based, with no public price.`,
+    de: `Microsoft-365-Lizenzmanagement (Office-365-Lizenzmanagement) heißt: bezahlte Lizenzen finden, die niemand nutzt, und sie zurückholen. Das Admin Center macht das von Hand. Der Free-Tarif von LicenseMeter findet und beziffert die Verschwendung ohne Nutzer- oder Tenant-Limit und enthält die Portfolio-Ansicht über Kunden-Tenants; Pro kostet ${planPriceLabel("pro", "month").replace("per month", "pro Monat")}, MSP ${planPriceLabel("msp", "month").replace("per month", "pro Monat")}. CIPP ist kostenlos im eigenen Azure-Abonnement selbst zu betreiben oder gehostet für EUR 99 pro Monat. AdminDroid hat eine kostenlose Edition. Für 500 Nutzer nennt ManageEngine M365 Manager Plus 945 $ (Standard) oder 1.545 $ (Professional) pro Jahr, und Syskit Point beginnt bei 5.000 EUR pro Jahr plus Lizenz-Zusatzmodul ohne veröffentlichten Preis; LicenseMeter kostet bei jeder Nutzerzahl gleich viel. CoreView und AvePoint Elements arbeiten mit Angeboten und nennen keinen öffentlichen Preis.`,
   },
   pricingTable: {
     title: {
@@ -95,6 +95,28 @@ export const bestM365Tools: Roundup = {
       verdict: {
         en: "A generous free edition and 1,500+ reports. Cost estimates come from a separate free PowerShell script rather than the product.",
         de: "Eine großzügige kostenlose Edition und über 1.500 Berichte. Kostenschätzungen kommen aus einem separaten kostenlosen PowerShell-Skript statt aus dem Produkt.",
+      },
+    },
+    {
+      product: "m365-manager-plus",
+      bestFor: {
+        en: "Admins who want published prices, reports and bulk license changes on their own Windows machine.",
+        de: "Admins, die veröffentlichte Preise, Berichte und Massenänderungen an Lizenzen auf dem eigenen Windows-Rechner wollen.",
+      },
+      verdict: {
+        en: "A stale license report and bulk changes inside a wider Microsoft 365 admin tool. We found no cost figures on its license reports.",
+        de: "Ein Bericht zu ungenutzten Lizenzen und Massenänderungen in einem breiteren Admin-Werkzeug für Microsoft 365. Kostenangaben in den Lizenzberichten haben wir nicht gefunden.",
+      },
+    },
+    {
+      product: "syskit-point",
+      bestFor: {
+        en: "Teams that need Microsoft 365 permissions and workspace governance, with licenses as an add-on.",
+        de: "Teams, die Governance für Berechtigungen und Arbeitsbereiche in Microsoft 365 brauchen, mit Lizenzen als Zusatzmodul.",
+      },
+      verdict: {
+        en: "Detailed license reports with potential savings, overlap detection and removal from the report. They need a paid plan plus the License Optimization add-on, which has no published price.",
+        de: "Detaillierte Lizenzberichte mit möglichen Einsparungen, Erkennung von Überlappungen und Entzug direkt aus dem Bericht. Dafür braucht es einen Bezahltarif plus das Zusatzmodul License Optimization ohne veröffentlichten Preis.",
       },
     },
     {
@@ -295,5 +317,5 @@ export const bestM365Tools: Roundup = {
       },
     },
   ],
-  updated: "2026-12-22",
+  updated: "2026-12-29",
 };

@@ -8,8 +8,10 @@ import { glpi } from "./products/glpi";
 import { itop } from "./products/itop";
 import { licensemeter } from "./products/licensemeter";
 import { m365AdminCenterProduct } from "./products/m365-admin-center";
+import { m365ManagerPlus } from "./products/m365-manager-plus";
 import { ralph } from "./products/ralph";
 import { snipeIt } from "./products/snipe-it";
+import { syskitPoint } from "./products/syskit-point";
 import { torii } from "./products/torii";
 import { vertice } from "./products/vertice";
 import { zylo } from "./products/zylo";
@@ -33,6 +35,8 @@ export const PRODUCTS: readonly Product[] = [
   admindroid,
   avepointElements,
   enow,
+  syskitPoint,
+  m365ManagerPlus,
   zylo,
   torii,
   bettercloud,
