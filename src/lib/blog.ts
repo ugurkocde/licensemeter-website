@@ -67,11 +67,11 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to reclaim Microsoft 365 licenses from deleted users",
     seoTitle: "Reclaim Microsoft 365 licenses from deleted users",
     seoDescription:
-      "Deleting a Microsoft 365 user frees the license, but you keep paying for the seat. How to confirm it is free, reuse it or cut the count, and what a restore does.",
+      "Deleting a Microsoft 365 user frees the license, but you keep paying for the seat. How to check it is free, reuse it or cut the count, and what a restore does.",
     description:
-      "Deleting a Microsoft 365 user frees the assigned license but does not lower the bill. Check the seat, reassign it or reduce the subscription, and know what a restore takes back.",
+      "Deleting a Microsoft 365 user frees the assigned license but does not lower the bill. Check the seat, reassign it or reduce the subscription, and know what a restore can bring back.",
     excerpt:
-      "Deleting a user frees the license, so there is nothing left to remove from the deleted account. You still pay for the seat until you assign it to someone else or reduce the subscription. Restoring the user within 30 days takes the license back.",
+      "Deleting a user frees the license, so there is nothing left to remove from the deleted account. Reassign the seat to avoid buying another one, or reduce the subscription quantity to stop paying for it when your billing terms allow. A restore can bring the user's license assignments back.",
     publishedOn: "2026-12-29",
     author: {
       name: "Ugur Koc",
@@ -95,7 +95,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "You do not need to remove a license from a deleted Microsoft 365 user. Deleting the account frees the license, and you can assign it to someone else while the user is still listed under Deleted users. You keep paying for the seat, though, until you reduce the license count on the subscription. If you restore the user within 30 days, the license they held is assigned again.",
+          "You do not need to remove a license from a deleted Microsoft 365 user. Deleting the account frees the license, and you can assign it to someone else while the user is still listed under Deleted users. You keep paying for the seat, though, until you reduce the license count on the subscription. Restoring the user within 30 days can bring back their previous license assignments, so check available seats before a restore and verify the assignments afterward.",
         ],
       },
       {
@@ -134,7 +134,9 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["User account"],
             ["Listed under Deleted users and restorable for 30 days"],
-            ["Restore it only with a seat available"],
+            [
+              "Check seat availability before a restore and verify the assignment afterward",
+            ],
           ],
           [
             ["Mailbox without a hold"],
@@ -151,7 +153,7 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["OneDrive"],
             [
-              "Kept for the OneDrive retention period, 30 days by default, then moved to the site collection recycle bin for 93 days",
+              "Under standard cleanup, kept for the OneDrive retention period, 30 days by default, then moved to the site collection recycle bin for 93 days",
             ],
             ["Move the files you need within the retention period"],
           ],
@@ -175,7 +177,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "OneDrive retention and deletion",
             href: "https://learn.microsoft.com/en-us/sharepoint/retention-and-deletion",
           },
-          ". Microsoft 365 retention policies take precedence over the standard OneDrive deletion process.",
+          ". Retention policies, retention labels and eDiscovery holds take precedence over the standard OneDrive deletion process.",
         ],
       },
       {
@@ -191,13 +193,13 @@ export const BLOG_POSTS: BlogPost[] = [
             body: [
               "In the Microsoft 365 admin center, open ",
               { strong: "Billing > Licenses" },
-              " and compare assigned and total licenses for the product. The assigned count should be one lower than before the deletion.",
+              " and compare assigned and total licenses for the product. Check the available count once the deletion has been processed.",
             ],
           },
           {
             title: "Decide whether the user might come back.",
             body: [
-              "A restore needs a seat. If a return within 30 days is likely, keep one free.",
+              "If a restore within 30 days is likely, keep a seat free for it.",
             ],
           },
           {
@@ -209,7 +211,9 @@ export const BLOG_POSTS: BlogPost[] = [
             body: [
               "Open ",
               { strong: "Billing > Your products" },
-              ", select the subscription, select ",
+              " (",
+              { strong: "Subscriptions" },
+              " in the simplified view), select the subscription, select ",
               { strong: "Remove licenses" },
               ", enter the new total and save. This needs billing permissions, so it may be a different admin from the one who deleted the user.",
             ],
@@ -232,7 +236,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Microsoft Customer Agreement (MCA):" },
-            " you can remove licenses within seven days of buying or renewing the subscription, or within seven days of adding licenses mid-term. Recurring billing must be on. A later reduction shows on the first invoice after the renewal date.",
+            " you can reduce the subscription within seven days of purchase or renewal. If you add licenses mid-term, you have seven days to reduce the number you just added. Recurring billing must be on. A reduction outside the window shows on the first invoice after the renewal date.",
           ],
           [
             { strong: "Microsoft Online Subscription Agreement (MOSA):" },
@@ -272,19 +276,19 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "A deleted user keeps a record of the licenses they held, and a restore uses it. This read-only script lists those users, the date 30 days after deletion, and the products a restore would assign again. It does not list seats you are losing: those licenses are already free.",
+          "A deleted account can still carry a record of its license assignments. This read-only script lists the assignments recorded on deleted users and the date 30 days after deletion. These are not seats in use: the licenses are already free. If a product is no longer in your tenant's list, the script shows its SKU ID.",
         ],
       },
       {
         type: "code",
         label:
-          "Microsoft Graph PowerShell: deleted users and the licenses a restore would assign",
-        code: '# Read-only. Lists deleted users that would take a license back if restored.\nConnect-MgGraph -Scopes "User.Read.All","LicenseAssignment.Read.All" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames["$($_.SkuId)"] = $_.SkuPartNumber }\n\nGet-MgDirectoryDeletedItemAsUser -All -Property id,displayName,mail,deletedDateTime,assignedLicenses |\n  Where-Object { $_.AssignedLicenses.Count -gt 0 } |\n  Select-Object DisplayName, Mail, DeletedDateTime,\n    @{ n = \'RestorableUntil\'; e = { $_.DeletedDateTime.AddDays(30) } },\n    @{ n = \'LicensesOnRestore\'; e = { ($_.AssignedLicenses | ForEach-Object { $skuNames["$($_.SkuId)"] }) -join \', \' } } |\n  Sort-Object RestorableUntil',
+          "Microsoft Graph PowerShell: deleted users and their recorded licenses",
+        code: '# Read-only. Lists deleted users and the licenses recorded on their accounts.\nConnect-MgGraph -Scopes "User.Read.All","LicenseAssignment.Read.All" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames["$($_.SkuId)"] = $_.SkuPartNumber }\n\nGet-MgDirectoryDeletedItemAsUser -All -Property id,displayName,mail,deletedDateTime,assignedLicenses |\n  Where-Object { $_.AssignedLicenses.Count -gt 0 } |\n  Select-Object DisplayName, Mail, DeletedDateTime,\n    @{ n = \'RestorableUntil\'; e = { $_.DeletedDateTime.AddDays(30) } },\n    @{ n = \'RecordedLicenses\'; e = { ($_.AssignedLicenses | ForEach-Object { $id = "$($_.SkuId)"; if ($skuNames[$id]) { $skuNames[$id] } else { $id } }) -join \', \' } } |\n  Sort-Object RestorableUntil',
       },
       {
         type: "p",
         text: [
-          "The script needs the Microsoft.Graph.Authentication and Microsoft.Graph.Identity.DirectoryManagement modules. Microsoft lists User.Read.All as the least privileged permission for ",
+          "The script needs the Microsoft.Graph.Authentication and Microsoft.Graph.Identity.DirectoryManagement modules. Sign in with a work or school account that has a supported Entra role, such as Directory Readers. An administrator must consent to User.Read.All for Microsoft Graph PowerShell. Microsoft lists User.Read.All as the least privileged permission for ",
           {
             text: "reading deleted users",
             href: "https://learn.microsoft.com/en-us/graph/api/directory-deleteditems-list?view=graph-rest-1.0",
@@ -328,7 +332,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "Permanent deletion is not needed to free the seat.",
         text: [
-          "The seat is free as soon as the deletion is processed. Deleting the user permanently only removes your chance to restore them. Microsoft says nobody, including its support team, can restore a permanently deleted user.",
+          "The seat is free as soon as the deletion is processed. Once the account is permanently deleted, neither you nor Microsoft Support can restore it.",
         ],
       },
       {
@@ -354,7 +358,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Retention." },
-            " Apply a hold or retention policy and confirm it before the deletion if you must keep the mailbox.",
+            " If you must keep the mailbox, apply a qualifying hold, or a retention policy set to retain Exchange mailbox content, and confirm it before you delete the account. A delete-only policy does not keep the mailbox.",
           ],
           [
             { strong: "Disabled is not deleted." },
@@ -375,17 +379,17 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter does not list deleted users. It shows what they leave behind: a paid seat without an assignment appears in the ",
+          "After a successful directory sync, the user list in LicenseMeter reflects the accounts still in Microsoft 365, so deleted users drop out. The ",
           {
             text: "unassigned paid seats",
             href: "/waste/unassigned-microsoft-365-licenses",
           },
-          " finding, priced per month from your price book. Accounts that were disabled but never deleted appear under ",
+          " finding shows unused paid capacity by product, priced per month from your price book. The ",
           {
-            text: "disabled accounts still licensed",
+            text: "disabled account still licensed",
             href: "/waste/disabled-accounts-still-licensed",
           },
-          ". Both work without Entra ID P1. The Microsoft 365 connector is read-only, and reducing the subscription remains a step you take with Microsoft or your reseller.",
+          " finding flags disabled accounts that still hold eligible licenses. Both work without Entra ID P1. The Microsoft 365 connector is read-only, and reducing the subscription remains a step you take with Microsoft or your reseller.",
         ],
       },
       {
@@ -414,7 +418,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Do I still pay for the license of a deleted user?" },
-            " Yes, until the seat is removed from the subscription. Deleting the account does not change the number of licenses you bought.",
+            " Yes, until the seat is removed from the subscription. Reassigning it does not lower the bill, but it can save you from buying another license. Deleting the account does not change the number of licenses you bought.",
           ],
           [
             { strong: "Do I have to wait 30 days to reuse the license?" },

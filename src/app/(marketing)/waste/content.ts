@@ -156,7 +156,7 @@ Get-MgUser -All -Property 'displayName,userPrincipalName,createdDateTime,signInA
     name: "Inactive seat",
     metaTitle: "Find inactive Microsoft 365 (Office 365) licenses",
     metaDescription:
-      "Find inactive Microsoft 365 licenses, including E3 and E5: list licensed users with no activity for 90 days, check the evidence and price each idle seat.",
+      "Find inactive Microsoft 365 users who still hold E3, E5 or other licenses. Review sign-in and workload activity over 90 days and estimate monthly seat costs.",
     h1: "How to find inactive Microsoft 365 licenses",
     further: [
       {
