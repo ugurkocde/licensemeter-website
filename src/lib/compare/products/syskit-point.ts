@@ -22,8 +22,8 @@ export const syskitPoint: Product = {
       de: "Findet Lizenzen mit überlappenden Funktionen bei derselben Person und ungenutzte Zusatzlizenzen für Copilot, Power BI und Visio.",
     },
     {
-      en: "Removes licenses from the report, including group-assigned ones, by taking the person out of the group (not possible for dynamic groups).",
-      de: "Entzieht Lizenzen direkt aus dem Bericht, auch über Gruppen zugewiesene, indem die Person aus der Gruppe entfernt wird (bei dynamischen Gruppen nicht möglich).",
+      en: "Removes licenses from the report, including those assigned through security groups, by taking the person out of the group. Dynamic groups are excluded, and local Active Directory groups need its On-Prem Agent.",
+      de: "Entzieht Lizenzen direkt aus dem Bericht, auch über Sicherheitsgruppen zugewiesene, indem die Person aus der Gruppe entfernt wird. Dynamische Gruppen sind ausgenommen, und lokale Active-Directory-Gruppen brauchen den On-Prem Agent.",
     },
     {
       en: "Splits license costs and possible savings by department, location or company.",
@@ -33,15 +33,15 @@ export const syskitPoint: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Per licensed Microsoft 365 user and year, minimum 100 users: Management from EUR 10, Security from EUR 20, Governance from EUR 30. At 500 users that is EUR 5,000, EUR 10,000 or EUR 15,000 a year before volume discounts. The License Optimization add-on costs extra and has no published price.",
-    de: "Je lizenziertem Microsoft-365-Nutzer und Jahr, mindestens 100 Nutzer: Management ab 10 EUR, Security ab 20 EUR, Governance ab 30 EUR. Bei 500 Nutzern sind das 5.000, 10.000 oder 15.000 EUR pro Jahr vor Mengenrabatt. Das Zusatzmodul License Optimization kostet extra und hat keinen veröffentlichten Preis.",
+    en: "Per licensed Microsoft 365 user and year, minimum 100 users: Management from EUR 10, Security from EUR 20, Governance from EUR 30. For 500 users, those starting rates work out to EUR 5,000, EUR 10,000 or EUR 15,000 a year before volume discounts. The License Optimization add-on, which the license reports need, is priced on request.",
+    de: "Je lizenziertem Microsoft-365-Nutzer und Jahr, mindestens 100 Nutzer: Management ab 10 EUR, Security ab 20 EUR, Governance ab 30 EUR. Für 500 Nutzer ergeben diese Einstiegspreise rechnerisch 5.000, 10.000 oder 15.000 EUR pro Jahr vor Mengenrabatt. Das Zusatzmodul License Optimization, das für die Lizenzberichte nötig ist, gibt es auf Anfrage.",
   },
   features: {
     m365InactiveUsers: {
       value: "yes",
       note: {
-        en: "The Licenses Assigned to Inactive Users report covers inactive users and blocked sign-ins, with a threshold you set (30 days by default). Part of the License Optimization add-on.",
-        de: "Der Bericht Licenses Assigned to Inactive Users zeigt inaktive Konten und Konten mit gesperrter Anmeldung, mit einstellbarem Schwellenwert (standardmäßig 30 Tage). Teil des Zusatzmoduls License Optimization.",
+        en: "The Licenses Assigned to Inactive Users report covers inactive users and blocked sign-ins. Part of the License Optimization add-on.",
+        de: "Der Bericht Licenses Assigned to Inactive Users zeigt inaktive Konten und Konten mit gesperrter Anmeldung. Teil des Zusatzmoduls License Optimization.",
       },
       source: REPORTS,
     },
@@ -64,8 +64,8 @@ export const syskitPoint: Product = {
     costPerFinding: {
       value: "partial",
       note: {
-        en: "Shows annual potential savings for inactive users, unused add-ons and redundant licenses as totals; the docs do not show a savings figure on each finding.",
-        de: "Zeigt mögliche jährliche Einsparungen für inaktive Konten, ungenutzte Zusatzlizenzen und überlappende Lizenzen als Summen; eine Einsparung je einzelnem Fund zeigt die Dokumentation nicht.",
+        en: "Shows annual savings totals, savings by add-on license and optional price columns on each redundant license. An amount is not documented for every type of finding.",
+        de: "Zeigt jährliche Einsparungen als Summen, Einsparungen je Zusatzlizenz und optionale Preisspalten je überlappender Lizenz. Ein Betrag ist nicht für jede Art von Fund dokumentiert.",
       },
       source: REPORTS,
     },
@@ -86,12 +86,12 @@ export const syskitPoint: Product = {
       source: PRICING,
     },
     shadowItDiscovery: {
-      value: "unknown",
+      value: "partial",
       note: {
-        en: "Discovery of unsanctioned SaaS apps is not described on the pages we read.",
-        de: "Das Aufspüren nicht freigegebener SaaS-Anwendungen ist auf den gelesenen Seiten nicht beschrieben.",
+        en: "Inventories Entra ID and Power Platform apps; discovery of SaaS apps outside those is not described on the pages we read.",
+        de: "Inventarisiert Anwendungen in Entra ID und Power Platform; das Aufspüren weiterer SaaS-Anwendungen ist auf den gelesenen Seiten nicht beschrieben.",
       },
-      source: PRICING,
+      source: `${DOCS}/ai-agents-and-apps/reports/entra-apps-reports/`,
     },
     aiApiSpend: {
       value: "unknown",
@@ -110,39 +110,39 @@ export const syskitPoint: Product = {
       source: PRICING,
     },
     renewals: {
-      value: "unknown",
+      value: "partial",
       note: {
-        en: "The overview report helps estimate cost at renewal; tracking of contract dates is not described on the pages we read.",
-        de: "Der Übersichtsbericht hilft, die Kosten bei der Verlängerung zu schätzen; eine Verwaltung von Vertragsdaten ist auf den gelesenen Seiten nicht beschrieben.",
+        en: "Helps estimate Microsoft 365 license quantity and cost at renewal; tracking of contract dates is not described on the pages we read.",
+        de: "Hilft, Menge und Kosten der Microsoft-365-Lizenzen zur Verlängerung abzuschätzen; eine Verwaltung von Vertragsdaten ist auf den gelesenen Seiten nicht beschrieben.",
       },
       source: REPORTS,
     },
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "An admin removes licenses from the report, one by one or in bulk. For a license assigned through a security group, Syskit Point takes the person out of the group; dynamic groups are excluded.",
-        de: "Admins entziehen Lizenzen direkt aus dem Bericht, einzeln oder gesammelt. Bei einer über eine Sicherheitsgruppe zugewiesenen Lizenz entfernt Syskit Point die Person aus der Gruppe; dynamische Gruppen sind ausgenommen.",
+        en: "An admin removes licenses from the report, one by one or in bulk. For a license assigned through a security group, Syskit Point takes the person out of the group. Dynamic groups are excluded, and local Active Directory groups need its On-Prem Agent.",
+        de: "Admins entziehen Lizenzen direkt aus dem Bericht, einzeln oder gesammelt. Bei einer über eine Sicherheitsgruppe zugewiesenen Lizenz entfernt Syskit Point die Person aus der Gruppe. Dynamische Gruppen sind ausgenommen, und lokale Active-Directory-Gruppen brauchen den On-Prem Agent.",
       },
       source: REPORTS,
     },
     selfHost: {
       value: "yes",
       note: {
-        en: "Enterprise plan only, in your own Azure subscription, minimum 1,000 users.",
-        de: "Nur im Enterprise-Tarif, im eigenen Azure-Abonnement, mindestens 1.000 Nutzer.",
+        en: "Enterprise plan only, in your own Azure tenant, minimum 1,000 users.",
+        de: "Nur im Enterprise-Tarif, im eigenen Azure-Tenant, mindestens 1.000 Nutzer.",
       },
-      source: `${DOCS}/faq/licensing/`,
+      source: PRICING,
     },
     openSource: {
       value: "no",
       note: { en: "Proprietary.", de: "Proprietär." },
-      source: PRICING,
+      source: "https://www.syskit.com/eula",
     },
     freeTier: {
       value: "no",
       note: {
-        en: "A 21-day free trial, then a paid plan.",
-        de: "Eine kostenlose Testphase von 21 Tagen, danach ein Bezahltarif.",
+        en: "A 21-day free trial; after that you choose a paid plan to keep using it.",
+        de: "Eine kostenlose Testphase von 21 Tagen; danach wählen Sie für die weitere Nutzung einen Bezahltarif.",
       },
       source: PRICING,
     },
@@ -165,10 +165,10 @@ export const syskitPoint: Product = {
     euHosting: {
       value: "yes",
       note: {
-        en: "In the Azure region of your choice with the paid Managed Dedicated Deployment add-on.",
-        de: "In der Azure-Region Ihrer Wahl mit dem kostenpflichtigen Zusatzmodul Managed Dedicated Deployment.",
+        en: "Europe is one of the standard cloud regions you choose from at setup.",
+        de: "Europa ist eine der Standardregionen, die Sie bei der Einrichtung wählen.",
       },
-      source: PRICING,
+      source: `${DOCS}/set-up-point-cloud/free-trial/`,
     },
   },
 };

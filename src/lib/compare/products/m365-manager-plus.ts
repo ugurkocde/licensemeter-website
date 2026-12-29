@@ -3,7 +3,6 @@ import type { Product } from "../types";
 const SITE = "https://www.manageengine.com/microsoft-365-management-reporting/";
 const PRICING = `${SITE}pricing-details.html`;
 const LICENSES = `${SITE}microsoft-365-license-management.html`;
-const EDITIONS = `${SITE}help/getting-started/licensing-microsoft-365-manager-plus.html`;
 
 export const m365ManagerPlus: Product = {
   slug: "m365-manager-plus",
@@ -33,8 +32,8 @@ export const m365ManagerPlus: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional, which adds auditing, monitoring, alerting and automation. The smallest listed size is 100 users ($345 or $595). Free for up to 25 users or mailboxes.",
-    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional, das Auditing, Überwachung, Alarme und Automatisierung ergänzt. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Kostenlos für bis zu 25 Nutzer oder Postfächer.",
+    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional. Its pricing matrix lists auditing, monitoring, alerting and automation for Professional only. The smallest listed size is 100 users ($345 or $595). Free for up to 25 users or mailboxes.",
+    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional. Auditing, Überwachung, Alarme und Automatisierung führt die Preisübersicht nur für Professional auf. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Kostenlos für bis zu 25 Nutzer oder Postfächer.",
   },
   features: {
     m365InactiveUsers: {
@@ -46,12 +45,12 @@ export const m365ManagerPlus: Product = {
       source: LICENSES,
     },
     m365UnassignedSeats: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "The License Details report shows valid, expired and assigned license counts; a separate report of unassigned seats is not described.",
-        de: "Der Bericht License Details zeigt die Anzahl gültiger, abgelaufener und zugewiesener Lizenzen; ein eigener Bericht zu nicht zugewiesenen Lizenzen ist nicht beschrieben.",
+        en: "The License Details report includes the number of unassigned licenses.",
+        de: "Der Bericht License Details enthält die Anzahl nicht zugewiesener Lizenzen.",
       },
-      source: LICENSES,
+      source: `${SITE}kb/microsoft-365-license-usage-tips-and-tricks.html`,
     },
     copilotUsage: {
       value: "unknown",
@@ -86,12 +85,12 @@ export const m365ManagerPlus: Product = {
       source: SITE,
     },
     shadowItDiscovery: {
-      value: "unknown",
+      value: "partial",
       note: {
-        en: "Not described on the pages we read.",
-        de: "Auf den gelesenen Seiten nicht beschrieben.",
+        en: "Reports apps registered in Entra ID; discovery outside Entra is not described on the pages we read.",
+        de: "Berichte zu in Entra ID registrierten Anwendungen; das Aufspüren außerhalb von Entra ist auf den gelesenen Seiten nicht beschrieben.",
       },
-      source: SITE,
+      source: `${SITE}microsoft-entra-id-reporting-tool.html`,
     },
     aiApiSpend: {
       value: "unknown",
@@ -120,10 +119,10 @@ export const m365ManagerPlus: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Bulk license changes for users and groups.",
-        de: "Massenänderungen an Lizenzen für Konten und Gruppen.",
+        en: "Changes licenses in bulk, and the vendor documents an automation that unassigns stale licenses.",
+        de: "Ändert Lizenzen gesammelt, und der Anbieter dokumentiert eine Automatisierung, die ungenutzte Lizenzen entzieht.",
       },
-      source: LICENSES,
+      source: `${SITE}kb/how-to-automate-inactive-license-management-for-entra-id-users.html`,
     },
     selfHost: {
       value: "yes",
@@ -136,7 +135,7 @@ export const m365ManagerPlus: Product = {
     openSource: {
       value: "no",
       note: { en: "Proprietary.", de: "Proprietär." },
-      source: EDITIONS,
+      source: `${SITE}license.html`,
     },
     freeTier: {
       value: "yes",
@@ -144,7 +143,8 @@ export const m365ManagerPlus: Product = {
         en: "Free edition without expiry, limited to 25 users or mailboxes.",
         de: "Kostenlose Edition ohne Ablauf, begrenzt auf 25 Nutzer oder Postfächer.",
       },
-      source: EDITIONS,
+      source:
+        "https://store.manageengine.com/microsoft-365-management-reporting/",
     },
     publicPricing: {
       value: "yes",
@@ -165,10 +165,10 @@ export const m365ManagerPlus: Product = {
     euHosting: {
       value: "yes",
       note: {
-        en: "Data stays in your own environment, wherever you install it.",
-        de: "Die Daten bleiben in Ihrer eigenen Umgebung, dort, wo Sie installieren.",
+        en: "You install it on your own Windows machine, which can be in the EU.",
+        de: "Sie installieren es auf einem eigenen Windows-Rechner, der in der EU stehen kann.",
       },
-      source: SITE,
+      source: `${SITE}system-requirements.html`,
     },
   },
 };
