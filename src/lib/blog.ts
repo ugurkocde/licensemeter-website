@@ -63,6 +63,376 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "reclaim-licenses-from-deleted-users",
+    title: "How to reclaim Microsoft 365 licenses from deleted users",
+    seoTitle: "Reclaim Microsoft 365 licenses from deleted users",
+    seoDescription:
+      "Deleting a Microsoft 365 user frees the license, but you keep paying for the seat. How to confirm it is free, reuse it or cut the count, and what a restore does.",
+    description:
+      "Deleting a Microsoft 365 user frees the assigned license but does not lower the bill. Check the seat, reassign it or reduce the subscription, and know what a restore takes back.",
+    excerpt:
+      "Deleting a user frees the license, so there is nothing left to remove from the deleted account. You still pay for the seat until you assign it to someone else or reduce the subscription. Restoring the user within 30 days takes the license back.",
+    publishedOn: "2026-12-29",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See the seats that deleted users leave behind",
+      body: "LicenseMeter's read-only Microsoft 365 connector compares purchased and assigned seats on every sync and prices the paid seats nobody holds.",
+      primary: {
+        label: "Review unassigned paid seats",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Verify a license removal",
+        href: "/blog/verify-license-removal-after-offboarding",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "You do not need to remove a license from a deleted Microsoft 365 user. Deleting the account frees the license, and you can assign it to someone else while the user is still listed under Deleted users. You keep paying for the seat, though, until you reduce the license count on the subscription. If you restore the user within 30 days, the license they held is assigned again.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          'Microsoft says it plainly in its guide to deleting a user: after you delete the account, "you\'re still paying for the license", and it is not assigned to someone else automatically. See ',
+          {
+            text: "Microsoft's guide to deleting a user",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/delete-a-user?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-happens",
+        text: "What happens to the license, mailbox and OneDrive",
+      },
+      {
+        type: "table",
+        caption: "What deleting a Microsoft 365 user does, by item",
+        head: ["Item", "After you delete the user", "What to do"],
+        rows: [
+          [
+            ["Assigned license"],
+            ["Free to assign to another user"],
+            ["Reassign it, or reduce the subscription"],
+          ],
+          [
+            ["Your bill"],
+            ["Unchanged. The seat is still in the subscription"],
+            [
+              "Remove the seat under Billing > Your products when your terms allow it",
+            ],
+          ],
+          [
+            ["User account"],
+            ["Listed under Deleted users and restorable for 30 days"],
+            ["Restore it only with a seat available"],
+          ],
+          [
+            ["Mailbox without a hold"],
+            ["Recoverable for 30 days, then permanently removed"],
+            ["Save or hand over the mail before you delete the account"],
+          ],
+          [
+            ["Mailbox with a hold applied before deletion"],
+            [
+              "Becomes an inactive mailbox and stays while the hold or retention applies",
+            ],
+            ["Confirm the hold is applied before you delete the account"],
+          ],
+          [
+            ["OneDrive"],
+            [
+              "Kept for the OneDrive retention period, 30 days by default, then moved to the site collection recycle bin for 93 days",
+            ],
+            ["Move the files you need within the retention period"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sources: ",
+          {
+            text: "restore a user",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/restore-user?view=o365-worldwide",
+          },
+          ", ",
+          {
+            text: "inactive mailboxes",
+            href: "https://learn.microsoft.com/en-us/purview/inactive-mailboxes-in-office-365",
+          },
+          " and ",
+          {
+            text: "OneDrive retention and deletion",
+            href: "https://learn.microsoft.com/en-us/sharepoint/retention-and-deletion",
+          },
+          ". Microsoft 365 retention policies take precedence over the standard OneDrive deletion process.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "reclaim-the-seat",
+        text: "Reclaim the seat in four steps",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Check that the seat is free.",
+            body: [
+              "In the Microsoft 365 admin center, open ",
+              { strong: "Billing > Licenses" },
+              " and compare assigned and total licenses for the product. The assigned count should be one lower than before the deletion.",
+            ],
+          },
+          {
+            title: "Decide whether the user might come back.",
+            body: [
+              "A restore needs a seat. If a return within 30 days is likely, keep one free.",
+            ],
+          },
+          {
+            title: "Reassign the seat if someone needs it.",
+            body: ["Giving it to a new starter avoids buying another license."],
+          },
+          {
+            title: "Reduce the subscription if nobody does.",
+            body: [
+              "Open ",
+              { strong: "Billing > Your products" },
+              ", select the subscription, select ",
+              { strong: "Remove licenses" },
+              ", enter the new total and save. This needs billing permissions, so it may be a different admin from the one who deleted the user.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "when-you-can-reduce",
+        text: "When you can lower the seat count",
+      },
+      {
+        type: "p",
+        text: [
+          "The date depends on how you bought the subscription. Microsoft's guide to buying and removing licenses describes these cases:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft Customer Agreement (MCA):" },
+            " you can remove licenses within seven days of buying or renewing the subscription, or within seven days of adding licenses mid-term. Recurring billing must be on. A later reduction shows on the first invoice after the renewal date.",
+          ],
+          [
+            { strong: "Microsoft Online Subscription Agreement (MOSA):" },
+            " you can reduce the count, and the next invoice is prorated.",
+          ],
+          [
+            { strong: "Reseller or Microsoft representative:" },
+            " ask them to change the count.",
+          ],
+          [
+            { strong: "Prepaid with a product key:" },
+            " you cannot remove licenses. You renew with a key for fewer licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "See ",
+          {
+            text: "Microsoft's guide to buying or removing licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ". If the window is closed, add the seat to your ",
+          {
+            text: "license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "list-deleted-users",
+        text: "List deleted users that held a license",
+      },
+      {
+        type: "p",
+        text: [
+          "A deleted user keeps a record of the licenses they held, and a restore uses it. This read-only script lists those users, the date 30 days after deletion, and the products a restore would assign again. It does not list seats you are losing: those licenses are already free.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: deleted users and the licenses a restore would assign",
+        code: '# Read-only. Lists deleted users that would take a license back if restored.\nConnect-MgGraph -Scopes "User.Read.All","LicenseAssignment.Read.All" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames["$($_.SkuId)"] = $_.SkuPartNumber }\n\nGet-MgDirectoryDeletedItemAsUser -All -Property id,displayName,mail,deletedDateTime,assignedLicenses |\n  Where-Object { $_.AssignedLicenses.Count -gt 0 } |\n  Select-Object DisplayName, Mail, DeletedDateTime,\n    @{ n = \'RestorableUntil\'; e = { $_.DeletedDateTime.AddDays(30) } },\n    @{ n = \'LicensesOnRestore\'; e = { ($_.AssignedLicenses | ForEach-Object { $skuNames["$($_.SkuId)"] }) -join \', \' } } |\n  Sort-Object RestorableUntil',
+      },
+      {
+        type: "p",
+        text: [
+          "The script needs the Microsoft.Graph.Authentication and Microsoft.Graph.Identity.DirectoryManagement modules. Microsoft lists User.Read.All as the least privileged permission for ",
+          {
+            text: "reading deleted users",
+            href: "https://learn.microsoft.com/en-us/graph/api/directory-deleteditems-list?view=graph-rest-1.0",
+          },
+          " and LicenseAssignment.Read.All for ",
+          {
+            text: "reading subscribed products",
+            href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+          },
+          ". Allow a short delay: in our test, a user deleted moments earlier was missing from the first run and present in the next.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "restore",
+        text: "What happens to the license when you restore the user",
+      },
+      {
+        type: "p",
+        text: [
+          'Microsoft\'s pages differ here. The Microsoft Entra page says licenses assigned at the time of deletion are restored "even if there are none available", which can leave you using more licenses than you bought. The Microsoft 365 admin center page tells you to make sure enough licenses are available and to add a license after the restore. See ',
+          {
+            text: "the Entra page",
+            href: "https://learn.microsoft.com/en-us/entra/fundamentals/users-restore",
+          },
+          " and ",
+          {
+            text: "the admin center page",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/restore-user?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "We tested this through Microsoft Graph on December 29, 2026, with one cloud-only user and one directly assigned free Power Automate license. The assigned count went from 5 to 4 after the deletion, while the user was still under Deleted users. It returned to 5 after the restore, and the license was back on the account. We did not test group-based licenses or a tenant with no free seats, so check the account's licenses after every restore.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Permanent deletion is not needed to free the seat.",
+        text: [
+          "The seat is free as soon as the deletion is processed. Deleting the user permanently only removes your chance to restore them. Microsoft says nobody, including its support team, can restore a permanently deleted user.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-you-delete",
+        text: "Check these before you delete the account",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Shared mailbox or forwarding." },
+            " Microsoft says not to delete an account that was converted to a shared mailbox or that has email forwarding, because both still need the account. See ",
+            {
+              text: "when a shared mailbox needs a license",
+              href: "/blog/shared-mailbox-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Synced accounts." },
+            " If the user comes from on-premises Active Directory, delete them there. Otherwise the next sync may bring the account back.",
+          ],
+          [
+            { strong: "Retention." },
+            " Apply a hold or retention policy and confirm it before the deletion if you must keep the mailbox.",
+          ],
+          [
+            { strong: "Disabled is not deleted." },
+            " Blocking sign-in leaves the license assigned. See ",
+            {
+              text: "how to remove licenses from disabled users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "with-licensemeter",
+        text: "Find the leftover seats with LicenseMeter",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter does not list deleted users. It shows what they leave behind: a paid seat without an assignment appears in the ",
+          {
+            text: "unassigned paid seats",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          " finding, priced per month from your price book. Accounts that were disabled but never deleted appear under ",
+          {
+            text: "disabled accounts still licensed",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          ". Both work without Entra ID P1. The Microsoft 365 connector is read-only, and reducing the subscription remains a step you take with Microsoft or your reseller.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Both checks are in the Free plan. See ",
+          { text: "pricing", href: "/pricing" },
+          " or ",
+          {
+            text: "compare Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Does deleting a user free up their Microsoft 365 license?",
+            },
+            " Yes. The license can be assigned to another user while the deleted account is still restorable. It is not reassigned automatically.",
+          ],
+          [
+            { strong: "Do I still pay for the license of a deleted user?" },
+            " Yes, until the seat is removed from the subscription. Deleting the account does not change the number of licenses you bought.",
+          ],
+          [
+            { strong: "Do I have to wait 30 days to reuse the license?" },
+            " No. The 30 days are the period in which you can restore the user, not a hold on the license.",
+          ],
+          [
+            { strong: "Should I remove the license before I delete the user?" },
+            " Not to free the seat, because the deletion does that. Settle the mailbox and OneDrive first, since both follow their own retention rules.",
+          ],
+          [
+            { strong: "Does a restored user get the license back?" },
+            " In our test the directly assigned license came back with the user. Microsoft Entra documentation says this happens even when no license is available, so check your assigned and purchased counts after a restore.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "find-underused-windows-365-cloud-pcs",
     title: "How to find and reclaim underused Windows 365 Cloud PCs",
     seoTitle: "Find underused Windows 365 Cloud PCs (Intune reports)",
@@ -7444,7 +7814,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           ],
           [
             { strong: "Does deleting the account release the license?" },
-            " Microsoft says that when you delete a user account, their license is immediately available to assign to someone else. Settle OneDrive and mailbox retention before you delete an account.",
+            " Microsoft says that when you delete a user account, their license is immediately available to assign to someone else. Settle OneDrive and mailbox retention before you delete an account. See ",
+            {
+              text: "how to reclaim licenses from deleted users",
+              href: "/blog/reclaim-licenses-from-deleted-users",
+            },
+            ".",
           ],
           [
             {
@@ -10975,7 +11350,14 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           [
             ["Deleted users in the recycle bin"],
             ["Not returned. The users endpoint lists only existing users"],
-            ["Check Deleted users in the Entra admin center."],
+            [
+              "Check Deleted users in the Entra admin center. See ",
+              {
+                text: "how to reclaim licenses from deleted users",
+                href: "/blog/reclaim-licenses-from-deleted-users",
+              },
+              ".",
+            ],
           ],
           [
             ["Enabled accounts nobody uses"],
