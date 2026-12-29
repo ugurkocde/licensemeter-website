@@ -33,8 +33,8 @@ export const syskitPoint: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Per licensed Microsoft 365 user and year, minimum 100 users: Management from EUR 10, Security from EUR 20, Governance from EUR 30. For 500 users, those starting rates work out to EUR 5,000, EUR 10,000 or EUR 15,000 a year before volume discounts. The License Optimization add-on, which the license reports need, is priced on request.",
-    de: "Je lizenziertem Microsoft-365-Nutzer und Jahr, mindestens 100 Nutzer: Management ab 10 EUR, Security ab 20 EUR, Governance ab 30 EUR. Für 500 Nutzer ergeben diese Einstiegspreise rechnerisch 5.000, 10.000 oder 15.000 EUR pro Jahr vor Mengenrabatt. Das Zusatzmodul License Optimization, das für die Lizenzberichte nötig ist, gibt es auf Anfrage.",
+    en: "Per Microsoft 365 user with a paid license and year, minimum 100 users: Management from EUR 10, Security from EUR 20, Governance from EUR 30. For 500 users, those starting rates work out to EUR 5,000, EUR 10,000 or EUR 15,000 a year before volume discounts. The license reports need the License Optimization add-on, priced on request. The pricing page offers it for every plan, but the settings documentation names Security & Compliance and higher, so confirm that for Management with Syskit.",
+    de: "Je Microsoft-365-Nutzer mit bezahlter Lizenz und Jahr, mindestens 100 Nutzer: Management ab 10 EUR, Security ab 20 EUR, Governance ab 30 EUR. Für 500 Nutzer ergeben diese Einstiegspreise rechnerisch 5.000, 10.000 oder 15.000 EUR pro Jahr vor Mengenrabatt. Die Lizenzberichte brauchen das Zusatzmodul License Optimization, Preis auf Anfrage. Die Preisseite bietet es für jeden Tarif an, die Dokumentation der Einstellungen nennt aber Security & Compliance und höher; klären Sie das für Management mit Syskit.",
   },
   features: {
     m365InactiveUsers: {
@@ -165,10 +165,10 @@ export const syskitPoint: Product = {
     euHosting: {
       value: "yes",
       note: {
-        en: "Europe is one of the standard cloud regions you choose from at setup.",
-        de: "Europa ist eine der Standardregionen, die Sie bei der Einrichtung wählen.",
+        en: "You choose where customer data is hosted: US, EU or Australia.",
+        de: "Sie wählen, wo Kundendaten gehostet werden: USA, EU oder Australien.",
       },
-      source: `${DOCS}/set-up-point-cloud/free-trial/`,
+      source: "https://www.syskit.com/legal/data-processing-addendum",
     },
   },
 };

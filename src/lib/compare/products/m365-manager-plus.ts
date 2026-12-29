@@ -32,8 +32,8 @@ export const m365ManagerPlus: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional. Its pricing matrix lists auditing, monitoring and alerting for Professional only. It does the same for automation, but the product homepage also lists automation under Standard, so confirm that with ManageEngine. The smallest listed size is 100 users ($345 or $595). Free for up to 25 users or mailboxes.",
-    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional. Auditing, Überwachung und Alarme führt die Preisübersicht nur für Professional auf. Das gilt dort auch für Automatisierung, die Produktseite nennt sie aber auch bei Standard; klären Sie das mit ManageEngine. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Kostenlos für bis zu 25 Nutzer oder Postfächer.",
+    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional. Of the two paid editions, the pricing matrix lists auditing, monitoring and alerting only for Professional. It does the same for automation, but the product homepage also lists automation under Standard, so confirm that with ManageEngine. The smallest listed size is 100 users ($345 or $595). The free edition has the Professional features for up to 25 users or mailboxes; shared mailboxes, guests, and room and equipment mailboxes do not count.",
+    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional. Von den beiden Bezahleditionen führt die Preisübersicht Auditing, Überwachung und Alarme nur für Professional auf. Das gilt dort auch für Automatisierung, die Produktseite nennt sie aber auch bei Standard; klären Sie das mit ManageEngine. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Die kostenlose Edition hat die Professional-Funktionen für bis zu 25 Nutzer oder Postfächer; freigegebene Postfächer, Gäste sowie Raum- und Gerätepostfächer zählen nicht.",
   },
   features: {
     m365InactiveUsers: {
@@ -140,8 +140,8 @@ export const m365ManagerPlus: Product = {
     freeTier: {
       value: "yes",
       note: {
-        en: "Free edition without expiry, limited to 25 users or mailboxes.",
-        de: "Kostenlose Edition ohne Ablauf, begrenzt auf 25 Nutzer oder Postfächer.",
+        en: "Free edition without expiry, with the Professional features for up to 25 users or mailboxes.",
+        de: "Kostenlose Edition ohne Ablauf, mit den Professional-Funktionen für bis zu 25 Nutzer oder Postfächer.",
       },
       source:
         "https://store.manageengine.com/microsoft-365-management-reporting/",
