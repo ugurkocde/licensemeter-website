@@ -88,8 +88,8 @@ export const syskitPoint: Product = {
     shadowItDiscovery: {
       value: "partial",
       note: {
-        en: "Inventories Entra ID and Power Platform apps; discovery of SaaS apps outside those is not described on the pages we read.",
-        de: "Inventarisiert Anwendungen in Entra ID und Power Platform; das Aufspüren weiterer SaaS-Anwendungen ist auf den gelesenen Seiten nicht beschrieben.",
+        en: "Inventories apps registered in Entra ID; discovery of SaaS apps outside Entra is not described on the pages we read.",
+        de: "Inventarisiert in Entra ID registrierte Anwendungen; das Aufspüren von SaaS-Anwendungen außerhalb von Entra ist auf den gelesenen Seiten nicht beschrieben.",
       },
       source: `${DOCS}/ai-agents-and-apps/reports/entra-apps-reports/`,
     },

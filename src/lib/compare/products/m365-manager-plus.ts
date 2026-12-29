@@ -32,8 +32,8 @@ export const m365ManagerPlus: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional. Its pricing matrix lists auditing, monitoring, alerting and automation for Professional only. The smallest listed size is 100 users ($345 or $595). Free for up to 25 users or mailboxes.",
-    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional. Auditing, Überwachung, Alarme und Automatisierung führt die Preisübersicht nur für Professional auf. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Kostenlos für bis zu 25 Nutzer oder Postfächer.",
+    en: "Yearly license with one help desk technician. For 500 users or mailboxes: $945 for Standard or $1,545 for Professional. Its pricing matrix lists auditing, monitoring and alerting for Professional only. It does the same for automation, but the product homepage also lists automation under Standard, so confirm that with ManageEngine. The smallest listed size is 100 users ($345 or $595). Free for up to 25 users or mailboxes.",
+    de: "Jahreslizenz mit einem Helpdesk-Techniker. Für 500 Nutzer oder Postfächer: 945 $ für Standard oder 1.545 $ für Professional. Auditing, Überwachung und Alarme führt die Preisübersicht nur für Professional auf. Das gilt dort auch für Automatisierung, die Produktseite nennt sie aber auch bei Standard; klären Sie das mit ManageEngine. Die kleinste gelistete Größe sind 100 Nutzer (345 $ oder 595 $). Kostenlos für bis zu 25 Nutzer oder Postfächer.",
   },
   features: {
     m365InactiveUsers: {
