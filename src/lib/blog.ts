@@ -63,6 +63,423 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "usage-reports-show-hashed-user-names",
+    title:
+      "Why Microsoft 365 usage reports show hashed user names, and how to show real ones",
+    seoTitle: "Microsoft 365 reports show hashed user names",
+    seoDescription:
+      "Microsoft hides names in usage reports by default. Why it happens, how a Global Administrator shows real names, and what to get approved first.",
+    description:
+      "Microsoft 365 usage reports hide user, group and site names by default. This is a tenant-wide privacy setting, not an error. See what it hides, how to change it and what you can still do with names hidden.",
+    excerpt:
+      "Microsoft has hidden user, group and site names in usage reports by default since September 1, 2021. It is one tenant-wide setting. A Global Administrator can turn it off in the admin center or with Microsoft Graph PowerShell once your privacy approval is in place.",
+    publishedOn: "2026-12-30",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See which findings still work with hidden report names",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads the report privacy setting and never changes it. Directory-based findings stay per user. Usage-based findings can fall back to aggregate counts.",
+      primary: {
+        label: "Find disabled accounts still licensed",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "Find inactive licensed users",
+        href: "/waste/inactive-licensed-users",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Microsoft 365 usage reports show hashed or anonymous user names because Microsoft hides user, group and site names by default. It has done so since September 1, 2021, to help companies support their local privacy laws. It is one tenant-wide setting, not an error and not a fault in a single report. A Global Administrator can change it under ",
+          { strong: "Settings > Org Settings > Services > Reports" },
+          " by clearing ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          ". Get privacy approval first, then allow a few minutes for the change to take effect.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft documents the symptom, the cause and the fix in ",
+          {
+            text: "its article on anonymous user names in reports",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/microsoft-365/admin/miscellaneous/reports-show-anonymous-user-name",
+          },
+          " and in the ",
+          {
+            text: "usage reports overview",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-is-hidden",
+        text: "What the setting hides, and where it applies",
+      },
+      {
+        type: "table",
+        caption: "What the Reports privacy setting hides, by report area",
+        head: ["Report area", "Hidden by default"],
+        rows: [
+          [
+            ["User-level reports, such as Active users and Mailbox activity"],
+            ["User IDs, usernames and user principal names"],
+          ],
+          [["OneDrive and SharePoint site usage"], ["Site IDs and site URLs"]],
+          [["Microsoft 365 apps group usage"], ["Group IDs and group names"]],
+          [["Viva Engage group usage"], ["Group name and group admin"]],
+          [["Teams team usage"], ["Team names"]],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The same setting applies to the Microsoft 365 usage reports in the admin center, in ",
+          { strong: "Microsoft Graph" },
+          " and in ",
+          { strong: "Power BI" },
+          ", and to the usage reports in the ",
+          { strong: "Microsoft Teams admin center" },
+          ". Microsoft adds that some other reports in the Teams admin center follow it too. Source: ",
+          {
+            text: "Show user, group, or site details in usage reports",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "What the hidden values look like in our lab.",
+        text: [
+          "On December 30, 2026 we read the usage reports in our own lab tenant through Microsoft Graph (beta endpoint), read-only. The setting read displayConcealedNames = True, and the user principal name column held 32-character hexadecimal strings. The active user report returned the same 26 strings for 7 and 30 days, and all 25 strings in both the mailbox usage and Teams user activity reports were among them. So rows lined up between those reports on the same day, but the reports did not say who they belong to. We did not test whether the strings stay the same on later days, and we did not change the setting.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center",
+        text: "Show real names in the admin center",
+      },
+      {
+        type: "p",
+        text: [
+          "Changing this affects the whole tenant. It also applies to Microsoft Graph, Power BI and the Teams admin center reports, and Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview portal audit log. Record the current setting and the reason for the change, and get your privacy approval before you start. See also LicenseMeter's note on ",
+          {
+            text: "report privacy and detection coverage",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Sign in as a Global Administrator.",
+            body: [
+              "Microsoft documents the global administrator role for this setting. Open the ",
+              { strong: "Microsoft 365 admin center" },
+              ".",
+            ],
+          },
+          {
+            title: "Open the Reports setting.",
+            body: [
+              "Select ",
+              { strong: "Settings" },
+              " (use ",
+              { strong: "Show all" },
+              " if you do not see it), then ",
+              { strong: "Org Settings" },
+              ". On the ",
+              { strong: "Services" },
+              " tab, select ",
+              { strong: "Reports" },
+              ".",
+            ],
+          },
+          {
+            title: "Clear the concealment checkbox.",
+            body: [
+              "Uncheck ",
+              { strong: "Conceal user, group, and site names in all reports" },
+              " and select ",
+              { strong: "Save" },
+              ".",
+            ],
+          },
+          {
+            title: "Wait, then export again.",
+            body: [
+              "It takes a few minutes for the change to take effect. Open the report or run a new export after that.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-powershell",
+        text: "Check or change it with Microsoft Graph PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "The setting is the ",
+          { strong: "displayConcealedNames" },
+          " property of the adminReportSettings resource. ",
+          { strong: "true" },
+          " means all reports conceal user information such as usernames, groups and sites. ",
+          { strong: "false" },
+          " means they show identifiable information. This read-only check changes nothing:",
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph PowerShell: read the report privacy setting",
+        code: '# Read-only. Shows whether usage reports conceal names.\nImport-Module Microsoft.Graph.Reports\nConnect-MgGraph -Scopes "ReportSettings.Read.All" -NoWelcome\nGet-MgAdminReportSetting',
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft lists ReportSettings.Read.All as the least privileged permission, delegated or application. For delegated access, the signed-in user also needs an appropriate Microsoft Entra limited administrator role. Both Microsoft pages list this API for the global service only, not for the US Government or China operated by 21Vianet clouds. See ",
+          {
+            text: "Get adminReportSettings",
+            href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-get?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "The next command changes the whole tenant.",
+        text: [
+          "Run it only after the privacy approval, from a session that is allowed to change tenant settings. It applies to all reports, in the admin center, Graph, Power BI and the Teams admin center.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: show real names (tenant-wide change)",
+        code: '# CHANGES THE WHOLE TENANT. Run only after privacy approval.\nImport-Module Microsoft.Graph.Reports\nConnect-MgGraph -Scopes "ReportSettings.ReadWrite.All" -NoWelcome\nUpdate-MgAdminReportSetting -BodyParameter @{ displayConcealedNames = $false }',
+      },
+      {
+        type: "p",
+        text: [
+          "The update needs ReportSettings.ReadWrite.All, the least privileged permission, delegated or application. Microsoft lists no higher one. A successful call returns 204 No Content, so read the value back with the check above. See ",
+          {
+            text: "Update adminReportSettings",
+            href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-update?view=graph-rest-1.0",
+          },
+          ". We ran the read-only check in our lab, but not the update. The update commands follow Microsoft's examples and the property description in the ",
+          {
+            text: "adminReportSettings resource type",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/adminreportsettings?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To turn concealment back on, run the same command with ",
+          { strong: "$true" },
+          ":",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: conceal names again (tenant-wide change)",
+        code: "# CHANGES THE WHOLE TENANT. Hides names in all reports again.\nUpdate-MgAdminReportSetting -BodyParameter @{ displayConcealedNames = $true }",
+      },
+      {
+        type: "p",
+        text: [
+          "In the admin center, select the ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          " checkbox again and save. Exports you already downloaded are not rewritten by either change.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "names-hidden",
+        text: "What you can still do with names hidden",
+      },
+      {
+        type: "p",
+        text: [
+          "Keeping names concealed is a valid choice when your privacy rules require it. Some reviews do not need usage reports at all:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Directory data." },
+            " Billing > Licenses shows how many licenses you assigned and left unassigned, and Users > Active users shows who is licensed, unlicensed or a guest. Neither is a usage report. Disabled accounts that still hold licenses also come from the directory, so a review of ",
+            {
+              text: "disabled users with licenses",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            " does not depend on report names. Source: ",
+            {
+              text: "usage reports overview",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "Entra sign-in activity." },
+            " signInActivity is a property of the user object, not of a usage report. Microsoft says reading lastSuccessfulSignInDateTime through Microsoft Graph needs a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All and User.Read.All permissions. That property exists from December 1, 2023 and is not backfilled. lastSignInDateTime also counts failed attempts. See ",
+            {
+              text: "Microsoft's inactive accounts guide",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ", the ",
+            {
+              text: "signInActivity resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            " and our ",
+            {
+              text: "inactive users guide",
+              href: "/blog/find-inactive-users-microsoft-365#concealed-user-names",
+            },
+            ".",
+          ],
+          [
+            { strong: "Aggregate counts." },
+            " In our lab, the active user report still showed the last activity dates and license columns for each hidden row. You can count active and idle rows, but you cannot tell whose seat to reclaim. The ",
+            {
+              text: "Copilot usage guide",
+              href: "/blog/check-microsoft-365-copilot-usage#concealed-user-names",
+            },
+            " covers the same trade-off.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "still-hidden",
+        text: "If names are still hidden after the change",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Wait a few minutes." },
+            " Microsoft says the change takes a few minutes to take effect.",
+          ],
+          [
+            { strong: "Read the setting back." },
+            " If Get-MgAdminReportSetting still returns displayConcealedNames as true, the tenant still conceals names.",
+          ],
+          [
+            { strong: "Export again." },
+            " A file you downloaded earlier keeps the values it had.",
+          ],
+          [
+            { strong: "Check the viewer's role." },
+            " Microsoft marks Usage Summary Reports Reader and User Experience Success Manager as roles with no user details. Changing the setting needs a global administrator.",
+          ],
+          [
+            { strong: "Unknown is a different issue." },
+            " New users can show as unknown because of occasional delays in creating user profiles. Reports typically become available within 24 to 72 hours, but can take several days.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "with-licensemeter",
+        text: "What LicenseMeter does with hidden names",
+      },
+      {
+        type: "p",
+        text: [
+          "The Microsoft 365 connector only reads this setting, with ReportSettings.Read.All. It never changes it. ",
+          { strong: "Settings > Detection capabilities" },
+          " shows whether identifiable usage reports are available.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Stays per user:" },
+            " ",
+            {
+              text: "disabled accounts that still hold licenses",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            ", licensed guests and unassigned seats. They come from directory and subscription data.",
+          ],
+          [
+            { strong: "Degrades:" },
+            " ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ". Without Entra ID P1, detection falls back to the usage reports. If names are also concealed, per-user inactivity rules are skipped, and one aggregate finding reports how many users show no activity. Copilot works the same way: with names concealed, you get the total number of Copilot seats with no usage.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The disabled-account and unassigned-seat checks are in the Free plan. See ",
+          { text: "pricing", href: "/pricing" },
+          " or ",
+          {
+            text: "compare Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Why do my Microsoft 365 usage reports show anonymous user names?",
+            },
+            " Since September 1, 2021, Microsoft hides user information by default in all reports. It is a privacy default for the tenant, not a fault.",
+          ],
+          [
+            { strong: "Who can show the real names?" },
+            " Microsoft documents the global administrator role for the admin center change. The Microsoft Graph update needs ReportSettings.ReadWrite.All.",
+          ],
+          [
+            { strong: "Does the change only affect the admin center?" },
+            " No. It also applies to usage reports in Microsoft Graph, Power BI and the Teams admin center. Showing identifiable user information is a logged event in the Microsoft Purview portal audit log.",
+          ],
+          [
+            { strong: "Can I show names in one report only?" },
+            " Not with this setting. The checkbox conceals names in all reports, and the Graph property applies to all reports.",
+          ],
+          [
+            {
+              strong:
+                "Can I review Microsoft 365 licenses without showing names?",
+            },
+            " Partly. Disabled accounts, unassigned seats and guests come from directory data. Entra sign-in activity needs Entra ID P1 or P2. Usage report rows can be counted but not matched to people.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "reclaim-licenses-from-deleted-users",
     title: "How to reclaim Microsoft 365 licenses from deleted users",
     seoTitle: "Reclaim Microsoft 365 licenses from deleted users",
