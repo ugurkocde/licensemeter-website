@@ -384,7 +384,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Read the setting back." },
-            " Check (Get-MgAdminReportSetting).DisplayConcealedNames. True means concealment is configured. False means it is off in the settings, but does not confirm that every covered report has picked up the change.",
+            " Run Get-MgAdminReportSetting and check the DisplayConcealedNames property. True means concealment is configured. False means it is off in the settings, but does not confirm that every covered report has picked up the change.",
           ],
           [
             { strong: "Export again." },
