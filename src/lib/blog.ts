@@ -72,7 +72,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       "ChatGPT and Claude seats are billed separately from OpenAI and Anthropic API usage. See where each number comes from, how to put them next to Microsoft 365 licenses, and which tools cover them.",
     excerpt:
-      "Seats come from a member list and your contract price. API spend comes from a cost report that needs an admin key. Track them as separate lines, then match the people behind them against Microsoft Entra ID.",
+      "Estimate seat costs from a member list and your contract prices. Read API spend from the vendor's daily cost report. Keep them as separate lines, and match subscription and API console members against Microsoft Entra ID.",
     publishedOn: "2026-12-30",
     author: UGUR,
     tag: "Guide",
@@ -93,10 +93,10 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "p",
         text: [
           "To track ChatGPT and Claude for a company, keep two numbers per vendor: ",
-          { strong: "subscription seats" },
-          ", which are members multiplied by your contract price, and ",
+          { strong: "seat costs" },
+          ", estimated as assigned seats of each type multiplied by your contract price, and ",
           { strong: "API spend" },
-          ", which the vendor reports per day through an admin key. Tools that cover both next to Microsoft 365 licenses include LicenseMeter, Torii, Zylo and CloudEagle.ai. LicenseMeter does it on its Free plan: it reads daily OpenAI and Anthropic API costs, and matches a pasted ChatGPT or Claude member list against Microsoft Entra ID. It does not sync ChatGPT or Claude seats automatically.",
+          ", which the vendor reports per day. LicenseMeter does this next to Microsoft 365 licenses on its Free plan. It reads daily OpenAI and Anthropic API costs with an admin key, and matches a pasted ChatGPT or Claude member list against Microsoft Entra ID. It does not sync ChatGPT or Claude seats automatically. Torii, Zylo and CloudEagle.ai also cover AI tools and Microsoft 365, and their coverage varies by vendor and plan.",
         ],
       },
       {
@@ -117,17 +117,17 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "the Claude API is billed separately from a paid Claude plan",
             href: "https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console",
           },
-          ". A report that shows only one of the two is incomplete.",
+          ". A report that shows only one of the two is incomplete. A member list also shows assigned seats, not what you are billed for, so check purchased seats against your invoice.",
         ],
       },
       {
         type: "table",
         caption: "Where each number comes from",
-        head: ["Cost", "Source", "What you need"],
+        head: ["Cost", "Source", "What LicenseMeter needs"],
         rows: [
           [
             [{ strong: "ChatGPT seats" }],
-            ["Workspace member list, by seat type"],
+            ["Workspace member list, for assigned seats by type"],
             ["Access to the workspace member list, and your price per seat"],
           ],
           [
@@ -137,9 +137,9 @@ export const BLOG_POSTS: BlogPost[] = [
                 text: "Member CSV export",
                 href: "https://support.claude.com/en/articles/13133750-manage-members-on-team-and-enterprise-plans",
               },
-              " with name, email, role and seat type",
+              ", for assigned seats by type",
             ],
-            ["An organization admin, and your price per seat"],
+            ["An organization Admin or above, and your price per seat"],
           ],
           [
             [{ strong: "OpenAI API" }],
@@ -217,7 +217,7 @@ export const BLOG_POSTS: BlogPost[] = [
                 text: "price book",
                 href: "https://docs.licensemeter.com/licenses-and-prices/",
               },
-              ". Without a price, the estimated waste is too low.",
+              ". Missing prices can make the estimated waste too low.",
             ],
           },
           {
@@ -246,16 +246,16 @@ export const BLOG_POSTS: BlogPost[] = [
             " ChatGPT and Claude seats are a snapshot of the list you pasted. Paste the complete list again before each review.",
           ],
           [
-            { strong: "No inactive Claude seats from the standard export." },
-            " Anthropic lists name, email, role and seat type in that export, not a last activity date. LicenseMeter can only flag inactivity when the pasted data has one.",
+            { strong: "No inactivity without activity dates." },
+            " Anthropic documents name, email, role and seat type in the Claude member export and does not mention a last activity date. LicenseMeter can flag an inactive seat only when the pasted data includes one.",
           ],
           [
             { strong: "No API cost per person." },
-            " OpenAI costs are grouped by line item and Anthropic costs by description, such as the model.",
+            " LicenseMeter groups OpenAI costs by line item and Anthropic costs by description, such as the model. It does not import a breakdown per person.",
           ],
           [
             { strong: "No Claude Enterprise usage cost." },
-            " The connector uses Anthropic's cost report for Claude Console organizations. Anthropic states that this report is not available to Claude Enterprise organizations and leaves out Priority Tier costs.",
+            " LicenseMeter uses Anthropic's legacy cost report for Claude Console organizations. That report is not available to Claude Enterprise organizations and leaves out Priority Tier costs. Anthropic offers a separate analytics API for Claude Enterprise, which LicenseMeter does not use.",
           ],
           [
             { strong: "No currency conversion." },
@@ -281,7 +281,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "table",
         caption: "ChatGPT and Claude tracking next to Microsoft 365",
-        head: ["Tool", "Seats", "API spend", "Price"],
+        head: ["Tool", "Seats", "API and usage spend", "Price"],
         rows: [
           [
             [{ strong: "LicenseMeter" }],
@@ -301,18 +301,18 @@ export const BLOG_POSTS: BlogPost[] = [
                 text: "Syncs ChatGPT members and seat types",
                 href: "https://support.toriihq.com/hc/en-us/articles/55340197247643-ChatGPT-Integration",
               },
-              " for Enterprise, Edu and Healthcare workspaces",
+              " for Enterprise, Edu and Healthcare workspaces. Syncs Claude.ai seats through its AI Lens browser extension",
             ],
             [
               {
-                text: "Daily OpenAI, Claude Platform and Claude.ai costs",
+                text: "Daily OpenAI and Claude Platform API costs",
                 href: "https://support.toriihq.com/hc/en-us/articles/54178614774555-Syncing-AI-cost-data-from-Cursor-OpenAI-Claude-Platform-and-Claude-ai",
               },
-              " with its AI Module. Claude.ai needs a Claude Enterprise plan",
+              " with its AI Module, per user for Claude Platform. Claude.ai costs need a Claude Enterprise plan",
             ],
             [
               {
-                text: "No public price",
+                text: "No price on its pricing page",
                 href: "https://www.toriihq.com/pricing",
               },
             ],
@@ -326,9 +326,13 @@ export const BLOG_POSTS: BlogPost[] = [
               },
             ],
             [
-              "OpenAI and Anthropic spend by SKU, project or account. ",
               {
-                text: "Claude Enterprise usage is in preview",
+                text: "OpenAI and Anthropic spend by SKU, project or account",
+                href: "https://zylo.com/blog/does-zylo-work-with-your-tech-stack",
+              },
+              ". ",
+              {
+                text: "Claude Enterprise usage and cost is in public preview",
                 href: "https://zylo.com/changelog",
               },
             ],
@@ -342,7 +346,9 @@ export const BLOG_POSTS: BlogPost[] = [
                 href: "https://www.cloudeagle.ai/product/ai-governance/ai-usage-control",
               },
             ],
-            ["Token use and cost by model, user and API key"],
+            [
+              "Token use and cost by model, user and API key, with your unit price where the vendor API has none",
+            ],
             [{ text: "Quote", href: "https://www.cloudeagle.ai/pricing" }],
           ],
         ],
@@ -350,7 +356,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Choose one of the larger platforms if you need seats to sync automatically, cost per person where the vendor reports it, or coverage across many more apps. Choose LicenseMeter if Microsoft 365 is your main cost and you want AI seats and API spend in the same workspace without a sales process. See also ",
+          "Consider Torii, Zylo or CloudEagle.ai if you need many more apps or cost per person. If seats must sync automatically, ask whether the integration supports your ChatGPT or Claude plan and returns every assigned seat. Choose LicenseMeter if Microsoft 365 is your main cost and you want AI seats and API spend in the same workspace without a sales process. See also ",
           { text: "LicenseMeter vs Torii", href: "/compare/torii" },
           " and ",
           { text: "LicenseMeter vs Zylo", href: "/compare/zylo" },
@@ -371,7 +377,7 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "Organization analytics" },
           " and then ",
           { strong: "Spend" },
-          ". In the Claude Console, open the ",
+          ". You need to be an organization owner or have the Usage Dashboard permission. In the Claude Console, open the ",
           { strong: "Cost" },
           " page. Add the member lists with your seat prices, then compare the email addresses with your enabled Entra ID accounts. OpenAI documents ",
           {
@@ -394,13 +400,13 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Which tool tracks ChatGPT and Claude seats next to Microsoft 365 licenses?",
             },
-            " LicenseMeter, Torii, Zylo and CloudEagle.ai all cover AI tools and Microsoft 365. LicenseMeter includes this in its Free plan, using a pasted member list for ChatGPT and Claude seats.",
+            " LicenseMeter does this on its Free plan, using a pasted ChatGPT or Claude member list. Torii syncs ChatGPT members for eligible workspaces and Claude.ai seats through its browser extension. Zylo documents user-level data for ChatGPT, and CloudEagle.ai documents tracking of fixed licenses and tokens.",
           ],
           [
             {
               strong: "Does a ChatGPT or Claude seat include API usage?",
             },
-            " Treat them as separate bills. OpenAI bills API usage separately from ChatGPT. Anthropic bills the Claude API separately too, although Claude Max, Ultra and Team plans include monthly API credits.",
+            " Treat them as separate bills. OpenAI bills API usage separately from ChatGPT, although eligible subscriptions may offer promotional API credits. Anthropic bills the Claude API separately too, although Claude Max, Ultra and Team plans include monthly API credits.",
           ],
           [
             {
