@@ -384,7 +384,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Read the setting back." },
-            " If Get-MgAdminReportSetting returns True, concealment is still configured. False confirms the setting, not that every report has caught up yet.",
+            " Check (Get-MgAdminReportSetting).DisplayConcealedNames. True means concealment is configured. False means it is off in the settings, but does not confirm that every covered report has picked up the change.",
           ],
           [
             { strong: "Export again." },
@@ -432,7 +432,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "inactive licensed users",
               href: "/waste/inactive-licensed-users",
             },
-            ". When Entra sign-in activity is unavailable, LicenseMeter uses identifiable usage reports for per-user inactivity checks. If those reports conceal identities, it skips the per-user rules and reports an aggregate count of users with no observed activity. Separately, when the Copilot report conceals identities, it reports an aggregate count of Copilot seats with no recorded usage.",
+            ". When Entra sign-in activity is unavailable, LicenseMeter uses available, identifiable workload reports for per-user inactivity checks. If the available workload reports conceal identities, it skips those per-user rules and reports an aggregate count of users with no activity observed in those reports. Separately, if an available Copilot usage report conceals identities, it reports an aggregate count of Copilot seats with no recorded usage.",
           ],
         ],
       },
@@ -458,11 +458,11 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Why do my Microsoft 365 usage reports show anonymous user names?",
             },
-            " Since September 1, 2021, Microsoft hides user information by default in all reports. It is a privacy default for the tenant, not a fault.",
+            " Since September 1, 2021, Microsoft 365 usage reports have concealed user information by default. It is a privacy default for the tenant, not a fault.",
           ],
           [
-            { strong: "Are the user names hashed?" },
-            " They can look that way. Microsoft calls them anonymous user names, and the pages linked here do not say how the strings are generated.",
+            { strong: "What are the replacement values?" },
+            " Microsoft calls them anonymous user names. The linked documentation does not describe how they are generated.",
           ],
           [
             { strong: "Who can show the real names?" },
@@ -474,7 +474,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Can I show names in one report only?" },
-            " Not with this setting. The checkbox conceals names in all reports, and the Graph property applies to all reports.",
+            " No. The checkbox and the Graph property control the same tenant-wide setting. You cannot use it to reveal names in just one covered report.",
           ],
           [
             {
