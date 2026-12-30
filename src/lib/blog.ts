@@ -63,10 +63,10 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
-    slug: "usage-reports-show-hashed-user-names",
+    slug: "usage-reports-show-anonymous-user-names",
     title:
-      "Why Microsoft 365 usage reports show hashed user names, and how to show real ones",
-    seoTitle: "Microsoft 365 reports show hashed user names",
+      "Why Microsoft 365 usage reports show anonymous user names, and how to show real ones",
+    seoTitle: "Microsoft 365 reports show anonymous user names",
     seoDescription:
       "Microsoft hides names in usage reports by default. Why it happens, how a Global Administrator shows real names, and what to get approved first.",
     description:
@@ -82,7 +82,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "See which findings still work with hidden report names",
-      body: "LicenseMeter's read-only Microsoft 365 connector reads the report privacy setting and never changes it. Directory-based findings stay per user. Usage-based findings can fall back to aggregate counts.",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads the report privacy setting and never changes it. Disabled-account and licensed-guest findings stay per user. Usage-based findings can fall back to aggregate counts.",
       primary: {
         label: "Find disabled accounts still licensed",
         href: "/waste/disabled-accounts-still-licensed",
@@ -96,7 +96,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft 365 usage reports show hashed or anonymous user names because Microsoft hides user, group and site names by default. It has done so since September 1, 2021, to help companies support their local privacy laws. It is one tenant-wide setting, not an error and not a fault in a single report. A Global Administrator can change it under ",
+          "Microsoft 365 usage reports show anonymous strings that look like hashes instead of user names, because Microsoft hides user, group and site names by default. It has done so since September 1, 2021, to help companies support their local privacy laws. It is one tenant-wide setting, not an error and not a fault in a single report. A Global Administrator can change it under ",
           { strong: "Settings > Org Settings > Services > Reports" },
           " by clearing ",
           { strong: "Conceal user, group, and site names in all reports" },
@@ -126,12 +126,16 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "table",
-        caption: "What the Reports privacy setting hides, by report area",
+        caption: "Examples of fields concealed by default, by report area",
         head: ["Report area", "Hidden by default"],
         rows: [
           [
-            ["User-level reports, such as Active users and Mailbox activity"],
-            ["User IDs, usernames and user principal names"],
+            [
+              "User-level usage reports, such as Active users and Mailbox usage",
+            ],
+            [
+              "User IDs, usernames, display names and user principal names, where present",
+            ],
           ],
           [["OneDrive and SharePoint site usage"], ["Site IDs and site URLs"]],
           [["Microsoft 365 apps group usage"], ["Group IDs and group names"]],
@@ -160,7 +164,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "What the hidden values look like in our lab.",
         text: [
-          "On December 30, 2026 we read the usage reports in our own lab tenant through Microsoft Graph (beta endpoint), read-only. The setting read displayConcealedNames = True, and the user principal name column held 32-character hexadecimal strings. The active user report returned the same 26 strings for 7 and 30 days, and all 25 strings in both the mailbox usage and Teams user activity reports were among them. So rows lined up between those reports on the same day, but the reports did not say who they belong to. We did not test whether the strings stay the same on later days, and we did not change the setting.",
+          "On December 30, 2026 we read four usage reports in our own lab tenant through Microsoft Graph (beta endpoint), read-only. The user principal name column held 32-character hexadecimal strings instead of names. A separate check of the setting through Microsoft Graph v1.0 returned DisplayConcealedNames : True. We did not change the setting.",
         ],
       },
       {
@@ -238,7 +242,7 @@ export const BLOG_POSTS: BlogPost[] = [
           { strong: "true" },
           " means all reports conceal user information such as usernames, groups and sites. ",
           { strong: "false" },
-          " means they show identifiable information. This read-only check changes nothing:",
+          " means they show identifiable information. The snippets below use delegated sign-in with a work or school account. This check only reads the setting:",
         ],
       },
       {
@@ -249,7 +253,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft lists ReportSettings.Read.All as the least privileged permission, delegated or application. For delegated access, the signed-in user also needs an appropriate Microsoft Entra limited administrator role. Both Microsoft pages list this API for the global service only, not for the US Government or China operated by 21Vianet clouds. See ",
+          "Microsoft lists ReportSettings.Read.All as the least privileged permission, delegated or application. An administrator must consent to the scope for Microsoft Graph PowerShell, and the signed-in user also needs an appropriate Microsoft Entra administrator role. Both Microsoft pages list this API for the global service only, not for the US Government or China operated by 21Vianet clouds. See ",
           {
             text: "Get adminReportSettings",
             href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-get?view=graph-rest-1.0",
@@ -261,7 +265,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "The next command changes the whole tenant.",
         text: [
-          "Run it only after the privacy approval, from a session that is allowed to change tenant settings. It applies to all reports, in the admin center, Graph, Power BI and the Teams admin center.",
+          "Run it only after the privacy approval, and check with Get-MgContext that you are signed in to the right tenant. It changes the setting for Microsoft 365 usage reports in the admin center, Graph, Power BI and the Teams admin center. Some other Teams admin center reports follow it too.",
         ],
       },
       {
@@ -273,7 +277,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "The update needs ReportSettings.ReadWrite.All, the least privileged permission, delegated or application. Microsoft lists no higher one. A successful call returns 204 No Content, so read the value back with the check above. See ",
+          "The update needs ReportSettings.ReadWrite.All with administrator consent. The scope alone is not enough for delegated access: the signed-in user also needs an appropriate Microsoft Entra administrator role. Read the value back with the check above. See ",
           {
             text: "Update adminReportSettings",
             href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-update?view=graph-rest-1.0",
@@ -289,7 +293,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "To turn concealment back on, run the same command with ",
+          "To turn concealment back on, run the same command in a session with the same write permission, with ",
           { strong: "$true" },
           ":",
         ],
@@ -305,7 +309,7 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "In the admin center, select the ",
           { strong: "Conceal user, group, and site names in all reports" },
-          " checkbox again and save. Exports you already downloaded are not rewritten by either change.",
+          " checkbox again and save. Exports you already downloaded, and data that reporting tools already collected, are not erased when you conceal names again.",
         ],
       },
       {
@@ -338,7 +342,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Entra sign-in activity." },
-            " signInActivity is a property of the user object, not of a usage report. Microsoft says reading lastSuccessfulSignInDateTime through Microsoft Graph needs a Microsoft Entra ID P1 or P2 license, plus the AuditLog.Read.All and User.Read.All permissions. That property exists from December 1, 2023 and is not backfilled. lastSignInDateTime also counts failed attempts. See ",
+            " signInActivity is a property of the user object, not of a usage report. Microsoft's guidance for lastSuccessfulSignInDateTime lists a Microsoft Entra ID P1 or P2 license and the AuditLog.Read.All and User.Read.All permissions, and names Reports Reader as the least privileged role for the activity logs. That property exists from December 1, 2023 and is not backfilled. lastSignInDateTime records interactive attempts, including failed ones. See ",
             {
               text: "Microsoft's inactive accounts guide",
               href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
@@ -357,7 +361,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Aggregate counts." },
-            " In our lab, the active user report still showed the last activity dates and license columns for each hidden row. You can count active and idle rows, but you cannot tell whose seat to reclaim. The ",
+            " In our lab, the active user report kept its license and last activity columns readable, and 14 of 26 rows had at least one activity date. Apply a defined cutoff and report missing dates separately, because a blank date does not prove that a seat is idle. The report does not tell you whose license to review. The ",
             {
               text: "Copilot usage guide",
               href: "/blog/check-microsoft-365-copilot-usage#concealed-user-names",
@@ -380,7 +384,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Read the setting back." },
-            " If Get-MgAdminReportSetting still returns displayConcealedNames as true, the tenant still conceals names.",
+            " If Get-MgAdminReportSetting returns True, concealment is still configured. False confirms the setting, not that every report has caught up yet.",
           ],
           [
             { strong: "Export again." },
@@ -419,7 +423,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "disabled accounts that still hold licenses",
               href: "/waste/disabled-accounts-still-licensed",
             },
-            ", licensed guests and unassigned seats. They come from directory and subscription data.",
+            " and licensed guests. They come from directory data. Unassigned paid seats stay available per product, from subscription inventory.",
           ],
           [
             { strong: "Degrades:" },
@@ -428,7 +432,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "inactive licensed users",
               href: "/waste/inactive-licensed-users",
             },
-            ". Without Entra ID P1, detection falls back to the usage reports. If names are also concealed, per-user inactivity rules are skipped, and one aggregate finding reports how many users show no activity. Copilot works the same way: with names concealed, you get the total number of Copilot seats with no usage.",
+            ". When Entra sign-in activity is unavailable, detection falls back to the usage reports. If names are also concealed, per-user inactivity rules are skipped and one aggregate finding reports how many users show no activity. Separately, when names are concealed in the Copilot report, you get the total number of Copilot seats with no recorded usage.",
           ],
         ],
       },
@@ -458,7 +462,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Who can show the real names?" },
-            " Microsoft documents the global administrator role for the admin center change. The Microsoft Graph update needs ReportSettings.ReadWrite.All.",
+            " Microsoft documents the global administrator role for the admin center change. The Microsoft Graph update needs ReportSettings.ReadWrite.All with administrator consent, plus an appropriate Microsoft Entra administrator role for the signed-in user.",
           ],
           [
             { strong: "Does the change only affect the admin center?" },
@@ -473,7 +477,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Can I review Microsoft 365 licenses without showing names?",
             },
-            " Partly. Disabled accounts, unassigned seats and guests come from directory data. Entra sign-in activity needs Entra ID P1 or P2. Usage report rows can be counted but not matched to people.",
+            " Partly. Disabled accounts and guests come from directory data, and unassigned seats from subscription data. Entra sign-in activity needs Entra ID P1 or P2. Concealed usage reports support totals, not a per-person review.",
           ],
         ],
       },
