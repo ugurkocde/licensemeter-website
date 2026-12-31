@@ -107,6 +107,8 @@ export const joinSignals = (args: {
   graphUsers: GraphUser[];
   usageRows: UsageReportRow[];
   copilotRows: CopilotUsageRow[];
+  /** SKU IDs with a Microsoft 365 Copilot service plan, including suites. */
+  copilotEntitledSkuIds?: ReadonlySet<string>;
   activationRows?: ActivationReportRow[];
   appUsageRows?: M365AppUsageRow[];
   mailboxRows?: MailboxUsageRow[];
@@ -119,6 +121,8 @@ export const joinSignals = (args: {
   reportsConcealed?: boolean;
   hasP1: boolean;
   previousActivity?: ReadonlyMap<string, StoredActivity>;
+  /** Saved activity for unavailable reports or people who lost their add-on. */
+  previousCopilotActivity?: ReadonlyMap<string, StoredActivity>;
   /** Stored profiles preserved per-report when right-sizing reports failed to load. */
   previousUsageProfiles?: ReadonlyMap<string, UsageProfile | null>;
   /**
@@ -154,9 +158,13 @@ export const joinSignals = (args: {
   const mailboxConcealed =
     args.reportsConcealed === true ||
     mailboxRows.some((r) => isConcealedUpn(r.userPrincipalName));
-  const concealed =
-    usageRows.some((r) => isConcealedUpn(r.userPrincipalName)) ||
-    copilotRows.some((r) => isConcealedUpn(r.userPrincipalName));
+  const usageConcealed = usageRows.some((r) =>
+    isConcealedUpn(r.userPrincipalName),
+  );
+  const copilotConcealed = copilotRows.some((r) =>
+    isConcealedUpn(r.userPrincipalName),
+  );
+  const concealed = usageConcealed || copilotConcealed;
 
   const usageByUpn = new Map(
     usageRows.map((r) => [r.userPrincipalName.toLowerCase(), r]),
@@ -230,8 +238,8 @@ export const joinSignals = (args: {
 
   const users: JoinedUser[] = graphUsers.map((g) => {
     const upnKey = g.userPrincipalName.toLowerCase();
-    const usage = concealed ? undefined : usageByUpn.get(upnKey);
-    const copilot = concealed ? undefined : copilotByUpn.get(upnKey);
+    const usage = usageConcealed ? undefined : usageByUpn.get(upnKey);
+    const copilot = copilotConcealed ? undefined : copilotByUpn.get(upnKey);
     const prevProfile = args.previousUsageProfiles?.get(g.id) ?? null;
 
     let desktopActivations: number | null;
@@ -350,6 +358,9 @@ export const joinSignals = (args: {
 
     const previous = args.previousActivity?.get(g.id);
     const storedWorkloads = previous?.workloadActivity;
+    const storedCopilot = args.previousCopilotActivity?.get(
+      g.id,
+    )?.workloadActivity;
     const workloadActivity: WorkloadActivity = {
       exchange:
         usage?.exchangeLastActivityDate ?? storedWorkloads?.exchange ?? null,
@@ -360,16 +371,23 @@ export const joinSignals = (args: {
         storedWorkloads?.sharePoint ??
         null,
       teams: usage?.teamsLastActivityDate ?? storedWorkloads?.teams ?? null,
-      copilot: copilot?.lastActivityDate ?? storedWorkloads?.copilot ?? null,
+      copilot:
+        copilot?.lastActivityDate ??
+        storedCopilot?.copilot ??
+        storedWorkloads?.copilot ??
+        null,
       copilotInApp: copilot?.hasPerAppSignal
         ? (copilot.inAppLastActivityDate ??
           storedWorkloads?.copilotInApp ??
           null)
-        : storedWorkloads?.copilotInApp,
+        : (storedCopilot?.copilotInApp ?? storedWorkloads?.copilotInApp),
       copilotChat: copilot?.hasPerAppSignal
         ? (copilot.chatLastActivityDate ?? null)
-        : undefined,
-      copilotHasPerAppSignal: copilot?.hasPerAppSignal ?? false,
+        : storedCopilot?.copilotChat,
+      copilotHasPerAppSignal:
+        copilot?.hasPerAppSignal ??
+        storedCopilot?.copilotHasPerAppSignal ??
+        false,
     };
 
     const lastInteractiveSignIn = toDate(g.signInActivity?.lastSignInDateTime);
@@ -403,6 +421,10 @@ export const joinSignals = (args: {
             pathUnknown: true as const,
           })),
     );
+    for (const license of licenses) {
+      if (args.copilotEntitledSkuIds?.has(license.skuId.toLowerCase()))
+        license.copilotEntitled = true;
+    }
 
     return {
       graphId: g.id,
@@ -415,7 +437,7 @@ export const joinSignals = (args: {
       lastActivity,
       copilotLastActivity: toDate(workloadActivity.copilot),
       copilotInAppLastActivity: toDate(workloadActivity.copilotInApp),
-      copilotChatLastActivity: toDate(copilot?.chatLastActivityDate),
+      copilotChatLastActivity: toDate(workloadActivity.copilotChat),
       hasCopilotPerAppSignal: workloadActivity.copilotHasPerAppSignal,
       licenses,
       lastInteractiveSignIn,
@@ -430,14 +452,18 @@ export const joinSignals = (args: {
     ? "full"
     : args.reportUnavailable
       ? "unknown"
-      : !concealed && usageRows.length > 0
+      : !usageConcealed && usageRows.length > 0
         ? "full"
         : "none";
 
   const copilotSignal: JoinResult["copilotSignal"] =
-    copilotRows.length === 0 ? "none" : concealed ? "aggregate" : "per-user";
+    copilotRows.length === 0
+      ? "none"
+      : copilotConcealed
+        ? "aggregate"
+        : "per-user";
 
-  const usageAggregate: AggregateUsage | undefined = concealed
+  const usageAggregate: AggregateUsage | undefined = usageConcealed
     ? {
         totalCount: usageRows.length,
         inactiveCount: usageRows.filter(

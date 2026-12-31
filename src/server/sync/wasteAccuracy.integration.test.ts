@@ -39,6 +39,8 @@ const testEnv = vi.hoisted(() => ({
 vi.mock("~/env", () => ({
   env: testEnv,
   byoConnectorEnabled: () => true,
+  billingEnabled: () => false,
+  reverseTrialEnabled: () => false,
   siteUrl: () => "http://localhost:3000",
   appBaseUrl: () => "http://localhost:3000",
 }));
@@ -252,6 +254,48 @@ describe("catalog price refresh", () => {
 });
 
 describe("trial seats and renewal dates", () => {
+  it("groups paid seats by the first UTC renewal date and retains the quantity on a failed read", async () => {
+    const skus = [sku(E3, "SPE_E3", 100, 50)];
+    await runSync(TENANT, {
+      client: client(skus, {
+        getSubscriptions: async () => [
+          subscription({
+            skuId: E3,
+            totalLicenses: 0,
+            nextLifecycleDateTime: "2027-03-01T10:00:00Z",
+          }),
+          subscription({
+            skuId: E3,
+            totalLicenses: 90,
+            nextLifecycleDateTime: "2027-05-01T10:00:00Z",
+          }),
+          subscription({
+            skuId: E3,
+            totalLicenses: 6,
+            nextLifecycleDateTime: "2027-04-01T10:00:00Z",
+          }),
+          subscription({
+            skuId: E3,
+            totalLicenses: 4,
+            nextLifecycleDateTime: "2027-04-01T23:00:00Z",
+          }),
+        ],
+      }),
+    });
+    const expected = {
+      renewingSeats: 10,
+      nextLifecycleAt: new Date("2027-04-01T10:00:00Z"),
+    };
+    expect(await skuRow(E3)).toMatchObject(expected);
+    await runSync(TENANT, {
+      client: client(skus, {
+        getSubscriptions: async () => {
+          throw new Error("unavailable");
+        },
+      }),
+    });
+    expect(await skuRow(E3)).toMatchObject(expected);
+  });
   it("stores trial seats and the paid renewal date, and keeps trial seats out of waste", async () => {
     const result = await runSync(TENANT, {
       client: client(
@@ -361,7 +405,7 @@ describe("trial seats and renewal dates", () => {
           Promise.reject(new GraphHttpError(503, "throttled", "busy")),
       }),
     });
-    expect(result.status).toBe("success");
+    expect(result.status).toBe("partial");
     expect(result.steps.find((s) => s.step === "subscriptions")).toMatchObject({
       status: "warning",
     });
@@ -377,6 +421,325 @@ describe("trial seats and renewal dates", () => {
       status: "skipped",
     });
   });
+});
+
+describe("Copilot activity coverage", () => {
+  const member = (id: string, ...skuIds: string[]) =>
+    graphUser(id, `${id}@example.test`, {
+      signInActivity: null,
+      assignedLicenses: skuIds.map((skuId) => ({ skuId, disabledPlans: [] })),
+      licenseAssignmentStates: skuIds.map((skuId) => ({
+        skuId,
+        assignedByGroup: null,
+        disabledPlans: [],
+        state: "Active",
+      })),
+    });
+  const outage = async () => {
+    throw new GraphHttpError(503, null, "Report unavailable");
+  };
+  const sync = async (
+    users: GraphUser[],
+    skus: GraphSubscribedSku[],
+    getCopilotUsage: GraphClient["getCopilotUsage"],
+  ) => {
+    const result = await runSync(TENANT, {
+      nightly: true,
+      client: client(skus, { getCopilotUsage }, users),
+    });
+    const runs = await currentDb.query.reclaimPolicyRuns.findMany({
+      where: eq(schema.reclaimPolicyRuns.syncRunId, result.runId!),
+    });
+    expect(runs.map((r) => r.outcome)).toEqual(["dry_run", "dry_run"]);
+    return {
+      status: result.status,
+      step: result.steps.find((s) => s.step === "copilotUsage")?.status,
+      ready: runs.reduce((n, r) => n + r.readyUsers, 0),
+    };
+  };
+
+  beforeEach(async () => {
+    const rules = ["never_active", "inactive_90d"] as const;
+    await currentDb.insert(schema.reclaimPolicies).values(
+      rules.map((rule) => ({
+        tenantId: TENANT,
+        rule,
+        maxUsers: 5,
+        createdByOid: "admin",
+        updatedByOid: "admin",
+      })),
+    );
+  });
+
+  it("keeps live and saved Copilot activity on a remaining E3 license after the last add-on is removed", async () => {
+    const base = sku(E3, "SPE_E3", 1, 1);
+    const user = member("user", E3);
+    const today = new Date().toISOString().slice(0, 10);
+    const report = async () => [
+      { userPrincipalName: user.userPrincipalName, lastActivityDate: today },
+    ];
+    await sync(
+      [member("user", E3, COPILOT)],
+      [base, sku(COPILOT, "Microsoft_365_Copilot", 1, 1)],
+      report,
+    );
+    for (const fetch of [outage, async () => [], report]) {
+      expect((await sync([user], [base], fetch)).ready).toBe(0);
+      expect(await currentDb.query.tenantUsers.findFirst()).toMatchObject({
+        lastActivity: new Date(today),
+        workloadActivity: { copilot: today },
+      });
+      await runAnalysis(TENANT);
+      expect(await openFindings()).toEqual([]);
+    }
+  });
+
+  it("ignores a failed Copilot assignment after removal but keeps a working assignment path", async () => {
+    const base = sku(E3, "SPE_E3", 1, 1);
+    const today = new Date().toISOString().slice(0, 10);
+    const former = member("user", E3);
+    const failed = {
+      skuId: COPILOT,
+      assignedByGroup: "group",
+      disabledPlans: [],
+      state: "Error",
+    };
+    await sync(
+      [member("user", E3, COPILOT)],
+      [base, sku(COPILOT, "Microsoft_365_Copilot", 1, 1)],
+      async () => [
+        {
+          userPrincipalName: former.userPrincipalName,
+          lastActivityDate: today,
+        },
+      ],
+    );
+    const stale = [...former.licenseAssignmentStates!, failed];
+    for (const fetch of [async () => [], outage, async () => []]) {
+      const user = { ...former, licenseAssignmentStates: stale };
+      expect(await sync([user], [base], fetch)).toEqual({
+        status: "success",
+        step: fetch === outage ? "skipped" : "ok",
+        ready: 0,
+      });
+      expect(await currentDb.query.tenantUsers.findFirst()).toMatchObject({
+        licenses: [{ skuId: E3 }],
+        workloadActivity: { copilot: today },
+      });
+      await runAnalysis(TENANT);
+      expect(await openFindings()).toEqual([]);
+    }
+
+    // An effective path can also arrive before assignedLicenses catches up.
+    const restored = member("user", E3);
+    restored.licenseAssignmentStates = [
+      ...stale,
+      { ...failed, assignedByGroup: null, state: "ActiveWithError" },
+    ];
+    expect(await sync([restored], [base], outage)).toEqual({
+      status: "partial",
+      step: "warning",
+      ready: 0,
+    });
+  });
+
+  it("uses named Copilot activity without a known seat and skips an unrelated failure for a new E3-only tenant", async () => {
+    const base = sku(E3, "SPE_E3", 1, 1);
+    const user = member("user", E3);
+    expect(await sync([user], [base], outage)).toEqual({
+      status: "success",
+      step: "skipped",
+      ready: 1,
+    });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(
+      await sync([user], [base], async () => [
+        { userPrincipalName: user.userPrincipalName, lastActivityDate: today },
+      ]),
+    ).toMatchObject({ status: "success", ready: 0 });
+    await runAnalysis(TENANT);
+    expect(await openFindings()).toEqual([]);
+  });
+
+  it("uses a former holder's date without treating it as coverage for another user's current Copilot seat", async () => {
+    const former = member("former", E3);
+    const current = member("current", E3, COPILOT);
+    const skus = [
+      sku(E3, "SPE_E3", 2, 2),
+      sku(COPILOT, "Microsoft_365_Copilot", 1, 1),
+    ];
+    const today = new Date().toISOString().slice(0, 10);
+    expect(
+      await sync([former, current], skus, async () => [
+        {
+          userPrincipalName: former.userPrincipalName,
+          lastActivityDate: today,
+        },
+      ]),
+    ).toMatchObject({ status: "partial", ready: 0 });
+    expect(
+      await currentDb.query.tenantUsers.findFirst({
+        where: eq(schema.tenantUsers.graphId, former.id),
+      }),
+    ).toMatchObject({ lastActivity: new Date(today) });
+    await runAnalysis(TENANT);
+    expect(await openFindings()).toEqual([]);
+  });
+
+  it("protects EDU, E7 and service-plan bundles across outages without treating them as standalone paid seats", async () => {
+    const edu = sku(
+      "ad9c22b3-52d7-4e7e-973c-88121ea96436",
+      "Microsoft_365_Copilot_EDU",
+      1,
+      1,
+    );
+    const e7 = sku("e7", "Microsoft_365_E7", 1, 1);
+    const bundle = {
+      ...sku("suite", "SUITE", 1, 1),
+      servicePlans: [{ servicePlanId: "a62f8878-de10-42f3-b68f-6149a25ceb97" }],
+    };
+    const skus = [edu, e7, bundle, sku(E3, "SPE_E3", 4, 4)];
+    const members = [edu, e7, bundle].map(({ skuId }) =>
+      member(skuId, E3, skuId),
+    );
+    const users = [...members, member("peer", E3)];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-03-20T12:00:00Z"));
+      const report = async () =>
+        members.map(({ userPrincipalName }) => ({
+          userPrincipalName,
+          lastActivityDate: "2026-01-01",
+        }));
+      expect(await sync(users, skus, report)).toMatchObject({
+        status: "success",
+        ready: 1,
+      });
+      vi.setSystemTime(new Date("2026-05-01T12:00:00Z"));
+      for (const fetch of [outage, async () => []]) {
+        expect(await sync(users, skus, fetch)).toMatchObject({
+          status: "partial",
+          ready: 1,
+        });
+        await runAnalysis(TENANT);
+        expect(await openFindings()).toMatchObject([
+          { rule: "never_active", graphUserId: "peer" },
+        ]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("does not age Copilot users into inactivity across a prolonged report outage and re-analysis", async () => {
+  const member = (id: string, lastSignIn: string | null = null) =>
+    graphUser(id, `${id}@example.test`, {
+      assignedLicenses: [{ skuId: COPILOT, disabledPlans: [] }],
+      signInActivity: {
+        lastSignInDateTime: lastSignIn,
+        lastNonInteractiveSignInDateTime: null,
+      },
+    });
+  const standard = graphUser("standard", "standard@example.test", {
+    signInActivity: {
+      lastSignInDateTime: "2026-01-15",
+      lastNonInteractiveSignInDateTime: null,
+    },
+  });
+  const sync = (
+    users: GraphUser[],
+    getCopilotUsage: GraphClient["getCopilotUsage"],
+  ) =>
+    runSync(TENANT, {
+      client: client(
+        [
+          sku(COPILOT, "Microsoft_365_Copilot", users.length, users.length),
+          sku(E3, "SPE_E3", 1, 1),
+        ],
+        { getCopilotUsage },
+        [...users, standard],
+      ),
+    });
+  const rows = async () =>
+    (await openFindings()).sort((a, b) =>
+      a.graphUserId!.localeCompare(b.graphUserId!),
+    );
+  const members = [member("active"), member("idle"), member("never")];
+  const report = async () => [
+    {
+      userPrincipalName: "active@example.test",
+      lastActivityDate: "2026-01-15",
+    },
+    { userPrincipalName: "idle@example.test", lastActivityDate: "2025-08-01" },
+    { userPrincipalName: "never@example.test", lastActivityDate: null },
+  ];
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-02-01T12:00:00Z"));
+    expect((await sync(members, report)).status).toBe("success");
+    await currentDb.update(schema.findings).set({ status: "acknowledged" });
+    const established = await rows();
+    expect(established).toMatchObject([
+      { graphUserId: "idle", rule: "inactive_90d" },
+      { graphUserId: "never", rule: "never_active" },
+    ]);
+
+    vi.setSystemTime(new Date("2026-05-01T12:00:00Z"));
+    const outage = await sync([...members, member("new")], async () => {
+      throw new GraphHttpError(503, null, "Report unavailable");
+    });
+    expect(outage.status).toBe("partial");
+    const expected = [
+      ...established.map(({ id, lastSeenAt, status, rule }) => ({
+        id,
+        lastSeenAt,
+        status,
+        rule,
+        detail: { carriedForward: true },
+      })),
+      { graphUserId: "standard", rule: "inactive_90d", status: "open" },
+    ];
+    expect(await rows()).toMatchObject(expected);
+    vi.setSystemTime(new Date("2026-05-03T12:00:00Z"));
+    await runAnalysis(TENANT);
+    expect(await rows()).toMatchObject(expected);
+
+    const resumed = [
+      member("active"),
+      member("idle", "2026-05-02"),
+      member("never", "2026-05-02"),
+      member("new"),
+    ];
+    expect((await sync(resumed, async () => [])).status).toBe("partial");
+    expect(await rows()).toMatchObject([{ graphUserId: "standard" }]);
+    await runAnalysis(TENANT);
+    expect(await rows()).toMatchObject([{ graphUserId: "standard" }]);
+
+    vi.setSystemTime(new Date("2026-05-04T12:00:00Z"));
+    expect(
+      (
+        await sync(resumed, async () =>
+          resumed.map(({ id, userPrincipalName }) => ({
+            userPrincipalName,
+            lastActivityDate:
+              id === "active"
+                ? "2026-01-15"
+                : id === "new"
+                  ? null
+                  : "2026-05-04",
+          })),
+        )
+      ).status,
+    ).toBe("success");
+    expect(await rows()).toMatchObject([
+      { graphUserId: "active", rule: "inactive_90d" },
+      { graphUserId: "new", rule: "never_active" },
+      { graphUserId: "standard", rule: "inactive_90d" },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("ingest hygiene", () => {
@@ -505,7 +868,7 @@ describe("subscriptions budget", () => {
           ),
       }),
     });
-    expect(result.status).toBe("success");
+    expect(result.status).toBe("partial");
     expect(result.steps.find((s) => s.step === "subscriptions")).toMatchObject({
       status: "warning",
     });

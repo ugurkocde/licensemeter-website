@@ -22,6 +22,7 @@ import {
   parseMailboxUsageDetail,
 } from "~/server/graph/reportCsv";
 import type { SaasSeat } from "~/server/types";
+import { COPILOT_BUSINESS_SKU_ID, COPILOT_SKU_ID } from "~/server/waste/engine";
 import { DOWNGRADE_PATHS } from "~/server/waste/rightSize";
 
 /**
@@ -95,7 +96,9 @@ const redirectMock = vi.fn((url: string): never => {
 
 vi.mock("~/env", () => ({
   env: { NODE_ENV: "test", AUTH_SECRET: "test-secret-test-secret-test-secret" },
+  billingEnabled: () => false,
   byoConnectorEnabled: () => true,
+  reverseTrialEnabled: () => false,
   siteUrl: () => "http://localhost:3000",
   appBaseUrl: () => "http://localhost:3000",
 }));
@@ -1341,6 +1344,468 @@ describe("disconnectTenant during a running sync", () => {
   });
 });
 
+it.each(["immediate", "delayed", "unused"] as const)(
+  "recovers a Salesforce alias before replacing both legacy inventories (%s transfer)",
+  async (mode) => {
+    await seedTenant({ tid: TID, consentedAt: new Date() });
+    await currentDb.insert(schema.saasConnections).values({
+      tenantId: TENANT_ID,
+      provider: "salesforce",
+      orgRef: "fixture",
+      secretEnc: "enc",
+    });
+    await currentDb.insert(schema.priceBook).values({
+      tenantId: TENANT_ID,
+      skuId: "salesforce:Salesforce",
+      monthlyPriceCents: 5000,
+    });
+    const alias = "active-alias@contoso.test";
+    const primary: SaasSeat = {
+      email: GRAPH_USER.userPrincipalName,
+      displayName: null,
+      status: "active",
+      products: ["Salesforce"],
+      lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+    };
+    const healthy = { ...primary, email: alias, lastActiveAt: new Date() };
+    const expectedSeats = mode === "unused" ? 1 : 2;
+    const getSeats = vi
+      .fn<() => Promise<SaasSeat[]>>()
+      .mockResolvedValueOnce(
+        mode === "unused" ? [primary] : [primary, healthy],
+      );
+    if (mode === "delayed")
+      getSeats.mockRejectedValueOnce(new Error("Salesforce outage"));
+    getSeats
+      .mockResolvedValueOnce(mode === "unused" ? [healthy] : [healthy, healthy])
+      .mockResolvedValue([]);
+    buildSaasClientMock.mockResolvedValue({ getSeats });
+
+    const directory = makeGraphClient({
+      listUsers: async () => [{ ...GRAPH_USER, mail: alias }],
+    });
+    await runSync(TENANT_ID, { client: directory });
+    const [legacy] = await currentDb
+      .update(schema.findings)
+      .set({
+        detail: sql`detail - 'personSeatKeys' - 'personProductSeats'`,
+        status: "acknowledged",
+      })
+      .where(eq(schema.findings.rule, "saas_inactive"))
+      .returning();
+    expect(legacy?.detail).toMatchObject({ provider: "salesforce" });
+    expect(legacy?.detail.personSeatKeys).toBeUndefined();
+
+    // The same number of paid seats is still held on the former alias.
+    const unrelated = {
+      ...GRAPH_USER,
+      id: "another-user",
+      userPrincipalName: "another@contoso.test",
+    };
+    const offboarded = makeGraphClient({
+      listUsers: async () => [unrelated],
+      getActiveUserDetail: async () => usageReport([unrelated]),
+    });
+    if (mode === "delayed") {
+      expect((await runSync(TENANT_ID, { client: offboarded })).status).toBe(
+        "partial",
+      );
+      await runAnalysis(TENANT_ID);
+      expect(await currentDb.query.savingsLedger.findMany()).toEqual([]);
+    }
+    await runSync(TENANT_ID, { client: offboarded });
+    expect(await currentDb.query.tenantUsers.findMany()).toMatchObject([
+      { graphId: unrelated.id },
+    ]);
+    expect(await currentDb.query.saasSeats.findMany()).toMatchObject([
+      {
+        email: alias,
+        products: Array.from({ length: expectedSeats }, () => "Salesforce"),
+      },
+    ]);
+    expect(await currentDb.query.savingsLedger.findMany()).toEqual([]);
+    const previous = await currentDb.query.findings.findFirst({
+      where: eq(schema.findings.id, legacy!.id),
+    });
+    expect(previous).toMatchObject({
+      status: "resolved",
+      lastSeenAt: legacy!.lastSeenAt,
+      detail: { personProductSeats: { salesforce: expectedSeats } },
+    });
+    expect(previous?.detail.personSeatKeys).toHaveLength(2);
+    expect(JSON.stringify(previous?.detail)).not.toContain(alias);
+    await runSync(TENANT_ID, { client: offboarded });
+    await runSync(TENANT_ID, { client: offboarded });
+    expect(await currentDb.query.savingsLedger.findMany()).toMatchObject([
+      {
+        seats: expectedSeats,
+        monthlyCents: 5000 * expectedSeats,
+        reversedAt: null,
+      },
+    ]);
+  },
+);
+
+async function healthySalesforceAccounts(
+  directory: "microsoft" | "csv" = "microsoft",
+) {
+  await seedTenant(
+    directory === "csv" ? {} : { tid: TID, consentedAt: new Date() },
+  );
+  await currentDb.insert(schema.saasConnections).values({
+    tenantId: TENANT_ID,
+    provider: "salesforce",
+    orgRef: "fixture",
+    secretEnc: "enc",
+  });
+  await currentDb.insert(schema.priceBook).values({
+    tenantId: TENANT_ID,
+    skuId: "salesforce:Salesforce",
+    monthlyPriceCents: 5000,
+  });
+  const primary: SaasSeat = {
+    email: GRAPH_USER.userPrincipalName,
+    displayName: null,
+    status: "active",
+    products: ["Salesforce"],
+    lastActiveAt: new Date(),
+  };
+  const alias = { ...primary, email: "active-alias@contoso.test" };
+  const getSeats = vi.fn<() => Promise<SaasSeat[]>>();
+  buildSaasClientMock.mockResolvedValue({ getSeats });
+  const sync = async (rows: SaasSeat[], users: GraphUser[] | null) => {
+    getSeats.mockResolvedValue(rows);
+    const result = users
+      ? await runSync(TENANT_ID, {
+          client: makeGraphClient({
+            listUsers: async () => users,
+            getActiveUserDetail: async () => usageReport(users),
+          }),
+        })
+      : await runSync(TENANT_ID);
+    expect(result.status).toBe("success");
+    return (await currentDb.query.savingsLedger.findMany()).filter(
+      (e) => !e.reversedAt,
+    );
+  };
+  return { primary, alias, getSeats, sync };
+}
+
+it.each([
+  "CSV to Microsoft",
+  "recreated account",
+  "recreated after departure",
+] as const)(
+  "reverses a Salesforce credit when the same login returns with a new directory ID (%s)",
+  async (change) => {
+    const csv = change === "CSV to Microsoft";
+    const { primary, sync } = await healthySalesforceAccounts(
+      csv ? "csv" : "microsoft",
+    );
+    if (csv) {
+      await currentDb.insert(schema.tenantUsers).values({
+        tenantId: TENANT_ID,
+        graphId: `csv:${primary.email}`,
+        upn: primary.email,
+        accountEnabled: true,
+        licenses: [],
+      });
+    }
+    const original = csv ? null : [GRAPH_USER];
+    const idle = {
+      ...primary,
+      lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+    };
+    const credit = [{ seats: 1, monthlyCents: 5000 }];
+    expect(await sync([idle], original)).toEqual([]);
+    expect(await sync([], original)).toMatchObject(credit);
+
+    const replacement = [
+      { ...GRAPH_USER, id: "00000000-0000-4000-8000-000000000033" },
+    ];
+    if (csv) {
+      await currentDb
+        .update(schema.tenants)
+        .set({ tid: TID, consentedAt: new Date() })
+        .where(eq(schema.tenants.id, TENANT_ID));
+      expect(await sync([], replacement)).toMatchObject(credit);
+    } else if (change === "recreated after departure") {
+      const other = {
+        ...GRAPH_USER,
+        id: "other",
+        userPrincipalName: "other@contoso.test",
+      };
+      expect(await sync([], [other])).toMatchObject(credit);
+    }
+    expect(await sync([idle], replacement)).toEqual([]);
+    expect(await sync([], replacement)).toMatchObject(credit);
+  },
+);
+
+it.each(["directly", "after departure", "with a delayed alias"] as const)(
+  "reverses an alias credit when a recreated Salesforce owner returns %s",
+  async (change) => {
+    const { alias, sync } = await healthySalesforceAccounts();
+    const owner = { ...GRAPH_USER, mail: alias.email };
+    const idle = {
+      ...alias,
+      lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+    };
+    expect(await sync([idle], [owner])).toEqual([]);
+    const removed = await sync([], [owner]);
+    expect(removed).toMatchObject([{ seats: 1, monthlyCents: 5000 }]);
+    if (change !== "directly") {
+      const other = {
+        ...GRAPH_USER,
+        id: "other",
+        userPrincipalName: "other@contoso.test",
+      };
+      expect(await sync([], [other])).toMatchObject([
+        { id: removed[0]!.id, seats: 1, monthlyCents: 5000 },
+      ]);
+    }
+    if (change === "with a delayed alias") {
+      const primaryOnly = [{ ...GRAPH_USER, id: "recreated" }];
+      expect(await sync([], primaryOnly)).toMatchObject([
+        { id: removed[0]!.id, seats: 1, monthlyCents: 5000 },
+      ]);
+    }
+    const recreated = [{ ...owner, id: "recreated" }];
+    expect(await sync([alias], recreated)).toEqual([]);
+    expect(await sync([alias], recreated)).toEqual([]);
+    const ledger = await currentDb.query.savingsLedger.findMany();
+    expect(ledger).toMatchObject([
+      { id: removed[0]!.id, seats: 1, monthlyCents: 5000 },
+    ]);
+    expect(ledger[0]!.reversedAt).toBeInstanceOf(Date);
+  },
+);
+
+it("keeps a Salesforce credit when the first Microsoft sync links an already healthy login", async () => {
+  const { primary, alias, sync } = await healthySalesforceAccounts("csv");
+  const idle = {
+    ...primary,
+    lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+  };
+  expect(await sync([idle, alias], null)).toEqual([]);
+  const removed = await sync([alias], null);
+  expect(removed).toMatchObject([{ seats: 1, monthlyCents: 5000 }]);
+  await currentDb
+    .update(schema.tenants)
+    .set({ tid: TID, consentedAt: new Date() })
+    .where(eq(schema.tenants.id, TENANT_ID));
+  const linked = [{ ...GRAPH_USER, mail: alias.email }];
+  const credit = [{ id: removed[0]!.id, seats: 1, monthlyCents: 5000 }];
+  expect(await sync([alias], linked)).toMatchObject(credit);
+  expect(await sync([alias], linked)).toMatchObject(credit);
+  expect(await sync([primary, alias], linked)).toEqual([]);
+  expect(await countRows(schema.savingsLedger)).toBe(1);
+});
+
+it("matches each Salesforce return when two former logins become separate primary accounts", async () => {
+  const { primary, alias, sync } = await healthySalesforceAccounts();
+  const linked = [{ ...GRAPH_USER, mail: alias.email }];
+  const separate = [
+    { ...GRAPH_USER, id: "new-primary" },
+    { ...GRAPH_USER, id: "new-alias", userPrincipalName: alias.email },
+  ];
+  const lastActiveAt = new Date(Date.now() - 200 * 86_400_000);
+  const seats = [primary, alias].map((row) => ({ ...row, lastActiveAt }));
+  expect(await sync([...seats, ...seats], linked)).toEqual([]);
+  const credit = { seats: 1, monthlyCents: 5000 };
+  expect(await sync(seats, linked)).toMatchObject([credit, credit]);
+  expect(await sync(seats, separate)).toMatchObject([credit, credit]);
+  expect(await sync([...seats, primary], separate)).toMatchObject([credit]);
+  expect(await sync([...seats, primary, alias], separate)).toEqual([]);
+});
+
+it.each([
+  "return before split",
+  "staggered accounts",
+  "partial returns",
+] as const)(
+  "ends each Salesforce credit when two linked logins split across syncs (%s)",
+  async (change) => {
+    const { primary, alias, sync } = await healthySalesforceAccounts();
+    const linked = [{ ...GRAPH_USER, mail: alias.email }];
+    const replacement = { ...GRAPH_USER, id: "new-primary" };
+    const separate = [
+      replacement,
+      { ...GRAPH_USER, id: "new-alias", userPrincipalName: alias.email },
+    ];
+    const lastActiveAt = new Date(Date.now() - 200 * 86_400_000);
+    const a = { ...primary, lastActiveAt };
+    const b = { ...alias, lastActiveAt };
+    const partial = change === "partial returns";
+    const original = partial ? [a, a, a, b, b, b] : [a, b];
+    const remaining = partial ? [a, b] : [];
+    const credit = partial
+      ? { seats: 2, monthlyCents: 10000 }
+      : { seats: 1, monthlyCents: 5000 };
+    expect(await sync(original, linked)).toEqual([]);
+    const [first] = await sync(partial ? [a, b, b, b] : [b], linked);
+    expect(first).toMatchObject(credit);
+    const both = await sync(remaining, linked);
+    expect(both).toMatchObject([credit, credit]);
+    const one = { seats: 1, monthlyCents: 5000 };
+    if (change === "staggered accounts") {
+      expect(await sync([], [replacement])).toMatchObject([one, one]);
+      expect(await sync([b], separate)).toMatchObject([
+        { ...one, id: first!.id },
+      ]);
+    } else if (partial) {
+      // Only one of the two removed seats at each login came back.
+      expect(await sync([a, a, b, b], linked)).toMatchObject([one, one]);
+      expect(await sync([a, a, b, b], separate)).toMatchObject([one, one]);
+    } else {
+      const second = both.find((row) => row.id !== first!.id);
+      expect(await sync([a], linked)).toMatchObject([
+        { ...one, id: second!.id },
+      ]);
+      expect(await sync([a], separate)).toMatchObject([one]);
+    }
+    expect(await sync(original, separate)).toEqual([]);
+    expect(await sync(original, separate)).toEqual([]);
+  },
+);
+
+it.each(["healthy", "idle", "orphaned", "simultaneous removal"] as const)(
+  "keeps the manager's Salesforce credit when a leaver's held seat becomes an alias (%s)",
+  async (transfer) => {
+    const { primary, alias, sync } = await healthySalesforceAccounts();
+    const idle = new Date(Date.now() - 200 * 86_400_000);
+    const leaver = {
+      ...GRAPH_USER,
+      id: "leaver",
+      userPrincipalName: alias.email,
+    };
+    const both = [GRAPH_USER, leaver];
+    const manager = [{ ...GRAPH_USER, mail: alias.email }];
+    const inherited =
+      transfer === "idle" || transfer === "simultaneous removal"
+        ? { ...alias, lastActiveAt: idle }
+        : alias;
+    expect(
+      await sync([{ ...primary, lastActiveAt: idle }, inherited], both),
+    ).toEqual([]);
+    const credit = [{ seats: 1, monthlyCents: 5000 }];
+    if (transfer !== "simultaneous removal")
+      expect(await sync([inherited], both)).toMatchObject(credit);
+    if (transfer === "orphaned")
+      expect(await sync([inherited], [GRAPH_USER])).toMatchObject(credit);
+
+    // The inherited seat was already present. Only restoring the manager's
+    // second seat should reverse the credit.
+    expect(await sync([inherited], manager)).toMatchObject(credit);
+    expect(await sync([inherited], manager)).toMatchObject(credit);
+    expect(await sync([inherited, primary], manager)).toEqual([]);
+    // Neither the transfer nor the repeat sync should replace the credit.
+    expect(await countRows(schema.savingsLedger)).toBe(1);
+  },
+);
+
+it.each([0, 1])(
+  "keeps a Salesforce credit when a former alias becomes another user's primary address with %i existing seats",
+  async (count) => {
+    const { primary, alias, sync } = await healthySalesforceAccounts();
+    const original = { ...GRAPH_USER, mail: alias.email };
+    const successor = {
+      ...GRAPH_USER,
+      id: "successor",
+      userPrincipalName: alias.email,
+    };
+    const idle = {
+      ...primary,
+      lastActiveAt: new Date(Date.now() - 200 * 86_400_000),
+    };
+    expect(await sync([idle], [original])).toEqual([]);
+    const [credit] = await sync([], [original]);
+    const saved = [{ id: credit!.id, seats: 1, monthlyCents: 5000 }];
+
+    // Both IDs are present when the alias changes hands. Inheriting the
+    // departed user's address later does not recreate their account.
+    const held = count ? [alias] : [];
+    const both = [GRAPH_USER, successor];
+    expect(await sync(held, both)).toMatchObject(saved);
+    expect(await sync(held, [successor])).toMatchObject(saved);
+    const inherited = [{ ...successor, mail: primary.email }];
+    expect(await sync(held, inherited)).toMatchObject(saved);
+    const purchased = [...held, alias];
+    expect(await sync(purchased, inherited)).toMatchObject(saved);
+    expect(await sync(purchased, inherited)).toMatchObject(saved);
+    expect(await sync([...purchased, primary], both)).toEqual([]);
+  },
+);
+
+it("keeps a Salesforce credit when a newly matched owner already held a healthy seat", async () => {
+  const { primary, alias, sync } = await healthySalesforceAccounts();
+  const matched = [{ ...GRAPH_USER, mail: alias.email }];
+  expect(await sync([primary, alias, alias], [GRAPH_USER])).toEqual([]);
+  const credit = await sync([primary, alias], [GRAPH_USER]);
+  expect(credit).toMatchObject([{ seats: 1, monthlyCents: 5000 }]);
+  for (const seats of [
+    [primary, alias],
+    [primary, primary],
+  ]) {
+    expect(await sync(seats, matched)).toMatchObject([
+      { id: credit[0]!.id, seats: 1, monthlyCents: 5000 },
+    ]);
+  }
+  expect(await sync([primary, primary, primary], matched)).toEqual([]);
+});
+
+it.each([
+  { count: 1, outage: false },
+  { count: 2, outage: false },
+  { count: 1, outage: true },
+  { count: 2, outage: true },
+])(
+  "keeps a healthy leaver's Salesforce aliases (seat count $count, outage on departure $outage)",
+  async ({ count, outage }) => {
+    const { primary, alias, getSeats } = await healthySalesforceAccounts();
+    getSeats.mockResolvedValue(count === 1 ? [primary] : [primary, alias]);
+    const directory = makeGraphClient({
+      listUsers: async () => [{ ...GRAPH_USER, mail: alias.email }],
+    });
+    await runSync(TENANT_ID, { client: directory });
+    const active = async () =>
+      (await currentDb.query.findings.findMany()).filter(
+        (f) => f.detail.provider === "salesforce" && f.status !== "resolved",
+      );
+    expect(await active()).toEqual([]);
+    const other = {
+      ...GRAPH_USER,
+      id: "other",
+      userPrincipalName: "other@contoso.test",
+    };
+    const client = makeGraphClient({
+      listUsers: async () => [other],
+      getActiveUserDetail: async () => usageReport([other]),
+    });
+    if (outage) getSeats.mockRejectedValueOnce(new Error("Salesforce outage"));
+    const departure = await runSync(TENANT_ID, { client });
+    expect(departure.status).toBe(outage ? "partial" : "success");
+    await runAnalysis(TENANT_ID);
+    const orphans = await active();
+    expect(orphans).toHaveLength(count);
+    for (const f of orphans) {
+      expect(f.rule).toBe("saas_orphaned");
+      expect(f.detail.personSeatKeys).toHaveLength(2);
+      expect(f.detail.personProductSeats).toEqual({ salesforce: count });
+    }
+    getSeats.mockResolvedValue(Array.from({ length: count }, () => alias));
+    await runSync(TENANT_ID, { client });
+    await runSync(TENANT_ID, { client });
+    expect(await currentDb.query.savingsLedger.findMany()).toEqual([]);
+    getSeats.mockResolvedValue([]);
+    await runSync(TENANT_ID, { client });
+    await runSync(TENANT_ID, { client });
+    expect(await currentDb.query.savingsLedger.findMany()).toMatchObject([
+      { seats: count, monthlyCents: count * 5000, reversedAt: null },
+    ]);
+  },
+);
+
 it("reverses a returned connector seat without a new finding only after a successful fetch", async () => {
   await seedTenant({ tid: null, consentedAt: null });
   await currentDb.insert(schema.saasConnections).values({
@@ -1387,7 +1852,12 @@ it("reverses a returned connector seat without a new finding only after a succes
     tenantId: TENANT_ID,
     syncedAt: new Date("2026-01-01T00:00:00Z"),
   });
-  expect((await runSync(TENANT_ID)).steps).toContainEqual(
+  const unavailable = await runSync(TENANT_ID);
+  expect(unavailable.status).toBe("partial");
+  expect(
+    (await getRuns()).find((r) => r.id === unavailable.runId)?.status,
+  ).toBe("partial");
+  expect(unavailable.steps).toContainEqual(
     expect.objectContaining({ step: "zoomSeats", status: "warning" }),
   );
   expect(await currentDb.query.savingsLedger.findMany()).toEqual([original]);
@@ -1546,6 +2016,527 @@ it("persists and verifies a successful connector fetch even when its status writ
       monthlyCents: 1500,
     }),
   ]);
+});
+
+describe("runSync with unavailable Copilot usage", () => {
+  const user = (id: string, skuId = COPILOT_SKU_ID): GraphUser => ({
+    ...GRAPH_USER,
+    id,
+    userPrincipalName: `${id}@example.test`,
+    assignedLicenses: [{ skuId, disabledPlans: [] }],
+  });
+  const idle = user("idle");
+  const chat = user("chat");
+  const today = new Date().toISOString().slice(0, 10);
+  const old = new Date(Date.now() - 120 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const outage = async () => {
+    throw new GraphHttpError(503, null, "Report unavailable");
+  };
+  const sync = (
+    users: GraphUser[],
+    getCopilotUsage: GraphClient["getCopilotUsage"],
+    overrides: Partial<GraphClient> = {},
+  ) => {
+    const skuIds = [
+      ...new Set(users.flatMap((u) => u.assignedLicenses.map((l) => l.skuId))),
+    ];
+    return runSync(TENANT_ID, {
+      nightly: true,
+      client: makeGraphClient({
+        getSubscribedSkus: async () =>
+          skuIds.map((skuId) => {
+            const seats = users.filter((u) =>
+              u.assignedLicenses.some((l) => l.skuId === skuId),
+            ).length;
+            return {
+              ...SKU,
+              skuId,
+              skuPartNumber:
+                skuId === COPILOT_BUSINESS_SKU_ID
+                  ? "Microsoft_365_Copilot_Business"
+                  : "Microsoft_365_Copilot",
+              consumedUnits: seats,
+              prepaidUnits: { ...SKU.prepaidUnits, enabled: seats },
+            };
+          }),
+        listUsers: async () => users,
+        getActiveUserDetail: async () => usageReport(users, today),
+        getCopilotUsage,
+        ...overrides,
+      }),
+    });
+  };
+  const stored = async () =>
+    (await currentDb.query.findings.findMany())
+      .filter((f) => f.status !== "resolved")
+      .sort((a, b) => a.rule.localeCompare(b.rule));
+  const healthy = async () => [
+    { userPrincipalName: idle.userPrincipalName, lastActivityDate: old },
+    {
+      userPrincipalName: chat.userPrincipalName,
+      lastActivityDate: today,
+      hasPerAppSignal: true,
+      chatLastActivityDate: today,
+      inAppLastActivityDate: old,
+    },
+  ];
+
+  it("keeps only established Copilot findings and dates until recovery, including on re-analysis", async () => {
+    await seedTenant();
+    expect((await sync([idle, chat], healthy)).status).toBe("success");
+    await currentDb.update(schema.findings).set({ status: "acknowledged" });
+    const before = await stored();
+    expect(before.map((f) => f.rule)).toEqual([
+      "copilot_chat_only",
+      "copilot_unused",
+    ]);
+    const snapshot = await currentDb.query.snapshots.findFirst();
+    expect(snapshot?.totalMonthlyWasteCents).toBeGreaterThan(0);
+    const result = await sync([idle, chat, user("new")], outage);
+    expect(result.status).toBe("partial");
+    expect(result.steps).toContainEqual(
+      expect.objectContaining({ step: "copilotUsage", status: "warning" }),
+    );
+    const expected = before.map(
+      ({ id, status, lastSeenAt, monthlyImpactCents }) => ({
+        id,
+        status,
+        lastSeenAt,
+        monthlyImpactCents,
+      }),
+    );
+    expect(await stored()).toMatchObject(expected);
+    expect(await currentDb.query.snapshots.findFirst()).toMatchObject({
+      totalMonthlyWasteCents: snapshot?.totalMonthlyWasteCents,
+    });
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotSignal: "per-user",
+      copilotReportUnavailable: true,
+    });
+    expect(
+      await currentDb.query.tenantUsers.findFirst({
+        where: eq(schema.tenantUsers.graphId, chat.id),
+      }),
+    ).toMatchObject({
+      workloadActivity: {
+        copilot: today,
+        copilotChat: today,
+        copilotInApp: old,
+        copilotHasPerAppSignal: true,
+        exchange: today,
+      },
+    });
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject(expected);
+    expect((await sync([idle, chat], healthy)).status).toBe("success");
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotReportUnavailable: false,
+    });
+    const recovered = await stored();
+    expect(recovered.map((f) => f.status)).toEqual([
+      "acknowledged",
+      "acknowledged",
+    ]);
+    expect(recovered[0]!.lastSeenAt.getTime()).toBeGreaterThan(
+      before[0]!.lastSeenAt.getTime(),
+    );
+    await sync([idle, chat], async () =>
+      [idle, chat].map((u) => ({
+        userPrincipalName: u.userPrincipalName,
+        lastActivityDate: today,
+      })),
+    );
+    expect(await stored()).toEqual([]);
+  });
+
+  it("clears stale inactivity when Copilot recovers before the Microsoft 365 report without P1", async () => {
+    await seedTenant();
+    const members = [idle, chat].map((u) => ({ ...u, signInActivity: null }));
+    const listUsers: GraphClient["listUsers"] = async ({
+      includeSignInActivity,
+    }) => {
+      if (includeSignInActivity) throw new PremiumLicenseRequiredError();
+      return members;
+    };
+    await sync(
+      members,
+      async () => [
+        { userPrincipalName: idle.userPrincipalName, lastActivityDate: old },
+        { userPrincipalName: chat.userPrincipalName, lastActivityDate: null },
+      ],
+      { listUsers, getActiveUserDetail: async () => usageReport(members) },
+    );
+    const before = await stored();
+    expect(before.map((r) => r.rule)).toEqual(["inactive_90d", "never_active"]);
+    const missing = { listUsers, getActiveUserDetail: outage };
+    await sync(members, outage, missing);
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject(
+      before.map(({ id, lastSeenAt }) => ({
+        id,
+        lastSeenAt,
+        detail: { carriedForward: true },
+      })),
+    );
+    await sync(
+      members,
+      async () =>
+        members.map(({ userPrincipalName }) => ({
+          userPrincipalName,
+          lastActivityDate: today,
+        })),
+      missing,
+    );
+    expect(await stored()).toEqual([]);
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toEqual([]);
+    expect(
+      (await currentDb.query.findings.findMany()).map(
+        (f) => f.resolutionReason,
+      ),
+    ).toEqual(["activity_resumed", "activity_resumed"]);
+  });
+
+  it("accepts new directory evidence while Copilot usage is unavailable", async () => {
+    await seedTenant();
+    await sync([idle, chat], healthy);
+    await sync(
+      [
+        { ...idle, accountEnabled: false },
+        { ...chat, assignedLicenses: [] },
+      ],
+      outage,
+    );
+    expect((await stored()).map((f) => f.rule)).toEqual([
+      "disabled_account_with_license",
+    ]);
+    await runAnalysis(TENANT_ID);
+    expect((await stored()).map((f) => f.rule)).toEqual([
+      "disabled_account_with_license",
+    ]);
+  });
+
+  it("keeps an initial Copilot outage open until usable evidence arrives", async () => {
+    await seedTenant();
+    const members = [{ ...idle, signInActivity: null }];
+    const noOtherActivity = {
+      getActiveUserDetail: async () => usageReport(members),
+    };
+    for (const fetch of [outage, async () => []]) {
+      expect((await sync(members, fetch, noOtherActivity)).status).toBe(
+        "partial",
+      );
+      await runAnalysis(TENANT_ID);
+      expect(await stored()).toEqual([]);
+    }
+    expect(
+      (
+        await sync(
+          members,
+          async () => [
+            {
+              userPrincipalName: idle.userPrincipalName,
+              lastActivityDate: null,
+            },
+          ],
+          noOtherActivity,
+        )
+      ).status,
+    ).toBe("success");
+    expect(await stored()).toMatchObject([{ rule: "never_active" }]);
+  });
+
+  it("accepts a first empty report but preserves past evidence when a successful response has no usable rows", async () => {
+    await seedTenant();
+    const first = await sync([idle, chat], async () => []);
+    expect(first.status).toBe("success");
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotSignal: "none",
+      copilotReportUnavailable: false,
+    });
+    expect(await stored()).toEqual([]);
+    await sync([idle, chat], healthy);
+    await currentDb.update(schema.findings).set({ status: "acknowledged" });
+    const before = (await stored()).map(({ id, lastSeenAt, status }) => ({
+      id,
+      lastSeenAt,
+      status,
+    }));
+    expect(before).toHaveLength(2);
+    for (const rows of [
+      [],
+      [{ userPrincipalName: "departed@example.test", lastActivityDate: today }],
+    ]) {
+      const result = await sync([idle, chat, user("new")], async () => rows);
+      expect(result.status).toBe("partial");
+      expect(result.steps).toContainEqual(
+        expect.objectContaining({
+          step: "copilotUsage",
+          status: "warning",
+          count: 0,
+        }),
+      );
+      expect(await stored()).toMatchObject(before);
+      expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+        copilotSignal: "per-user",
+        copilotReportUnavailable: true,
+      });
+      await runAnalysis(TENANT_ID);
+      expect(await stored()).toMatchObject(before);
+    }
+    await sync([{ ...idle, assignedLicenses: [] }], async () => []);
+    expect(await stored()).toEqual([]);
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotSignal: "none",
+      copilotReportUnavailable: false,
+    });
+  });
+
+  it("skips only nightly policies dependent on each missing report, including during simultaneous outages", async () => {
+    await seedTenant();
+    const disabled = {
+      ...user("disabled"),
+      accountEnabled: false,
+      licenseAssignmentStates: [
+        {
+          skuId: COPILOT_SKU_ID,
+          assignedByGroup: null,
+          disabledPlans: [],
+          state: "Active",
+        },
+      ],
+    };
+    const users = [idle, disabled];
+    await sync(users, healthy);
+    const rules = [
+      "copilot_unused",
+      "never_active",
+      "inactive_90d",
+      "disabled_account_with_license",
+    ] as const;
+    const policies = await currentDb
+      .insert(schema.reclaimPolicies)
+      .values(
+        rules.map((rule) => ({
+          tenantId: TENANT_ID,
+          rule,
+          maxUsers: 5,
+          createdByOid: "admin",
+          updatedByOid: "admin",
+        })),
+      )
+      .returning();
+    const policyRuns = async (syncRunId: string) => {
+      const runs = await currentDb.query.reclaimPolicyRuns.findMany({
+        where: eq(schema.reclaimPolicyRuns.syncRunId, syncRunId),
+      });
+      return Object.fromEntries(
+        policies.map((p) => [p.rule, runs.find((r) => r.policyId === p.id)]),
+      );
+    };
+    const copilotSkipped = {
+      outcome: "skipped",
+      reasonCode: "copilot_report_unavailable",
+    };
+    const usageSkipped = {
+      outcome: "skipped",
+      reasonCode: "usage_report_unavailable",
+    };
+    const dryRun = { outcome: "dry_run", reasonCode: null };
+    const directory = { ...dryRun, readyUsers: 1 };
+    const both = await sync(users, outage, { getActiveUserDetail: outage });
+    expect(await policyRuns(both.runId!)).toMatchObject({
+      copilot_unused: copilotSkipped,
+      never_active: usageSkipped,
+      inactive_90d: usageSkipped,
+      disabled_account_with_license: directory,
+    });
+    const copilotOnly = await sync(users, async () => []);
+    expect(await policyRuns(copilotOnly.runId!)).toMatchObject({
+      copilot_unused: copilotSkipped,
+      never_active: dryRun,
+      inactive_90d: dryRun,
+      disabled_account_with_license: directory,
+    });
+    const usageOnly = await sync(users, healthy, {
+      getActiveUserDetail: outage,
+    });
+    expect(await policyRuns(usageOnly.runId!)).toMatchObject({
+      copilot_unused: dryRun,
+      never_active: usageSkipped,
+      inactive_90d: usageSkipped,
+      disabled_account_with_license: directory,
+    });
+    const fresh = await sync(users, healthy, { getSubscriptions: outage });
+    expect(fresh.status).toBe("partial");
+    expect(await policyRuns(fresh.runId!)).toMatchObject({
+      copilot_unused: dryRun,
+      never_active: dryRun,
+      inactive_90d: dryRun,
+      disabled_account_with_license: directory,
+    });
+    expect(await currentDb.query.reclaimBatches.findMany()).toEqual([]);
+  });
+
+  it("keeps a concealed aggregate through a failed fetch and an empty response while seats remain assigned", async () => {
+    await seedTenant();
+    await sync([idle], async () => [
+      { userPrincipalName: "a".repeat(32), lastActivityDate: null },
+    ]);
+    const [before] = await stored();
+    expect(before).toMatchObject({
+      rule: "copilot_unused",
+      graphUserId: null,
+      detail: { aggregate: true },
+    });
+    await sync([idle], outage);
+    const empty = await sync([idle], async () => []);
+    expect(empty.status).toBe("partial");
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject([
+      {
+        id: before!.id,
+        lastSeenAt: before!.lastSeenAt,
+        monthlyImpactCents: before!.monthlyImpactCents,
+      },
+    ]);
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotSignal: "aggregate",
+      copilotAggregate: { totalCount: 1, inactiveCount: 1 },
+    });
+    await sync([{ ...idle, assignedLicenses: [] }], async () => []);
+    expect(await stored()).toEqual([]);
+    expect(await currentDb.query.tenants.findFirst()).toMatchObject({
+      copilotSignal: "none",
+      copilotAggregate: null,
+      copilotReportUnavailable: false,
+    });
+  });
+
+  it("preserves aggregate identity when assigned Copilot SKUs change and prices only the remaining seats", async () => {
+    await seedTenant();
+    const business = user("business", COPILOT_BUSINESS_SKU_ID);
+    const concealed = async () =>
+      ["a", "b", "c"].map((letter) => ({
+        userPrincipalName: letter.repeat(32),
+        lastActivityDate: null,
+      }));
+    await sync([idle, chat, business], concealed);
+    await currentDb.update(schema.findings).set({ status: "acknowledged" });
+    await currentDb
+      .update(schema.priceBook)
+      .set({ monthlyPriceCents: 1700, source: "custom" })
+      .where(eq(schema.priceBook.skuId, COPILOT_BUSINESS_SKU_ID));
+    const [before] = await stored();
+    expect(before?.skuId).toBe(COPILOT_SKU_ID);
+    await sync([business], outage);
+    const expected = [
+      {
+        id: before!.id,
+        skuId: COPILOT_SKU_ID,
+        status: "acknowledged",
+        lastSeenAt: before!.lastSeenAt,
+        detail: { carriedForward: true, pricedInactiveCount: 1 },
+        monthlyImpactCents: 1700,
+      },
+    ];
+    expect(await stored()).toMatchObject(expected);
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject(expected);
+    await sync([business], concealed);
+    expect(await stored()).toMatchObject([
+      {
+        id: before!.id,
+        firstSeenAt: before!.firstSeenAt,
+        status: "acknowledged",
+        skuId: COPILOT_BUSINESS_SKU_ID,
+        monthlyImpactCents: 1700,
+      },
+    ]);
+    const [recovered] = await stored();
+    expect(recovered!.lastSeenAt.getTime()).toBeGreaterThan(
+      before!.lastSeenAt.getTime(),
+    );
+    expect(recovered!.detail).not.toHaveProperty("carriedForward");
+    await sync([idle, chat], outage);
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject([
+      {
+        id: before!.id,
+        status: "acknowledged",
+        skuId: COPILOT_BUSINESS_SKU_ID,
+        lastSeenAt: recovered!.lastSeenAt,
+      },
+    ]);
+    await sync([idle, chat], concealed);
+    expect(await currentDb.query.findings.findMany()).toMatchObject([
+      { id: before!.id, status: "acknowledged", skuId: COPILOT_SKU_ID },
+    ]);
+  });
+
+  it("adopts an acknowledged legacy Copilot aggregate without reopening the other SKU's history", async () => {
+    await seedTenant();
+    const business = user("business", COPILOT_BUSINESS_SKU_ID);
+    const concealed = async () => [
+      { userPrincipalName: "a".repeat(32), lastActivityDate: null },
+    ];
+    await sync([idle], concealed);
+    const [original] = await stored();
+    await currentDb.update(schema.findings).set({
+      dedupeKey: `copilot_unused|aggregate|${COPILOT_SKU_ID}`,
+      status: "acknowledged",
+      workflowNote: "Review at renewal",
+      remediationStatus: "planned",
+    });
+    const [history] = await currentDb
+      .insert(schema.findings)
+      .values({
+        tenantId: TENANT_ID,
+        rule: "copilot_unused",
+        skuId: COPILOT_BUSINESS_SKU_ID,
+        dedupeKey: `copilot_unused|aggregate|${COPILOT_BUSINESS_SKU_ID}`,
+        status: "resolved",
+        resolvedAt: new Date("2025-01-01"),
+        title: "Previous aggregate",
+        detail: { aggregate: true },
+      })
+      .returning();
+    await sync([business], outage);
+    expect(await stored()).toMatchObject([
+      {
+        id: original!.id,
+        status: "acknowledged",
+        lastSeenAt: original!.lastSeenAt,
+      },
+    ]);
+    await sync([business], concealed);
+    await runAnalysis(TENANT_ID);
+    expect(await stored()).toMatchObject([
+      {
+        id: original!.id,
+        skuId: COPILOT_BUSINESS_SKU_ID,
+        status: "acknowledged",
+        workflowNote: "Review at renewal",
+        remediationStatus: "planned",
+      },
+    ]);
+    expect(await currentDb.query.findings.findMany()).toHaveLength(2);
+    expect(
+      await currentDb.query.findings.findFirst({
+        where: eq(schema.findings.id, history!.id),
+      }),
+    ).toEqual(history);
+    await sync([business], async () => [
+      { userPrincipalName: "a".repeat(32), lastActivityDate: today },
+    ]);
+    expect(await stored()).toEqual([]);
+    await sync([business], concealed);
+    expect(await stored()).toMatchObject([
+      { id: original!.id, status: "open" },
+    ]);
+  });
 });
 
 describe("runSync with unavailable Microsoft usage data", () => {

@@ -202,6 +202,7 @@ export const purgeMicrosoftSource = (
         concealedNames: null,
         hasP1: null,
         usageReportUnavailable: false,
+        copilotReportUnavailable: null,
         activitySignal: null,
         copilotSignal: null,
         usageAggregate: null,

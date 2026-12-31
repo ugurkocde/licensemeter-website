@@ -10,17 +10,18 @@ export function MarketingHeader() {
   return (
     <header className="marketing-header marketing-design">
       <div className="marketing-shell marketing-header-row">
-        <BrandHomeLink homeUrl={publicSiteUrl()} className="marketing-brand">
+        <BrandHomeLink
+          homeUrl={publicSiteUrl()}
+          className="marketing-brand max-[352px]:[&>svg]:hidden"
+        >
           <BrandMark size={23} />
           <span>
             License<span className="text-brand-text">Meter</span>
           </span>
         </BrandHomeLink>
         <MarketingNav />
-        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-          <div className="hidden lg:block">
-            <ChangelogBell />
-          </div>
+        <div className="flex shrink-0 items-center gap-1 min-[400px]:gap-2 sm:gap-3 xl:gap-4">
+          <ChangelogBell showLabel />
           <HeaderAuthCta />
           <div className="lg:hidden">
             <MarketingMobileNav />

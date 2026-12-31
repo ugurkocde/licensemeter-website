@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,17 +84,142 @@ const DIRECTORY_CSV =
   "User Principal Name,Display Name,Licenses\n" +
   "alice@acme.example,Alice Example,ENTERPRISEPACK\n";
 
-const importForm = () => {
+const importForm = (workspaceId = "new") => {
   const formData = new FormData();
   formData.set(
     "directory",
     new File([DIRECTORY_CSV], "users.csv", { type: "text/csv" }),
   );
   formData.set("orgName", "Acme Imported");
+  formData.set("workspaceId", workspaceId);
   return formData;
 };
 
 describe("submitCsvImport", () => {
+  it("keeps the previous snapshot when a later user batch fails", async () => {
+    requireSession.mockResolvedValue({
+      user: {
+        oid: "00000000-0000-4000-8000-000000000001",
+        tid: "00000000-0000-4000-8000-000000000002",
+        upn: "admin@example.test",
+      },
+    });
+    await expect(submitCsvImport(importForm())).rejects.toThrow(
+      "redirect:/app",
+    );
+    const snapshot = async () => ({
+      users: await currentDb.select().from(schema.tenantUsers),
+      skus: await currentDb.select().from(schema.tenantSkus),
+      prices: await currentDb.select().from(schema.priceBook),
+      tenants: await currentDb.select().from(schema.tenants),
+    });
+    const before = await snapshot();
+    await currentDb.execute(sql`
+      alter table tenant_users add constraint simulate_write_failure
+      check (upn <> 'user250@example.test')
+    `);
+    const form = importForm(before.tenants[0]!.id);
+    const csv = [
+      "User Principal Name,Licenses",
+      ...Array.from(
+        { length: 251 },
+        (_, i) => `user${i}@example.test,New Plan`,
+      ),
+    ].join("\n");
+    form.set("directory", new File([csv], "replacement.csv"));
+    form.set("orgName", "Changed");
+    await expect(submitCsvImport(form)).rejects.toThrow(
+      /insert into "tenant_users"/,
+    );
+    expect(await snapshot()).toEqual(before);
+    expect(runAnalysis).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces only the named workspace, preserving other inventories and marking unmatched usage", async () => {
+    const oid = crypto.randomUUID();
+    requireSession.mockResolvedValue({
+      user: { oid, tid: crypto.randomUUID(), upn: "admin@example.test" },
+    });
+    const [older, newer] = await currentDb
+      .insert(schema.tenants)
+      .values([
+        { name: "Older", createdAt: new Date("2020-01-01") },
+        { name: "Newer" },
+      ])
+      .returning();
+    await currentDb.insert(schema.memberships).values(
+      [older!, newer!].map((t) => ({
+        tenantId: t.id,
+        role: "owner" as const,
+        email: "admin@example.test",
+        oid,
+      })),
+    );
+    const form = importForm(newer!.id);
+    form.set(
+      "directory",
+      new File(
+        [DIRECTORY_CSV + "bob@acme.example,Bob,ENTERPRISEPACK\n"],
+        "users.csv",
+      ),
+    );
+    form.set(
+      "usage",
+      new File(
+        ["User Principal Name,Last Activity Date\nalice@acme.example,\n"],
+        "usage.csv",
+      ),
+    );
+    await expect(submitCsvImport(form)).rejects.toThrow("redirect:/app");
+    const users = await currentDb
+      .select()
+      .from(schema.tenantUsers)
+      .orderBy(schema.tenantUsers.upn);
+    expect(
+      users.map((u) => [u.tenantId, u.workloadActivity?.csvUsageMissing]),
+    ).toEqual([
+      [newer!.id, undefined],
+      [newer!.id, true],
+    ]);
+    expect(
+      (
+        await currentDb.query.tenants.findFirst({
+          where: eq(schema.tenants.id, older!.id),
+        })
+      )?.name,
+    ).toBe("Older");
+    await currentDb
+      .update(schema.tenants)
+      .set({ consentedAt: new Date() })
+      .where(eq(schema.tenants.id, newer!.id));
+    expect((await submitCsvImport(form)).ok).toBe(false);
+    expect(
+      await currentDb
+        .select()
+        .from(schema.tenantUsers)
+        .orderBy(schema.tenantUsers.upn),
+    ).toEqual(users);
+  });
+  it("refuses header-only usage and missing destinations before writing", async () => {
+    requireSession.mockResolvedValue({
+      user: {
+        oid: crypto.randomUUID(),
+        tid: crypto.randomUUID(),
+        upn: "admin@example.test",
+      },
+    });
+    const form = importForm();
+    form.set(
+      "usage",
+      new File(["User Principal Name,Last Activity Date\n"], "usage.csv"),
+    );
+    expect((await submitCsvImport(form)).error).toMatch(/contains no users/);
+    form.delete("usage");
+    form.delete("workspaceId");
+    expect((await submitCsvImport(form)).ok).toBe(false);
+    expect(await currentDb.select().from(schema.tenants)).toHaveLength(0);
+  });
+
   it("refuses the demo principal without creating a shared workspace", async () => {
     requireSession.mockResolvedValue({ user: { oid: DEMO_OID, isDemo: true } });
     const [demoTenant] = await currentDb

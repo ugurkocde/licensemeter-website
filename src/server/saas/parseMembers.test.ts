@@ -10,6 +10,22 @@ const ok = (text: string) => {
 };
 
 describe("parseMembers", () => {
+  it.each(["\t", ";"])(
+    "keeps literal commas in exports delimited with %j",
+    (d) => {
+      const { rows, invalid } = ok(
+        `name${d}email${d}plan\nDoe, Jane${d}jane@example.test${d}"Pro${d} Team"`,
+      );
+      expect(invalid).toEqual([]);
+      expect(rows).toMatchObject([
+        {
+          displayName: "Doe, Jane",
+          email: "jane@example.test",
+          products: [`Pro${d} Team`],
+        },
+      ]);
+    },
+  );
   it("parses a ChatGPT-shaped export, ignoring the role column", () => {
     const text =
       "name,email,status,role,last active\r\n" +

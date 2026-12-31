@@ -125,6 +125,9 @@ import type {
 import {
   analyzeWaste,
   assignedSeatsOf,
+  COPILOT_AGGREGATE_KEY,
+  isCopilotActivitySku,
+  isCopilotSku,
   isShelfwareExempt,
   paidSeatsOf,
   purchasedSeatsOf,
@@ -134,6 +137,11 @@ import {
 
 import { applyReclaimed, reclaimedSince } from "~/server/reclaim/syncView";
 import { reconcileSavings, savingsSubjects } from "~/server/savings/reconcile";
+import { recoverSalesforceAliases } from "~/server/savings/legacySalesforce";
+import {
+  salesforceInventory,
+  type SalesforceAliases,
+} from "~/server/savings/salesforce";
 import { resolutionOf } from "~/server/savings/resolution";
 import {
   comparableWaste,
@@ -190,6 +198,15 @@ const emptyUsageMessage = (report: ActiveUserDetailReport): string => {
 };
 
 const INACTIVITY_RULES: WasteRuleId[] = ["inactive_90d", "never_active"];
+const COPILOT_RULES: WasteRuleId[] = ["copilot_unused", "copilot_chat_only"];
+const COPILOT_PLANS = new Set([
+  "a62f8878-de10-42f3-b68f-6149a25ceb97", // M365_COPILOT_APPS
+  "3f30311c-6b1e-48a4-ab79-725b469da960", // M365_COPILOT_BUSINESS_CHAT
+]);
+const isCopilotAggregate = (finding: WasteFinding) =>
+  finding.rule === "copilot_unused" &&
+  finding.graphUserId === null &&
+  finding.detail.aggregate === true;
 const USAGE_REPORT_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 const analyzeWasteWithCoverage = async (
@@ -197,14 +214,20 @@ const analyzeWasteWithCoverage = async (
   input: WasteInput,
   database = db,
 ) => {
-  const needInactivity = input.activitySignal === "unknown";
+  const needInactivity =
+    input.activitySignal === "unknown" ||
+    (input.activitySignal === "full" && input.copilotReportUnavailable);
+  const needCopilot =
+    input.copilotReportUnavailable && input.copilotSignal !== "none";
   const needRightSize =
     (input.activitySignal === "full" || needInactivity) &&
     input.rightSizeReportAvailability !== undefined &&
     Object.values(input.rightSizeReportAvailability).includes(false);
-  if (!needInactivity && !needRightSize) return analyzeWaste(input);
+  if (!needInactivity && !needRightSize && !needCopilot)
+    return analyzeWaste(input);
   const rulesToLoad: WasteRuleId[] = [
     ...(needInactivity ? INACTIVITY_RULES : []),
+    ...(needCopilot ? COPILOT_RULES : []),
     ...(needRightSize ? (["right_size"] as const) : []),
   ];
   const loadPrevious = (session: Db) =>
@@ -237,9 +260,19 @@ const analyzeWasteWithCoverage = async (
     ...input,
     previousInactivity,
     previousRightSize,
+    previousCopilot: needCopilot
+      ? new Map(
+          previous
+            .filter((f) => COPILOT_RULES.includes(f.rule))
+            .map((f) => [
+              isCopilotAggregate(f) ? COPILOT_AGGREGATE_KEY : f.dedupeKey,
+              f,
+            ]),
+        )
+      : undefined,
   });
   // An empty directory response leaves the stored directory in place.
-  return needInactivity && input.users.length === 0
+  return input.activitySignal === "unknown" && input.users.length === 0
     ? current.concat(
         previous.filter(
           (f) => INACTIVITY_RULES.includes(f.rule) && f.graphUserId !== null,
@@ -525,16 +558,28 @@ export const runSync = async (
     let hasP1 = true;
     let usageRows: UsageReportRow[] = [];
     let usageReportUnavailable = false;
-    let previousActivity:
-      | Map<
-          string,
-          Pick<
-            typeof tenantUsers.$inferSelect,
-            "workloadActivity" | "lastActivity"
-          >
-        >
-      | undefined;
+    const loadStoredActivity = (copilotOnly = false) =>
+      withTenant(db, tenantId, (session) =>
+        session.query.tenantUsers.findMany({
+          where: and(
+            eq(tenantUsers.tenantId, tenantId),
+            copilotOnly
+              ? sql`${tenantUsers.workloadActivity} ->> 'copilot' is not null`
+              : undefined,
+          ),
+          columns: {
+            graphId: true,
+            lastActivity: true,
+            workloadActivity: true,
+          },
+        }),
+      );
+    let storedActivity:
+      Awaited<ReturnType<typeof loadStoredActivity>> | undefined;
+    let copilotReportUnavailable = false;
     let copilotRows: CopilotUsageRow[] = [];
+    const copilotEntitledSkuIds = new Set<string>();
+    const licensedWithoutCopilot = new Set<string>();
     let activations: ActivationsReport | undefined;
     let appUsage: M365AppUsageReport | undefined;
     let mailbox: MailboxUsageReport | undefined;
@@ -713,11 +758,45 @@ export const runSync = async (
         });
       }
 
-      const licensedUpns = new Set(
-        graphUsers
-          .filter((user) => user.assignedLicenses.length > 0)
-          .map((user) => user.userPrincipalName.toLowerCase()),
-      );
+      for (const sku of skus) {
+        if (
+          isCopilotActivitySku(sku.skuId, sku.skuPartNumber) ||
+          sku.servicePlans?.some((p) =>
+            COPILOT_PLANS.has(p.servicePlanId.toLowerCase()),
+          )
+        )
+          copilotEntitledSkuIds.add(sku.skuId.toLowerCase());
+      }
+      const licensedUpns = new Set<string>();
+      const copilotUpns = new Set<string>();
+      const standaloneUpns = new Set<string>();
+      const includesCopilot = ({ skuId }: { skuId: string }) =>
+        copilotEntitledSkuIds.has(skuId.toLowerCase()) ||
+        isCopilotActivitySku(skuId);
+      for (const user of graphUsers) {
+        const upn = user.userPrincipalName.toLowerCase();
+        // Graph can retain a failed group assignment after the last seat
+        // is gone. Keep coverage and the stored inventory in agreement.
+        if (user.licenseAssignmentStates?.length) {
+          user.licenseAssignmentStates = user.licenseAssignmentStates.filter(
+            (path) =>
+              (path.state !== "Error" && path.state !== "Disabled") ||
+              !includesCopilot(path) ||
+              user.assignedLicenses.some(
+                (l) => l.skuId.toLowerCase() === path.skuId.toLowerCase(),
+              ),
+          );
+        }
+        const assignments = user.licenseAssignmentStates?.length
+          ? user.licenseAssignmentStates
+          : user.assignedLicenses;
+        if (!assignments.length) continue;
+        licensedUpns.add(upn);
+        if (assignments.some(({ skuId }) => isCopilotSku(skuId)))
+          standaloneUpns.add(upn);
+        if (assignments.some(includesCopilot)) copilotUpns.add(upn);
+        else licensedWithoutCopilot.add(user.id);
+      }
       // Concealed identities can still supply a usable tenant-wide count.
       if (
         report?.rows.some(
@@ -728,22 +807,13 @@ export const runSync = async (
       ) {
         usageRows = report.rows;
       } else {
-        const stored = await withTenant(db, tenantId, (session) =>
-          session.query.tenantUsers.findMany({
-            where: eq(tenantUsers.tenantId, tenantId),
-            columns: {
-              graphId: true,
-              lastActivity: true,
-              workloadActivity: true,
-            },
-          }),
-        );
+        storedActivity = await loadStoredActivity();
         // Stored dates and counts remain useful even during a long outage.
         // Recent successful report steps also cover reports with only null
         // dates. That evidence expires after 30 days without fresh rows.
         usageReportUnavailable =
           (tenant.usageAggregate?.totalCount ?? 0) > 0 ||
-          stored.some(({ workloadActivity: w }) =>
+          storedActivity.some(({ workloadActivity: w }) =>
             [w?.exchange, w?.oneDrive, w?.sharePoint, w?.teams].some(Boolean),
           ) ||
           Boolean(
@@ -762,11 +832,6 @@ export const runSync = async (
               }),
             ),
           );
-        if (usageReportUnavailable) {
-          previousActivity = new Map(
-            stored.map((user) => [user.graphId, user]),
-          );
-        }
       }
 
       if (report) {
@@ -782,23 +847,66 @@ export const runSync = async (
       }
 
       started = Date.now();
+      // An empty directory cannot establish that the last seat was removed.
+      const hadCopilotCoverage =
+        tenant.copilotReportUnavailable === true ||
+        (tenant.copilotSignal ?? "none") !== "none";
+      const mayHaveCopilotSeats =
+        (graphUsers.length === 0 && hadCopilotCoverage) ||
+        copilotUpns.size > 0 ||
+        skus.some(
+          (s) =>
+            copilotEntitledSkuIds.has(s.skuId.toLowerCase()) &&
+            s.consumedUnits > 0,
+        );
       try {
-        copilotRows = await client.getCopilotUsage("D90");
+        const rows = await client.getCopilotUsage("D90");
+        // A named date is evidence of activity even after the add-on was
+        // removed. It cannot establish coverage for other people's seats.
+        copilotRows = rows.filter((row) => {
+          if (isConcealedUpn(row.userPrincipalName)) return mayHaveCopilotSeats;
+          const upn = row.userPrincipalName.toLowerCase();
+          return (
+            copilotUpns.has(upn) ||
+            (row.lastActivityDate && licensedUpns.has(upn))
+          );
+        });
+        const expected = standaloneUpns.size ? standaloneUpns : copilotUpns;
+        if (
+          mayHaveCopilotSeats &&
+          (hadCopilotCoverage || copilotRows.length > 0) &&
+          !copilotRows.some(
+            (row) =>
+              isConcealedUpn(row.userPrincipalName) ||
+              expected.has(row.userPrincipalName.toLowerCase()),
+          )
+        ) {
+          // An initial empty report is legitimate. After an error or a
+          // populated report, an empty response cannot establish recovery.
+          copilotReportUnavailable = true;
+        }
         record({
           step: "copilotUsage",
-          status: "ok",
+          status: copilotReportUnavailable ? "warning" : "ok",
+          message: copilotReportUnavailable
+            ? "Microsoft returned no usable Copilot usage rows for current seats. Checks that need the report are paused."
+            : undefined,
           count: copilotRows.length,
           durationMs: since(started),
         });
       } catch (err) {
+        copilotReportUnavailable = mayHaveCopilotSeats;
         record({
           step: "copilotUsage",
-          status: "warning",
-          message: errText(err, {
-            warning: { tenantId, step: "copilotUsage" },
-          }),
+          status: copilotReportUnavailable ? "warning" : "skipped",
+          message: copilotReportUnavailable
+            ? errText(err, { warning: { tenantId, step: "copilotUsage" } })
+            : "No assigned Microsoft 365 Copilot seats",
           durationMs: since(started),
         });
+      }
+      if (copilotReportUnavailable || licensedWithoutCopilot.size) {
+        storedActivity ??= await loadStoredActivity(true);
       }
 
       started = Date.now();
@@ -1192,10 +1300,25 @@ export const runSync = async (
       appUsage: appUsage?.hasHeader ?? false,
       mailbox: mailbox?.hasHeader ?? false,
     };
+    // Share one read during overlapping outages. Restore only the affected
+    // workloads so a Copilot-only failure cannot mask fresh Exchange/Teams data.
+    const previousActivity =
+      storedActivity && (usageReportUnavailable || copilotReportUnavailable)
+        ? new Map(storedActivity.map((user) => [user.graphId, user]))
+        : undefined;
+    const previousCopilotActivity = copilotReportUnavailable
+      ? previousActivity
+      : storedActivity &&
+        new Map(
+          storedActivity
+            .filter((user) => licensedWithoutCopilot.has(user.graphId))
+            .map((user) => [user.graphId, user]),
+        );
     const joined = joinSignals({
       graphUsers,
       usageRows,
       copilotRows,
+      copilotEntitledSkuIds,
       activationRows: activations?.rows,
       appUsageRows: appUsage?.rows,
       mailboxRows: mailbox?.rows,
@@ -1207,10 +1330,15 @@ export const runSync = async (
       },
       reportsConcealed: concealmentSetting === true,
       hasP1,
-      previousActivity,
+      previousActivity: usageReportUnavailable ? previousActivity : undefined,
+      previousCopilotActivity,
       previousUsageProfiles,
       reportUnavailable: usageReportUnavailable,
     });
+    if (copilotReportUnavailable) {
+      joined.copilotSignal = tenant.copilotSignal ?? "none";
+      joined.copilotAggregate = tenant.copilotAggregate ?? undefined;
+    }
 
     const previousSkus = await withTenant(db, tenantId, (session) =>
       session.query.tenantSkus.findMany({
@@ -1222,6 +1350,7 @@ export const runSync = async (
           consumedUnits: true,
           trialUnits: true,
           nextLifecycleAt: true,
+          renewingSeats: true,
         },
       }),
     );
@@ -1233,11 +1362,19 @@ export const runSync = async (
       new Map(
         previousSkus.map((r) => [
           r.skuId,
-          { trialUnits: r.trialUnits, nextLifecycleAt: r.nextLifecycleAt },
+          {
+            trialUnits: r.trialUnits,
+            nextLifecycleAt: r.nextLifecycleAt,
+            renewingSeats: r.renewingSeats,
+          },
         ]),
       );
     const termsOf = (skuId: string): SkuTerms =>
-      resolvedSkuTerms.get(skuId) ?? { trialUnits: 0, nextLifecycleAt: null };
+      resolvedSkuTerms.get(skuId) ?? {
+        trialUnits: 0,
+        nextLifecycleAt: null,
+        renewingSeats: null,
+      };
 
     // An empty SKU response is confirmed only when a populated directory
     // also has no assignments. Otherwise keep the previous inventory.
@@ -1265,6 +1402,7 @@ export const runSync = async (
                 consumedUnits: s.consumedUnits,
                 trialUnits: termsOf(s.skuId).trialUnits,
                 nextLifecycleAt: termsOf(s.skuId).nextLifecycleAt,
+                renewingSeats: termsOf(s.skuId).renewingSeats,
                 updatedAt: now,
               })),
             )
@@ -1279,6 +1417,7 @@ export const runSync = async (
                 consumedUnits: sql`excluded.consumed_units`,
                 trialUnits: sql`excluded.trial_units`,
                 nextLifecycleAt: sql`excluded.next_lifecycle_at`,
+                renewingSeats: sql`excluded.renewing_seats`,
                 updatedAt: sql`excluded.updated_at`,
               },
             });
@@ -1296,13 +1435,20 @@ export const runSync = async (
         );
     };
 
+    let previousSalesforceAliases: SalesforceAliases | undefined;
     if (joined.users.length > 0) {
       await withSourceLock(tenantId, async (tx) => {
+        const tokens = await readSourceTokens(tx, tenantId);
+        if (tokens.microsoft !== readWith.microsoft) return;
         if (
-          (await readSourceTokens(tx, tenantId)).microsoft !==
-          readWith.microsoft
+          saasRows.has("salesforce") &&
+          tokens.saas.salesforce === readWith.saas.salesforce
         )
-          return;
+          previousSalesforceAliases = await recoverSalesforceAliases(
+            tx,
+            tenantId,
+            now,
+          );
         for (const batch of chunk(joined.users, 250)) {
           await tx
             .insert(tenantUsers)
@@ -1409,11 +1555,15 @@ export const runSync = async (
     for (const provider of saasPersist) {
       const seats = saasRows.get(provider) ?? [];
       await withSourceLock(tenantId, async (tx) => {
+        const tokens = await readSourceTokens(tx, tenantId);
+        if (tokens.saas[provider] !== readWith.saas[provider]) return;
+        // A connector-only sync can use a previously stored directory.
         if (
-          (await readSourceTokens(tx, tenantId)).saas[provider] !==
-          readWith.saas[provider]
+          provider === "salesforce" &&
+          !joined.users.length &&
+          tokens.microsoft === readWith.microsoft
         )
-          return;
+          await recoverSalesforceAliases(tx, tenantId, now);
         if (seats.length > 0) {
           for (const batch of chunk(seats, 250)) {
             await tx
@@ -1631,6 +1781,7 @@ export const runSync = async (
       now,
       activitySignal: joined.activitySignal,
       copilotSignal: joined.copilotSignal,
+      copilotReportUnavailable,
       usageAggregate: joined.usageAggregate,
       copilotAggregate: joined.copilotAggregate,
       inactiveDays: tenant.inactiveDays,
@@ -1703,6 +1854,7 @@ export const runSync = async (
             })),
         skus: inventory,
         previousSkus,
+        previousSalesforceAliases,
         adobe: adobeRows,
         saas: saasRows,
         prices,
@@ -1832,6 +1984,7 @@ export const runSync = async (
             activitySignal: joined.activitySignal,
             usageReportUnavailable,
             copilotSignal: joined.copilotSignal,
+            copilotReportUnavailable,
             usageAggregate: usageReportUnavailable
               ? tenant.usageAggregate
               : (joined.usageAggregate ?? null),
@@ -1844,7 +1997,15 @@ export const runSync = async (
     });
 
     if (microsoftCurrent && assigningGroups) record(assigningGroups.step);
-    const status: SyncRunStatus = steps.some((s) => s.status === "failed")
+    // Missing metadata does not make the inventory stale. Source warnings,
+    // on the other hand, mean we had to use stored data or omit a report.
+    const status: SyncRunStatus = steps.some(
+      (s) =>
+        s.status === "failed" ||
+        (s.status === "warning" &&
+          s.step !== "reportSettings" &&
+          s.step !== "groupClassification"),
+    )
       ? "partial"
       : "success";
     await log.settled();
@@ -1880,7 +2041,9 @@ export const runSync = async (
         console.error("[sync] reverse trial start failed:", logErrorText(err));
       }
     }
-    if (nightly && status === "success") {
+    // Report coverage is checked per rule when the policy runs. A directory
+    // failure still blocks every policy, regardless of report coverage.
+    if (nightly && !steps.some((s) => s.status === "failed")) {
       try {
         await runNightlyReclaimPolicies(
           tenantId,
@@ -2027,6 +2190,7 @@ export type AnalysisChanges = {
   removedSources?: SeatSource[];
   verifiedSources?: ReadonlySet<SeatSource>;
   previousInactiveDays?: number;
+  previousSalesforceAliases?: SalesforceAliases;
 };
 
 type AnalysisReplacement = {
@@ -2054,8 +2218,17 @@ export const runAnalysis = async (
       replacement?.expectedCurrency,
     );
     if (!tenant) throw new Error(`Unknown tenant ${tenantId}`);
-    if (replacement) await replacement.persist(tx);
-    await analyzeStoredInventory(tx, tenant, options);
+    const changes = { ...options };
+    if (replacement) {
+      if (changes.verifiedSources?.has("salesforce"))
+        changes.previousSalesforceAliases = await recoverSalesforceAliases(
+          tx,
+          tenantId,
+          new Date(),
+        );
+      await replacement.persist(tx);
+    }
+    await analyzeStoredInventory(tx, tenant, changes);
   });
 };
 
@@ -2120,6 +2293,7 @@ async function analyzeActivityBackfill(
     rightSizeUnusedFeatures: tenant.rightSizeUnusedFeatures,
     activitySignal: "full",
     copilotSignal: "per-user",
+    copilotReportUnavailable: tenant.copilotReportUnavailable === true,
     onActivityEvaluated: (user, rule) => {
       const graphId = user.graphId.toLowerCase();
       const hasEvidence =
@@ -2214,6 +2388,7 @@ async function analyzeStoredInventory(
     userType: r.userType,
     createdDateTime: r.createdDateTime,
     lastActivity: r.lastActivity,
+    csvUsageMissing: r.workloadActivity?.csvUsageMissing,
     copilotLastActivity: r.workloadActivity?.copilot
       ? new Date(r.workloadActivity.copilot)
       : null,
@@ -2243,6 +2418,7 @@ async function analyzeStoredInventory(
       now,
       activitySignal,
       copilotSignal: tenant.copilotSignal ?? "none",
+      copilotReportUnavailable: tenant.copilotReportUnavailable === true,
       // An outage can leave an aggregate stored even when there are no users.
       usageAggregate: tenant.usageReportUnavailable
         ? undefined
@@ -2442,6 +2618,17 @@ export const diffFindings = async (
       ? await currentFindingFilter(tx, tenantId, readWith)
       : undefined;
     if (current === null) return [];
+    // runSync has already recovered the evidence before its source writes.
+    // Direct callers still have the prior snapshot here.
+    if (!readWith && state?.verifiedSources?.has("salesforce"))
+      state = {
+        ...state,
+        previousSalesforceAliases: await recoverSalesforceAliases(
+          tx,
+          tenantId,
+          now,
+        ),
+      };
     if (persistInventory) await persistInventory(tx);
     if (state?.verifiedSources && readWith) {
       const tokens = await readSourceTokens(tx, tenantId);
@@ -2591,15 +2778,55 @@ async function reconcileFindings(
   activitySignal?: ActivitySignal,
   current?: (finding: Pick<WasteFinding, "rule" | "detail">) => boolean,
 ): Promise<InsertedFinding[]> {
-  const classify = state && resolutionOf(state);
   const entries: (typeof savingsLedger.$inferInsert)[] = [];
   const reopened = new Set<string>();
-  const subjects = savingsSubjects(tenantId, state);
   const existing = await tx.query.findings.findMany({
     where: eq(findings.tenantId, tenantId),
   });
+  // Cached seats can become orphaned while a connector is down. Keep the
+  // identity links across that transition. Credits still require a live pull.
+  const priorSalesforce =
+    state?.verifiedSources?.has("salesforce") || state?.saas.has("salesforce")
+      ? existing.filter(
+          (f) =>
+            f.status !== "resolved" &&
+            f.lastSeenAt <= now &&
+            (!f.resolvedAt || f.resolvedAt <= now) &&
+            findingSource(f) === "salesforce" &&
+            (!current || current(f)),
+        )
+      : undefined;
+  const active = await tx.query.savingsLedger.findMany({
+    where: and(
+      eq(savingsLedger.tenantId, tenantId),
+      isNull(savingsLedger.reversedAt),
+      lte(savingsLedger.realizedAt, now),
+    ),
+    orderBy: [asc(savingsLedger.realizedAt), asc(savingsLedger.id)],
+  });
+  const inventory = salesforceInventory(
+    tenantId,
+    state,
+    priorSalesforce,
+    active,
+  );
+  const subjects = savingsSubjects(tenantId, state, inventory);
+  const classify = state && resolutionOf(state, priorSalesforce, inventory);
   const existingByKey = new Map(existing.map((f) => [f.dedupeKey, f]));
   const newByKey = new Map(newFindings.map((f) => [f.dedupeKey, f]));
+  // Adopt the live row from older versions that used a SKU-specific key.
+  // The regular update below changes the key in place, keeping workflow,
+  // acknowledgement and first-seen dates. Resolved SKU history stays closed.
+  const aggregate = newByKey.get(COPILOT_AGGREGATE_KEY);
+  if (aggregate && !existingByKey.has(COPILOT_AGGREGATE_KEY)) {
+    const legacy = existing.find(
+      (f) => f.status !== "resolved" && isCopilotAggregate(f),
+    );
+    if (legacy) {
+      existingByKey.set(COPILOT_AGGREGATE_KEY, legacy);
+      newByKey.set(legacy.dedupeKey, aggregate);
+    }
+  }
   // A finding pseudonymised by the retention job stores the hash of a key
   // that embedded an email address. When that seat shows up again it
   // reopens the same row (and gets its plain key back below) instead of
@@ -2626,7 +2853,7 @@ async function reconcileFindings(
           graphUserId: f.graphUserId,
           skuId: f.skuId,
           title: f.title,
-          detail: f.detail,
+          detail: inventory.detailOf(f),
           monthlyImpactCents: f.monthlyImpactCents,
           status: "open" as const,
           firstSeenAt: now,
@@ -2657,15 +2884,20 @@ async function reconcileFindings(
     // Carried findings are refreshed without recording an observation.
     const carried =
       (activitySignal === "unknown" && INACTIVITY_RULES.includes(f.rule)) ||
-      (fresh?.rule === "right_size" && fresh.detail.carriedForward === true);
-    // A purchase cut can reclaim some shelfware while the finding stays
-    // open. Classify against its previous detail before refreshing it.
+      (fresh?.detail.carriedForward === true &&
+        (fresh.rule === "right_size" ||
+          COPILOT_RULES.includes(fresh.rule) ||
+          INACTIVITY_RULES.includes(fresh.rule)));
+    // Shelfware and merged Salesforce accounts can shrink while a finding
+    // stays open. Classify against its previous detail before refreshing it.
+    const source = findingSource(f);
     const resolution =
-      f.status !== "resolved" && (!fresh || f.rule === "shelfware")
+      f.status !== "resolved" &&
+      (!fresh || f.rule === "shelfware" || source === "salesforce")
         ? classify?.(f)
         : undefined;
     const preserveFinding =
-      findingSource(f) === "microsoft" &&
+      source === "microsoft" &&
       (preserveMicrosoft === "all" ||
         (preserveMicrosoft === "inventory" &&
           !isConcealedInactivityAggregate(f)));
@@ -2679,8 +2911,9 @@ async function reconcileFindings(
         .set({
           dedupeKey: fresh.dedupeKey,
           title: fresh.title,
-          detail: fresh.detail,
+          detail: inventory.detailOf(fresh),
           graphUserId: fresh.graphUserId,
+          skuId: fresh.skuId,
           monthlyImpactCents: fresh.monthlyImpactCents,
           ...(!carried && { lastSeenAt: now }),
           ...(!carried && f.status === "resolved"
@@ -2704,7 +2937,6 @@ async function reconcileFindings(
         .where(eq(findings.id, f.id));
     }
     if (!resolution || !("entries" in resolution) || !lockedTenant) continue;
-    const source = findingSource(f);
     // Keep pseudonymous keys for both the connector account and any known
     // directory identity so a returned seat can be matched by either.
     const isPerUserCredit =
@@ -2737,15 +2969,7 @@ async function reconcileFindings(
     }
   }
 
-  const active = await tx.query.savingsLedger.findMany({
-    where: and(
-      eq(savingsLedger.tenantId, tenantId),
-      isNull(savingsLedger.reversedAt),
-      lte(savingsLedger.realizedAt, now),
-    ),
-    orderBy: [asc(savingsLedger.realizedAt), asc(savingsLedger.id)],
-  });
-  const { reversed, additions } = reconcileSavings(
+  const { reversed, additions, subjectUpdates } = reconcileSavings(
     active,
     entries,
     opened,
@@ -2754,7 +2978,15 @@ async function reconcileFindings(
     subjects,
     tenantId,
     now,
+    inventory,
   );
+  for (const [id, subjectKey] of subjectUpdates)
+    await tx
+      .update(savingsLedger)
+      .set({ subjectKey })
+      .where(
+        and(eq(savingsLedger.tenantId, tenantId), eq(savingsLedger.id, id)),
+      );
   for (const batch of chunk([...reversed], 250)) {
     await tx
       .update(savingsLedger)

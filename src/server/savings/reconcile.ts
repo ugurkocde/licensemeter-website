@@ -1,3 +1,8 @@
+import {
+  isSalesforceRemoval,
+  reconcileSalesforce,
+  salesforceInventory,
+} from "./salesforce";
 import type { savingsLedger } from "~/server/db/schema";
 import type { SaasSeat } from "~/server/types";
 import { savingsSubjectKey, savingsSubjectVersion } from "~/server/retention";
@@ -27,7 +32,11 @@ type State = Parameters<typeof resolutionOf>[0];
 type Entry = typeof savingsLedger.$inferInsert;
 type ActiveEntry = typeof savingsLedger.$inferSelect;
 
-export function savingsSubjects(tenantId: string, state?: State) {
+export function savingsSubjects(
+  tenantId: string,
+  state?: State,
+  inventory?: ReturnType<typeof salesforceInventory>,
+) {
   const users = new Map(state?.users.map((user) => [user.graphId, user]));
   return (
     finding: Pick<
@@ -40,13 +49,19 @@ export function savingsSubjects(tenantId: string, state?: State) {
     const user = graphId ? users.get(graphId) : undefined;
     const email = findingEmail(finding);
     const keys = new Set<string>();
-    if (graphId) keys.add(savingsSubjectKey(tenantId, "directory", graphId));
+    const owner =
+      source === "salesforce" ? inventory?.ownerOf(finding) : undefined;
+    if (owner) keys.add(owner);
+    else if (graphId)
+      keys.add(savingsSubjectKey(tenantId, "directory", graphId));
     if (source !== "microsoft") {
       if (email) keys.add(savingsSubjectKey(tenantId, source, email));
-      if (user) {
+      if (user && source !== "salesforce") {
         for (const address of directoryAddresses(user))
           keys.add(savingsSubjectKey(tenantId, source, address));
       }
+      if (owner)
+        for (const key of inventory?.byPerson.get(owner) ?? []) keys.add(key);
     }
     return keys;
   };
@@ -67,8 +82,10 @@ export function reconcileSavings(
   subjects: ReturnType<typeof savingsSubjects>,
   tenantId: string,
   now: Date,
+  inventory = salesforceInventory(tenantId, state, [], active),
 ) {
-  const reversed = new Set<string>();
+  const priorSalesforce: ActiveEntry[] = [];
+  const freshSalesforce: Entry[] = [];
   const returnedRemovals = new Set<string>();
   const affectedSubjects = new Set<string>();
   const microsoft = vendorLabel("microsoft");
@@ -93,7 +110,7 @@ export function reconcileSavings(
 
   const tracked = new Map<string, Set<string>>();
   for (const entry of active) {
-    if (!entry.subjectKey) continue;
+    if (!entry.subjectKey || isSalesforceRemoval(entry)) continue;
     const keys = tracked.get(entry.vendor) ?? new Set<string>();
     for (const key of entry.subjectKey.split(",")) keys.add(key);
     tracked.set(entry.vendor, keys);
@@ -158,12 +175,21 @@ export function reconcileSavings(
     entry.subjectKey
       ?.split(",")
       .map((key) => subjectProduct(entry.vendor, product, key)) ?? [];
+  const reversed = new Set<string>();
   for (const entry of active) {
     const keys = keysOf(entry);
     // A rotated secret (or a pre-version key) makes live verification
     // impossible. End the credit while preserving the accrued history.
     const obsoleteKey =
       entry.subjectKey && !entry.subjectKey.startsWith(version);
+    if (
+      isSalesforceRemoval(entry) &&
+      !obsoleteKey &&
+      !removedVendors.has(entry.vendor)
+    ) {
+      priorSalesforce.push(entry);
+      continue;
+    }
     const reopenedSeat =
       productOf(entry) === null &&
       entry.findingId !== null &&
@@ -184,6 +210,11 @@ export function reconcileSavings(
   }
 
   const additions = candidates.filter((entry) => {
+    if (isSalesforceRemoval(entry)) {
+      if (!keysOf(entry, null).some((key) => seen.has(key)))
+        freshSalesforce.push(entry);
+      return false;
+    }
     const keys = keysOf(entry);
     if (
       keys.some((key) => seen.has(key) || affectedSubjects.has(key)) ||
@@ -193,7 +224,16 @@ export function reconcileSavings(
     for (const key of keys) seen.add(key);
     return true;
   });
-  const successors: Entry[] = [];
+  const salesforce = reconcileSalesforce(
+    priorSalesforce,
+    freshSalesforce,
+    state?.verifiedSources,
+    inventory,
+    now,
+  );
+  for (const id of salesforce.reversed) reversed.add(id);
+  const successors = salesforce.additions;
+  const { subjectUpdates } = salesforce;
   if (state?.verifiedSources?.has("microsoft")) {
     const current = new Map(state.skus.map((sku) => [sku.skuId, sku]));
     const previous = new Map(
@@ -380,10 +420,11 @@ export function reconcileSavings(
     }
     return {
       reversed,
+      subjectUpdates,
       additions: additions
         .filter((entry) => !discarded.has(entry))
         .concat(successors),
     };
   }
-  return { reversed, additions };
+  return { reversed, subjectUpdates, additions: additions.concat(successors) };
 }

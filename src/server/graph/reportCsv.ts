@@ -16,6 +16,7 @@ import type {
 export const parseCsv = (
   text: string,
   onUnclosedQuote?: () => void,
+  delimiter = ",",
 ): string[][] => {
   const input = text.replace(/^﻿/, "");
   const rows: string[][] = [];
@@ -40,7 +41,7 @@ export const parseCsv = (
     }
     if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ",") {
+    } else if (ch === delimiter) {
       row.push(field);
       field = "";
     } else if (ch === "\n" || ch === "\r") {

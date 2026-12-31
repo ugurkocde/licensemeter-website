@@ -13,7 +13,13 @@ const inputClass =
  * parse/guard failures land in the aria-live region (ImportPricesForm
  * pattern). Success never returns: the action redirects to /app.
  */
-export const CsvImportForm = () => {
+export const CsvImportForm = ({
+  workspace,
+  demo,
+}: {
+  demo: boolean;
+  workspace: { id: string; name: string; confirm: boolean } | null;
+}) => {
   const [result, formAction, pending] = useActionState(
     async (_prev: CsvImportResult | null, formData: FormData) =>
       submitCsvImport(formData),
@@ -26,6 +32,30 @@ export const CsvImportForm = () => {
       aria-busy={pending || undefined}
       className="mt-8 flex flex-col gap-6"
     >
+      <input type="hidden" name="workspaceId" value={workspace?.id ?? "new"} />
+      <div className="text-sm break-words">
+        {demo ? (
+          "Sign in to your own workspace to import CSV files. The sample workspace cannot accept uploads."
+        ) : workspace ? (
+          <>
+            This upload replaces the users and licenses in{" "}
+            <strong>{workspace.name}</strong>. Your edited prices stay in place.
+            {workspace.confirm && (
+              <label className="mt-3 flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  required
+                  disabled={pending}
+                  className="mt-1"
+                />
+                <span>I want to update {workspace.name}.</span>
+              </label>
+            )}
+          </>
+        ) : (
+          "This upload creates a new workspace."
+        )}
+      </div>
       <div className="flex flex-col gap-2">
         <label htmlFor="csv-import-directory" className="text-sm font-medium">
           User export <span className="text-brand-text">(required)</span>
@@ -73,7 +103,7 @@ export const CsvImportForm = () => {
           type="text"
           maxLength={200}
           disabled={pending}
-          placeholder="Defaults to your UPN domain"
+          placeholder={workspace?.name ?? "Defaults to your UPN domain"}
           className={inputClass}
         />
       </div>

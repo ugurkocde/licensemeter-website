@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { workspaceLabel } from "~/lib/format";
 import { getAccessContext, requireSession } from "~/server/access";
 import { CsvImportForm } from "./CsvImportForm";
 
@@ -54,7 +55,18 @@ export default async function CsvImportPage() {
         </p>
       </div>
 
-      <CsvImportForm />
+      <CsvImportForm
+        demo={session.user.isDemo === true}
+        workspace={
+          ctx && !ctx.tenant.consentedAt
+            ? {
+                id: ctx.tenant.id,
+                name: workspaceLabel(ctx.tenant),
+                confirm: ctx.workspaces.length > 1,
+              }
+            : null
+        }
+      />
 
       <p className="text-ink-faint mt-8 text-xs">
         Have consent rights?{" "}

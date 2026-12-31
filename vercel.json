@@ -1,4 +1,5 @@
 {
+  "buildCommand": "node scripts/check-hosted-schema.mjs && npm run build",
   "regions": ["fra1"],
   "crons": [
     {

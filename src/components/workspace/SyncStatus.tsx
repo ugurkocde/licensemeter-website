@@ -84,12 +84,14 @@ const finishedView = (run: Run): View => {
     };
   }
   if (run.status === "partial") {
-    const failed = run.steps.filter((s) => s.status === "failed").length;
+    const issues = run.steps.filter(
+      (s) => s.status === "failed" || s.status === "warning",
+    ).length;
     return {
       kind: "message",
       tone: "warning",
       text: "Synced just now, with warnings.",
-      detail: `${plural(failed, "step", "steps")} could not finish. The figures use the data that did sync.`,
+      detail: `${plural(issues, "step", "steps")} reported problems. Some figures may use older data.`,
     };
   }
   // No count here: the analysis step counts every detected finding, including

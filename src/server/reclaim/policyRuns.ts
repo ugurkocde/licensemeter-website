@@ -32,6 +32,24 @@ import { insertReclaimRequest, planStoredFindings } from "./requests";
 type Run = typeof reclaimPolicyRuns.$inferInsert;
 export type ReclaimPolicy = typeof reclaimPolicies.$inferSelect;
 
+// Directory-based rules can still run when one or both usage reports fail.
+// Check the policy and its evidence again under the request transaction lock.
+function missingReport(
+  rule: ReclaimPolicy["rule"],
+  tenant: Pick<
+    typeof tenants.$inferSelect,
+    "usageReportUnavailable" | "copilotReportUnavailable"
+  >,
+) {
+  if (
+    (rule === "never_active" || rule === "inactive_90d") &&
+    tenant.usageReportUnavailable
+  )
+    return "usage_report_unavailable";
+  if (rule === "copilot_unused" && tenant.copilotReportUnavailable)
+    return "copilot_report_unavailable";
+}
+
 const policyKey = (tenantId: string, policyId: string) =>
   and(eq(reclaimPolicies.tenantId, tenantId), eq(reclaimPolicies.id, policyId));
 
@@ -86,7 +104,10 @@ export async function runReclaimPolicy(
     entitled &&
     !workspace.isDemo &&
     groupIds.length > 0 &&
-    (!nightly || (before.enabled && trigger.directoryFresh));
+    (!nightly ||
+      (before.enabled &&
+        trigger.directoryFresh &&
+        !missingReport(before.rule, workspace)));
   const source = checkGroups
     ? (
         await withTenant(db, tenantId, (session) =>
@@ -187,6 +208,8 @@ export async function runReclaimPolicy(
     if (nightly && !policy.enabled) return skip("disabled");
     if (nightly && !trigger.directoryFresh)
       return skip("directory_unavailable");
+    const report = nightly && missingReport(policy.rule, tenant);
+    if (report) return skip(report);
     if (nightly && (await activePolicyBatch(tx, tenantId, policyId)))
       return skip("batch_open");
 
@@ -247,10 +270,23 @@ export async function runReclaimPolicy(
       orderBy: [findings.id],
     });
     const selected = selectPolicyFindings(policy, rows, excludedMembers);
+    // A Copilot outage can leave just some users without fresh evidence.
+    // Exclude them before applying the batch cap, after policy exclusions.
+    let eligible = selected.findings;
+    if (
+      nightly &&
+      (policy.rule === "inactive_90d" || policy.rule === "never_active")
+    ) {
+      eligible = selected.findings.filter(
+        (f) => f.detail.carriedForward !== true,
+      );
+      if (selected.findings.length && !eligible.length)
+        return skip("copilot_report_unavailable");
+    }
     const plan = await planStoredFindings(
       tx,
       tenant,
-      selected.findings,
+      eligible,
       selected.skuIds,
     );
     const { ready, ...summary } = summarizePolicyPlan(plan, policy.maxUsers);

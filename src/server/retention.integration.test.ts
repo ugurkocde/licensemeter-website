@@ -140,7 +140,13 @@ describe("pseudonymiseResolvedFindings", () => {
         rule: "saas_orphaned",
         graphUserId: null,
         title: "Zoom seat without Entra account: sam@example.com",
-        detail: { upn: "sam@example.com", products: ["Pro"], provider: "zoom" },
+        detail: {
+          upn: "sam@example.com",
+          products: ["Pro"],
+          provider: "zoom",
+          personSeatOwner: "former-person",
+          personSeatKeys: ["former-inbox"],
+        },
         status: "resolved",
         resolvedAt: daysAgo(limit + 5),
       },
@@ -203,6 +209,8 @@ describe("pseudonymiseResolvedFindings", () => {
     expect(ms.dedupeKey).toBe("disabled_account_with_license|g-old|-");
 
     const saas = await byRule("saas_orphaned");
+    expect(saas.detail).not.toHaveProperty("personSeatOwner");
+    expect(saas.detail).not.toHaveProperty("personSeatKeys");
     expect(saas.title).toBe(RULE_META.saas_orphaned.label);
     expect(JSON.stringify(saas)).not.toContain("sam@example.com");
     expect(saas.dedupeKey).toMatch(/^pseudonymised:[0-9a-f]{64}$/);
@@ -402,6 +410,36 @@ describe("pseudonymised findings across syncs", () => {
       .select()
       .from(schema.findings)
       .where(eq(schema.findings.tenantId, tenantId));
+
+  it.each([false, true])(
+    "clears CSV identifiers and matches recurring findings (previously processed: %s)",
+    async (processed) => {
+      const graphUserId = "csv:ada@example.test";
+      const finding = {
+        ...seat("ada@example.test"),
+        graphUserId,
+        rule: "disabled_account_with_license" as const,
+        dedupeKey: `disabled_account_with_license|${graphUserId}|-`,
+      };
+      await diffFindings(tenantId, [finding], daysAgo(400));
+      await diffFindings(tenantId, [], daysAgo(200));
+      if (processed) {
+        await currentDb.update(schema.findings).set({
+          dedupeKey: pseudonymisedDedupeKey(finding.dedupeKey),
+          detail: { pseudonymised: true },
+        });
+      }
+      expect(await pseudonymiseResolvedFindings(NOW)).toBe(1);
+      const [old] = await rows();
+      expect(old?.graphUserId).toBeNull();
+      expect(JSON.stringify(old)).not.toContain("ada@example.test");
+      expect(await pseudonymiseResolvedFindings(NOW)).toBe(0);
+      await diffFindings(tenantId, [finding], NOW);
+      expect(await rows()).toMatchObject([
+        { id: old!.id, graphUserId, status: "open" },
+      ]);
+    },
+  );
 
   it("hashes the key exactly like the SQL does", async () => {
     await diffFindings(tenantId, [seat("sam@example.com")], daysAgo(300));

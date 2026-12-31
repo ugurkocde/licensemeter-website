@@ -468,6 +468,66 @@ describe("usage outage backfill CLI on local PGlite", () => {
     }
   }, 30_000);
 
+  it("uses restored activity to clear findings without inferring inactivity during a Copilot outage", async () => {
+    const rehearsal = join(directory, "copilot-outage");
+    await seed(rehearsal, today);
+    const client = new PGlite(join(rehearsal, ".pglite", "data"));
+    try {
+      const db = drizzle(client, { schema });
+      await db
+        .update(schema.tenants)
+        .set({ copilotReportUnavailable: true, copilotSignal: "per-user" })
+        .where(eq(schema.tenants.id, t1));
+      // These users have old Exchange activity in the snapshot. One has a
+      // resolved finding and the other has never had an inactivity finding.
+      for (const n of [102, 108]) {
+        await db
+          .update(schema.tenantUsers)
+          .set({
+            licenses: [
+              {
+                skuId: COPILOT_SKU_ID,
+                assignedByGroup: null,
+                disabledPlans: [],
+                state: "Active",
+              },
+            ],
+          })
+          .where(eq(schema.tenantUsers.graphId, userId(n)));
+      }
+    } finally {
+      await client.close();
+    }
+    const run = await cli(rehearsal, [
+      "--since",
+      dates.since,
+      "--tenant",
+      t1,
+      "--snapshot-file",
+      "snapshot.jsonl",
+      "--apply",
+      "--i-have-a-backup",
+      "--json",
+    ]);
+    const result = parseApply(run.stdout);
+    expect(result.totals).toMatchObject({
+      findingsCreated: 0,
+      findingsReopened: 0,
+    });
+    const changed = result.tenants[0]!.rollback!.findings;
+    for (const n of [201, 203, 213]) {
+      expect(changed).toContainEqual(
+        expect.objectContaining({
+          id: id(n),
+          after: {
+            status: "resolved",
+            resolvedAt: expect.any(String) as unknown,
+          },
+        }),
+      );
+    }
+  }, 20_000);
+
   it("falls back only to pre-outage finding activity and supports tenant restrictions", async () => {
     await seed(join(directory, "fallback"), today);
     const run = await cli(join(directory, "fallback"), [

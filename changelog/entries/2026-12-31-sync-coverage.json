@@ -1,0 +1,7 @@
+{
+  "title": "Sync warns you when a report or connector fails",
+  "summary": "A failed data source now shows a partial sync. If the Microsoft Copilot report fails or unexpectedly comes back empty, existing findings and acknowledgements stay in place for eligible seats. Nightly reclaim skips rules that depend on the missing data.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-sync-coverage"
+}

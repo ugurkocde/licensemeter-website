@@ -29,6 +29,8 @@ const REASONS: Record<string, string> = {
   disabled: "Policy paused",
   feature_off: "Reclaim unavailable on this plan",
   directory_unavailable: "Microsoft directory was not refreshed",
+  usage_report_unavailable: "Microsoft 365 usage report was not refreshed",
+  copilot_report_unavailable: "Copilot usage report was not refreshed",
   batch_open: "A request from this policy is still open",
   connection_required: "Connect reclaim write access",
   dry_run_required: "Run a preview for the current settings",

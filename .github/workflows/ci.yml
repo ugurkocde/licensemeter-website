@@ -80,6 +80,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: ci-rls-owner
+          POSTGRES_DB: schema_guard_test
         ports:
           - 5432:5432
         options: >-
@@ -94,6 +95,9 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: node --test scripts/check-hosted-schema.test.mjs
+        env:
+          SCHEMA_TEST_DATABASE_URL: postgresql://postgres:ci-rls-owner@127.0.0.1:5432/schema_guard_test
       - run: npm run test -- src/server/db/tenantRls.postgres.test.ts
         env:
           RLS_TEST_DATABASE_URL: postgresql://postgres:ci-rls-owner@127.0.0.1:5432/postgres

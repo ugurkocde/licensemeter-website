@@ -1,30 +1,28 @@
-import { RIGHT_SIZING_RULES } from "~/lib/rules";
-import { and, desc, eq, notInArray } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { apiAccess } from "~/server/access";
 import { audit } from "~/server/audit";
 import { centsToDecimal, csvResponse, toCsv } from "~/server/csv";
 import { db } from "~/server/db";
-import { findings } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
-import { hasFeature } from "~/server/entitlement";
+import { findingExportQuery } from "~/server/findingQuery";
 
-export const GET = async () => {
+export const GET = async (req: NextRequest) => {
   const ctx = await apiAccess("viewer");
   if (!ctx)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  const filters = findingExportQuery(ctx, req.nextUrl.searchParams, "csv");
+  if (!filters)
+    return NextResponse.json(
+      { error: "invalid findings filter" },
+      { status: 400 },
+    );
+
   return withTenant(db, ctx.tenant.id, async () => {
-    const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
     const rows = await db.query.findings.findMany({
-      where: and(
-        eq(findings.tenantId, ctx.tenant.id),
-        canRightSize
-          ? undefined
-          : notInArray(findings.rule, [...RIGHT_SIZING_RULES]),
-      ),
-      orderBy: desc(findings.monthlyImpactCents),
+      where: filters.listWhere,
+      orderBy: filters.orderBy,
     });
 
     const csv = toCsv([

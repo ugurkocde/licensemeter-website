@@ -1,0 +1,7 @@
+{
+  "title": "Renewal suggestions account for staggered Microsoft subscriptions",
+  "summary": "After the next successful Microsoft subscription sync, suggested cuts are capped at the seats due on the next renewal date. Salesforce spend, renewals and verified savings now count paid accounts that share an email address. Savings reports show the Microsoft product name when available.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-seat-counts"
+}

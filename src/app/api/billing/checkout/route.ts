@@ -84,6 +84,12 @@ export const POST = async (req: Request) => {
       owner = { mspAccountId: (await ensureMspAccount(ctx)).id };
     } catch (err) {
       if (err instanceof MspAccountError) {
+        if (err.reason === "attachmentFailed") {
+          return NextResponse.json(
+            { error: "attachmentFailed" },
+            { status: 409 },
+          );
+        }
         return NextResponse.json({ error: "forbidden" }, { status: 403 });
       }
       throw err;

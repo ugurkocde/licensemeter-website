@@ -22,9 +22,11 @@ import {
 import {
   billsPerSeat,
   findingSource,
+  productQuantities,
   type SeatSource,
 } from "~/server/waste/spend";
 import { validTargetsFrom } from "~/server/waste/rightSize";
+import type { SalesforceAliases, salesforceInventory } from "./salesforce";
 
 type Finding = Pick<
   WasteFinding,
@@ -42,6 +44,7 @@ type WorkspaceState = {
     >)[];
   skus: readonly WasteSku[];
   previousSkus?: readonly WasteSku[];
+  previousSalesforceAliases?: SalesforceAliases;
   adobe: readonly AdobeUser[];
   saas: ReadonlyMap<SaasProvider, readonly SaasSeat[]>;
   prices: Record<string, number>;
@@ -70,7 +73,7 @@ export const normalizedEmail = (email: string) => email.trim().toLowerCase();
 export const normalizedProduct = (product: string) =>
   product.trim().toLowerCase();
 
-export const findingEmail = (f: Finding) =>
+export const findingEmail = (f: Pick<Finding, "detail">) =>
   typeof f.detail.upn === "string" ? normalizedEmail(f.detail.upn) : undefined;
 
 export const directoryAddresses = (user: DirectoryRow) =>
@@ -83,7 +86,8 @@ const strings = (value: unknown): string[] =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
-export const findingProducts = (f: Finding) => strings(f.detail.products);
+export const findingProducts = (f: Pick<Finding, "detail">) =>
+  strings(f.detail.products);
 
 export const findingLicenses = (f: Finding) => {
   const results = new Map<string, number>();
@@ -113,8 +117,105 @@ export const findingLicenses = (f: Finding) => {
   return results;
 };
 
+// Each finding lists one inbox's flagged seats, plus the same person-wide
+// totals on every linked inbox. Include healthy seats only once.
+export function priorSalesforceSeats(
+  group: readonly Pick<Finding, "detail">[],
+) {
+  const before = new Map<string, number>();
+  for (const f of group)
+    for (const name of findingProducts(f)) {
+      const product = normalizedProduct(name);
+      before.set(product, (before.get(product) ?? 0) + 1);
+    }
+  // Some older findings predate the person totals. The sum of their
+  // individual quantities remains a conservative baseline in that case.
+  for (const f of group) {
+    const totals = f.detail.personProductSeats;
+    if (!totals || typeof totals !== "object") continue;
+    for (const [product, n] of Object.entries(totals)) {
+      if (typeof n === "number" && Number.isSafeInteger(n))
+        before.set(product, Math.max(before.get(product) ?? 0, n));
+    }
+  }
+  return before;
+}
+
+/**
+ * A Salesforce finding belongs to an email, but one directory identity can
+ * have several emails. Compare the total per person and product first. Then
+ * allocate the drop only to addresses that lost flagged seats.
+ */
+function salesforceDrops(
+  prior: readonly Finding[],
+  current: ReadonlyMap<string, SaasSeat> | undefined,
+  people: ReadonlyMap<string, DirectoryRow>,
+  inventory?: ReturnType<typeof salesforceInventory>,
+) {
+  const drops = new Map<Finding, Map<string, number>>();
+  const groups = new Map<string, Finding[]>();
+  for (const f of prior) {
+    if (findingSource(f) !== "salesforce") continue;
+    const owner = inventory?.ownerOf(f) ?? f.graphUserId;
+    if (!owner) continue;
+    const group = groups.get(owner) ?? [];
+    group.push(f);
+    groups.set(owner, group);
+  }
+  for (const [owner, group] of groups) {
+    const addresses = new Set<string>();
+    for (const key of inventory?.byPerson.get(owner) ?? []) {
+      const email = inventory?.addresses.get(key);
+      if (email) addresses.add(email);
+    }
+    const before = inventory?.previousFor(owner) ?? priorSalesforceSeats(group);
+    const held = new Map<string, number>();
+    const counts = (names: string[]) =>
+      productQuantities("salesforce", names.map(normalizedProduct));
+    for (const f of group) {
+      const address = findingEmail(f);
+      if (address) addresses.add(address);
+      const person = !inventory && f.graphUserId && people.get(f.graphUserId);
+      if (person)
+        for (const email of directoryAddresses(person)) addresses.add(email);
+    }
+    const byAddress = new Map<string, Map<string, number>>();
+    for (const address of addresses) {
+      const row = current?.get(address);
+      if (row?.status !== "active") continue;
+      const products = counts(row.products);
+      byAddress.set(address, products);
+      for (const [product, n] of products)
+        held.set(product, (held.get(product) ?? 0) + n);
+    }
+    group.sort((a, b) =>
+      (findingEmail(a) ?? "").localeCompare(findingEmail(b) ?? ""),
+    );
+    for (const f of group) {
+      const removed = new Map<string, number>();
+      drops.set(f, removed);
+      const live = byAddress.get(findingEmail(f) ?? "");
+      for (const [product, n] of counts(findingProducts(f))) {
+        const end = before.get(product) ?? 0;
+        const seats = Math.min(
+          n - (live?.get(product) ?? 0),
+          end - (held.get(product) ?? 0),
+        );
+        if (seats <= 0) continue;
+        removed.set(product, seats);
+        before.set(product, end - seats);
+      }
+    }
+  }
+  return drops;
+}
+
 /** Classify a disappeared finding using current facts. Missing signals are not proof of reclamation. */
-export function resolutionOf(state: WorkspaceState) {
+export function resolutionOf(
+  state: WorkspaceState,
+  prior: readonly Finding[] = [],
+  inventory?: ReturnType<typeof salesforceInventory>,
+) {
   const {
     users,
     skus,
@@ -138,6 +239,14 @@ export function resolutionOf(state: WorkspaceState) {
   const adobeByEmail = new Map(
     adobe.map((seat) => [normalizedEmail(seat.email), seat]),
   );
+  const removals = verifiedSources?.has("salesforce")
+    ? salesforceDrops(
+        prior,
+        seatsBySource.get("salesforce"),
+        usersById,
+        inventory,
+      )
+    : undefined;
   const excluded = exclusionMatcher(exclusions);
   const seatExcluded = connectorSeatExclusion(exclusions, users);
   const directoryClaims = addressClaimantsOf(users);
@@ -192,7 +301,7 @@ export function resolutionOf(state: WorkspaceState) {
             )),
       );
       if (
-        !stillHeld &&
+        (!stillHeld || source === "salesforce") &&
         email &&
         verifiedSources?.has(source) &&
         products.length > 0
@@ -200,16 +309,38 @@ export function resolutionOf(state: WorkspaceState) {
         if (source === "adobe" || billsPerSeat(source)) {
           const entries: ReclaimedSeats[] = [];
           const credited = new Set<string>();
+          const personDrops = removals?.get(f);
+          // Without a directory identity, only the matching inbox is known.
+          const held =
+            source === "salesforce" && !personDrops
+              ? productQuantities(
+                  source,
+                  matchingSeats.flatMap((row) =>
+                    row.status === "active"
+                      ? row.products.map(normalizedProduct)
+                      : [],
+                  ),
+                )
+              : undefined;
           let remaining = f.monthlyImpactCents;
-          for (const name of products) {
+          for (const [name, quantity] of productQuantities(source, products)) {
             const product = normalizedProduct(name);
+            const drop = personDrops?.get(product);
+            if (personDrops && !drop) continue;
+            const seats = drop ?? quantity - (held?.get(product) ?? 0);
+            if (seats <= 0) continue;
             const monthlyCents = Math.min(
               remaining,
-              prices[`${source}:${name}`] ?? 0,
+              seats * (prices[`${source}:${name}`] ?? 0),
             );
             if (!product || credited.has(product) || monthlyCents <= 0)
               continue;
-            entries.push({ monthlyCents, seats: 1, skuId: null, product });
+            entries.push({
+              monthlyCents,
+              seats,
+              skuId: null,
+              product,
+            });
             credited.add(product);
             remaining -= monthlyCents;
           }

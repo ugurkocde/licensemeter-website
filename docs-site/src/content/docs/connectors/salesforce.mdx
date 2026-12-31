@@ -56,6 +56,14 @@ The screenshot shows sample data, not a live connection or provider consent scre
 - Licenses with no matching directory account at all.
 - Licenses nobody has logged into for your inactivity threshold.
 
+LicenseMeter compares the total seats a person holds for each license type. Moving a seat to a known email alias earns no savings, even if the alias had no Salesforce seat before the move.
+
+If someone leaves Entra, LicenseMeter keeps the known links between addresses even if the person used Salesforce recently and had no earlier finding. A later directory assignment to another person takes precedence. If a manager inherits an email alias that still holds a paid seat, that transfer alone leaves the manager’s savings unchanged.
+
+If you connect Microsoft after a CSV import or recreate a directory account, LicenseMeter matches the same primary login across the change. When the paid seat returns, its savings credit ends.
+
+When a previously unmatched account gains a directory match, LicenseMeter checks for returned seats across the person's known addresses. It also tracks address changes while a savings credit is active. For older findings, LicenseMeter can recover links from matching saved directory and Salesforce records before the next refresh. If those records are missing, it cannot reconstruct the person's former aliases.
+
 The OAuth api scope can cover more than the user query LicenseMeter performs. Restrict the dedicated execution user and review the granted access in Salesforce. Organizations that cannot create legacy Connected Apps should follow Salesforce’s current application setup path with the required client-credentials capability.
 
 After setup, check the refresh timestamp and [set contract prices](/licenses-and-prices/) for any seat-based products. If validation or sync fails, start with [Troubleshooting](/troubleshooting/).

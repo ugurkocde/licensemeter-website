@@ -5,6 +5,7 @@ import type { GroupKind } from "~/lib/licenseGroups";
 export type GraphSubscribedSku = {
   skuId: string;
   skuPartNumber: string;
+  servicePlans?: { servicePlanId: string; servicePlanName?: string }[] | null;
   capabilityStatus: string;
   consumedUnits: number;
   prepaidUnits: {

@@ -99,6 +99,8 @@ Open **Reclaim → Reclaim policies** to select a finding rule, set a user limit
 
 Nightly sync queues a request for eligible licenses. An admin must still approve it, including typing the seat count when the workspace uses one-admin approval. Under two-person approval a different admin or owner must approve it.
 
+If the Copilot usage report is unavailable, nightly policies skip Copilot inactivity checks and leave users whose inactivity evidence depends on that report out of requests. Users with current evidence can still qualify. The policy history shows the missing report when it prevents the entire run.
+
 Use Entra object IDs to exclude users and groups. Policies can exclude up to 10 groups with up to 20,000 members across the selected groups. LicenseMeter checks membership at evaluation time and skips the run when it cannot verify every exclusion.
 
 ## Disconnect reclaim

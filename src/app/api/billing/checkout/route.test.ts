@@ -16,7 +16,11 @@ vi.mock("~/server/billing/pendingCheckouts", () => ({
 vi.mock("~/server/audit", () => ({ audit: vi.fn() }));
 vi.mock("~/server/rateLimit", () => ({ rateLimitDurable: vi.fn() }));
 vi.mock("~/server/billing/mspAccount", () => ({
-  MspAccountError: class extends Error {},
+  MspAccountError: class extends Error {
+    constructor(readonly reason: string) {
+      super(reason);
+    }
+  },
   ensureMspAccount: vi.fn(),
 }));
 // ownerRef is pure; the module also pulls in the database client, so the
@@ -45,7 +49,8 @@ const { audit } = await import("~/server/audit");
 const { POST } = await import("./route");
 const { apiAccess } = await import("~/server/access");
 const { rateLimitDurable } = await import("~/server/rateLimit");
-const { ensureMspAccount } = await import("~/server/billing/mspAccount");
+const { ensureMspAccount, MspAccountError } =
+  await import("~/server/billing/mspAccount");
 const { loadEntitlement } = await import("~/server/entitlementStore");
 const polar = await import("~/server/billing/polar");
 const { hadReverseTrial, loadTrial } = await import("~/server/trialStore");
@@ -320,6 +325,17 @@ describe("billing checkout", () => {
     expect(polar.createPolarCheckout).toHaveBeenCalledWith(
       expect.objectContaining({ allowTrial: false }),
     );
+  });
+
+  it("never opens or reuses checkout if the workspace could not be attached", async () => {
+    vi.mocked(ensureMspAccount).mockRejectedValueOnce(
+      new MspAccountError("attachmentFailed"),
+    );
+    const res = await POST(request({ plan: "msp", interval: "month" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "attachmentFailed" });
+    expect(reusableCheckout).not.toHaveBeenCalled();
+    expect(polar.createPolarCheckout).not.toHaveBeenCalled();
   });
 
   it("buys MSP for the caller's MSP account", async () => {

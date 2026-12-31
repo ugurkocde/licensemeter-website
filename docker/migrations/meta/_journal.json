@@ -302,6 +302,13 @@
       "when": 1797472992076,
       "tag": "0042_pending_checkout_allow_trial",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798727031874,
+      "tag": "0043_renewal_seats_and_copilot_coverage",
+      "breakpoints": true
     }
   ]
 }

@@ -54,8 +54,21 @@ const createDb = (): Db => {
       "DATABASE_URL is not set. Production requires a Postgres connection string.",
     );
   }
-  const client = new PGlite("./.pglite/data");
-  return drizzlePglite(client, { schema }) as unknown as Db;
+  // Next's build and dev workers import routes to inspect their metadata.
+  // Opening the same on-disk PGlite store in each worker makes initialization
+  // race with the process serving requests. Only open it on first use.
+  let embedded: Db | undefined;
+  return new Proxy({} as Db, {
+    get(_target, prop) {
+      embedded ??= drizzlePglite(new PGlite("./.pglite/data"), {
+        schema,
+      }) as unknown as Db;
+      const value: unknown = Reflect.get(embedded, prop);
+      return typeof value === "function"
+        ? (value as (...args: unknown[]) => unknown).bind(embedded)
+        : value;
+    },
+  });
 };
 
 /**

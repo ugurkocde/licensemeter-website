@@ -41,6 +41,26 @@ const saas = new Map<SaasProvider, SaasSeat[]>([
   ["chatgpt", [seat]],
 ]);
 
+it("counts repeated Salesforce licenses but deduplicates other product memberships", () => {
+  const repeated = { ...seat, products: ["Standard", "Standard"] };
+  const spend = licenseSpend(
+    {
+      skus: [],
+      adobe: [repeated],
+      saas: new Map([
+        ["salesforce", [repeated]],
+        ["atlassian", [repeated]],
+      ]),
+    },
+    [...prices, { skuId: "atlassian:Standard", monthlyPriceCents: 90 }],
+  );
+  expect(spend.rows.map((row) => [row.vendor, row.seats, row.cents])).toEqual([
+    ["adobe", 1, 120],
+    ["salesforce", 2, 160],
+    ["atlassian", 1, 90],
+  ]);
+});
+
 it("counts idle purchases in the same spend used for waste share", () => {
   const spend = licenseSpend(
     { skus: [sku], adobe: [], saas: new Map() },

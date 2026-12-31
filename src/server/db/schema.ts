@@ -209,6 +209,7 @@ export const tenants = pgTable(
     >(),
     /** A fetch failed or a previously populated report had no usable rows. */
     usageReportUnavailable: boolean("usage_report_unavailable"),
+    copilotReportUnavailable: boolean("copilot_report_unavailable"),
     usageAggregate: jsonb("usage_aggregate").$type<AggregateUsage>(),
     copilotAggregate: jsonb("copilot_aggregate").$type<AggregateUsage>(),
     isDemo: boolean("is_demo").notNull().default(false),
@@ -979,6 +980,8 @@ export const tenantSkus = pgTable(
     trialUnits: integer("trial_units").notNull().default(0),
     /** Renewal of the paid seats, or the trial end for a SKU only on trial. */
     nextLifecycleAt: timestamp("next_lifecycle_at", { withTimezone: true }),
+    /** Paid seats renewing on that UTC date, null until subscription data is available. */
+    renewingSeats: integer("renewing_seats"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

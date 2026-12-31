@@ -11,15 +11,15 @@ Use CSV import when you have admin-center exports but are not ready to grant a l
 
 1. ## Prepare the user export
 
-   In the Microsoft 365 admin center, export users from **Users > Active users**. Keep the header row. Each input file must be 5 MB or smaller. This is the required file and identifies users, assigned licenses and blocked accounts.
+   In the Microsoft 365 admin center, export users from **Users > Active users**. Keep the header row. Each input file must be 5 MB or smaller. Your host or reverse proxy may also limit the combined upload. This is the required file and identifies users, assigned licenses and blocked accounts.
 
 2. ## Add a usage export if available
 
-   Export the detailed **Reports > Usage > Active users** report. This optional file supplies activity dates. Without identifiable activity data, the import cannot support the same inactivity conclusions as a complete live connection.
+   Export the detailed **Reports > Usage > Active users** report. This optional file supplies activity dates. Include at least one user row. LicenseMeter skips inactivity checks for users missing from the usage export. Without identifiable activity data, the import cannot support the same inactivity conclusions as a complete live connection.
 
 3. ## Import and analyze
 
-   In the empty workspace, select **No Microsoft admin access?**, or choose **Try it with CSV exports** on the Microsoft connector page. Select **User export**, optionally select **Usage export**, and set a workspace name if desired. Select **Analyze my exports**.
+   In the empty workspace, select **No Microsoft admin access?**, or choose **Try it with CSV exports** on the Microsoft connector page. Select **User export**, optionally select **Usage export**, and set a workspace name if desired. Check the destination shown above the file inputs. If you have multiple workspaces, confirm the replacement before selecting **Analyze my exports**.
 
 4. ## Review coverage and prices
 
@@ -61,7 +61,7 @@ CSV-only workspaces do not unlock the other provider connectors. Complete a mana
 
 An Admin or Owner can re-upload current exports. This replaces the imported users and SKU inventory while retaining edited contract prices. Keep the previous authorized export if you need to restore that snapshot by re-importing it. Old and new imports should cover the same intended population to avoid mistaking omitted rows for completed remediation.
 
-The hosted import flow chooses an existing non-connected workspace owned by the signed-in identity when available; the Entra flow uses the sign-in tenant. Always check the resulting workspace name, especially if you can access multiple workspaces. Do not assume the active switcher selection alone determines an import's destination.
+Open the import from the workspace you want to update. The form names the selected workspace and keeps that destination even if you switch workspaces in another tab. Reopen the form to change the destination. If the selected workspace already has a live Microsoft connection, the form offers to create a new workspace instead. If saving the replacement inventory fails, the previous users, licenses and prices stay intact.
 
 To move to live data, open Microsoft in the intended imported workspace and complete managed or BYO setup. The live sync replaces the imported directory rows with provider data. Verify the next sync and prices before comparing the new baseline.
 

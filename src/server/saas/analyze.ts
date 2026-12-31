@@ -5,7 +5,7 @@ import {
 import type { SaasProvider, SaasSeat } from "~/server/types";
 import type { EntraIdentity } from "~/server/adobe/analyze";
 
-import { billsPerSeat } from "~/server/waste/spend";
+import { billsPerSeat, productQuantities } from "~/server/waste/spend";
 import { CONNECTOR_LABELS } from "~/lib/connectors";
 
 export const saasPriceKey = (provider: SaasProvider, product: string): string =>
@@ -37,10 +37,16 @@ export const analyzeSaasWaste = (
     if (seat.status !== "active") continue;
     const email = seat.email.toLowerCase();
     const entra = hasDirectory ? entraByEmail.get(email) : undefined;
-    const monthlyImpactCents = [...new Set(seat.products)].reduce(
-      (sum, p) => sum + (priced ? (prices[saasPriceKey(provider, p)] ?? 0) : 0),
-      0,
-    );
+    let monthlyImpactCents = 0;
+    if (priced) {
+      for (const [product, quantity] of productQuantities(
+        provider,
+        seat.products,
+      )) {
+        monthlyImpactCents +=
+          quantity * (prices[saasPriceKey(provider, product)] ?? 0);
+      }
+    }
     const detail = {
       upn: seat.email,
       products: seat.products,

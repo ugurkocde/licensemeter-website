@@ -38,6 +38,8 @@ import type { WasteRuleId } from "~/server/types";
  */
 export const PERSON_DETAIL_KEYS = [
   "upn",
+  "personSeatKeys",
+  "personSeatOwner",
   "displayName",
   "email",
   "mail",
@@ -136,6 +138,8 @@ export const pseudonymiseResolvedFindings = async (
       .update(findings)
       .set({
         title: meta.label,
+        // CSV identifiers contain a UPN. Hashed dedupe keys still allow recurrence.
+        graphUserId: sql`case when ${findings.graphUserId} like 'csv:%' then null else ${findings.graphUserId} end`,
         detail: sql`(${findings.detail} - ${personKeysArray}) || '{"pseudonymised":true}'::jsonb`,
         // A row that another row's hashed key would collide with keeps a
         // distinct, still non-identifying key: the hash plus its own id. The
@@ -149,7 +153,8 @@ export const pseudonymiseResolvedFindings = async (
           eq(findings.status, "resolved"),
           lt(findings.resolvedAt, cutoff),
           sql`(${findings.graphUserId} is not null or ${findings.detail} ?| ${personKeysArray} or position('@' in ${findings.dedupeKey}) > 0)`,
-          sql`coalesce((${findings.detail} ->> 'pseudonymised')::boolean, false) = false`,
+          // Also repair rows processed before CSV identifiers were cleared.
+          sql`(coalesce((${findings.detail} ->> 'pseudonymised')::boolean, false) = false or ${findings.graphUserId} like 'csv:%')`,
         ),
       )
       .returning({ id: findings.id });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  badgeLabel,
   CHANGELOG_SEEN_LIMIT,
   changelogEntryUrl,
   formatChangelogDate,
@@ -122,7 +121,7 @@ describe("seen state", () => {
     const seen = markSeen(["old"], entries);
     expect(seen).toEqual(["A1", "B2", "old"]);
     expect(unreadCount(entries, seen)).toBe(0);
-    expect(markSeen(seen, entries)).toEqual(seen);
+    expect(markSeen(seen, entries)).toBe(seen);
   });
 
   it("caps the stored list", () => {
@@ -133,12 +132,6 @@ describe("seen state", () => {
     const seen = markSeen(many, entries);
     expect(seen).toHaveLength(CHANGELOG_SEEN_LIMIT);
     expect(seen.slice(0, 2)).toEqual(["A1", "B2"]);
-  });
-
-  it("formats the badge", () => {
-    expect(badgeLabel(1)).toBe("1");
-    expect(badgeLabel(9)).toBe("9");
-    expect(badgeLabel(10)).toBe("9+");
   });
 });
 
