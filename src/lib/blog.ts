@@ -63,6 +63,443 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "fix-mutuallyexclusiveviolation-license-assignment",
+    title:
+      "MutuallyExclusiveViolation when assigning a Microsoft 365 license: fix",
+    seoTitle: "MutuallyExclusiveViolation: fix the M365 license error",
+    seoDescription:
+      "Two service plans conflict, so the license assignment failed. Decode the two GUIDs, see which products hold them, then drop a license or turn one plan off.",
+    description:
+      "License assignment failed because service plans are mutually exclusive? Decode the two GUIDs in the error, find the products behind them, then remove the redundant license or turn off one plan.",
+    excerpt:
+      "MutuallyExclusiveViolation means two products on the same user contain service plans that cannot be assigned together. Find the two plans, keep the product the user needs, then remove the other license or turn off one of the plans.",
+    publishedOn: "2026-12-31",
+    author: UGUR,
+    tag: "Guide",
+    cta: {
+      title: "Find the overlaps that did not fail",
+      body: "Some overlapping products assign without an error, and both seats stay assigned. LicenseMeter lists them per user with a monthly cost, on every plan including Free.",
+      primary: {
+        label: "Compare it with the admin center",
+        href: "/compare/m365-admin-center",
+      },
+      secondary: {
+        label: "Read the detection rules",
+        href: "https://docs.licensemeter.com/findings/rules/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          {
+            strong: "MutuallyExclusiveViolation",
+          },
+          " means that two products on the same user contain service plans that cannot be assigned at the same time. Look up the two plans, decide which product the user needs, then either remove the other license or turn off one of the two plans. If the license comes from a group, correct the cause first and then select Reprocess.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The same problem can appear as this message, with two GUIDs in it: “License assignment failed because service plans <GUID>, <GUID> are mutually exclusive.” Each GUID is the ID of a service plan, not of a product. If your error says DependencyViolation, you have the opposite problem, and ",
+          {
+            text: "the DependencyViolation guide",
+            href: "/blog/fix-dependencyviolation-license-removal",
+          },
+          " covers it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "causes",
+        text: "What causes the conflict",
+      },
+      {
+        type: "p",
+        text: [
+          "A product such as Office 365 E3 is a bundle of service plans. Microsoft’s ",
+          {
+            text: "service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " gives this example: assigning Office 365 E1 and Office 365 E3 to the same user fails, because Exchange Online (Plan 2) in E3 conflicts with Exchange Online (Plan 1) in E1. Its ",
+          {
+            text: "group licensing article",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+          },
+          " describes the usual way to get there: E1 is assigned directly, and E3 then arrives through a group.",
+        ],
+      },
+      {
+        type: "table",
+        caption:
+          "Plans that Microsoft lists as not assignable together, by service",
+        head: ["Service", "Plans in the conflict list (selection)"],
+        rows: [
+          [
+            ["Exchange Online"],
+            [
+              "EXCHANGE_S_DESKLESS (Kiosk), EXCHANGE_S_ESSENTIALS, EXCHANGE_S_STANDARD (Plan 1), EXCHANGE_S_ARCHIVE. The text above the table adds Plan 2 against Plan 1.",
+            ],
+          ],
+          [
+            ["SharePoint Online"],
+            [
+              "SHAREPOINTDESKLESS, SHAREPOINTSTANDARD (Plan 1), SHAREPOINTENTERPRISE (Plan 2), ONEDRIVEENTERPRISE",
+            ],
+          ],
+          [["Intune"], ["INTUNE_A, INTUNE_A_VL, INTUNE_B"]],
+          [
+            ["Skype for Business"],
+            [
+              "MCOIMP, MCOLITE, MCOSTANDARD, and separately the calling plans MCOPSTN1, MCOPSTN2, MCOPSTN5",
+            ],
+          ],
+          [["Yammer"], ["YAMMER_ENTERPRISE, YAMMER_EDU, YAMMER_MIDSIZE"]],
+          [
+            ["Dynamics CRM"],
+            [
+              "DYN365_ENTERPRISE_SALES, DYN365_ENTERPRISE_TEAM_MEMBERS, DYN365_ENTERPRISE_P1_IW and four more",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Trust the GUIDs in your error over any list.",
+        text: [
+          "Microsoft calls these tables reference only and says it does not plan to update them for new services. They also have gaps: Exchange Online (Plan 2) is named in the text but missing from the Exchange table. At least ",
+          {
+            text: "one third-party guide",
+            href: "https://o365reports.com/assign-microsoft-365-license-to-users-ms-graph-powershell/",
+          },
+          " reports that Plan 1 and Plan 2 can now be assigned together, while Microsoft’s reference, updated on December 7, 2026, still says the assignment fails. Your own error is the better evidence.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "find-users",
+        text: "Find every user with this error",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says direct assignment errors appear immediately. Group-based licensing records the failure on the user and shows it later, so nobody may notice it. In the Microsoft 365 admin center, open ",
+          {
+            strong: "Billing > Licenses",
+          },
+          ", select the product and open ",
+          {
+            strong: "Errors & issues",
+          },
+          ". To check all users and products in one pass, use this read-only script. It needs PowerShell 7 and the Microsoft Graph PowerShell SDK.",
+        ],
+      },
+      {
+        type: "code",
+        label: "List users with a conflicting license assignment (read-only)",
+        code: 'Connect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\nGet-MgUser -All -Property Id, UserPrincipalName, LicenseAssignmentStates |\n  ForEach-Object {\n    $user = $_\n    $user.LicenseAssignmentStates |\n      Where-Object Error -eq "MutuallyExclusiveViolation" |\n      ForEach-Object {\n        [pscustomobject]@{\n          User    = $user.UserPrincipalName\n          Product = $skuName[$_.SkuId] ?? $_.SkuId\n          Source  = $_.AssignedByGroup ?? "Direct"\n          State   = $_.State\n        }\n      }\n  }',
+      },
+      {
+        type: "p",
+        text: [
+          "No output means that no user currently carries this error. The state and error values come from the ",
+          {
+            text: "licenseAssignmentState resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+          },
+          ". Source shows Direct or the ID of the group that assigned the license.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "decode",
+        text: "Turn the two GUIDs into product names",
+      },
+      {
+        type: "p",
+        text: [
+          "Paste both GUIDs and the user into the next script, in the same session. It lists each product in your tenant that contains one of the two plans, whether the user has an assignment for it, and whether the plan is already turned off.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Show which products contain the conflicting plans (read-only)",
+        code: '$userId  = "user@contoso.com"\n$planIds = "<first GUID from the error>", "<second GUID from the error>"\n\n$held = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($held | Where-Object SkuId -eq $sku.SkuId)\n    [pscustomobject]@{\n      Plan     = $plan.ServicePlanName\n      Product  = $sku.SkuPartNumber\n      UserHas  = $rows.Count -gt 0\n      PlanOff  = $rows.Count -gt 0 -and\n                 @($rows | Where-Object DisabledPlans -notcontains $plan.ServicePlanId).Count -eq 0\n      Source   = ($rows | ForEach-Object { $_.AssignedByGroup ?? "Direct" }) -join ", "\n    }\n  }\n}',
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "UserHas is True and PlanOff is False.",
+            },
+            " This product is on the user with the plan turned on, so it is one side of the conflict. An assignment in an error state also counts as True.",
+          ],
+          [
+            {
+              strong: "UserHas is False.",
+            },
+            " The user has no assignment for this product. If you were assigning it when the error appeared, it is the other side.",
+          ],
+          [
+            {
+              strong: "A GUID returns no row.",
+            },
+            " No product in your tenant contains that plan. Search for the GUID in Microsoft’s ",
+            {
+              text: "service plan reference",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "If a group error gives you no GUIDs, compare the service plans of the failed product with those of the other products the user holds.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "fix",
+        text: "Choose the fix",
+      },
+      {
+        type: "table",
+        caption: "Which fix fits which situation",
+        head: ["Situation", "Fix", "What to check first"],
+        rows: [
+          [
+            [
+              "The larger product covers everything the user needs, for example E3 next to E1",
+            ],
+            ["Remove the redundant license"],
+            ["The mailbox. See the warning below."],
+          ],
+          [
+            ["The user needs something from both products"],
+            ["Turn off one of the two conflicting plans"],
+            ["Which plan the user works with today"],
+          ],
+          [
+            ["Every member of a group gets the conflict"],
+            ["Change the apps and services on the group license"],
+            ["The change applies to all members"],
+          ],
+          [
+            ["The user moves from one licensed group to another"],
+            ["Remove the old assignment, then select Reprocess"],
+            ["Access can be interrupted until the new license is applied"],
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Do not cut off the mailbox.",
+        text: [
+          "When you remove the only Exchange Online license from a regular user mailbox without a hold, ",
+          {
+            text: "Microsoft says",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+          },
+          " Exchange Online disconnects the mailbox immediately, and permanently deletes it after 30 days unless you assign an Exchange Online license again. Plan the replacement license before you remove the old one.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Remove the redundant direct license.",
+            body: [
+              "Open ",
+              {
+                strong: "Users > Active users",
+              },
+              ", select the user, open ",
+              {
+                strong: "Licenses and Apps",
+              },
+              ", clear the product and save. To replace it, select the new product before you save. In Microsoft Graph, ",
+              {
+                text: "assignLicense",
+                href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+              },
+              " accepts the licenses to add and to remove in one request.",
+            ],
+          },
+          {
+            title: "Or turn off one plan.",
+            body: [
+              "For a direct license, use the script below or clear the service for that user in the admin center. For a group license, go to ",
+              {
+                strong: "Billing > Licenses",
+              },
+              ", select the product and the group, and clear the service there.",
+            ],
+          },
+          {
+            title: "Reprocess a group license.",
+            body: [
+              "On ",
+              {
+                strong: "Errors & issues",
+              },
+              ", select the affected user or group and choose ",
+              {
+                strong: "Reprocess",
+              },
+              ". Microsoft limits this to 20 users at a time. Reprocessing alone does not remove the conflict.",
+            ],
+          },
+          {
+            title: "Confirm the result.",
+            body: [
+              "Run the first script again. The user should no longer be listed. Then check that the product you kept is Active.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "code",
+        label: "Turn off one plan in a direct license (changes the user)",
+        code: 'Connect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.ReadWrite.All"\n\n$userId = "user@contoso.com"\n$sku    = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq "ENTERPRISEPACK"\n$planId = "<GUID of the plan to turn off>"\n\n$direct = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates |\n  Where-Object { $_.SkuId -eq $sku.SkuId -and -not $_.AssignedByGroup }\n$off = @(@($direct.DisabledPlans) + $planId | Where-Object { $_ } | Select-Object -Unique)\n\nSet-MgUserLicense -UserId $userId -RemoveLicenses @() `\n  -AddLicenses @(@{ SkuId = $sku.SkuId; DisabledPlans = $off })',
+      },
+      {
+        type: "p",
+        text: [
+          "The script assigns the product directly if the user does not have it yet, which uses a seat. ENTERPRISEPACK is Office 365 E3, so replace it with your product. ",
+          {
+            text: "Microsoft warns",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/disable-access-to-services-with-microsoft-365-powershell?view=o365-worldwide",
+          },
+          " that DisabledPlans overwrites the existing list, so the script reads the current list first and adds to it. Do not use it for a license that comes from a group. Change the group instead.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "cost",
+        text: "A conflict often points to a seat you do not need",
+      },
+      {
+        type: "p",
+        text: [
+          "Turning off a plan clears the error, but the user still holds two licenses. If one product covers what the user needs, removing the other one frees a seat. That lowers your bill only after you also reduce the number of purchased licenses. See ",
+          {
+            text: "how to find unassigned Microsoft 365 licenses",
+            href: "/blog/find-unassigned-microsoft-365-licenses",
+          },
+          " and ",
+          {
+            text: "how to prepare a license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Overlaps that assign without an error are easier to miss, because no error points to them. LicenseMeter’s “Suite + standalone double-pay” finding covers a fixed list of these pairs for active users, for example Microsoft 365 E5 next to Microsoft 365 E3 or Power BI Pro, and prices the redundant license from your price book. It does not report MutuallyExclusiveViolation and does not repair failed assignments, so use the scripts above for those. For other tools, see ",
+          {
+            text: "Microsoft 365 license management tools compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tested",
+        text: "What was tested",
+      },
+      {
+        type: "p",
+        text: [
+          "On December 31, 2026, the scripts ran in a test tenant with the Microsoft Graph PowerShell SDK 2.42.0. The decode and turn-off scripts were checked with a temporary user and a free license, with a plan turned on and turned off. The tenant had no conflicting products with free seats, so the error itself was not reproduced, and the first script returned no users. A new assignment took some seconds to show up, so wait and run the check again if a result looks old.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "What does MutuallyExclusiveViolation mean?",
+            },
+            " Two products on the same user contain service plans that Microsoft does not allow together. Remove one of the products or turn off one of the two plans.",
+          ],
+          [
+            {
+              strong: "Can a user have Office 365 E1 and E3 at the same time?",
+            },
+            " Microsoft’s reference says the assignment fails, because Exchange Online (Plan 1) in E1 conflicts with Exchange Online (Plan 2) in E3. If E3 covers what the user needs, remove E1.",
+          ],
+          [
+            {
+              strong:
+                "What is the difference between MutuallyExclusiveViolation and DependencyViolation?",
+            },
+            " MutuallyExclusiveViolation means two plans cannot be together. DependencyViolation means a plan cannot be removed because another assigned product needs it.",
+          ],
+          [
+            {
+              strong: "Does Reprocess fix the error?",
+            },
+            " Not alone. Microsoft’s steps are to correct the underlying issue first and then select Reprocess.",
+          ],
+          [
+            {
+              strong: "Does turning off a service plan reduce the cost?",
+            },
+            " No. The user still holds the license. To save money, remove the license and then reduce the number of purchased licenses when your agreement allows it.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "sources",
+        text: "Sources",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft pages retrieved on December 31, 2026: ",
+          {
+            text: "service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          ", ",
+          {
+            text: "group-based licensing and its errors",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+          },
+          ", ",
+          {
+            text: "licenseAssignmentState",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+          },
+          ", ",
+          {
+            text: "assignLicense",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+          },
+          ". The wording of the message with two GUIDs comes from ",
+          {
+            text: "Atria’s troubleshooting docs",
+            href: "https://docs.getatria.com/docs/troubleshooting/msoluser&service",
+          },
+          ".",
+        ],
+      },
+    ],
+  },
+  {
     slug: "track-chatgpt-claude-seats-api-spend",
     title:
       "How to track ChatGPT and Claude seats and API spend next to Microsoft 365",
@@ -3659,12 +4096,15 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
   {
     slug: "fix-dependencyviolation-license-removal",
     title: "DependencyViolation when removing a Microsoft 365 license: fix",
+    seoTitle: "DependencyViolation error: what to do first (Microsoft 365)",
+    seoDescription:
+      "First find the product that still depends on the license. Remove or reassign it, retry the removal, then select Reprocess for a group license. With Graph checks.",
     description:
       "Microsoft 365 license removal failed with DependencyViolation? Identify the dependent plan, remove or reassign it, then retry.",
     excerpt:
       "A DependencyViolation error on a failed Microsoft 365 license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
     publishedOn: "2026-12-10",
-    updatedOn: "2026-12-19",
+    updatedOn: "2026-12-31",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -3742,7 +4182,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
             text: "service plan reference",
             href: "https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists it for service plans that cannot be assigned at the same time.",
+          " lists it for service plans that cannot be assigned at the same time. If your message says that service plans are mutually exclusive, use the ",
+          {
+            text: "MutuallyExclusiveViolation guide",
+            href: "/blog/fix-mutuallyexclusiveviolation-license-assignment",
+          },
+          " instead.",
         ],
       },
       {
@@ -3952,6 +4397,13 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
                 "What action should be taken first when a DependencyViolation error appears?",
             },
             " Work out which dependent product or service plan still needs the license. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
+          ],
+          [
+            {
+              strong:
+                "What should I do first when a group-based license shows DependencyViolation?",
+            },
+            " Open the user’s other assignments and find the product that depends on the group license. Remove or reassign that product first. Then select the user or group on the Errors & issues tab and choose Reprocess.",
           ],
           [
             {
@@ -5966,7 +6418,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
         type: "note",
         title: "Look for overlaps",
         text: [
-          "Microsoft's example of a conflict is a user who has Office 365 E1 assigned directly and then receives Office 365 E3 through a group. Its listed fixes are to disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment. To read which assignments a user holds, see ",
+          "Microsoft's example of a conflict is a user who has Office 365 E1 assigned directly and then receives Office 365 E3 through a group. Its listed fixes are to disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment. The steps are in ",
+          {
+            text: "how to fix MutuallyExclusiveViolation",
+            href: "/blog/fix-mutuallyexclusiveviolation-license-assignment",
+          },
+          ". To read which assignments a user holds, see ",
           {
             text: "how to verify a license was removed after offboarding",
             href: "/blog/verify-license-removal-after-offboarding#check-assignment-source",
