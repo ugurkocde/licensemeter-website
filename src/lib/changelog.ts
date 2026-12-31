@@ -116,11 +116,12 @@ export const parseSeenIds = (raw: string | null | undefined): string[] => {
 export const markSeen = (
   seen: readonly string[],
   displayed: readonly ChangelogEntry[],
-): string[] => {
+): readonly string[] => {
   const known = new Set(seen);
-  const fresh = displayed.map((e) => e.id).filter((id) => !known.has(id));
-  if (fresh.length === 0) return [...seen];
-  return [...fresh, ...seen].slice(0, CHANGELOG_SEEN_LIMIT);
+  if (displayed.every((entry) => known.has(entry.id))) return seen;
+  // Keep the entire visible feed ahead of older history when the cap is hit.
+  const ids = displayed.map((entry) => entry.id);
+  return [...new Set([...ids, ...seen])].slice(0, CHANGELOG_SEEN_LIMIT);
 };
 
 export const unreadCount = (
@@ -130,10 +131,6 @@ export const unreadCount = (
   const known = new Set(seen);
   return entries.reduce((n, e) => (known.has(e.id) ? n : n + 1), 0);
 };
-
-/** Badge text: exact up to nine, then "9+" so the bell never grows wide. */
-export const badgeLabel = (count: number): string =>
-  count > 9 ? "9+" : String(count);
 
 const DATE_LOCALES = { en: "en-GB", de: "de-DE" } as const;
 

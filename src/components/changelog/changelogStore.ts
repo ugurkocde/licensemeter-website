@@ -21,7 +21,7 @@ export type FeedStatus = "idle" | "loading" | "ready" | "error";
 export type ChangelogSnapshot = {
   status: FeedStatus;
   entries: ChangelogEntry[];
-  seen: string[];
+  seen: readonly string[];
 };
 
 const FETCH_TIMEOUT_MS = 8_000;
@@ -47,7 +47,7 @@ const readStorage = (): string | null => {
   }
 };
 
-const writeStorage = (ids: string[]): void => {
+const writeStorage = (ids: readonly string[]): void => {
   try {
     window.localStorage.setItem(CHANGELOG_STORAGE_KEY, JSON.stringify(ids));
   } catch {
@@ -116,7 +116,7 @@ export const loadFeed = (retry = false): Promise<void> => {
 export const markDisplayed = (entries: readonly ChangelogEntry[]): void => {
   ensureSeenLoaded();
   const next = markSeen(snapshot.seen, entries);
-  if (next.length === snapshot.seen.length) return;
+  if (next === snapshot.seen) return;
   writeStorage(next);
   emit({ seen: next });
 };

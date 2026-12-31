@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CHANGELOG_STORAGE_KEY } from "~/lib/changelog";
+import {
+  CHANGELOG_SEEN_LIMIT,
+  CHANGELOG_STORAGE_KEY,
+  unreadCount,
+} from "~/lib/changelog";
 import {
   getSnapshot,
   loadFeed,
@@ -113,6 +117,24 @@ describe("loadFeed", () => {
 });
 
 describe("read state", () => {
+  it("clears the dot even when new entries replace older ones at the storage limit", async () => {
+    const history = Array.from(
+      { length: CHANGELOG_SEEN_LIMIT - 1 },
+      (_, i) => `old-${i}`,
+    );
+    storage.set(CHANGELOG_STORAGE_KEY, JSON.stringify([...history, "e2"]));
+    vi.stubGlobal("fetch", async () => jsonResponse(feed()));
+    subscribe(() => undefined);
+    await loadFeed();
+    const { entries, seen } = getSnapshot();
+    expect(unreadCount(entries, seen)).toBe(1);
+    markDisplayed(entries);
+    const saved = getSnapshot().seen;
+    expect(saved).toHaveLength(CHANGELOG_SEEN_LIMIT);
+    expect(unreadCount(entries, saved)).toBe(0);
+    expect(storage.get(CHANGELOG_STORAGE_KEY)).toBe(JSON.stringify(saved));
+  });
+
   it("hydrates from storage, persists displayed entries, and follows other tabs", async () => {
     storage.set(CHANGELOG_STORAGE_KEY, JSON.stringify(["e2"]));
     vi.stubGlobal(

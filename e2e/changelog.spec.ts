@@ -46,20 +46,26 @@ const mockFeed = async (page: Page, body: unknown = FEED) => {
   return () => requests;
 };
 
-const bell = (page: Page) =>
-  page.getByRole("button", { name: /^Product updates/ });
+const bell = (page: Page) => page.getByRole("button", { name: /^Changelog/ });
+
+const unreadDot = (page: Page) =>
+  page.locator("button[aria-label^=Changelog] span[aria-hidden] span");
 
 const focusedInsideDialog = (page: Page) =>
   page.evaluate(() => document.activeElement?.closest("dialog[open]") !== null);
 
-test("desktop bell shows unread count, opens a right-side sheet, and marks updates read", async ({
+test("desktop changelog shows an unread dot until the updates are displayed", async ({
   page,
 }) => {
   const requests = await mockFeed(page);
   await page.goto("/");
 
   const trigger = bell(page);
-  await expect(trigger).toHaveAccessibleName("Product updates, 2 unread");
+  await expect(trigger).toHaveAccessibleName("Changelog, 2 unread");
+  await expect(trigger.getByText("Changelog")).toBeVisible();
+  await expect(unreadDot(page)).toBeVisible();
+  await expect(unreadDot(page)).toBeEmpty();
+  await expect(unreadDot(page)).toHaveClass(/bg-orange-600/);
   expect(requests()).toBe(1);
 
   await trigger.focus();
@@ -120,22 +126,42 @@ test("desktop bell shows unread count, opens a right-side sheet, and marks updat
   await page.keyboard.press("Shift+Tab");
   expect(await focusedInsideDialog(page)).toBe(true);
 
-  // Escape closes, restores focus and scrolling, and the badge is cleared.
+  // Escape restores focus and scrolling. There are no more unread entries.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
-  await expect(trigger).toHaveAccessibleName("Product updates");
+  await expect(trigger).toHaveAccessibleName("Changelog");
+  await expect(unreadDot(page)).toHaveCount(0);
 
   // Read state persists across loads; still one request per page load.
+  const nextFeed = page.waitForResponse(FEED_URL);
   await page.reload();
-  await expect(bell(page)).toHaveAccessibleName("Product updates");
-  await page.waitForTimeout(2_000);
+  await nextFeed;
+  await expect(bell(page)).toHaveAccessibleName("Changelog");
+  await expect(unreadDot(page)).toHaveCount(0);
   expect(requests()).toBe(2);
+
+  // A new release on the same day should bring the dot back by itself.
+  await mockFeed(page, {
+    ...FEED,
+    entries: [
+      { ...FEED.entries[0], id: "third", title: "Another update" },
+      ...FEED.entries,
+    ],
+  });
+  await page.reload();
+  await expect(trigger).toHaveAccessibleName("Changelog, 1 unread");
+  await expect(unreadDot(page)).toBeVisible();
+  await trigger.click();
+  await expect(
+    dialog.getByRole("heading", { name: "Another update" }),
+  ).toBeVisible();
+  await expect(unreadDot(page)).toHaveCount(0);
 });
 
-test("mobile panel fills the screen, scrolls, and returns focus to the menu", async ({
+test("mobile header opens the changelog directly and the panel fills the screen", async ({
   page,
 }) => {
   await mockFeed(page, {
@@ -152,14 +178,13 @@ test("mobile panel fills the screen, scrolls, and returns focus to the menu", as
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
 
-  await expect(bell(page)).toHaveCount(0);
   const menu = page.getByRole("button", { name: "Menu", exact: true });
-  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
   const trigger = bell(page);
   await expect(trigger).toBeVisible();
-  await expect(trigger).toHaveAccessibleName("Product updates, 30 unread");
-  const badge = trigger.locator("span[aria-hidden]");
-  await expect(badge).toHaveText("9+");
+  await expect(trigger).toHaveAccessibleName("Changelog, 30 unread");
+  await expect(unreadDot(page)).toBeVisible();
+  await expect(unreadDot(page)).toBeEmpty();
 
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "What's new" });
@@ -182,14 +207,15 @@ test("mobile panel fills the screen, scrolls, and returns focus to the menu", as
   await dialog.getByRole("button", { name: "Close updates" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
-  await expect(trigger).toHaveAccessibleName("Product updates");
+  await expect(trigger).toHaveAccessibleName("Changelog");
 
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeFocused();
+  await expect(unreadDot(page)).toHaveCount(0);
 
   // Check that the header itself fits at each narrow width.
   for (const width of [320, 341, 360, 399]) {
     await page.setViewportSize({ width, height: 568 });
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await expect(menu).toBeInViewport({ ratio: 1 });
     const layout = await page.evaluate(() => {
       const header = document.querySelector("header")!;
       return {
@@ -221,12 +247,13 @@ test("panel reports failures, retries, and rejects another product's feed", asyn
   });
   await page.goto("/");
   const trigger = bell(page);
-  await expect(trigger).toHaveAccessibleName("Product updates");
+  await expect(trigger).toHaveAccessibleName("Changelog");
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "What's new" });
   await expect(dialog.getByRole("alert")).toContainText(
     "Updates could not be loaded.",
   );
+  await expect(unreadDot(page)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Retry" }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     "Updates could not be loaded.",
@@ -235,6 +262,9 @@ test("panel reports failures, retries, and rejects another product's feed", asyn
   await expect(
     dialog.getByRole("heading", { name: "Bulk actions for findings" }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAccessibleName("Changelog");
+  await expect(unreadDot(page)).toHaveCount(0);
   expect(attempts).toBe(3);
 });
 
@@ -243,7 +273,7 @@ test("empty feed renders a friendly state and German pages localize the bell", a
 }) => {
   await mockFeed(page, { ...FEED, entries: [] });
   await page.goto("/de/security");
-  const trigger = page.getByRole("button", { name: "Produktneuigkeiten" });
+  const trigger = page.getByRole("button", { name: "Neuigkeiten" });
   await expect(trigger).toBeVisible();
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Neuigkeiten" });
@@ -260,16 +290,18 @@ test("empty feed renders a friendly state and German pages localize the bell", a
 test("read state syncs across tabs", async ({ page, context }) => {
   await mockFeed(page);
   await page.goto("/");
-  await expect(bell(page)).toHaveAccessibleName("Product updates, 2 unread");
+  await expect(bell(page)).toHaveAccessibleName("Changelog, 2 unread");
 
   const other = await context.newPage();
   await mockFeed(other);
   await other.goto("/");
-  await expect(bell(other)).toHaveAccessibleName("Product updates, 2 unread");
+  await expect(bell(other)).toHaveAccessibleName("Changelog, 2 unread");
+  await expect(unreadDot(page)).toBeVisible();
 
   await bell(other).click();
   await expect(other.getByRole("dialog")).toBeVisible();
-  await expect(bell(page)).toHaveAccessibleName("Product updates");
+  await expect(bell(page)).toHaveAccessibleName("Changelog");
+  await expect(unreadDot(page)).toHaveCount(0);
   await other.close();
 });
 
@@ -280,7 +312,7 @@ test("dashboard bells share one request and open from sidebar and mobile bar", a
   await page.goto("/");
   // The marketing header bell loads the feed once for the landing page; the
   // demo sign-in is a full navigation, so count only what the dashboard adds.
-  await expect(bell(page)).toHaveAccessibleName("Product updates, 2 unread");
+  await expect(bell(page)).toHaveAccessibleName("Changelog, 2 unread");
   const marketingRequests = requests();
   await page
     .getByRole("button", { name: "Open the sample tenant" })
@@ -296,8 +328,8 @@ test("dashboard bells share one request and open from sidebar and mobile bar", a
     .catch(() => undefined);
 
   const aside = page.locator("aside").first();
-  const desktopBell = aside.getByRole("button", { name: /^Product updates/ });
-  await expect(desktopBell).toHaveAccessibleName("Product updates, 2 unread");
+  const desktopBell = aside.getByRole("button", { name: /^Changelog/ });
+  await expect(desktopBell).toHaveAccessibleName("Changelog, 2 unread");
   await page.waitForTimeout(500);
   expect(requests() - marketingRequests).toBe(1);
 
@@ -309,14 +341,14 @@ test("dashboard bells share one request and open from sidebar and mobile bar", a
   expect(box!.width).toBe(400);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(desktopBell).toHaveAccessibleName("Product updates");
+  await expect(desktopBell).toHaveAccessibleName("Changelog");
 
   await page.setViewportSize({ width: 375, height: 812 });
   const mobileBell = page
     .locator("header")
-    .getByRole("button", { name: /^Product updates/ });
+    .getByRole("button", { name: /^Changelog/ });
   await expect(mobileBell).toBeVisible();
-  await expect(mobileBell).toHaveAccessibleName("Product updates");
+  await expect(mobileBell).toHaveAccessibleName("Changelog");
   await mobileBell.click();
   await expect(page.getByRole("dialog", { name: "What's new" })).toBeVisible();
   await page.keyboard.press("Escape");

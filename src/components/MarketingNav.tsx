@@ -24,7 +24,7 @@ export function MarketingNav() {
   return isGermanPath(pathname) ? (
     <nav
       aria-label="Hauptnavigation"
-      className="hidden items-center gap-2 lg:flex xl:gap-3"
+      className="hidden items-center gap-2 lg:flex 2xl:gap-3"
     >
       {germanLinks.map(({ href, label }) => (
         <Link key={href} href={href} className="marketing-nav-link">

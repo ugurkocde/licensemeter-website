@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { ChangelogBell } from "~/components/changelog/ChangelogBell";
 import { DemoButton } from "~/components/demo/DemoBooking";
 import {
   germanLinks,
@@ -47,7 +46,7 @@ export function MarketingMobileNav() {
       <button
         ref={trigger}
         type="button"
-        className="marketing-nav-link"
+        className="marketing-nav-link justify-center"
         aria-haspopup="dialog"
         aria-controls="marketing-menu-sheet"
         aria-expanded={open}
@@ -56,7 +55,8 @@ export function MarketingMobileNav() {
           setOpen(true);
         }}
       >
-        {menu} <Menu size={17} aria-hidden="true" />
+        <span className="max-sm:sr-only">{menu}</span>
+        <Menu size={20} aria-hidden="true" />
       </button>
       <dialog
         ref={dialog}
@@ -144,7 +144,6 @@ export function MarketingMobileNav() {
             >
               {german ? "Anmelden" : "Sign in"}
             </a>
-            <ChangelogBell />
           </div>
         </div>
       </dialog>

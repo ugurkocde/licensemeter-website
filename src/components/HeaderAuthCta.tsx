@@ -60,7 +60,9 @@ export function HeaderAuthCta() {
         className="marketing-header-cta"
       >
         {german ? (
-          <span className="max-[399px]:w-min">Kostenlos starten</span>
+          <span className="max-[448px]:w-min max-[448px]:text-[13px] max-[448px]:leading-tight">
+            Kostenlos starten
+          </span>
         ) : (
           "Start free"
         )}

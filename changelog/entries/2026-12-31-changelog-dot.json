@@ -1,0 +1,7 @@
+{
+  "title": "An orange dot marks unread updates",
+  "summary": "Open the bell in the website header or your dashboard to see what’s new. The orange dot clears when the updates appear and stays off in that browser until there’s another update. On phones, the bell is now in the header, so you can open it without going through the menu.",
+  "type": "improved",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-changelog-dot"
+}
