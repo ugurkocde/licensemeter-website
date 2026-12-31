@@ -64,8 +64,7 @@ const METERING_DOCS =
 export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "fix-mutuallyexclusiveviolation-license-assignment",
-    title:
-      "MutuallyExclusiveViolation when assigning a Microsoft 365 license: fix",
+    title: "How to fix mutually exclusive service plans in Microsoft 365",
     seoTitle: "MutuallyExclusiveViolation: fix the M365 license error",
     seoDescription:
       "Two service plans on one user conflict. Find the plans and the products behind them, then remove one license or turn off one plan. With PowerShell checks.",
@@ -78,7 +77,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "Find overlaps that show no error",
-      body: "LicenseMeter flags supported pairs of overlapping products on active users and estimates the monthly impact from your price book. The finding is included in every plan, including Free.",
+      body: "LicenseMeter flags possible overlap for a fixed list of product pairs on active users, taking turned-off plans into account. It estimates the monthly impact from your price book. The finding is included in every plan, including Free.",
       primary: {
         label: "Compare it with the admin center",
         href: "/compare/m365-admin-center",
@@ -106,12 +105,12 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "Atria’s documentation",
             href: "https://docs.getatria.com/docs/troubleshooting/msoluser&service",
           },
-          " quotes it as “License Assignment Failed because Service Plans GUID, GUID are mutually exclusive”, where each GUID is the ID of a service plan, not of a product. If your error says DependencyViolation, see ",
+          " quotes it as “License Assignment Failed because Service Plans GUID, GUID are mutually exclusive”, where each GUID is the ID of a service plan, not of a product. If you see DependencyViolation while removing a license, use ",
           {
             text: "the DependencyViolation guide",
             href: "/blog/fix-dependencyviolation-license-removal",
           },
-          " instead.",
+          ". If you see it while assigning an add-on, check for a missing prerequisite plan.",
         ],
       },
       {
@@ -219,7 +218,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             strong: "Errors & issues",
           },
-          ". To check all products in one pass, use this read-only script with PowerShell 7 and the Microsoft Graph PowerShell SDK. Your account needs a role that can read users and subscribed products, for example Global Reader.",
+          ". To check all products in one pass, use this read-only script with PowerShell 7 and the Microsoft Graph PowerShell SDK. Sign in with a role that can read users and subscribed products, for example Global Reader. The permissions in the script also need consent, and User.Read.All needs it from an admin.",
         ],
       },
       {
@@ -252,7 +251,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Show which of your products contain the plans (read-only)",
-        code: '$ErrorActionPreference = "Stop"\n$userId  = "user@contoso.com"\n$planIds = "<first service plan ID>", "<second service plan ID>"\n\n$states = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($states | Where-Object SkuId -eq $sku.SkuId)\n    if (-not $rows) { $rows = @($null) }\n    foreach ($row in $rows) {\n      [pscustomobject]@{\n        PlanId  = $plan.ServicePlanId\n        Plan    = $plan.ServicePlanName\n        Product = $sku.SkuPartNumber\n        Source  = if ($row) { $row.AssignedByGroup ?? "Direct" } else { "Not assigned" }\n        State   = $row.State\n        Error   = $row.Error\n        PlanOff = if ($row) { $row.DisabledPlans -contains $plan.ServicePlanId }\n      }\n    }\n  }\n}',
+        code: '$ErrorActionPreference = "Stop"\n$userId  = "user@contoso.com"\n$planIds = "<first service plan ID>", "<second service plan ID>"\n\n$states = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($states | Where-Object SkuId -eq $sku.SkuId)\n    if (-not $rows) { $rows = @($null) }\n    foreach ($row in $rows) {\n      [pscustomobject]@{\n        PlanId  = $plan.ServicePlanId\n        Plan    = $plan.ServicePlanName\n        Product = $sku.SkuPartNumber\n        Source  = if ($row) { $row.AssignedByGroup ?? "Direct" } else { "No assignment found" }\n        State   = $row.State\n        Error   = $row.Error\n        PlanOff = if ($row) { $row.DisabledPlans -contains $plan.ServicePlanId }\n      }\n    }\n  }\n}',
       },
       {
         type: "list",
@@ -261,13 +260,13 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Source",
             },
-            " is Direct, a group ID or Not assigned. The product you tried to assign can show Not assigned.",
+            " is Direct, a group ID or No assignment found, which means that Microsoft Graph returned no assignment of this product for the user. The product you tried to assign can show this.",
           ],
           [
             {
               strong: "State and Error",
             },
-            " describe that assignment. They are empty when the product is not assigned.",
+            " describe that assignment. They are empty when no assignment was found.",
           ],
           [
             {
@@ -336,17 +335,17 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "Protect the mailbox.",
         text: [
-          "Check whether the license or plan you want to remove is the user’s only Exchange Online entitlement. If it is, ",
-          {
-            text: "Exchange Online immediately disconnects",
-            href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
-          },
-          " a regular mailbox without a hold, and you have 30 days to assign an Exchange Online license again before permanent deletion. ",
+          "Check whether the license or plan you want to remove is the user’s only Exchange Online entitlement. If it is, find out whether ",
           {
             text: "Delicensing Resiliency",
             href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
           },
-          ", an option for larger tenants, delays this where it applies.",
+          " is turned on and covers the mailbox. Without it, ",
+          {
+            text: "Exchange Online immediately disconnects",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+          },
+          " a regular mailbox that has no hold, and you have 30 days to assign an Exchange Online license again. With it, Microsoft describes a delay of 30 days before the mailbox is disconnected, and permanent deletion after about 60 days.",
         ],
       },
       {
@@ -398,7 +397,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Confirm the result.",
             body: [
-              "Read all assignments of the user with the command below. The product you kept should be Active without an error, and a product you removed should be gone from every source. Then check that the user can open the service.",
+              "Read all assignments of the user with the command below. The product you kept should be Active with no error. A product you removed should be gone from every source. If you turned off a plan, its ID should appear under DisabledPlans for the assignment you changed. Then check that the user can open the service.",
             ],
           },
         ],
@@ -406,7 +405,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "List all license assignments of the user (read-only)",
-        code: "(Get-MgUser -UserId $userId -Property LicenseAssignmentStates -ErrorAction Stop).LicenseAssignmentStates |\n  Format-List SkuId, AssignedByGroup, State, Error",
+        code: '$userId = "user@contoso.com"\n\n(Get-MgUser -UserId $userId -Property LicenseAssignmentStates -ErrorAction Stop).LicenseAssignmentStates |\n  Format-List SkuId, AssignedByGroup, State, Error, DisabledPlans',
       },
       {
         type: "note",
@@ -417,7 +416,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "PowerShell guide for turning off services",
             href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/disable-access-to-services-with-microsoft-365-powershell?view=o365-worldwide",
           },
-          " warns that DisabledPlans overwrites the user’s existing list, so plans that were off can come back on. In our test, this also happened in a script that merged the old list first: two changes ran without a pause, and the first one was lost. Confirm each change before you make the next one.",
+          " warns that DisabledPlans overwrites the user’s existing list, so plans that were off can come back on. A script that reads and merges the old list first can still go wrong. In one of our tests, two changes ran without a pause and both reported success, but only one of the two plans was off afterwards. Confirm each change before you make the next one.",
         ],
       },
       {
@@ -460,7 +459,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "On December 31, 2026, we ran the three read-only scripts in a test tenant with Microsoft Graph PowerShell SDK 2.42.0. With a temporary user and the free Power Automate license, the second script showed a plan as on and later as off. We did not reproduce a license conflict. The first script returned no rows, so its output for a real conflict and the complete fix are untested.",
+          "On December 31, 2026, we ran the three read-only scripts in a test tenant with Microsoft Graph PowerShell SDK 2.42.0. With a temporary user and the free Power Automate license, the second script showed a plan as on and, after we turned it off, as off. One read right after the change still showed the old value, so repeat a check that looks wrong. We did not reproduce a license conflict. The first script returned no rows, so its output for a real conflict and the complete fix are untested.",
         ],
       },
       {
@@ -4410,7 +4409,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
               strong:
                 "What should I do first when removing a group-based license fails with DependencyViolation?",
             },
-            " Find the product or service plan that depends on the group license, and remove or reassign it. Then retry the removal of the group license. If a licensing error remains, select the user or group on the Errors & issues tab and choose Reprocess. If the error came up while you assigned an add-on, check for a missing prerequisite plan instead.",
+            " Find the product or service plan that depends on the group license, and remove or reassign it. Then retry the removal of the group license. If it is still blocked, look for another product that depends on it. Use Reprocess only for a group assignment error that remains after you corrected its cause. If the error came up while you assigned an add-on, check for a missing prerequisite plan instead.",
           ],
           [
             {
