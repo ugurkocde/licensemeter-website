@@ -10344,7 +10344,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "On Pro and MSP, Owners and Admins get reminder emails for paid annual and multi-year renewals in the plan, with a calendar file attached. The reminders use marks at 90, 60 and 30 days before the renewal, and a renewal that first appears after a mark still gets the reminder for it. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
+          "On Pro and MSP, Owners and Admins get reminder emails for paid annual and multi-year renewals in the plan, with a calendar file attached. The reminders are scheduled at 90, 60 and 30 days before the renewal. A renewal that LicenseMeter first sees 45 days out gets the 60 day reminder. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
         ],
       },
       {
