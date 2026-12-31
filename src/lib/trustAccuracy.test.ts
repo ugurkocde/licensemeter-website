@@ -174,7 +174,7 @@ describe("status page", () => {
 });
 
 describe("DPA version", () => {
-  it("is 2.8, covering group reads and admin confirmation of policy requests", () => {
-    expect(DPA_VERSION).toBe("2.8");
+  it("is 2.9, covering the AD synchronization flag and imported on-premises sign-in dates", () => {
+    expect(DPA_VERSION).toBe("2.9");
   });
 });

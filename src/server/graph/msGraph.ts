@@ -677,7 +677,7 @@ const getAllPages = async <T>(
 };
 
 const USER_FIELDS =
-  "id,displayName,userPrincipalName,mail,proxyAddresses,accountEnabled,userType,createdDateTime,assignedLicenses,licenseAssignmentStates";
+  "id,displayName,userPrincipalName,mail,proxyAddresses,accountEnabled,userType,createdDateTime,onPremisesSyncEnabled,assignedLicenses,licenseAssignmentStates";
 
 /** Graph's maximum $top for /users (1 to 999 inclusive). */
 const USERS_PAGE_SIZE = 999;

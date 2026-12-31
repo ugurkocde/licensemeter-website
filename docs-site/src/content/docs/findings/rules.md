@@ -25,6 +25,10 @@ LicenseMeter evaluates the data available to the workspace. A provider that supp
 
 Concealed report identities prevent reliable joins for some usage-based findings. Sign-in data depends on provider capability and permissions. CSV data is limited to its included columns and export date. A zero finding count is not proof that every possible source of waste was assessed.
 
+**Licensed but never active** and **Inactive seat** use the most recent date from Entra sign-ins, Exchange, OneDrive, SharePoint, Teams, Copilot and Microsoft 365 apps usage, where each source is available.
+
+LicenseMeter cannot see sign-ins that only reach an on-premises domain controller. Findings for accounts synced from Active Directory carry an **AD-synced** label. It does not mean that the person is active on-premises, only that LicenseMeter cannot rule it out. [Import the sign-in dates](/workspace/settings/#on-premises-sign-in-dates) or check `lastLogonTimestamp` in Active Directory, and check any on-premises use rights before you remove the license. Reclaim policies can [skip these accounts](/findings/reclaim/#reclaim-policies).
+
 Recent Copilot usage that Microsoft identifies by user counts as activity even if the user has since lost their Copilot license. This also applies to education licenses and suites that include Copilot. Only supported standalone Copilot licenses contribute to the estimated savings for unused Copilot seats.
 
 When the Copilot report is unavailable, LicenseMeter pauses new **Inactive seat** and **Licensed but never active** findings for Copilot license holders. Existing findings keep their last observation date. A recent sign-in or other activity can still clear a finding. If Copilot reporting recovers first, recent Copilot use can clear a finding while Microsoft 365 usage reporting is still unavailable.

@@ -58,6 +58,15 @@ describe("findingSkuIds", () => {
   });
 });
 
+it("warns about on-premises use only for AD-synced accounts", () => {
+  const caution = "CAUTION: Synced from on-premises Active Directory";
+  const script = (finding: Row) => generateRemediationScript([finding]);
+  expect(script(inactive)).not.toContain(caution);
+  expect(
+    script(row({ detail: { ...inactive.detail, onPremisesSynced: true } })),
+  ).toContain(caution);
+});
+
 describe("generateRemediationScript limited to one SKU", () => {
   it("removes only that SKU and skips findings that do not touch it", () => {
     const script = generateRemediationScript([inactive, overlap, shelfware], {

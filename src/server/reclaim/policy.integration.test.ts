@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AD_SYNCED_GROUP } from "~/lib/reclaimPolicy";
 import type { AccessContext } from "~/server/access";
 import * as schema from "~/server/db/schema";
 import { entitlementOf } from "~/server/entitlement";
@@ -348,6 +349,45 @@ describe("reclaim policy runs", () => {
       },
     );
     expect(await database.query.reclaimBatches.findMany()).toEqual([]);
+  });
+
+  it("skips AD-synced accounts without asking Microsoft Graph about the built-in group", async () => {
+    await database
+      .update(schema.reclaimPolicies)
+      .set({ excludedGroupIds: [AD_SYNCED_GROUP] });
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      { outcome: "dry_run", matchedUsers: 1 },
+    );
+    await database.update(schema.tenantUsers).set({
+      workloadActivity: {
+        exchange: null,
+        oneDrive: null,
+        sharePoint: null,
+        teams: null,
+        copilot: null,
+        onPremisesSynced: true,
+      },
+    });
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      { outcome: "dry_run", matchedUsers: 0 },
+    );
+    expect(getExcludedGroupMembers).not.toHaveBeenCalled();
+
+    // A real group next to it is still checked, on its own, and fails closed.
+    await database
+      .update(schema.reclaimPolicies)
+      .set({ excludedGroupIds: [directoryId, AD_SYNCED_GROUP] });
+    getExcludedGroupMembers.mockResolvedValueOnce({ users: new Set() });
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      { outcome: "dry_run", matchedUsers: 0 },
+    );
+    expect(getExcludedGroupMembers).toHaveBeenCalledExactlyOnceWith(
+      [directoryId],
+      expect.any(Number),
+    );
+    expect(await runReclaimPolicy(workspace.id, policyId, run())).toMatchObject(
+      { reasonCode: "group_exclusions_unavailable" },
+    );
   });
 });
 

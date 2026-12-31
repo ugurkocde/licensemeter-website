@@ -531,6 +531,41 @@ describe("joinSignals", () => {
     });
   });
 
+  it("counts Microsoft 365 apps usage as activity, unless names are concealed", () => {
+    const args = {
+      hasP1: true,
+      graphUsers: [graphUser({})],
+      usageRows: [],
+      copilotRows: [],
+      appUsageRows: [
+        {
+          userPrincipalName: "jane.doe@contoso.example",
+          desktopAppUse: true,
+          lastActivityDate: "2026-06-01",
+        },
+      ],
+    };
+    expect(joinSignals(args).users[0]!.lastActivity).toEqual(
+      new Date("2026-06-01"),
+    );
+    expect(
+      joinSignals({ ...args, reportsConcealed: true }).users[0]!.lastActivity,
+    ).toBeNull();
+  });
+
+  it("marks only accounts that are currently synced from on-premises AD", () => {
+    const synced = [true, false, null].map(
+      (onPremisesSyncEnabled) =>
+        joinSignals({
+          hasP1: true,
+          graphUsers: [graphUser({ onPremisesSyncEnabled })],
+          usageRows: [],
+          copilotRows: [],
+        }).users[0]!.workloadActivity.onPremisesSynced,
+    );
+    expect(synced).toEqual([true, undefined, undefined]);
+  });
+
   it("prefers licenseAssignmentStates (group info) over assignedLicenses", () => {
     const result = joinSignals({
       hasP1: true,

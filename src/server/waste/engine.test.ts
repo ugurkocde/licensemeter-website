@@ -165,6 +165,30 @@ describe("never_active", () => {
   });
 });
 
+describe("accounts synced from on-premises AD", () => {
+  it("marks both inactivity rules and leaves cloud-only accounts unmarked", () => {
+    const findings = run({
+      users: [
+        user({ graphId: "never", lastActivity: null, onPremisesSynced: true }),
+        user({
+          graphId: "stale",
+          lastActivity: daysAgo(120),
+          onPremisesSynced: true,
+        }),
+        user({ graphId: "cloud", lastActivity: null }),
+      ],
+    });
+    const detailOf = (id: string) =>
+      findings.find((f) => f.graphUserId === id)!.detail;
+    for (const id of ["never", "stale"]) {
+      expect(detailOf(id).onPremisesSynced).toBe(true);
+      expect(detailOf(id).hint).toContain("lastLogonTimestamp");
+    }
+    expect(detailOf("cloud")).not.toHaveProperty("onPremisesSynced");
+    expect(detailOf("cloud")).not.toHaveProperty("hint");
+  });
+});
+
 describe("inactive_90d", () => {
   it("holds off on both inactivity rules for Copilot Business when the first Copilot report fails", () => {
     const licenses = [lic(COPILOT_BUSINESS_SKU_ID)];

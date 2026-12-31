@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { changePolicy } from "~/app/app/(dash)/reclaim/policies/actions";
 import { Button } from "~/components/ui";
+import { AD_SYNCED_GROUP } from "~/lib/reclaimPolicy";
 import { RULE_META } from "~/lib/rules";
 import type { ReclaimPolicy } from "~/server/reclaim/policyRuns";
 
@@ -86,11 +87,30 @@ export function PolicyForm({
               <textarea
                 name={field}
                 rows={2}
-                defaultValue={policy?.[field].join("\n")}
+                defaultValue={policy?.[field]
+                  .filter((id) => id !== AD_SYNCED_GROUP)
+                  .join("\n")}
                 className={fieldClass}
               />
             </label>
           ))}
+          <label className="flex items-start gap-2">
+            <input
+              name="excludeAdSynced"
+              type="checkbox"
+              className="mt-1"
+              defaultChecked={policy?.excludedGroupIds.includes(
+                AD_SYNCED_GROUP,
+              )}
+            />
+            <span>
+              Skip accounts synced from on-premises Active Directory
+              <span className="text-ink-soft block text-xs">
+                Their sign-ins to a domain controller are not visible in
+                Microsoft 365.
+              </span>
+            </span>
+          </label>
           <label className="flex items-center gap-2">
             <input
               name="enabled"

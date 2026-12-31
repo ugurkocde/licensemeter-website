@@ -340,6 +340,7 @@ const buildUsers = (now: Date): DemoUser[] => {
       copilotDaysAgo?: number | null;
       copilotChatOnly?: boolean;
       createdDaysAgo?: number;
+      onPremisesSynced?: boolean;
       desktopWindows?: number;
       desktopMac?: number;
       desktopAppUse?: boolean;
@@ -376,6 +377,7 @@ const buildUsers = (now: Date): DemoUser[] => {
         accountEnabled: cfg.enabled,
         userType: cfg.userType ?? "Member",
         createdDateTime: daysAgo(now, cfg.createdDaysAgo ?? 700).toISOString(),
+        onPremisesSyncEnabled: cfg.onPremisesSynced ?? null,
         assignedLicenses: cfg.skuIds.map((skuId) => ({
           skuId,
           disabledPlans: plansFor(skuId),
@@ -562,6 +564,8 @@ const buildUsers = (now: Date): DemoUser[] => {
         skuIds: [SKU.E3],
         lastActivityDaysAgo: null,
         createdDaysAgo: 60,
+        // Two may still be in use on-premises, which the findings point out.
+        onPremisesSynced: i < 134,
       }),
     );
   }

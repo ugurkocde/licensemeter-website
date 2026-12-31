@@ -121,6 +121,10 @@ export type WorkloadActivity = {
   copilotHasPerAppSignal?: boolean;
   /** No matching usage row in the CSV snapshot, distinct from a blank date. */
   csvUsageMissing?: boolean;
+  /** Account is synced from on-premises AD, whose logons Microsoft 365 cannot see. */
+  onPremisesSynced?: boolean;
+  /** ISO date of the last on-premises AD sign-in, from an admin's import. */
+  onPremisesLastLogon?: string;
 };
 
 /**
@@ -304,6 +308,7 @@ export type AuditAction =
   | "prices_imported"
   | "seats_imported"
   | "seats_import_cleared"
+  | "on_premises_logons_imported"
   | "renewal_created"
   | "renewal_updated"
   | "renewal_deleted"

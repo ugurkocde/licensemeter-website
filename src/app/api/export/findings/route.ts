@@ -40,9 +40,13 @@ export const GET = async (req: NextRequest) => {
         "Workflow note",
         "First seen",
         "Last seen",
+        "Synced from on-premises AD",
       ],
       ...rows.map((f) => {
-        const detail = f.detail as { upn?: string };
+        const detail = f.detail as {
+          upn?: string;
+          onPremisesSynced?: boolean;
+        };
         return [
           f.rule,
           f.title,
@@ -57,6 +61,7 @@ export const GET = async (req: NextRequest) => {
           f.workflowNote ?? "",
           f.firstSeenAt.toISOString().slice(0, 10),
           f.lastSeenAt.toISOString().slice(0, 10),
+          detail.onPremisesSynced ? "Yes" : "",
         ];
       }),
     ]);

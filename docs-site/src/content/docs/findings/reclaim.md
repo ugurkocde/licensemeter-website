@@ -103,6 +103,8 @@ If the Copilot usage report is unavailable, nightly policies skip Copilot inacti
 
 Use Entra object IDs to exclude users and groups. Policies can exclude up to 10 groups with up to 20,000 members across the selected groups. LicenseMeter checks membership at evaluation time and skips the run when it cannot verify every exclusion.
 
+Select **Skip accounts synced from on-premises Active Directory** to leave every synced account out of a policy, whatever its finding rule. The option is off by default. It uses the directory data from the last sync and does not count toward the 10 groups.
+
 ## Disconnect reclaim
 
 On the Reclaim page, select **Disconnect reclaim**. LicenseMeter stops changing licenses at once, deletes its stored settings and credential, and cancels requests that have not started. To remove the app from your tenant as well, delete it under **Enterprise applications** in Microsoft Entra.

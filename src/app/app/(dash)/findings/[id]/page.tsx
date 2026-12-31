@@ -41,6 +41,8 @@ const DETAIL_LABELS: Record<string, string> = {
   displayName: "Display name",
   lastActivity: "Last activity",
   lastActiveAt: "Last activity",
+  onPremisesSynced: "Account source",
+  onPremisesLastLogon: "Last on-premises sign-in",
   assignedAt: "Assigned on",
   noRecordedActivity: "No recorded activity",
   daysSinceAssignment: "Days since assignment",
@@ -199,6 +201,8 @@ const priceSourceLabel = (source: "custom" | "default" | "catalog") =>
 const formatDetailValue = (key: string, value: unknown) => {
   if (key === "carriedForward" && value === true)
     return "Based on the last available report";
+  if (key === "onPremisesSynced" && value === true)
+    return "Synced from on-premises Active Directory";
   if (typeof value === "number") {
     return key.endsWith("Days") ||
       key === "inactiveThreshold" ||
@@ -210,6 +214,7 @@ const formatDetailValue = (key: string, value: unknown) => {
     if (
       key === "assignedAt" ||
       key === "lastActiveAt" ||
+      key === "onPremisesLastLogon" ||
       key.toLowerCase().includes("activity")
     )
       return fmtDate(value);

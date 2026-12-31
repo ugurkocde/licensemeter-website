@@ -1,4 +1,5 @@
 import { fmtMoney } from "~/lib/format";
+import { AD_SYNCED_GROUP } from "~/lib/reclaimPolicy";
 import { drainChatDeliveries } from "~/server/chat/delivery";
 import { sendReclaimRequestNotice } from "~/server/workspaceEmail";
 import { and, eq, inArray } from "drizzle-orm";
@@ -15,10 +16,12 @@ import {
   reclaimPolicies,
   reclaimPolicyRuns,
   tenants,
+  tenantUsers,
 } from "~/server/db/schema";
 import { hasFeature } from "~/server/entitlement";
 import { loadEntitlement } from "~/server/entitlementStore";
 import { msGraphClientForTenant } from "~/server/graph/msConnection";
+import { onPremisesSyncedUser } from "~/server/onPremisesLogons";
 import { lockTenant } from "~/server/sync/lockTenant";
 import { reclaimReady } from "./connection";
 import {
@@ -99,7 +102,9 @@ export async function runReclaimPolicy(
     session.query.reclaimPolicies.findFirst({ where: scope }),
   );
   if (!before) return;
-  const groupIds = before.excludedGroupIds;
+  const groupIds = before.excludedGroupIds.filter(
+    (id) => id !== AD_SYNCED_GROUP,
+  );
   const checkGroups =
     entitled &&
     !workspace.isDemo &&
@@ -240,16 +245,28 @@ export async function runReclaimPolicy(
     )
       return skip("directory_unavailable");
     let excludedMembers = new Set<string>();
-    if (policy.excludedGroupIds.length) {
+    const excludesAdSynced = policy.excludedGroupIds.includes(AD_SYNCED_GROUP);
+    if (policy.excludedGroupIds.length > (excludesAdSynced ? 1 : 0)) {
       if (
         policy.updatedAt.getTime() !== before.updatedAt.getTime() ||
-        JSON.stringify(policy.excludedGroupIds) !== JSON.stringify(groupIds) ||
+        JSON.stringify(policy.excludedGroupIds) !==
+          JSON.stringify(before.excludedGroupIds) ||
         !groupResult
       )
         return skip("group_exclusions_unavailable");
       if ("users" in groupResult && groupResult.users)
         excludedMembers = groupResult.users;
       else return skip(groupResult.reason ?? "group_exclusions_unavailable");
+    }
+    if (excludesAdSynced) {
+      const synced = await tx
+        .select({ graphId: tenantUsers.graphId })
+        .from(tenantUsers)
+        .where(and(eq(tenantUsers.tenantId, tenantId), onPremisesSyncedUser));
+      excludedMembers = new Set([
+        ...excludedMembers,
+        ...synced.map((user) => user.graphId.toLowerCase()),
+      ]);
     }
 
     const rows = await tx.query.findings.findMany({
