@@ -251,7 +251,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Show which of your products contain the plans (read-only)",
-        code: '$ErrorActionPreference = "Stop"\n$userId  = "user@contoso.com"\n$planIds = "<first service plan ID>", "<second service plan ID>"\n\n$states = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($states | Where-Object SkuId -eq $sku.SkuId)\n    if (-not $rows) { $rows = @($null) }\n    foreach ($row in $rows) {\n      [pscustomobject]@{\n        PlanId  = $plan.ServicePlanId\n        Plan    = $plan.ServicePlanName\n        Product = $sku.SkuPartNumber\n        Source  = if ($row) { $row.AssignedByGroup ?? "Direct" } else { "No assignment found" }\n        State   = $row.State\n        Error   = $row.Error\n        PlanOff = if ($row) { $row.DisabledPlans -contains $plan.ServicePlanId }\n      }\n    }\n  }\n}',
+        code: '$ErrorActionPreference = "Stop"\n$userId  = "user@contoso.com"\n$planIds = "<first service plan ID>", "<second service plan ID>"\n\n$states = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($states | Where-Object SkuId -eq $sku.SkuId)\n    if (-not $rows) { $rows = @($null) }\n    foreach ($row in $rows) {\n      [pscustomobject]@{\n        PlanId  = $plan.ServicePlanId\n        Plan    = $plan.ServicePlanName\n        Product = $sku.SkuPartNumber\n        Source  = if ($row) { $row.AssignedByGroup ?? "Direct" } else { "No assignment returned" }\n        State   = $row.State\n        Error   = $row.Error\n        PlanOff = if ($row) { $row.DisabledPlans -contains $plan.ServicePlanId }\n      }\n    }\n  }\n}',
       },
       {
         type: "list",
@@ -260,13 +260,13 @@ export const BLOG_POSTS: BlogPost[] = [
             {
               strong: "Source",
             },
-            " is Direct, a group ID or No assignment found, which means that Microsoft Graph returned no assignment of this product for the user. The product you tried to assign can show this.",
+            " is Direct, a group ID or No assignment returned. The last one means that the user’s licenseAssignmentStates had no entry for this product, which can be the case for the product you tried to assign.",
           ],
           [
             {
               strong: "State and Error",
             },
-            " describe that assignment. They are empty when no assignment was found.",
+            " describe that assignment. They and PlanOff are empty when no assignment was returned.",
           ],
           [
             {
@@ -405,7 +405,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "List all license assignments of the user (read-only)",
-        code: '$userId = "user@contoso.com"\n\n(Get-MgUser -UserId $userId -Property LicenseAssignmentStates -ErrorAction Stop).LicenseAssignmentStates |\n  Format-List SkuId, AssignedByGroup, State, Error, DisabledPlans',
+        code: '$userId = "user@contoso.com"\n\n(Get-MgUser -UserId $userId -Property LicenseAssignmentStates -ErrorAction Stop).LicenseAssignmentStates |\n  Format-List SkuId, AssignedByGroup, State, Error,\n    @{ Name = "DisabledPlans"; Expression = { $_.DisabledPlans -join ", " } }',
       },
       {
         type: "note",
@@ -416,7 +416,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "PowerShell guide for turning off services",
             href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/disable-access-to-services-with-microsoft-365-powershell?view=o365-worldwide",
           },
-          " warns that DisabledPlans overwrites the user’s existing list, so plans that were off can come back on. A script that reads and merges the old list first can still go wrong. In one of our tests, two changes ran without a pause and both reported success, but only one of the two plans was off afterwards. Confirm each change before you make the next one.",
+          " warns that DisabledPlans overwrites the user’s existing list, so plans that were off can come back on. A script that reads and merges the old list first can still go wrong. In one of our tests, two changes ran without a pause and both reported success, but later reads showed one disabled plan instead of two. Check the IDs of the disabled plans after each change before you make the next one.",
         ],
       },
       {
