@@ -9860,11 +9860,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
   {
     slug: "microsoft-365-license-review-before-renewal",
     title: "How to prepare a Microsoft 365 license review before renewal",
+    seoTitle: "Microsoft 365 license review before renewal: seats and tools",
+    seoDescription:
+      "Decide how many Microsoft 365 seats to renew: a seat formula with an example, the last date to reduce, and which tools supply each number.",
     description:
       "Find the last date to reduce Microsoft 365 seats, refresh data, shortlist candidates, check Exchange retention and record the decision before renewal.",
     excerpt:
       "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
     publishedOn: "2026-12-01",
+    updatedOn: "2026-12-31",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -9884,6 +9888,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          {
+            strong:
+              "For each product, renew the assigned seats people still need, plus approved new hires, plus a small reserve.",
+          },
+          " Do not renew the number on the last invoice. The Microsoft 365 admin center gives you purchased seats, assigned seats and activity. LicenseMeter reads the same counts and the available activity, and estimates the cost of flagged seats that have a price. On Pro and MSP it also suggests a seat count for upcoming paid renewals with enough data. Someone who knows the team still has to confirm the result.",
+        ],
+      },
       {
         type: "h2",
         id: "the-steps",
@@ -9917,7 +9931,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             title: "Reduce seats inside the window that applies to you.",
             body: [
-              "Remove the licenses from users first, then from the subscription.",
+              "If too few seats are free, unassign licenses from users first. Then lower the quantity.",
             ],
           },
           {
@@ -9948,11 +9962,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "The billing account type." },
-            " Microsoft says that with an MCA billing account type you can only remove licenses from your subscription if it's within seven days of buying or renewing it. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought.",
+            " With an MCA billing account type, Microsoft allows an immediate reduction only within seven days of buying or renewing the subscription. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought. A reduction made later shows on the first invoice after the renewal date.",
+          ],
+          [
+            { strong: "A partner subscription." },
+            " If you buy through a Cloud Solution Provider, the partner changes the quantity. For new commerce subscriptions, Microsoft lets partners schedule a lower quantity for the renewal while the subscription is active and set to renew automatically. An immediate reduction is generally possible only within seven days of purchase or of the completed renewal. Seats added midterm have their own seven days, for those seats only. Ask your partner for the date by which they need your number.",
           ],
           [
             { strong: "The subscription details page." },
-            " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
+            " In its section for an MCA billing account, Microsoft describes a limited time window after you buy or renew, or after you recently bought more. If the window is closed, the subscription details page lists the date when your change takes effect.",
           ],
           [
             { strong: "Recurring billing." },
@@ -9971,6 +9989,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "guide to buying or removing licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ", its ",
+          {
+            text: "Partner Center article on subscriptions",
+            href: "https://learn.microsoft.com/en-us/partner-center/customers/create-a-new-subscription",
           },
           " and its ",
           {
@@ -10109,6 +10132,144 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
+        id: "how-many-seats",
+        text: "Decide how many seats to keep",
+      },
+      {
+        type: "p",
+        text: [
+          "Do this once per product, because a spare E3 seat does not cover a missing Copilot seat. The numbers below are an example, not customer data.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Example seat calculation for one product on one subscription",
+        head: ["Line", "Seats", "Where the number comes from"],
+        rows: [
+          [["Purchased"], ["200"], ["The subscription in the admin center"]],
+          [["Assigned"], ["188"], ["Licenses held by users today"]],
+          [
+            ["Assigned but not needed"],
+            ["23"],
+            ["Your shortlist, after owners confirmed it"],
+          ],
+          [["Still needed"], ["165"], ["188 minus 23"]],
+          [["Approved new hires"], ["6"], ["HR or the hiring managers"]],
+          [["Reserve"], ["4"], ["Your decision, with a reason"]],
+          [
+            [{ strong: "Seats to renew" }],
+            [{ strong: "175" }],
+            ["165 plus 6 plus 4, so 25 fewer than purchased"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Taking a license away from a user frees the seat, but you keep paying for it until the subscription quantity goes down. In this example, at least 13 of the 188 assigned seats must be unassigned before the quantity can drop to 175. Unassigning all 23 leaves 10 free seats for the hires and the reserve.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tools",
+        text: "Which tools help you decide",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's own tools are enough for a one-time review of a small tenant, if you join the exports yourself. A dedicated tool helps when you want the numbers joined, priced and kept current. Checked on December 31, 2026.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Tools for a Microsoft 365 license review before renewal",
+        head: ["Tool", "What it gives you", "What is left for you"],
+        rows: [
+          [
+            [{ strong: "Microsoft 365 admin center" }],
+            [
+              "Subscriptions and quantities, plus ",
+              {
+                text: "usage reports",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+              },
+              " that generally cover the last 7, 30, 90 and 180 days. The ",
+              {
+                text: "Active users report",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+              },
+              " exports to CSV.",
+            ],
+            ["Join users, activity and prices in a spreadsheet."],
+          ],
+          [
+            [{ strong: "Usage analytics in Power BI" }],
+            [
+              "Trends for the last 12 months. ",
+              {
+                text: "User details cover the last full calendar month",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "Use another source for each person's activity over a longer period. Microsoft's ",
+              {
+                text: "setup guide",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/enable-usage-analytics?view=o365-worldwide",
+              },
+              " asks for a Power BI Pro license.",
+            ],
+          ],
+          [
+            [{ strong: "Microsoft Graph PowerShell" }],
+            [
+              {
+                text: "Purchased and assigned units per product",
+                href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+              },
+              ", and sign-in dates per user. ",
+              {
+                text: "Sign-in dates need Entra ID P1 or P2",
+                href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+              },
+              ", the AuditLog.Read.All permission and permission to read users.",
+            ],
+            [
+              "Write and maintain the scripts, and add prices. A sign-in does not prove that someone used a given product.",
+            ],
+          ],
+          [
+            [{ strong: "LicenseMeter Free" }],
+            [
+              "Findings for disabled, inactive and never active accounts and unassigned seats, with estimated costs where your price book has a price. Also a calendar for contract dates. When upcoming renewals have paid seats to cut and their decision deadline has not passed, you see one combined number for them.",
+            ],
+            ["Work out the seat count per product, and confirm with owners."],
+          ],
+          [
+            [{ strong: "LicenseMeter Pro and MSP" }],
+            [
+              "A renewal savings plan: the seats to renew and to cut for upcoming paid renewals with enough data, estimated yearly savings where your prices allow it, a calendar export and reminder emails.",
+            ],
+            ["Confirm with owners, add planned hires and change the quantity."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For each Microsoft product, the plan starts with the assigned seats and subtracts the ones that open or acknowledged findings mark as reclaimable, counting each person once per product. It adds a buffer to the rest, 5% by default, rounds up to a whole seat and caps the result at the seats you pay for now. To plan for hires, an Admin can set target seats for a whole contract. They replace the calculated number unless an earlier contract already covers some of the same subscriptions. A renewal labeled as a conservative estimate may have more reclaimable seats than it shows, because some activity was not available per user. LicenseMeter plan prices are on the ",
+          { text: "pricing page", href: "/pricing" },
+          ". For tools from other vendors, see the ",
+          {
+            text: "comparison of Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
         id: "validate-and-retention",
         text: "Validate with owners and check Exchange retention",
       },
@@ -10122,7 +10283,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         type: "note",
         title: "Exchange Online starts a countdown.",
         text: [
-          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the user's mailbox is deleted. Check retention before the removal, not after it.",
+          "By default, removing a license that includes Exchange Online disconnects a regular user mailbox that has no hold. Microsoft deletes it permanently after 30 days unless a license is assigned again. Check holds and retention before the removal, not after it.",
         ],
       },
       {
@@ -10155,13 +10316,13 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
+          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. If too few seats are free for the reduction you planned, unassign licenses from users first, then lower the subscription quantity. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
         ],
       },
       {
         type: "p",
         text: [
-          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user: a license that comes through a group is shown as not reclaimable, and the user has to be removed from the group instead. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. For a license that includes Exchange Online, undo within 14 days restores the license and the mailbox with it. See ",
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user. A license that comes through a group is shown as not reclaimable: change the user's group membership or the group's license assignment instead, and check who else is affected. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. Undo assigns the license again. By default, a license assigned within 30 days can reconnect a regular user mailbox that has no hold. Check the user, holds and the state of the mailbox before the removal. See ",
           {
             text: "how one-click reclaim works",
             href: "https://docs.licensemeter.com/findings/reclaim/",
@@ -10183,7 +10344,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached. Annual and multi-year terms are covered by default; a monthly subscription gets a 30 day reminder only if you set its billing term to include it in reminders.",
+          "On Pro and MSP, Owners and Admins get reminder emails for paid annual and multi-year renewals in the plan, with a calendar file attached. The reminders are scheduled at 90, 60 and 30 days before the renewal. A renewal that LicenseMeter first sees 45 days out gets the 60 day reminder. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
         ],
       },
       {
@@ -10196,9 +10357,22 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             {
+              strong: "How many Microsoft 365 seats should I keep at renewal?",
+            },
+            " For each product, take the assigned seats people still need, add approved new hires and add a small reserve. With 165 needed seats, 6 hires and a reserve of 4, renew 175.",
+          ],
+          [
+            {
+              strong:
+                "Which tools help with a Microsoft 365 license review before renewal?",
+            },
+            " The Microsoft 365 admin center covers quantities and activity, and Microsoft Graph PowerShell adds account sign-in dates if you have Entra ID P1 or P2, the AuditLog.Read.All permission and permission to read users. LicenseMeter reads seat counts and available activity directly from Microsoft 365 and, on the Free plan, estimates the cost of flagged seats that have a price. Pro and MSP add the seats to renew and cut for upcoming paid renewals with enough data.",
+          ],
+          [
+            {
               strong: "Is the renewal date the last day I can reduce seats?",
             },
-            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account, Microsoft says licenses can only be removed within seven days of buying or renewing.",
+            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account with recurring billing on, an immediate reduction is possible within seven days of buying or renewing, and licenses added midterm have their own seven days. Outside that window, the subscription details page lists the date when the change takes effect.",
           ],
           [
             {
@@ -10224,7 +10398,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "What happens to the mailbox when I remove an Exchange Online license?",
             },
-            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it, provided a seat is free and reclaim is still connected.",
+            " By default, a regular user mailbox without a hold is disconnected, and Microsoft deletes it permanently after 30 days unless an Exchange Online license is assigned again. With one-click reclaim, undo within 14 days assigns the license again, provided a seat is free and reclaim is still connected.",
           ],
           [
             {
