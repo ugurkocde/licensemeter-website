@@ -10242,7 +10242,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           [
             [{ strong: "LicenseMeter Free" }],
             [
-              "Findings for disabled, inactive and never active accounts and unassigned seats, with estimated costs where your price book has a price. Also a calendar for contract dates. If there are seats to cut before a decision deadline, you see one combined number for all renewals.",
+              "Findings for disabled, inactive and never active accounts and unassigned seats, with estimated costs where your price book has a price. Also a calendar for contract dates. When upcoming renewals have paid seats to cut and their decision deadline has not passed, you see one combined number for them.",
             ],
             ["Work out the seat count per product, and confirm with owners."],
           ],
@@ -10258,7 +10258,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "For each Microsoft product, the plan takes the assigned seats, subtracts the ones that open or acknowledged findings mark as reclaimable, and adds a buffer, 5% by default. The calculated number is capped at the seats you pay for now. To plan for hires, an Admin can set target seats for a whole contract. They replace the calculated number unless an earlier contract already covers some of the same subscriptions. A renewal labeled as a conservative estimate may have more reclaimable seats than it shows, because some activity was not available per user. LicenseMeter plan prices are on the ",
+          "For each Microsoft product, the plan starts with the assigned seats and subtracts the ones that open or acknowledged findings mark as reclaimable, counting each person once per product. It adds a buffer to the rest, 5% by default, rounds up to a whole seat and caps the result at the seats you pay for now. To plan for hires, an Admin can set target seats for a whole contract. They replace the calculated number unless an earlier contract already covers some of the same subscriptions. A renewal labeled as a conservative estimate may have more reclaimable seats than it shows, because some activity was not available per user. LicenseMeter plan prices are on the ",
           { text: "pricing page", href: "/pricing" },
           ". For tools from other vendors, see the ",
           {
@@ -10322,7 +10322,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user. A license that comes through a group is shown as not reclaimable: change the user's group membership or the group's license assignment instead, and check who else is affected. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. Undo assigns the license again. By default, Microsoft reconnects a regular user mailbox if an Exchange Online license is back within 30 days, so check holds and the state of the mailbox before the removal. See ",
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user. A license that comes through a group is shown as not reclaimable: change the user's group membership or the group's license assignment instead, and check who else is affected. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. Undo assigns the license again. By default, a license assigned within 30 days can reconnect a regular user mailbox that has no hold. Check the user, holds and the state of the mailbox before the removal. See ",
           {
             text: "how one-click reclaim works",
             href: "https://docs.licensemeter.com/findings/reclaim/",
@@ -10344,7 +10344,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "On Pro and MSP, renewal reminder emails go to Owners and Admins 90, 60 and 30 days before each paid annual or multi-year renewal in the plan, with a calendar file attached. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
+          "On Pro and MSP, Owners and Admins get reminder emails for paid annual and multi-year renewals in the plan, with a calendar file attached. The reminders use marks at 90, 60 and 30 days before the renewal, and a renewal that first appears after a mark still gets the reminder for it. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
         ],
       },
       {
@@ -10366,7 +10366,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "Which tools help with a Microsoft 365 license review before renewal?",
             },
-            " The Microsoft 365 admin center covers quantities and activity, and Microsoft Graph PowerShell adds sign-in dates if you have Entra ID P1 or P2 and the AuditLog.Read.All permission. LicenseMeter reads seat counts and available activity directly from Microsoft 365 and, on the Free plan, estimates the cost of flagged seats that have a price. Pro and MSP add the seats to renew and cut for upcoming paid renewals with enough data.",
+            " The Microsoft 365 admin center covers quantities and activity, and Microsoft Graph PowerShell adds account sign-in dates if you have Entra ID P1 or P2, the AuditLog.Read.All permission and permission to read users. LicenseMeter reads seat counts and available activity directly from Microsoft 365 and, on the Free plan, estimates the cost of flagged seats that have a price. Pro and MSP add the seats to renew and cut for upcoming paid renewals with enough data.",
           ],
           [
             {
