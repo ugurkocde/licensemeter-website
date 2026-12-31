@@ -76,7 +76,17 @@ export const BillingRedirectButton = ({
         ),
       });
       if (!res.ok) {
-        setError(errorFor(target.kind, res.status));
+        const conflict =
+          res.status === 409
+            ? ((await res.json().catch(() => null)) as {
+                error?: string;
+              } | null)
+            : null;
+        setError(
+          conflict?.error === "attachmentFailed"
+            ? "This workspace could not be attached to your MSP account. Check ownership and whether another MSP account already covers it."
+            : errorFor(target.kind, res.status),
+        );
         setPending(false);
         return;
       }

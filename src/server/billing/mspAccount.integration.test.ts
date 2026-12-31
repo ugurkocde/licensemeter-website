@@ -232,12 +232,12 @@ describe("ensureMspAccount", () => {
     expect(await getMspAccount(bob.ctx)).toEqual({ id: b.id, name: null });
   });
 
-  it("creates the account without attaching when the caller is only an admin", async () => {
+  it("refuses automatic attachment when the caller is only an admin", async () => {
     const { tenant, ctx } = await seedOwned(1, ALICE, "admin");
 
-    const { id } = await ensureMspAccount(ctx);
-
-    expect(id).toBeTruthy();
+    await expect(ensureMspAccount(ctx)).rejects.toMatchObject({
+      reason: "attachmentFailed",
+    });
     expect(await accountOf(tenant)).toBeNull();
   });
 
@@ -248,9 +248,9 @@ describe("ensureMspAccount", () => {
     const membership = await seedMember(bob.tenant, ALICE, "owner");
     const aliceCtx = ctxFor(ALICE, bob.tenant, membership);
 
-    const aliceAccount = await ensureMspAccount(aliceCtx);
-
-    expect(aliceAccount.id).not.toBe(bobAccount.id);
+    await expect(ensureMspAccount(aliceCtx)).rejects.toMatchObject({
+      reason: "attachmentFailed",
+    });
     expect(await accountOf(bob.tenant)).toBe(bobAccount.id);
   });
 

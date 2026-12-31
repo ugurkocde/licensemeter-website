@@ -1,0 +1,7 @@
+{
+  "title": "CSV refreshes show which workspace will change",
+  "summary": "Check the workspace name before replacing your inventory. If you have several workspaces, confirm the destination first. A failed write leaves your previous inventory and prices intact. Users missing from the optional usage report are excluded from inactivity checks. The app accepts two files up to 5 MB each, subject to your hosting provider’s upload limit.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-csv-import"
+}

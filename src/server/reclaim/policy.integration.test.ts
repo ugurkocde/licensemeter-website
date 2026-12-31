@@ -241,6 +241,85 @@ describe("reclaim policy runs", () => {
     );
   });
 
+  it("rechecks report coverage before filing and avoids group lookups while coverage is stale", async () => {
+    await database
+      .update(schema.reclaimPolicies)
+      .set({ mode: "request", excludedGroupIds: [userId] });
+    getExcludedGroupMembers.mockImplementationOnce(async () => {
+      await database
+        .update(schema.tenants)
+        .set({ usageReportUnavailable: true })
+        .where(eq(schema.tenants.id, workspace.id));
+      return { users: new Set<string>() };
+    });
+    for (const trigger of [run(), run()]) {
+      expect(
+        await runReclaimPolicy(workspace.id, policyId, trigger),
+      ).toMatchObject({
+        outcome: "skipped",
+        reasonCode: "usage_report_unavailable",
+      });
+    }
+    expect(getExcludedGroupMembers).toHaveBeenCalledOnce();
+    expect(await database.query.reclaimBatches.findMany()).toEqual([]);
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  it.each(["inactive_90d", "never_active"] as const)(
+    "keeps carried %s findings out of nightly requests without blocking fresh users",
+    async (rule) => {
+      const tenantId = workspace.id;
+      await database.update(schema.reclaimPolicies).set({ rule });
+      await database.update(schema.findings).set({ rule });
+      await runReclaimPolicy(tenantId, policyId, { actorOid });
+      await database.update(schema.reclaimPolicies).set({ mode: "request" });
+      await database
+        .update(schema.tenants)
+        .set({ copilotReportUnavailable: true });
+      await database.update(schema.findings).set({
+        status: "acknowledged",
+        detail: { carriedForward: true },
+      });
+      expect(await runReclaimPolicy(tenantId, policyId, run())).toMatchObject({
+        outcome: "skipped",
+        reasonCode: "copilot_report_unavailable",
+      });
+      expect(await database.query.reclaimActions.findMany()).toEqual([]);
+      const other = crypto.randomUUID();
+      await database.insert(schema.tenantUsers).values({
+        tenantId,
+        graphId: other,
+        upn: "other@example.test",
+        licenses: [
+          {
+            skuId: sku,
+            assignedByGroup: null,
+            disabledPlans: [],
+            state: "Active",
+          },
+        ],
+      });
+      await database.insert(schema.findings).values({
+        tenantId,
+        graphUserId: other,
+        rule,
+        skuId: sku,
+        title: "Current finding",
+        dedupeKey: other,
+        monthlyImpactCents: 500,
+      });
+      expect(await runReclaimPolicy(tenantId, policyId, run())).toMatchObject({
+        outcome: "requested",
+        readyUsers: 1,
+        matchedUsers: 1,
+        seats: 1,
+      });
+      expect(await database.query.reclaimActions.findMany()).toMatchObject([
+        { graphUserId: other },
+      ]);
+    },
+  );
+
   it("only evaluates group exclusions after every group is read", async () => {
     await database
       .update(schema.reclaimPolicies)

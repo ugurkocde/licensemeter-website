@@ -1,0 +1,7 @@
+{
+  "title": "More reliable member imports, data retention and MSP checkout",
+  "summary": "Pasting a tab-separated or semicolon-separated member list now preserves commas in names. The retention job removes email-based CSV identifiers from old resolved findings, including previously processed rows. MSP checkout stops before payment if the workspace cannot be attached to your account.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-workspace-data"
+}

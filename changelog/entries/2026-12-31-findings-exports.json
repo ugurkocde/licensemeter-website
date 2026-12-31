@@ -1,0 +1,7 @@
+{
+  "title": "Findings downloads follow your search and filters",
+  "summary": "The CSV includes every matching page. PowerShell commands follow the same filters and cover supported Microsoft actions. Mixed downloads can include comments for other vendors. Resolved findings and views filtered to another vendor no longer offer a removal script.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-findings-exports"
+}

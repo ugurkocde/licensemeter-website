@@ -1,10 +1,17 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessContext, FeatureAccess } from "~/server/access";
 import * as schema from "~/server/db/schema";
 import type * as EmailModule from "~/server/email";
+import { reportMonthKey } from "~/server/emailPeriods";
 import { entitlementOf, type Feature } from "~/server/entitlement";
 import { freshDb, seedTenant, type TestDb } from "~/server/mcp/testHarness";
+import { analyzeSaasWaste } from "~/server/saas/analyze";
+import { mapSalesforceRecords } from "~/server/saas/salesforce";
+import { directoryIdentitiesOf } from "~/server/sync/join";
+import { mergeSaasSeats } from "~/server/sync/mergeByEmail";
+import { analyzeWaste } from "~/server/waste/engine";
+import { pdfText } from "./pdfText.test-helper";
 
 let db: TestDb;
 let ctx: AccessContext;
@@ -72,6 +79,8 @@ const { assertInPortfolio, forEachTenant, portfolioTenantIds } =
   await import("~/server/portfolio/scope");
 const { runSavingsReportJob } = await import("./savingsDelivery");
 const { loadSavingsReport } = await import("./savingsReport");
+const { diffFindings, runAnalysis } = await import("~/server/sync/runSync");
+const { loadRenewalPlan } = await import("~/server/renewals/loadPlan");
 const { GET } = await import("~/app/api/reports/savings/pdf/route");
 const { addSavingsRecipient, removeSavingsRecipient, sendSavingsTest } =
   await import("~/app/app/(dash)/reports/savings/actions");
@@ -255,7 +264,628 @@ describe("portfolio membership and tenant sessions", () => {
   });
 });
 
+const december = (day: number) => new Date(Date.UTC(2026, 11, day));
+
+async function salesforceSync(
+  day: number,
+  count: number,
+  {
+    healthy = false,
+    verified = true,
+    directoryVerified = false,
+    price = 10000,
+    renamed = false,
+    aliasCount = 0,
+    aliasHealthy = false,
+    offboarded = false,
+    separateOwner = false,
+    product = "Salesforce",
+    disconnected = false,
+  } = {},
+) {
+  const at = december(day);
+  const upn = renamed ? "renamed@example.test" : "member@example.test";
+  const alias = "alias@example.test";
+  const users = [
+    {
+      graphId: offboarded ? "unrelated" : "member",
+      upn: offboarded ? "unrelated@example.test" : upn,
+      displayName: null,
+      accountEnabled: true,
+      mailAliases: offboarded ? [] : ["member@example.test", alias],
+      licenses: [],
+      lastActivity: null,
+      copilotLastActivity: null,
+    },
+  ];
+  if (separateOwner) {
+    users[0]!.mailAliases = [];
+    users.push({
+      ...users[0]!,
+      graphId: "leaver",
+      upn: alias,
+    });
+  }
+  const seats = mergeSaasSeats(
+    mapSalesforceRecords(
+      Array.from({ length: count + aliasCount }, (_, index) => ({
+        Email: index < count ? upn : alias,
+        LastLoginDate:
+          healthy || (aliasHealthy && index >= count)
+            ? at.toISOString()
+            : "2025-01-01",
+        Profile: { UserLicense: { Name: product } },
+      })),
+    ),
+  );
+  const prices = { "salesforce:Salesforce": price };
+  const settings = { inactiveDays: 90, now: at };
+  const findings = analyzeSaasWaste(
+    "salesforce",
+    seats,
+    directoryIdentitiesOf(users),
+    prices,
+    settings,
+  );
+  await diffFindings(ctx.tenant.id, findings, at, {
+    ...settings,
+    users,
+    skus: [],
+    adobe: [],
+    prices,
+    exclusions: [],
+    saas: new Map([["salesforce", seats]]),
+    verifiedSources: new Set(
+      verified ? ["salesforce"] : directoryVerified ? ["microsoft"] : [],
+    ),
+    removedSources: disconnected ? ["salesforce"] : [],
+  });
+  return db
+    .select()
+    .from(schema.savingsLedger)
+    .orderBy(
+      schema.savingsLedger.realizedAt,
+      schema.savingsLedger.createdAt,
+      schema.savingsLedger.id,
+    );
+}
+
+async function checkAliasCredits(
+  day: number,
+  primary: number,
+  alias: number,
+  credited: number,
+  options: {
+    offboarded?: boolean;
+    renamed?: boolean;
+    verified?: boolean;
+    directoryVerified?: boolean;
+    aliasHealthy?: boolean;
+    separateOwner?: boolean;
+  } = {},
+) {
+  const sync = (date: number) =>
+    salesforceSync(date, primary, { aliasCount: alias, ...options });
+  const rows = await sync(day);
+  const active = rows.filter((entry) => !entry.reversedAt);
+  expect(active.reduce((sum, entry) => sum + entry.seats, 0)).toBe(credited);
+  const totals = await loadSavingsTotals(
+    ctx.tenant.id,
+    ctx.tenant.currency,
+    december(day),
+  );
+  expect(totals.runRate).toBe(credited * 10000);
+  expect(await sync(day + 1)).toEqual(rows);
+  return rows;
+}
+
 describe("monthly savings report", () => {
+  it("uses the actual SKU labels in the PDF for verified Microsoft purchase cuts", async () => {
+    const month = reportMonthKey(new Date());
+    const observed = new Date(`${month}-01T00:00:00Z`);
+    const removed = new Date(`${month}-02T00:00:00Z`);
+    const known = "05e9a617-0261-4cee-bb44-138d3ef5d965";
+    const unknown = "deadc0de-0000-4000-8000-000000000001";
+    const previousSkus = [known, unknown].map((skuId) => ({
+      skuId,
+      skuPartNumber: skuId === known ? "SPE_E3" : "CUSTOM",
+      prepaidEnabled: 3,
+      consumedUnits: 1,
+    }));
+    const prices = { [known]: 3600, [unknown]: 500 };
+    const findings = analyzeWaste({
+      users: [],
+      skus: previousSkus,
+      prices,
+      now: observed,
+      activitySignal: "none",
+      copilotSignal: "none",
+    });
+    await diffFindings(ctx.tenant.id, findings, observed);
+    await diffFindings(ctx.tenant.id, [], removed, {
+      users: [],
+      previousSkus,
+      skus: previousSkus.map((s) => ({ ...s, prepaidEnabled: 1 })),
+      prices,
+      now: removed,
+      adobe: [],
+      saas: new Map(),
+      inactiveDays: 90,
+      exclusions: [],
+      verifiedSources: new Set(["microsoft"]),
+    });
+    const credits = await db.select().from(schema.savingsLedger);
+    expect(credits).toHaveLength(2);
+    expect(credits.every((c) => c.product === null)).toBe(true);
+    const report = await loadSavingsReport(ctx.tenant, month, ctx.entitlement);
+    expect(report.actions.map((a) => a.product)).toEqual([
+      "Microsoft 365 E3",
+      "Microsoft",
+    ]);
+    const response = await GET(
+      new Request("https://example.com/api/reports/savings/pdf"),
+    );
+    const text = pdfText(Buffer.from(await response.arrayBuffer()));
+    expect(text).toContain("Microsoft 365 E3");
+    expect(text).not.toContain(unknown);
+  });
+
+  it("counts two Salesforce logins sharing an address through renewal and verified removal", async () => {
+    const tenantId = ctx.tenant.id;
+    const seats = mergeSaasSeats(
+      mapSalesforceRecords([
+        { Email: "admin@example.test", LastLoginDate: "2025-01-01" },
+        { Email: "ADMIN@example.test", LastLoginDate: "2025-01-02" },
+      ]),
+    );
+    const prices = { "salesforce:Salesforce": 10000 };
+    await db
+      .insert(schema.saasSeats)
+      .values({ ...seats[0]!, tenantId, provider: "salesforce" });
+    await db.insert(schema.priceBook).values({
+      tenantId,
+      skuId: "salesforce:Salesforce",
+      monthlyPriceCents: 10000,
+    });
+    await db.insert(schema.vendorRenewals).values({
+      tenantId,
+      vendor: "Salesforce",
+      contractName: "CRM",
+      renewalDate: "2027-01-01",
+    });
+    const findings = analyzeSaasWaste("salesforce", seats, [], prices, {
+      inactiveDays: 90,
+      now,
+    });
+    expect(findings).toMatchObject([{ monthlyImpactCents: 20000 }]);
+    await diffFindings(tenantId, findings, now);
+    const plan = await loadRenewalPlan(ctx.tenant, now);
+    expect(plan.items).toMatchObject([
+      {
+        paidSeats: 2,
+        reclaimableSeats: 2,
+        cutSeats: 2,
+        annualSavingsCents: 240000,
+      },
+    ]);
+    await db.delete(schema.saasSeats);
+    await diffFindings(tenantId, [], now, {
+      users: [],
+      skus: [],
+      prices,
+      now,
+      adobe: [],
+      saas: new Map([["salesforce", []]]),
+      inactiveDays: 90,
+      exclusions: [],
+      verifiedSources: new Set(["salesforce"]),
+    });
+    const report = await loadSavingsReport(
+      ctx.tenant,
+      "2026-12",
+      ctx.entitlement,
+      now,
+    );
+    expect(report.actions).toEqual([
+      { product: "salesforce", monthlyCents: 20000, seats: 2 },
+    ]);
+  });
+
+  it("credits each Salesforce drop once while a finding stays open and then resolves", async () => {
+    expect(await salesforceSync(1, 2)).toEqual([]);
+    const first = await salesforceSync(2, 1);
+    expect(first).toMatchObject([
+      {
+        seats: 1,
+        monthlyCents: 10000,
+        realizedAt: december(2),
+        reversedAt: null,
+      },
+    ]);
+    expect(await db.query.findings.findFirst()).toMatchObject({
+      status: "open",
+      monthlyImpactCents: 10000,
+    });
+    expect(await salesforceSync(3, 1)).toEqual(first);
+    const both = await salesforceSync(4, 0);
+    expect(both).toMatchObject([
+      first[0],
+      {
+        seats: 1,
+        monthlyCents: 10000,
+        realizedAt: december(4),
+        reversedAt: null,
+      },
+    ]);
+    expect(await salesforceSync(5, 0)).toEqual(both);
+    expect(await salesforceSync(6, 1)).toMatchObject([
+      first[0],
+      { reversedAt: december(6) },
+    ]);
+    expect(await salesforceSync(7, 2)).toMatchObject([
+      { reversedAt: december(7) },
+      { reversedAt: december(6) },
+    ]);
+  });
+
+  it("reverses only the returning Salesforce seats, retaining dates and prices through a rename", async () => {
+    await salesforceSync(1, 2);
+    const original = await salesforceSync(2, 0);
+    expect(original).toMatchObject([{ seats: 2, monthlyCents: 20000 }]);
+    const healthy = { healthy: true, renamed: true, price: 25000 };
+    expect(await salesforceSync(3, 2, { ...healthy, verified: false })).toEqual(
+      original,
+    );
+    // A rename updates the matching addresses even when the new login
+    // has a different product. All financial fields stay unchanged.
+    const { savingsSubjectKey } = await import("~/server/retention");
+    const [owner, login, ...keys] = original[0]!.subjectKey!.split(",");
+    expect(login).toBe(
+      savingsSubjectKey(ctx.tenant.id, "salesforce", "member@example.test"),
+    );
+    keys.push(
+      savingsSubjectKey(ctx.tenant.id, "salesforce", "renamed@example.test"),
+    );
+    expect(
+      await salesforceSync(4, 1, { ...healthy, product: "Other" }),
+    ).toEqual([
+      { ...original[0], subjectKey: [owner, login, ...keys.sort()].join(",") },
+    ]);
+    const partial = await salesforceSync(5, 1, healthy);
+    expect(partial).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: original[0]!.id,
+          reversedAt: december(5),
+        }),
+        expect.objectContaining({
+          replacesEntryId: original[0]!.id,
+          realizedAt: december(2),
+          createdAt: december(5),
+          reversedAt: null,
+          seats: 1,
+          monthlyCents: 10000,
+        }),
+      ]),
+    );
+    expect(await salesforceSync(6, 1, healthy)).toEqual(partial);
+    expect(await salesforceSync(7, 2, { ...healthy, verified: false })).toEqual(
+      partial,
+    );
+    const totals = (day: number) =>
+      loadSavingsTotals(ctx.tenant.id, ctx.tenant.currency, december(day));
+    expect(await totals(7)).toEqual({
+      runRate: 10000,
+      cumulative: Math.round((3 * 20000 + 2 * 10000) / 31),
+    });
+    const returned = await salesforceSync(8, 2, healthy);
+    expect(returned).toHaveLength(2);
+    expect(returned.every((e) => e.reversedAt)).toBe(true);
+    expect(await totals(9)).toEqual({
+      runRate: 0,
+      cumulative: Math.round((3 * 20000 + 3 * 10000) / 31),
+    });
+    expect(await salesforceSync(10, 2, healthy)).toEqual(returned);
+    expect(
+      (
+        await loadSavingsLedger(
+          ctx.tenant.id,
+          ctx.tenant.currency,
+          december(10),
+        )
+      ).realizedThisMonth,
+    ).toBe(20000);
+  });
+
+  it("requires verified, priced Salesforce removals and ends partial credits on disconnect", async () => {
+    await salesforceSync(1, 2);
+    expect(await salesforceSync(2, 1, { verified: false })).toEqual([]);
+    await salesforceSync(3, 2);
+    expect(await salesforceSync(4, 1, { price: 0 })).toEqual([]);
+    await salesforceSync(5, 2);
+    expect(await salesforceSync(6, 1, { renamed: true })).toMatchObject([
+      { seats: 1, monthlyCents: 10000, reversedAt: null },
+    ]);
+    expect(await salesforceSync(7, 0, { disconnected: true })).toMatchObject([
+      { seats: 1, monthlyCents: 10000, reversedAt: december(7) },
+    ]);
+  });
+
+  it("counts an unflagged healthy Salesforce alias in the baseline without crediting its disappearance", async () => {
+    const healthyAlias = { aliasCount: 1, aliasHealthy: true };
+    await salesforceSync(1, 2, healthyAlias);
+    const partial = await salesforceSync(2, 1, healthyAlias);
+    expect(partial).toMatchObject([
+      { seats: 1, monthlyCents: 10000, reversedAt: null },
+    ]);
+    expect(await salesforceSync(3, 1)).toMatchObject([
+      { id: partial[0]!.id, seats: 1, monthlyCents: 10000, reversedAt: null },
+    ]);
+    expect(await salesforceSync(4, 2)).toMatchObject([
+      { reversedAt: december(4) },
+    ]);
+  });
+
+  it("reverses a returning seat even if an unflagged alias vanished with it", async () => {
+    await checkAliasCredits(1, 1, 1, 0, { aliasHealthy: true });
+    await checkAliasCredits(3, 0, 0, 1);
+    await checkAliasCredits(5, 1, 0, 0);
+    await checkAliasCredits(7, 0, 0, 1);
+  });
+
+  it("reverses an inbox-only credit when the newly matched user regains a seat at an alias", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 2, 0, 0, absent);
+    await checkAliasCredits(3, 1, 0, 1, absent);
+    await checkAliasCredits(5, 1, 0, 1);
+    await checkAliasCredits(7, 0, 2, 0);
+    await checkAliasCredits(9, 0, 0, 2);
+  });
+
+  it.each([1, 2])(
+    "keeps the previous balances when matching two orphaned inboxes with %i seats on the second",
+    async (second) => {
+      const absent = { offboarded: true };
+      await checkAliasCredits(1, 2, second, 0, absent);
+      await checkAliasCredits(3, 1, 1, second, absent);
+      await checkAliasCredits(5, 1, 1, second);
+      await checkAliasCredits(7, 0, 2, second);
+      await checkAliasCredits(9, 0, 1, second + 1);
+      await checkAliasCredits(11, 0, 0, second + 2);
+      await checkAliasCredits(13, 2, second, 0);
+    },
+  );
+
+  it.each([true, false])(
+    "retains a new directory address while every seat is removed (Salesforce refreshed: %s)",
+    async (verified) => {
+      await checkAliasCredits(1, 1, 0, 0);
+      const [credit] = await checkAliasCredits(3, 0, 0, 1);
+      const [updated] = await checkAliasCredits(5, 0, 0, 1, {
+        renamed: true,
+        directoryVerified: true,
+        verified,
+      });
+      expect(updated).toMatchObject({
+        id: credit!.id,
+        realizedAt: credit!.realizedAt,
+        monthlyCents: credit!.monthlyCents,
+      });
+      const removed = { offboarded: true, renamed: true };
+      await checkAliasCredits(7, 1, 0, 0, removed);
+      await checkAliasCredits(9, 0, 0, 1, removed);
+    },
+  );
+
+  it("counts returns across both addresses after the directory user is gone", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 2, 1, 0);
+    await checkAliasCredits(3, 0, 0, 3, absent);
+    await checkAliasCredits(5, 0, 1, 2, absent);
+    await checkAliasCredits(7, 0, 0, 3, absent);
+    await checkAliasCredits(9, 1, 1, 1, absent);
+    await checkAliasCredits(11, 2, 1, 0, absent);
+  });
+
+  it("tracks a still-held alias on the sync that removes the directory user", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 2, 1, 0);
+    await checkAliasCredits(3, 0, 1, 2, absent);
+    await checkAliasCredits(5, 0, 2, 1, absent);
+    await checkAliasCredits(7, 1, 2, 0, absent);
+  });
+
+  it("recognizes moves to a previously healthy inbox during offboarding", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 1, 1, 0, { aliasHealthy: true });
+    await checkAliasCredits(3, 0, 2, 0, absent);
+    await checkAliasCredits(5, 0, 0, 2, absent);
+  });
+
+  it("keeps the person's inboxes linked when seats move after offboarding", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 1, 1, 0, { aliasHealthy: true });
+    await checkAliasCredits(3, 1, 1, 0, absent);
+    await checkAliasCredits(5, 0, 2, 0, absent);
+    await checkAliasCredits(7, 1, 1, 0, absent);
+    await checkAliasCredits(9, 0, 1, 1, absent);
+    await checkAliasCredits(11, 0, 0, 2, absent);
+    await checkAliasCredits(13, 2, 0, 0, absent);
+    await checkAliasCredits(15, 0, 2, 0, absent);
+    await checkAliasCredits(17, 0, 0, 2, absent);
+  });
+
+  it("links a previously unused directory alias when the directory user leaves", async () => {
+    const absent = { offboarded: true };
+    await checkAliasCredits(1, 1, 0, 0);
+    await checkAliasCredits(3, 0, 1, 0, absent);
+    await checkAliasCredits(5, 0, 0, 1, absent);
+    await checkAliasCredits(7, 1, 0, 0, absent);
+  });
+
+  it("respects a new directory owner after a linked seat became orphaned", async () => {
+    const assigned = { offboarded: true, separateOwner: true };
+    await checkAliasCredits(1, 1, 1, 0, { aliasHealthy: true });
+    await checkAliasCredits(3, 1, 1, 0, { offboarded: true });
+    await checkAliasCredits(5, 1, 1, 0, assigned);
+    await checkAliasCredits(7, 0, 1, 1, assigned);
+    await checkAliasCredits(9, 0, 2, 1, assigned);
+    await checkAliasCredits(11, 0, 0, 3, assigned);
+    await checkAliasCredits(13, 1, 0, 2, assigned);
+    await checkAliasCredits(15, 1, 2, 0, assigned);
+  });
+
+  it("keeps savings separate when a leaver's address is transferred to a manager", async () => {
+    const separate = { separateOwner: true };
+    await checkAliasCredits(1, 2, 1, 0, separate);
+    await checkAliasCredits(3, 2, 0, 1, separate);
+    await checkAliasCredits(5, 2, 0, 1);
+    await checkAliasCredits(7, 1, 0, 2);
+    await checkAliasCredits(9, 0, 0, 3);
+    await checkAliasCredits(11, 1, 0, 2);
+  });
+
+  it("recovers a legacy open finding from the stored Salesforce snapshot before replacement", async () => {
+    const tenantId = ctx.tenant.id;
+    const upn = "member@example.test";
+    const alias = "alias@example.test";
+    await db.insert(schema.tenantUsers).values({
+      tenantId,
+      graphId: "member",
+      upn,
+      mailAliases: [alias],
+    });
+    const seat = {
+      tenantId,
+      provider: "salesforce" as const,
+      email: upn,
+      products: ["Salesforce"],
+      lastActiveAt: new Date("2025-01-01"),
+    };
+    await db.insert(schema.saasSeats).values([
+      { ...seat, products: ["Salesforce", "Salesforce"] },
+      { ...seat, email: alias, lastActiveAt: new Date() },
+    ]);
+    await db.insert(schema.priceBook).values({
+      tenantId,
+      skuId: "salesforce:Salesforce",
+      monthlyPriceCents: 10000,
+    });
+    await runAnalysis(tenantId);
+    const [legacy] = await db
+      .update(schema.findings)
+      .set({
+        detail: sql`detail - 'personSeatKeys' - 'personProductSeats'`,
+      })
+      .returning();
+    expect(legacy?.detail.personSeatKeys).toBeUndefined();
+    const replacement = () =>
+      runAnalysis(
+        tenantId,
+        { verifiedSources: new Set(["salesforce"]) },
+        {
+          expectedCurrency: ctx.tenant.currency,
+          persist: async (tx) => {
+            await tx
+              .update(schema.saasSeats)
+              .set({ products: ["Salesforce"] })
+              .where(eq(schema.saasSeats.email, upn));
+          },
+        },
+      );
+    await replacement();
+    await replacement();
+    expect(await db.query.findings.findFirst()).toMatchObject({
+      id: legacy!.id,
+      status: "open",
+      detail: { personProductSeats: { salesforce: 2 } },
+    });
+    expect(await db.query.savingsLedger.findMany()).toMatchObject([
+      { seats: 1, monthlyCents: 10000, reversedAt: null },
+    ]);
+  });
+
+  it.each([
+    ["matching", 1],
+    ["newer", 0],
+    ["foreign", 0],
+    ["mismatched", 0],
+  ] as const)(
+    "uses only matching prior Salesforce evidence on a direct diff (%s)",
+    async (snapshot, credit) => {
+      const healthy = { aliasCount: 1, aliasHealthy: true };
+      await salesforceSync(1, 2, healthy);
+      await db.update(schema.findings).set({
+        detail: sql`detail - 'personSeatKeys' - 'personProductSeats'`,
+      });
+      const tenantId =
+        snapshot === "foreign" ? (await seedTenant(db, 2)).id : ctx.tenant.id;
+      const upn = "member@example.test";
+      const alias = "alias@example.test";
+      await db.insert(schema.tenantUsers).values({
+        tenantId,
+        graphId: "member",
+        upn,
+        mailAliases: [alias],
+        syncedAt: december(1),
+      });
+      const seat = {
+        tenantId,
+        provider: "salesforce" as const,
+        syncedAt: december(1),
+      };
+      await db.insert(schema.saasSeats).values([
+        {
+          ...seat,
+          email: upn,
+          products: [
+            "Salesforce",
+            snapshot === "mismatched" ? "Other" : "Salesforce",
+          ],
+        },
+        {
+          ...seat,
+          email: alias,
+          products: ["Salesforce"],
+          syncedAt: december(snapshot === "newer" ? 2 : 1),
+        },
+      ]);
+      // A loses one seat. Without a trusted record of B's healthy seat the
+      // two previously flagged seats and two held now prove no net release.
+      const entries = await salesforceSync(3, 1, healthy);
+      expect(entries).toHaveLength(credit);
+      expect(await salesforceSync(4, 1, healthy)).toEqual(entries);
+    },
+  );
+
+  it("counts partial Salesforce removals and returns across simultaneous directory aliases", async () => {
+    await checkAliasCredits(1, 2, 1, 0);
+    await checkAliasCredits(3, 1, 1, 1);
+    await checkAliasCredits(5, 0, 0, 3);
+    await checkAliasCredits(7, 1, 1, 1);
+    await checkAliasCredits(9, 2, 1, 0);
+    const ledger = await loadSavingsLedger(
+      ctx.tenant.id,
+      ctx.tenant.currency,
+      december(10),
+    );
+    expect(ledger.realizedThisMonth).toBe(30000);
+    expect(ledger.cumulative).toBe(
+      Math.round((2 * 10000 + 2 * 30000 + 2 * 10000) / 31),
+    );
+  });
+
+  it("credits all three Salesforce seats when simultaneous directory aliases disappear together", async () => {
+    await checkAliasCredits(1, 2, 1, 0);
+    await checkAliasCredits(3, 0, 0, 3);
+  });
+
+  it("records no savings when Salesforce seats move between simultaneous directory aliases", async () => {
+    await checkAliasCredits(1, 2, 1, 0);
+    expect(await checkAliasCredits(3, 1, 2, 0)).toEqual([]);
+    expect(await checkAliasCredits(5, 0, 3, 0)).toEqual([]);
+  });
+
   it("uses UTC realization buckets and values cumulative savings and run-rate at the cutoff", async () => {
     await ledger(ctx.tenant, 100, "2026-10-31T23:59:59Z");
     const original = await ledger(ctx.tenant, 1200, "2026-11-01T00:00:00Z", {

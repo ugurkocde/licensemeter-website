@@ -56,6 +56,8 @@ export type PlanInterval = "month" | "year";
 
 export type UserLicense = {
   skuId: string;
+  /** The subscribed SKU includes Microsoft 365 Copilot, possibly in a suite. */
+  copilotEntitled?: true;
   /** Group object id when the license is inherited via group-based licensing, null when direct. */
   assignedByGroup: string | null;
   /** All assignment paths. Null denotes direct assignment. */
@@ -117,6 +119,8 @@ export type WorkloadActivity = {
   copilotInApp?: string | null;
   copilotChat?: string | null;
   copilotHasPerAppSignal?: boolean;
+  /** No matching usage row in the CSV snapshot, distinct from a blank date. */
+  csvUsageMissing?: boolean;
 };
 
 /**

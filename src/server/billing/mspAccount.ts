@@ -62,7 +62,7 @@ export type AttachResult = { ok: true } | { ok: false; reason: AttachRefusal };
 export type DetachResult = { ok: true } | { ok: false; reason: DetachRefusal };
 
 export class MspAccountError extends Error {
-  constructor(readonly reason: "demoUser") {
+  constructor(readonly reason: "demoUser" | "attachmentFailed") {
     super(`MSP account refused: ${reason}`);
     this.name = "MspAccountError";
   }
@@ -147,7 +147,7 @@ export async function getMspAccount(
 
 /**
  * Creates or returns the caller's MSP account, then attaches the active
- * workspace when the caller owns it and no other account holds it, unless
+ * workspace. Refuse checkout when that attachment fails. Skip this when
  * `attachActive` is false (the Marketplace landing page attaches the workspace
  * the buyer picked instead). The unique owner indexes make a concurrent
  * double-create collapse into one row.
@@ -171,7 +171,9 @@ export async function ensureMspAccount(
   if (!account) throw new Error("MSP account missing after create");
 
   if (options.attachActive !== false) {
-    await attachIfAllowed(who, account.id, ctx.tenant.id);
+    if (!(await attachIfAllowed(who, account.id, ctx.tenant.id))) {
+      throw new MspAccountError("attachmentFailed");
+    }
   }
   return { id: account.id };
 }

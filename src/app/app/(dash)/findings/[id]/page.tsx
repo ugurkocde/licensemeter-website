@@ -36,6 +36,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const DETAIL_LABELS: Record<string, string> = {
+  carriedForward: "Report coverage",
   upn: "User",
   displayName: "Display name",
   lastActivity: "Last activity",
@@ -196,6 +197,8 @@ const priceSourceLabel = (source: "custom" | "default" | "catalog") =>
   source === "custom" ? "your price" : "list estimate";
 
 const formatDetailValue = (key: string, value: unknown) => {
+  if (key === "carriedForward" && value === true)
+    return "Based on the last available report";
   if (typeof value === "number") {
     return key.endsWith("Days") ||
       key === "inactiveThreshold" ||
@@ -306,7 +309,13 @@ export default async function FindingDetailPage({
         }
       : finding.detail;
   const allDetails = Object.entries(displayedDetail).filter(
-    ([, value]) => value !== null && value !== undefined && value !== "",
+    ([key, value]) =>
+      key !== "personProductSeats" &&
+      key !== "personSeatKeys" &&
+      key !== "personSeatOwner" &&
+      value !== null &&
+      value !== undefined &&
+      value !== "",
   );
   // Stored detail is jsonb, whose key order is not the engine's: show the
   // labelled facts in a fixed order and the recommendation as a callout.
@@ -690,7 +699,13 @@ export default async function FindingDetailPage({
           <div className="mt-4">
             <FindingWorkflowForm
               findingId={finding.id}
-              initial={finding}
+              initial={{
+                remediationStatus: finding.remediationStatus,
+                assigneeMembershipId: finding.assigneeMembershipId,
+                dueDate: finding.dueDate,
+                workflowNote: finding.workflowNote,
+                ticketUrl: finding.ticketUrl,
+              }}
               members={members.map((member) => ({
                 id: member.id,
                 label: member.name

@@ -10,15 +10,14 @@ export type SkuTerms = {
    * (free and viral SKUs).
    */
   nextLifecycleAt: Date | null;
+  renewingSeats: number | null;
 };
 
-const earliest = (values: (string | null)[]): Date | null =>
-  values.reduce<Date | null>((min, v) => {
-    if (!v) return min;
-    const d = new Date(v);
-    if (Number.isNaN(d.getTime())) return min;
-    return !min || d < min ? d : min;
-  }, null);
+const lifecycleDate = (value: string | null): Date | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
 
 /**
  * Folds /directory/subscriptions into one row per SKU. Only "Enabled"
@@ -30,21 +29,38 @@ export const subscriptionTermsBySku = (
 ): Map<string, SkuTerms> => {
   const bySku = new Map<string, GraphSubscription[]>();
   for (const s of subscriptions) {
-    if (s.status !== "Enabled") continue;
+    // An empty subscription cannot be renewed. Its date must not hide a
+    // later subscription that still has seats.
+    if (s.status !== "Enabled" || s.totalLicenses <= 0) continue;
     bySku.set(s.skuId, [...(bySku.get(s.skuId) ?? []), s]);
   }
   const terms = new Map<string, SkuTerms>();
   for (const [skuId, subs] of bySku) {
     const trials = subs.filter((s) => s.isTrial);
     const paid = subs.filter((s) => !s.isTrial);
+    const dated = (paid.length > 0 ? paid : trials).flatMap((s) => {
+      const date = lifecycleDate(s.nextLifecycleDateTime);
+      return date ? [{ date, seats: s.totalLicenses }] : [];
+    });
+    const nextLifecycleAt = dated.reduce<Date | null>(
+      (min, { date }) => (!min || date < min ? date : min),
+      null,
+    );
+    const day = nextLifecycleAt?.toISOString().slice(0, 10);
+    // Each subscription can have its own renewal date. Only seats whose
+    // paid term ends on the earliest UTC day can be cut at that renewal.
+    const renewingSeats =
+      day && paid.length
+        ? dated.reduce(
+            (count, { date, seats }) =>
+              date.toISOString().slice(0, 10) === day ? count + seats : count,
+            0,
+          )
+        : null;
     terms.set(skuId, {
-      trialUnits: trials.reduce(
-        (sum, s) => sum + Math.max(0, s.totalLicenses),
-        0,
-      ),
-      nextLifecycleAt: earliest(
-        (paid.length > 0 ? paid : trials).map((s) => s.nextLifecycleDateTime),
-      ),
+      trialUnits: trials.reduce((sum, s) => sum + s.totalLicenses, 0),
+      nextLifecycleAt,
+      renewingSeats,
     });
   }
   return terms;

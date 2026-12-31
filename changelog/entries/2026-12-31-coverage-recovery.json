@@ -1,0 +1,7 @@
+{
+  "title": "Copilot outages no longer create new inactivity findings",
+  "summary": "Recent Copilot use counts as activity for education and bundled licenses and after a Copilot seat is removed. When the report is unavailable, nightly reclaim skips users whose inactivity checks depend on it. Acknowledgements on combined Copilot findings survive license changes. Salesforce savings now track seat returns across aliases, renames and changes from CSV to Microsoft. Inheriting an alias with an existing seat leaves savings unchanged.",
+  "type": "fixed",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-coverage-recovery"
+}

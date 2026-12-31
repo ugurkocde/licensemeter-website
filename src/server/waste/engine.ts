@@ -40,6 +40,29 @@ export const COPILOT_SKU_IDS: ReadonlySet<string> = new Set([
 ]);
 export const isCopilotSku = (skuId: string) => COPILOT_SKU_IDS.has(skuId);
 
+// Activity coverage extends beyond the standalone seats we can price. Use
+// Microsoft's licensing reference for stored rows and clients without plans.
+const COPILOT_ACTIVITY_SKUS = new Set([
+  ...COPILOT_SKU_IDS,
+  "ad9c22b3-52d7-4e7e-973c-88121ea96436", // Microsoft_365_Copilot_EDU
+  "15f2e9fc-b782-4f73-bf51-81d8b7fff6f4", // Microsoft_Copilot_for_Sales
+  "9a18296a-025f-4e37-9ffa-30bf8d1ce775", // MICROSOFT_365_E7
+  "a809996b-059e-42e2-9866-db24b99a9782", // M365_Copilot
+]);
+const COPILOT_PART_NUMBERS = new Set([
+  "MICROSOFT_365_COPILOT",
+  "MICROSOFT_365_COPILOT_BUSINESS",
+  "MICROSOFT_365_COPILOT_FOR_BUSINESS",
+  "MICROSOFT_365_COPILOT_EDU",
+  "MICROSOFT_COPILOT_FOR_SALES",
+  "MICROSOFT_365_E7",
+  "SPE_E7",
+  "M365_COPILOT",
+]);
+export const isCopilotActivitySku = (skuId: string, partNumber?: string) =>
+  COPILOT_ACTIVITY_SKUS.has(skuId.toLowerCase()) ||
+  COPILOT_PART_NUMBERS.has(partNumber?.trim().toUpperCase() ?? "");
+
 export type WasteUser = {
   graphId: string;
   upn: string;
@@ -49,6 +72,8 @@ export type WasteUser = {
   createdDateTime: Date | null;
   /** Best per-user activity signal (sign-ins and/or workload reports); null = never observed. */
   lastActivity: Date | null;
+  /** A missing CSV row cannot establish inactivity or absence of usage. */
+  csvUsageMissing?: boolean;
   /** Last Copilot activity when per-user copilot data could be joined. */
   copilotLastActivity: Date | null;
   copilotInAppLastActivity?: Date | null;
@@ -100,6 +125,10 @@ export type WasteInput = {
   /** Records the per-user activity decisions that the engine reached. */
   onActivityEvaluated?: (user: WasteUser, rule: WasteRuleId) => void;
   copilotSignal: "per-user" | "aggregate" | "none";
+  /** A missing Copilot report also limits absence-of-activity claims for its seat holders. */
+  copilotReportUnavailable?: boolean;
+  /** During a report outage, only these open findings can carry forward. */
+  previousCopilot?: ReadonlyMap<string, WasteFinding>;
   usageAggregate?: AggregateUsage;
   copilotAggregate?: AggregateUsage;
   /** Per-workspace inactivity threshold in days; defaults to INACTIVE_DAYS. */
@@ -123,6 +152,10 @@ const key = (
   userId?: string | null,
   skuId?: string | null,
 ) => `${rule}|${userId ?? "-"}|${skuId ?? "-"}`;
+
+// Microsoft reports concealed Copilot usage once for the whole workspace.
+// The most common assigned SKU describes that finding and can change.
+export const COPILOT_AGGREGATE_KEY = key("copilot_unused", "aggregate");
 
 /** Catalog-identified free, viral and capacity products carry no seat cost. */
 export const isShelfwareExempt = (
@@ -677,6 +710,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
   /** Per-assignment prices: what one user's license costs (every user rule). */
   const prices = assignmentPrices(skus, listPrices, observed);
   const inactiveThreshold = input.inactiveDays ?? INACTIVE_DAYS;
+  const copilotUnavailable = input.copilotReportUnavailable === true;
   const findings: WasteFinding[] = [];
   let copilotSeatsCoveredByUserFindings = 0;
   /** SKU -> enabled users with disabled service plans, and users per plan. */
@@ -767,25 +801,50 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     const inactiveDays = u.lastActivity
       ? daysBetween(u.lastActivity, now)
       : null;
-    const fullActivity = input.activitySignal === "full";
-    if (fullActivity) {
-      input.onActivityEvaluated?.(u, "never_active");
-      input.onActivityEvaluated?.(u, "inactive_90d");
-    }
+    const fullActivity = input.activitySignal === "full" && !u.csvUsageMissing;
+    // A current sign-in or workload can disprove inactivity even if the
+    // Copilot report failed. Silence from the other workloads cannot prove it.
+    const missingCopilot =
+      fullActivity &&
+      copilotUnavailable &&
+      u.licenses.some(
+        (l) =>
+          l.copilotEntitled === true ||
+          isCopilotActivitySku(l.skuId, partNumberOf.get(l.skuId)),
+      );
+    const canEstablishInactivity = fullActivity && !missingCopilot;
     const carryInactivity = input.activitySignal === "unknown";
-    const previousInactive = carryInactivity
-      ? input.previousInactivity?.get(inactiveKey)
-      : undefined;
+    const noActivity =
+      u.lastActivity === null && ageDays >= NEVER_ACTIVE_MIN_AGE_DAYS;
+    const stale = inactiveDays !== null && inactiveDays > inactiveThreshold;
+    // Either report can recover first. During a Microsoft 365 outage the
+    // other workloads are stored values. A positive Copilot date can still
+    // disprove an earlier finding, even if other users lack coverage.
+    const observedDays = carryInactivity
+      ? u.copilotLastActivity &&
+        Number.isFinite(u.copilotLastActivity.getTime())
+        ? daysBetween(u.copilotLastActivity, now)
+        : null
+      : inactiveDays;
+    const partialActivity = carryInactivity || missingCopilot;
+    const recent = observedDays !== null && observedDays <= inactiveThreshold;
+    if (canEstablishInactivity || (partialActivity && observedDays !== null)) {
+      input.onActivityEvaluated?.(u, "never_active");
+      if (canEstablishInactivity || recent)
+        input.onActivityEvaluated?.(u, "inactive_90d");
+    }
+    const previousInactive =
+      partialActivity && !recent
+        ? input.previousInactivity?.get(inactiveKey)
+        : undefined;
     const neverActive =
-      (fullActivity &&
-        u.lastActivity === null &&
-        ageDays >= NEVER_ACTIVE_MIN_AGE_DAYS) ||
-      (carryInactivity && input.previousInactivity?.has(neverActiveKey));
+      (canEstablishInactivity && noActivity) ||
+      (partialActivity &&
+        observedDays === null &&
+        ageDays >= NEVER_ACTIVE_MIN_AGE_DAYS &&
+        input.previousInactivity?.has(neverActiveKey));
     const inactive =
-      (fullActivity &&
-        inactiveDays !== null &&
-        inactiveDays > inactiveThreshold) ||
-      previousInactive !== undefined;
+      (canEstablishInactivity && stale) || previousInactive !== undefined;
 
     // With partial coverage, refresh the current account and license details
     // for established findings without re-evaluating their eligibility by age.
@@ -800,7 +859,11 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           graphUserId: u.graphId,
           skuId: null,
           title: `Licensed but never active: ${u.displayName ?? u.upn}`,
-          detail: { ...userDetail(u, prices), accountAgeDays: ageDays },
+          detail: {
+            ...userDetail(u, prices),
+            ...(partialActivity && { carriedForward: true }),
+            accountAgeDays: ageDays,
+          },
           monthlyImpactCents,
         });
       }
@@ -820,6 +883,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               : `No activity for ${days} days: ${u.displayName ?? u.upn}`,
           detail: {
             ...userDetail(u, prices),
+            ...(partialActivity && { carriedForward: true }),
             inactiveDays: days,
             inactiveThresholdDays: inactiveThreshold,
           },
@@ -1147,10 +1211,11 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
 
     // Rule 5: Copilot seat without Copilot usage (per-user signal available).
     if (input.copilotSignal === "per-user" && hasCopilot) {
-      input.onActivityEvaluated?.(u, "copilot_unused");
       const idle =
         u.copilotLastActivity === null ||
         daysBetween(u.copilotLastActivity, now) > COPILOT_INACTIVE_DAYS;
+      if (!copilotUnavailable || !idle)
+        input.onActivityEvaluated?.(u, "copilot_unused");
       const chatOnly =
         !idle &&
         u.hasCopilotPerAppSignal &&
@@ -1159,14 +1224,25 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         daysBetween(u.copilotChatLastActivity, now) <= COPILOT_INACTIVE_DAYS &&
         (!u.copilotInAppLastActivity ||
           daysBetween(u.copilotInAppLastActivity, now) > COPILOT_INACTIVE_DAYS);
-      if (idle || chatOnly) {
-        const rule = idle ? "copilot_unused" : "copilot_chat_only";
+      if (copilotUnavailable || idle || chatOnly) {
         let covered = false;
         for (const license of copilotLicenses) {
           const { skuId } = license;
+          // A stale date cannot establish a new period of inactivity or turn
+          // a Chat-only finding into an unused seat. The live directory still
+          // decides which assignments exist and which higher-priority rules win.
+          const rule = copilotUnavailable
+            ? (["copilot_unused", "copilot_chat_only"] as const).find(
+                (candidate) =>
+                  input.previousCopilot?.has(key(candidate, u.graphId, skuId)),
+              )
+            : idle
+              ? "copilot_unused"
+              : "copilot_chat_only";
+          if (!rule) continue;
           const sku = skuById.get(skuId.toLowerCase());
           if (
-            chatOnly &&
+            rule === "copilot_chat_only" &&
             (!sku ||
               isUnbilledSourceAssignment(skuId, sku, listPrices, prices) ||
               (license.assignmentUpdatedAt &&
@@ -1181,12 +1257,13 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
             rule,
             graphUserId: u.graphId,
             skuId,
-            title: `${idle ? "Copilot seat unused" : "Copilot used only for Chat"}: ${u.displayName ?? u.upn}`,
+            title: `${rule === "copilot_unused" ? "Copilot seat unused" : "Copilot used only for Chat"}: ${u.displayName ?? u.upn}`,
             detail: {
+              ...(copilotUnavailable && { carriedForward: true }),
               upn: u.upn,
               displayName: u.displayName,
               copilotLastActivity: u.copilotLastActivity?.toISOString() ?? null,
-              ...(chatOnly && {
+              ...(rule === "copilot_chat_only" && {
                 copilotInAppLastActivity:
                   u.copilotInAppLastActivity?.toISOString() ?? null,
                 copilotChatLastActivity:
@@ -1296,14 +1373,17 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     if (inactiveCount > 0) {
       let totalAssigned = 0;
       let mostAssigned = 0;
-      let skuId: string = COPILOT_SKU_ID;
+      let skuId = copilotUnavailable
+        ? input.previousCopilot?.get(COPILOT_AGGREGATE_KEY)?.skuId
+        : undefined;
       let lowestAssignedPrice: number | undefined;
       for (const id of COPILOT_SKU_IDS) {
         const consumed =
           skus.find((sku) => sku.skuId === id)?.consumedUnits ?? 0;
         const assigned = Math.max(consumed, observed.get(id) ?? 0);
         totalAssigned += assigned;
-        if (assigned > mostAssigned) {
+        // A missing report can only carry an established aggregate forward.
+        if (!copilotUnavailable && assigned > mostAssigned) {
           mostAssigned = assigned;
           skuId = id;
         }
@@ -1325,21 +1405,23 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         remaining,
         Math.max(0, inactiveCount - copilotSeatsCoveredByUserFindings),
       );
-      findings.push({
-        dedupeKey: key("copilot_unused", "aggregate", skuId),
-        rule: "copilot_unused",
-        graphUserId: null,
-        skuId,
-        title: `${inactiveCount} of ${totalCount} Copilot seats show no usage`,
-        detail: {
-          aggregate: true,
-          inactiveCount,
-          totalCount,
-          ...(pricedInactiveCount < inactiveCount && { pricedInactiveCount }),
-        },
-        monthlyImpactCents:
-          pricedInactiveCount * (lowestAssignedPrice ?? prices[skuId] ?? 0),
-      });
+      if (skuId && totalAssigned > 0) {
+        findings.push({
+          dedupeKey: COPILOT_AGGREGATE_KEY,
+          rule: "copilot_unused",
+          graphUserId: null,
+          skuId,
+          title: `${inactiveCount} of ${totalCount} Copilot seats show no usage`,
+          detail: {
+            aggregate: true,
+            ...(copilotUnavailable && { carriedForward: true }),
+            inactiveCount,
+            totalCount,
+            ...(pricedInactiveCount < inactiveCount && { pricedInactiveCount }),
+          },
+          monthlyImpactCents: pricedInactiveCount * (lowestAssignedPrice ?? 0),
+        });
+      }
     }
   }
 

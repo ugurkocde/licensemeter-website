@@ -20,17 +20,11 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Placeholders admin panels print instead of a last-active date (\u2014 is the em dash some tables render). */
 const NO_DATE = new Set(["", "never", "-", "\u2014"]);
 
-/**
- * Web tables paste as TSV and German Excel exports as semicolon CSV; both
- * convert to commas. Detection looks at the header line only, so quoted
- * commas in plain-comma exports are never corrupted.
- */
-const normalizeDelimiters = (text: string): string => {
-  const header = text.split(/\r?\n/)[0] ?? "";
-  if (header.includes("\t")) return text.replace(/\t/g, ",");
-  if (header.includes(";") && !header.includes(","))
-    return text.replace(/;/g, ",");
-  return text;
+// Keep the original cells intact. A comma in a pasted name is text in TSV.
+const delimiterFor = (text: string): string => {
+  const header = text.split(/[\r\n]/, 1)[0] ?? "";
+  if (header.includes("\t")) return "\t";
+  return header.includes(";") && !header.includes(",") ? ";" : ",";
 };
 
 const findColumn = (headers: string[], pattern: RegExp): number =>
@@ -117,10 +111,11 @@ export const parseMembers = (text: string): ParsedMembers => {
 
   let unclosedQuote = false;
   const [headerCells = [], ...dataRows] = parseCsv(
-    normalizeDelimiters(input),
+    input,
     () => {
       unclosedQuote = true;
     },
+    delimiterFor(input),
   );
   if (unclosedQuote) {
     return {

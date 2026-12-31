@@ -4,6 +4,9 @@
  */
 import "./src/env.js";
 
+// Two 5 MiB CSV exports plus multipart framing and the workspace name.
+const csvRequestLimit = "11mb";
+
 /** @type {import("next").NextConfig} */
 const config = {
   reactStrictMode: true,
@@ -36,10 +39,9 @@ const config = {
     ],
   },
   experimental: {
+    middlewareClientMaxBodySize: csvRequestLimit,
     serverActions: {
-      // The CSV import posts two admin-center exports (5 MB each, checked
-      // server-side) through a server action; the default limit is 1 MB.
-      bodySizeLimit: "8mb",
+      bodySizeLimit: csvRequestLimit,
     },
   },
   // The floating dev badge sits exactly over the sidebar's sign-out button.

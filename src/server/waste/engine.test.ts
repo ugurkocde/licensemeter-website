@@ -73,6 +73,20 @@ const run = (overrides: Partial<WasteInput>) =>
     ...overrides,
   });
 
+it("distinguishes a missing usage row from a row with blank activity", () => {
+  const unknown = user({
+    createdDateTime: null,
+    lastActivity: null,
+    csvUsageMissing: true,
+  });
+  const findings = run({
+    users: [unknown, { ...unknown, graphId: "blank", csvUsageMissing: false }],
+  });
+  expect(findings.map((f) => [f.rule, f.graphUserId])).toEqual([
+    ["never_active", "blank"],
+  ]);
+});
+
 describe("disabled_account_with_license", () => {
   it("flags disabled accounts and sums all license prices", () => {
     const findings = run({
@@ -152,6 +166,23 @@ describe("never_active", () => {
 });
 
 describe("inactive_90d", () => {
+  it("holds off on both inactivity rules for Copilot Business when the first Copilot report fails", () => {
+    const licenses = [lic(COPILOT_BUSINESS_SKU_ID)];
+    const findings = run({
+      users: [
+        user({ licenses, lastActivity: null }),
+        user({ graphId: "stale", licenses, lastActivity: daysAgo(120) }),
+        user({ graphId: "other", lastActivity: daysAgo(120) }),
+      ],
+      prices: { [E3]: 3670, [COPILOT_BUSINESS_SKU_ID]: 2000 },
+      copilotSignal: "none",
+      copilotReportUnavailable: true,
+    });
+    expect(findings).toMatchObject([
+      { rule: "inactive_90d", graphUserId: "other" },
+    ]);
+  });
+
   it("flags users inactive for more than 90 days", () => {
     const findings = run({ users: [user({ lastActivity: daysAgo(91) })] });
     expect(findings.map((f) => f.rule)).toEqual(["inactive_90d"]);
@@ -374,7 +405,7 @@ describe("copilot_unused", () => {
       findings.find((finding) => finding.rule === "copilot_unused"),
     ).toMatchObject({
       skuId: COPILOT_BUSINESS_SKU_ID,
-      dedupeKey: `copilot_unused|aggregate|${COPILOT_BUSINESS_SKU_ID}`,
+      dedupeKey: "copilot_unused|aggregate|-",
       detail: { pricedInactiveCount: 4 },
       monthlyImpactCents: 4 * 1800,
     });
@@ -393,7 +424,7 @@ describe("copilot_unused", () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({
       skuId: COPILOT_SKU_ID,
-      dedupeKey: `copilot_unused|aggregate|${COPILOT_SKU_ID}`,
+      dedupeKey: "copilot_unused|aggregate|-",
       monthlyImpactCents: 8 * 1800,
     });
   });

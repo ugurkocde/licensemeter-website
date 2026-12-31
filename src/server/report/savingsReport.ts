@@ -5,6 +5,7 @@ import { db } from "~/server/db";
 import { findings, savingsLedger, type TenantRow } from "~/server/db/schema";
 import { withTenant } from "~/server/db/tenant";
 import type { Entitlement } from "~/server/entitlement";
+import { SKU_CATALOG } from "~/server/graph/skuCatalog";
 import {
   loadRealizedSavingsTotal,
   loadSavingsTotals,
@@ -41,6 +42,7 @@ export async function loadSavingsReport(
       db
         .select({
           product: savingsLedger.product,
+          skuId: savingsLedger.skuId,
           vendor: savingsLedger.vendor,
           seats: savingsLedger.seats,
           monthlyCents: savingsLedger.monthlyCents,
@@ -70,11 +72,15 @@ export async function loadSavingsReport(
       toDateCents: totals.cumulative,
       annualCents: totals.runRate * 12,
       wasteCents: waste?.cents ?? 0,
-      actions: actions.map(({ product, vendor, seats, monthlyCents }) => ({
-        product: product?.trim() ? product : vendor,
-        seats,
-        monthlyCents,
-      })),
+      actions: actions.map(
+        ({ product, skuId, vendor, seats, monthlyCents }) => ({
+          product: product?.trim()
+            ? product
+            : (SKU_CATALOG[skuId?.toLowerCase() ?? ""]?.name ?? vendor),
+          seats,
+          monthlyCents,
+        }),
+      ),
       branding: branding && {
         ...branding,
         logo:

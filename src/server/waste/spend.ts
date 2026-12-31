@@ -20,6 +20,20 @@ export const vendorLabel = (source: SeatSource) =>
       ? "Adobe"
       : CONNECTOR_LABELS[source];
 
+/** Salesforce returns one license per active account. After merging accounts
+ * by email, repeated names count seats. Other vendors list memberships. */
+export function productQuantities(
+  source: SeatSource,
+  products: readonly string[],
+) {
+  const counts = new Map<string, number>();
+  for (const product of products) {
+    const previous = source === "salesforce" ? (counts.get(product) ?? 0) : 0;
+    counts.set(product, previous + 1);
+  }
+  return counts;
+}
+
 export const findingSource = (finding: {
   rule: WasteRuleId;
   detail: Record<string, unknown>;
@@ -79,8 +93,8 @@ export function licenseSpend(
   const addProducts = (vendor: SeatSource, rows: Inventory["adobe"]) => {
     for (const row of rows) {
       if (row.status !== "active") continue;
-      for (const product of new Set(row.products))
-        add(`${vendor}:${product}`, 1, vendor, product);
+      for (const [product, quantity] of productQuantities(vendor, row.products))
+        add(`${vendor}:${product}`, quantity, vendor, product);
     }
   };
   addProducts("adobe", adobe);

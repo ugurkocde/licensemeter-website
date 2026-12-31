@@ -68,6 +68,27 @@ const only = (overrides: Partial<PlanInput> = {}) => {
   return plan.items[0]!;
 };
 
+it.each([
+  { active: 50, renew: 0, cut: 10 },
+  { active: 90, renew: 5, cut: 5 },
+  { active: 100, renew: 10, cut: 0 },
+])(
+  "sizes only the seats renewing on this date with $active active",
+  ({ active, renew, cut }) => {
+    const plan = buildRenewalPlan(
+      input({ skus: [sku({ consumedUnits: active, renewingSeats: 10 })] }),
+    );
+    expect(plan.items[0]).toMatchObject({
+      paidSeats: 10,
+      recommendedSeats: renew,
+      cutSeats: cut,
+      targetSet: false,
+      annualSavingsCents: cut ? cut * 3360 * 12 : null,
+    });
+    expect(plan.summary.cutSeats).toBe(cut);
+  },
+);
+
 describe("recommendedSeatsOf", () => {
   it("adds the buffer and rounds up so headroom never rounds away", () => {
     expect(recommendedSeatsOf(100, 5)).toBe(105);

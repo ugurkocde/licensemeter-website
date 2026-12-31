@@ -25,4 +25,10 @@ LicenseMeter evaluates the data available to the workspace. A provider that supp
 
 Concealed report identities prevent reliable joins for some usage-based findings. Sign-in data depends on provider capability and permissions. CSV data is limited to its included columns and export date. A zero finding count is not proof that every possible source of waste was assessed.
 
+Recent Copilot usage that Microsoft identifies by user counts as activity even if the user has since lost their Copilot license. This also applies to education licenses and suites that include Copilot. Only supported standalone Copilot licenses contribute to the estimated savings for unused Copilot seats.
+
+When the Copilot report is unavailable, LicenseMeter pauses new **Inactive seat** and **Licensed but never active** findings for Copilot license holders. Existing findings keep their last observation date. A recent sign-in or other activity can still clear a finding. If Copilot reporting recovers first, recent Copilot use can clear a finding while Microsoft 365 usage reporting is still unavailable.
+
+If Microsoft conceals identities, the workspace has one combined Copilot usage finding. A change in the most common Copilot license updates the product shown after a successful report. The finding keeps its acknowledgement and workflow history.
+
 Use the finding details and **Settings > Detection capabilities** together. See [report privacy](/troubleshooting/report-privacy/) for how concealed names affect analysis.

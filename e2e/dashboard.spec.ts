@@ -21,6 +21,25 @@ const openDemo = async (page: Page) => {
   await expect(page).toHaveURL(/\/app$/);
 };
 
+test("two full-size CSV exports reach the import action", async ({ page }) => {
+  await openDemo(page);
+  await page.goto("/app/connect/csv");
+  // The demo refusal happens inside the action, after Next parses the body.
+  // This exercises multipart framing without importing any workspace data.
+  const buffer = Buffer.alloc(5 * 1024 * 1024, " ");
+  for (const field of ["directory", "usage"]) {
+    await page.locator(`input[name="${field}"]`).setInputFiles({
+      name: `${field}.csv`,
+      mimeType: "text/csv",
+      buffer,
+    });
+  }
+  await page.getByRole("button", { name: "Analyze my exports" }).click();
+  await expect(
+    page.getByText("The CSV import is not available for the demo workspace."),
+  ).toBeVisible();
+});
+
 test("AI demo pages show current sample costs and members without API keys", async ({
   page,
 }) => {

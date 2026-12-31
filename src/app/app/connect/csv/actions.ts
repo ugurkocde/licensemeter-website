@@ -1,6 +1,7 @@
 "use server";
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -9,7 +10,8 @@ import {
   WORKSPACE_COOKIE,
   workspaceCookieOptions,
 } from "~/server/access";
-import { db } from "~/server/db";
+import { withSourceLock } from "~/server/connectorPurge";
+import { db, type Db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import {
   memberships,
@@ -28,6 +30,8 @@ import {
 } from "~/server/csvImport";
 import { skuDefaultPriceCents } from "~/server/graph/skuCatalog";
 import { rateLimitDurable } from "~/server/rateLimit";
+import { recoverSalesforceAliases } from "~/server/savings/legacySalesforce";
+import type { SalesforceAliases } from "~/server/savings/salesforce";
 import { runAnalysis } from "~/server/sync/runSync";
 import { WorkspaceUpdateInProgressError } from "~/server/sync/lockTenant";
 import type { UserLicense, WorkloadActivity } from "~/server/types";
@@ -87,8 +91,7 @@ export const submitCsvImport = async (
     return fail("Please sign in again to start a CSV import.");
   }
   // The demo principal is a fixed, shared workspace and must never create or
-  // claim a second one (the existing.isDemo guard below is not reachable for
-  // the demo tenant, which is seeded with consentedAt set). This mirrors the
+  // claim a second one. This mirrors the
   // instant-scan path, which refuses demo identities outright.
   if (session.user.isDemo) {
     return fail("The CSV import is not available for the demo workspace.");
@@ -134,6 +137,11 @@ export const submitCsvImport = async (
     const usageParsed = parseUsageExport(await usageFile.text());
     if (!usageParsed.ok) return fail(usageParsed.error);
     usageRows = usageParsed.rows;
+    if (usageRows.length === 0) {
+      return fail(
+        "The usage export contains no users. Choose a populated export or leave it out.",
+      );
+    }
     if (detectConcealment(directoryRows, usageRows)) {
       return fail(
         "The usage report does not join to your users: report identities are " +
@@ -148,110 +156,14 @@ export const submitCsvImport = async (
   const typedName =
     typeof orgNameRaw === "string" ? orgNameRaw.trim().slice(0, 200) : "";
 
-  // --- Tenant resolution --------------------------------------------------
-  // Workspace-first: everyone has a workspace from their first sign-in on, so
-  // the import goes into this user's own non-consented workspace (the oldest
-  // one), and only creates a fresh one when they have none. The workspace is
-  // never keyed on the signer's Microsoft tenant id: a CSV proves nothing
-  // about that tenant, and tenants.tid is what colleagues are matched by.
-  const matchActor = eq(memberships.oid, oid);
-  // System scope: find an eligible workspace across the actor's memberships.
-  const existing = (
-    await db
-      .select({ tenant: tenants })
-      .from(memberships)
-      .innerJoin(tenants, eq(memberships.tenantId, tenants.id))
-      .where(and(matchActor, isNull(tenants.consentedAt)))
-      .orderBy(asc(tenants.createdAt), asc(tenants.id))
-      .limit(1)
-  )[0]?.tenant;
-
-  // Typed name wins; a re-upload without one keeps the current name; new
-  // workspaces default to the dominant UPN domain of the export.
-  const orgName =
-    typedName !== ""
-      ? typedName
-      : (existing?.name ??
-        dominantDomain(directoryRows.map((r) => r.upn)) ??
-        "CSV import workspace");
-
-  let tenantId: string;
-  if (existing) {
-    if (existing.isDemo) {
-      return fail("The CSV import is not available for the demo workspace.");
-    }
-    const membership = await withTenant(db, existing.id, (session) =>
-      session.query.memberships.findFirst({
-        where: and(eq(memberships.tenantId, existing.id), matchActor),
-      }),
-    );
-    if (existing.consentedAt) {
-      return fail(
-        membership
-          ? "Your organization already has a connected workspace. Open it from the workspace switcher."
-          : "Your organization already has a connected workspace. Ask an admin there for an invite.",
-      );
-    }
-    if (!membership) {
-      return fail(
-        "An imported workspace for your organization already exists. Ask the colleague who created it for an invite.",
-      );
-    }
-    // Replacing the stored data is destructive, so viewers may not re-upload;
-    // first-time creation below still makes the uploader the owner.
-    if (membership.role !== "owner" && membership.role !== "admin") {
-      return fail(
-        "Your role in this workspace is view only. Ask a workspace admin to refresh the data.",
-      );
-    }
-    tenantId = existing.id;
-    // Replace the previous upload: in an imported workspace every stored user and
-    // SKU row came from CSV, so clearing both tables (price book untouched,
-    // edited prices survive) and repopulating is exact.
-    await withTenant(db, tenantId, (session) =>
-      session.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId)),
-    );
-    await withTenant(db, tenantId, (session) =>
-      session.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId)),
-    );
-  } else {
-    // Create the workspace and its owner membership together.
-    const created = await db.transaction(async (tx) => {
-      const [inserted] = await tx
-        .insert(tenants)
-        .values({
-          name: orgName,
-          consentedAt: null,
-
-          concealedNames: false,
-          hasP1: false,
-          activitySignal: hasUsage ? "full" : "none",
-          copilotSignal: "none",
-        })
-        .onConflictDoNothing()
-        .returning({ id: tenants.id });
-      if (!inserted) return null;
-      await tx
-        .insert(memberships)
-        .values({
-          tenantId: inserted.id,
-          oid,
-          email: email ?? upn,
-          name: name || null,
-          role: "owner",
-        })
-        .onConflictDoUpdate({
-          target: [memberships.tenantId, memberships.email],
-          set: { oid, role: "owner" },
-        });
-      return inserted.id;
-    });
-    if (!created) {
-      return fail(
-        "Someone in your organization created this workspace just now. Ask them for an invite.",
-      );
-    }
-    tenantId = created;
+  // Bind the upload to the destination shown when the form opened. A
+  // workspace switch in another tab must not retarget a replacement.
+  const destination = formData.get("workspaceId");
+  if (
+    typeof destination !== "string" ||
+    (destination !== "new" && !z.guid().safeParse(destination).success)
+  ) {
+    return fail("Reopen the CSV import from the workspace you want to update.");
   }
 
   // --- Build the stored shapes --------------------------------------------
@@ -264,6 +176,7 @@ export const submitCsvImport = async (
     sharePoint: null,
     teams: null,
     copilot: null,
+    csvUsageMissing: true,
   };
 
   const seenUpns = new Set<string>();
@@ -298,130 +211,147 @@ export const submitCsvImport = async (
     });
   }
 
-  // --- Persist (same upsert shapes as the Graph sync) ---------------------
   const skuRows = [...skusById.values()];
-  if (skuRows.length > 0) {
-    await withTenant(db, tenantId, (session) =>
-      session
-        .insert(tenantSkus)
-        .values(
-          skuRows.map((s) => ({
-            tenantId,
-            skuId: s.skuId,
-            skuPartNumber: s.partNumber,
-            displayName: s.displayName,
-            // No purchased-seat data in the exports: purchased = assigned, so
-            // the shelfware rule stays silent instead of guessing.
-            prepaidEnabled: s.count,
-            prepaidSuspended: 0,
-            prepaidWarning: 0,
-            consumedUnits: s.count,
-            // Exports carry no subscription data: no trial seats, no dates.
-            trialUnits: 0,
-            nextLifecycleAt: null,
-            updatedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [tenantSkus.tenantId, tenantSkus.skuId],
-          set: {
-            skuPartNumber: sql`excluded.sku_part_number`,
-            displayName: sql`excluded.display_name`,
-            prepaidEnabled: sql`excluded.prepaid_enabled`,
-            consumedUnits: sql`excluded.consumed_units`,
-            trialUnits: sql`excluded.trial_units`,
-            nextLifecycleAt: sql`excluded.next_lifecycle_at`,
-            updatedAt: sql`excluded.updated_at`,
-          },
-        }),
-    );
-  }
+  const defaultName = () =>
+    dominantDomain(directoryRows.map((r) => r.upn)) ?? "CSV import workspace";
 
-  for (const batch of chunk(userRows, 250)) {
-    await withTenant(db, tenantId, (session) =>
-      session
-        .insert(tenantUsers)
-        .values(
-          batch.map((u) => ({
-            tenantId,
-            graphId: u.graphId,
-            upn: u.upn,
-            displayName: u.displayName,
-            accountEnabled: u.accountEnabled,
-            userType: null,
-            createdDateTime: null,
-            lastInteractiveSignIn: null,
-            lastNonInteractiveSignIn: null,
-            lastActivity: u.lastActivity,
-            workloadActivity: u.workloadActivity,
-            licenses: u.licenses,
-            syncedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [tenantUsers.tenantId, tenantUsers.graphId],
-          set: {
-            upn: sql`excluded.upn`,
-            displayName: sql`excluded.display_name`,
-            accountEnabled: sql`excluded.account_enabled`,
-            lastActivity: sql`excluded.last_activity`,
-            workloadActivity: sql`excluded.workload_activity`,
-            licenses: sql`excluded.licenses`,
-            syncedAt: sql`excluded.synced_at`,
-          },
-        }),
-    );
-  }
-
-  // Prefill missing price book rows from the static catalog (mirrors the
-  // sync's prefill); synthetic csv: SKUs default to 0 until edited.
-  const existingPrices = await withTenant(db, tenantId, (session) =>
-    session.query.priceBook.findMany({
-      where: eq(priceBook.tenantId, tenantId),
-    }),
-  );
-  const known = new Set(existingPrices.map((p) => p.skuId));
-  const missing = skuRows.filter((s) => !known.has(s.skuId));
-  if (missing.length > 0) {
-    await withTenant(db, tenantId, (session) =>
-      session
+  // Write one complete snapshot. A failed batch must roll back the old
+  // inventory, the new prices and the coverage signals together.
+  const saveSnapshot = async (
+    tx: Db,
+    tenantId: string,
+    currencyRatePpm: number,
+  ) => {
+    for (const batch of chunk(skuRows, 250)) {
+      await tx.insert(tenantSkus).values(
+        batch.map((s) => ({
+          tenantId,
+          skuId: s.skuId,
+          skuPartNumber: s.partNumber,
+          displayName: s.displayName,
+          // No purchase counts in an export. Avoid guessing at unused seats.
+          prepaidEnabled: s.count,
+          consumedUnits: s.count,
+          updatedAt: now,
+        })),
+      );
+      // Keep any prices the workspace already set.
+      await tx
         .insert(priceBook)
         .values(
-          missing.map((s) => ({
+          batch.map((s) => ({
             tenantId,
             skuId: s.skuId,
-            monthlyPriceCents: skuDefaultPriceCents(
-              s.skuId,
-              existing?.currencyRatePpm,
-            ),
+            monthlyPriceCents: skuDefaultPriceCents(s.skuId, currencyRatePpm),
             source: "default" as const,
           })),
         )
-        .onConflictDoNothing(),
-    );
-  }
+        .onConflictDoNothing();
+    }
+    for (const batch of chunk(userRows, 250)) {
+      await tx
+        .insert(tenantUsers)
+        .values(batch.map((user) => ({ ...user, tenantId, syncedAt: now })));
+    }
+  };
 
-  // Refresh the signal columns on every upload (a usage file may be added or
-  // dropped between uploads). runAnalysis reads them from the tenant row.
-  await withTenant(db, tenantId, (session) =>
-    session
-      .update(tenants)
-      .set({
-        name: orgName,
-        concealedNames: false,
-        hasP1: false,
-        activitySignal: hasUsage ? "full" : "none",
-        copilotSignal: "none",
-        usageReportUnavailable: false,
-        usageAggregate: null,
-        copilotAggregate: null,
-      })
-      .where(eq(tenants.id, tenantId)),
-  );
+  const signals = {
+    concealedNames: false,
+    hasP1: false,
+    activitySignal: hasUsage ? "full" : "none",
+    copilotSignal: "none",
+    usageReportUnavailable: false,
+    copilotReportUnavailable: false,
+    usageAggregate: null,
+    copilotAggregate: null,
+  } as const;
+
+  let tenantId: string;
+  let previousSalesforceAliases: SalesforceAliases | undefined;
+  if (destination !== "new") {
+    tenantId = destination;
+    const failure = await withSourceLock(tenantId, async (tx) => {
+      // A connector may have gone live since workspace selection. Recheck
+      // eligibility under the same lock used by sync and connection changes.
+      const [current] = await tx
+        .select()
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .for("no key update");
+      if (!current || current.consentedAt) {
+        return fail(
+          "The workspace is no longer available for CSV import. Check the workspace switcher.",
+        );
+      }
+      if (current.isDemo) {
+        return fail("The CSV import is not available for the demo workspace.");
+      }
+      const [membership] = await tx
+        .select({ role: memberships.role })
+        .from(memberships)
+        .where(
+          and(eq(memberships.tenantId, tenantId), eq(memberships.oid, oid)),
+        )
+        .for("share");
+      if (
+        !membership ||
+        (membership.role !== "owner" && membership.role !== "admin")
+      ) {
+        return fail(
+          "Ask a workspace admin to refresh the data. CSV imports require an owner or admin.",
+        );
+      }
+      previousSalesforceAliases = await recoverSalesforceAliases(
+        tx,
+        tenantId,
+        now,
+      );
+      await tx.delete(tenantUsers).where(eq(tenantUsers.tenantId, tenantId));
+      await tx.delete(tenantSkus).where(eq(tenantSkus.tenantId, tenantId));
+      await saveSnapshot(tx, tenantId, current.currencyRatePpm);
+      await tx
+        .update(tenants)
+        .set({
+          ...signals,
+          name: typedName || (current.name ?? defaultName()),
+        })
+        .where(eq(tenants.id, tenantId));
+    });
+    if (failure) return failure;
+  } else {
+    // No other session can see this workspace until its inventory commits.
+    const created = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(tenants)
+        .values({
+          ...signals,
+          name: typedName || defaultName(),
+        })
+        .returning({
+          id: tenants.id,
+          currencyRatePpm: tenants.currencyRatePpm,
+        });
+      if (!inserted) throw new Error("CSV workspace creation failed");
+      await tx.insert(memberships).values({
+        tenantId: inserted.id,
+        oid,
+        email: email ?? upn,
+        name: name || null,
+        role: "owner",
+      });
+      await withTenant(tx, inserted.id, (session) =>
+        saveSnapshot(session, inserted.id, inserted.currencyRatePpm),
+      );
+      return inserted.id;
+    });
+    tenantId = created;
+  }
 
   let analysisDeferred = false;
   try {
-    await runAnalysis(tenantId);
+    if (previousSalesforceAliases)
+      await runAnalysis(tenantId, { previousSalesforceAliases });
+    else await runAnalysis(tenantId);
   } catch (error) {
     if (!(error instanceof WorkspaceUpdateInProgressError)) throw error;
     analysisDeferred = true;

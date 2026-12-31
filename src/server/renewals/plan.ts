@@ -6,7 +6,7 @@ import {
 } from "~/lib/renewalTerm";
 import { isKnownFreeSku } from "~/server/graph/skuCatalog";
 import type { RenewalTerm, WasteRuleId } from "~/server/types";
-import { findingSource } from "~/server/waste/spend";
+import { findingSource, productQuantities } from "~/server/waste/spend";
 
 /**
  * Renewal savings plan: for every upcoming paid renewal, how many seats to
@@ -27,6 +27,7 @@ export type PlanSku = {
   consumedUnits: number;
   trialUnits: number;
   nextLifecycleAt: Date | null;
+  renewingSeats?: number | null;
 };
 
 export type PlanContract = {
@@ -260,24 +261,31 @@ const personOf = (f: PlanFinding): string | null => {
   return typeof upn === "string" && upn ? upn.toLowerCase() : f.graphUserId;
 };
 
-/** Reclaimable people per non-Microsoft product key, `${source}:${product}`. */
+/** Count each person's seats once even if several findings mention them. */
 const reclaimableByProduct = (findings: readonly PlanFinding[]) => {
-  const people = new Map<string, Set<string>>();
+  const people = new Map<string, Map<string, number>>();
   for (const f of findings) {
     const source = findingSource(f);
     if (source === "microsoft") continue;
     const person = personOf(f);
     const products = f.detail.products;
     if (!person || !Array.isArray(products)) continue;
-    for (const product of new Set(products)) {
-      if (typeof product !== "string") continue;
+    const names = products.filter((p): p is string => typeof p === "string");
+    for (const [product, quantity] of productQuantities(source, names)) {
       const key = `${source}:${product}`;
-      const set = people.get(key) ?? new Set<string>();
-      set.add(person);
-      people.set(key, set);
+      const byPerson = people.get(key) ?? new Map<string, number>();
+      byPerson.set(person, Math.max(quantity, byPerson.get(person) ?? 0));
+      people.set(key, byPerson);
     }
   }
-  return people;
+  const totals = new Map<string, number>();
+  for (const [key, byPerson] of people) {
+    totals.set(
+      key,
+      [...byPerson.values()].reduce((sum, n) => sum + n, 0),
+    );
+  }
+  return totals;
 };
 
 const skuLine = (
@@ -465,7 +473,7 @@ export const buildRenewalPlan = (input: PlanInput): RenewalPlan => {
             )
             .map((p): PlanLine => {
               claimed.add(p.key);
-              const reclaim = Math.min(products.get(p.key)?.size ?? 0, p.seats);
+              const reclaim = Math.min(products.get(p.key) ?? 0, p.seats);
               return {
                 id: p.key,
                 name: p.product,
@@ -519,20 +527,43 @@ export const buildRenewalPlan = (input: PlanInput): RenewalPlan => {
     if (dayNumber(renewalDate) < todayNumber) continue;
     const line = lineOf(sku);
     if (line.paidSeats === 0 && !line.trialOnly) continue;
+    // Buffer the whole SKU before subtracting seats that stay under contract.
+    // Applying the percentage only to this renewal can leave too few seats.
+    const due = Math.min(
+      line.paidSeats,
+      Math.max(0, sku.renewingSeats ?? line.paidSeats),
+    );
+    if (!due && !line.trialOnly) continue;
+    const continuing = line.paidSeats - due;
+    let size = sizeLines([line], bufferPct, null);
+    if (continuing > 0) {
+      const renew = Math.max(0, size.recommendedSeats - continuing);
+      line.paidSeats = due;
+      line.unassignedSeats = Math.min(due, line.unassignedSeats);
+      line.reclaimableSeats = Math.min(
+        due - line.unassignedSeats,
+        line.reclaimableSeats,
+      );
+      line.activeSeats = Math.max(0, line.activeSeats - continuing);
+      size = { ...sizeLines([line], bufferPct, renew), targetSet: false };
+    }
     const setting = input.terms.get(sku.skuId);
     const actBy = addDays(renewalDate, -MICROSOFT_ACT_BY_DAYS);
     items.push({
       key: `sku-${sku.skuId}`,
       kind: "subscription",
       label: line.name,
-      sub: sku.skuPartNumber,
+      sub:
+        continuing > 0
+          ? `${sku.skuPartNumber} · ${due} seats renewing, ${continuing} continuing`
+          : sku.skuPartNumber,
       vendor: "Microsoft",
       contractId: null,
       skuIds: [sku.skuId],
       // A renewal inside the lead time can still be acted on today.
       ...dated(renewalDate, actBy < today ? today : actBy),
       lines: [line],
-      ...sizeLines([line], bufferPct, null),
+      ...size,
       targetUnresolved: false,
       estimate: skuEstimate([sku.skuId]),
       term: termOf(setting),

@@ -1,14 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  ilike,
-  inArray,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { CircleCheck, Search, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -28,13 +18,11 @@ import { RightSizeTeaser } from "~/components/workspace/RightSizeTeaser";
 import { RightSizeTier } from "~/components/workspace/RightSizeTier";
 import { ButtonAnchor, Pill, buttonClass } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
-import { CONNECTOR_LABELS, CONNECTORS } from "~/lib/connectors";
+import { CONNECTOR_LABELS } from "~/lib/connectors";
 import { calculatePriceCoverage } from "~/lib/priceCoverage";
 import {
   ALL_RULES,
   isRightSizingRule,
-  isWasteRule,
-  MICROSOFT_REMOVAL_RULES,
   RIGHT_SIZING_RULES,
   RULE_META,
 } from "~/lib/rules";
@@ -46,6 +34,7 @@ import { bulkSetFindingStatus } from "~/server/actions";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { findings, priceBook } from "~/server/db/schema";
+import { findingQuery } from "~/server/findingQuery";
 import { skuDisplayName } from "~/server/graph/skuCatalog";
 import type { FindingStatus } from "~/server/types";
 
@@ -83,28 +72,22 @@ export default async function FindingsPage({
 }) {
   const ctx = await requireAccess("viewer");
   const sp = await searchParams;
-  const ruleParam =
-    typeof sp.rule === "string" && isWasteRule(sp.rule) ? sp.rule : null;
-  const removalView = sp.rule === "removal";
-  const activeRule = removalView ? "removal" : ruleParam;
-  const showResolved = sp.show === "resolved";
-  // Renewal plan drill-downs: one Microsoft subscription, or one other vendor.
-  const skuParam =
-    typeof sp.sku === "string" && /^[0-9a-f-]{36}$/i.test(sp.sku)
-      ? sp.sku.toLowerCase()
-      : null;
-  const sourceParam =
-    sp.source === "adobe" || CONNECTORS.some((c) => c.provider === sp.source)
-      ? (sp.source as string)
-      : null;
-  const query = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
-  const sort =
-    sp.sort === "newest" || sp.sort === "oldest" || sp.sort === "status"
-      ? sp.sort
-      : "impact";
+  const {
+    ruleParam,
+    removalView,
+    activeRule,
+    showResolved,
+    skuParam,
+    sourceParam,
+    query,
+    sort,
+    canRightSize,
+    scopeWhere,
+    listWhere,
+    orderBy,
+  } = findingQuery(ctx, sp);
   const isAdmin = hasRole(ctx, "admin");
   const canAct = isAdmin;
-  const canRightSize = hasFeature(ctx.entitlement, "rightSizing");
   const rightSizeLockedView =
     !canRightSize && ruleParam !== null && isRightSizingRule(ruleParam);
   // Reclaim works on Microsoft 365 findings; without the plan the button
@@ -113,49 +96,6 @@ export default async function FindingsPage({
     <RequestReclaimButton locked={!hasFeature(ctx.entitlement, "reclaim")} />
   ) : null;
   const currency = ctx.tenant.currency;
-
-  // Status + rule filtering, counts and pagination all run in Postgres so a
-  // large tenant never streams every finding into the page. Active findings are
-  // open or acknowledged; resolved is a separate view.
-  const statusFilter = showResolved
-    ? eq(findings.status, "resolved")
-    : inArray(findings.status, ["open", "acknowledged"]);
-  // The renewal plan's drill-down scope applies to the list and the chips.
-  const scopeWhere = and(
-    skuParam
-      ? or(
-          eq(findings.skuId, skuParam),
-          sql`${findings.detail}->'licenses' @> jsonb_build_array(jsonb_build_object('skuId', ${skuParam}::text))`,
-          sql`${findings.detail}->'redundantSkuIds' @> jsonb_build_array(${skuParam}::text)`,
-        )
-      : undefined,
-    sourceParam === "adobe"
-      ? sql`${findings.rule} like 'adobe%'`
-      : sourceParam
-        ? sql`${findings.rule} like 'saas%' and ${findings.detail}->>'provider' = ${sourceParam}`
-        : undefined,
-  );
-  // On Free, per-user right-sizing rows are never loaded or searchable; Free
-  // sees only the aggregate count and monthly saving in the teaser card.
-  const listWhere = and(
-    eq(findings.tenantId, ctx.tenant.id),
-    statusFilter,
-    removalView
-      ? inArray(findings.rule, MICROSOFT_REMOVAL_RULES)
-      : ruleParam
-        ? eq(findings.rule, ruleParam)
-        : undefined,
-    !canRightSize
-      ? notInArray(findings.rule, [...RIGHT_SIZING_RULES])
-      : undefined,
-    scopeWhere,
-    query
-      ? or(
-          ilike(findings.title, `%${query}%`),
-          sql`coalesce(${findings.detail}->>'upn', '') ilike ${`%${query}%`}`,
-        )
-      : undefined,
-  );
 
   // Per-rule active counts drive the filter chips (which always link to the
   // active view), and the headline total/impact for the current filtered set.
@@ -248,23 +188,13 @@ export default async function FindingsPage({
     : await withTenant(db, ctx.tenant.id, (session) =>
         session.query.findings.findMany({
           where: listWhere,
-          orderBy:
-            sort === "newest"
-              ? [desc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-              : sort === "oldest"
-                ? [asc(findings.firstSeenAt), desc(findings.monthlyImpactCents)]
-                : sort === "status"
-                  ? [asc(findings.status), desc(findings.monthlyImpactCents)]
-                  : [
-                      desc(findings.monthlyImpactCents),
-                      desc(findings.firstSeenAt),
-                    ],
+          orderBy,
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
         }),
       );
 
-  const filterHref = (
+  const filterParams = (
     rule: string | null,
     resolved = false,
     pageNo = 1,
@@ -278,7 +208,10 @@ export default async function FindingsPage({
     if (queryValue) params.set("q", queryValue);
     if (sort !== "impact") params.set("sort", sort);
     if (pageNo > 1) params.set("page", String(pageNo));
-    const qs = params.toString();
+    return params;
+  };
+  const filterHref = (...args: Parameters<typeof filterParams>) => {
+    const qs = filterParams(...args).toString();
     return `/app/findings${qs ? `?${qs}` : ""}`;
   };
   const pageHref = (pageNo: number) =>
@@ -336,10 +269,10 @@ export default async function FindingsPage({
         ? RULE_META[ruleParam].short
         : "All active";
 
-  const scriptParams = new URLSearchParams();
-  if (activeRule) scriptParams.set("rule", activeRule);
-  if (skuParam) scriptParams.set("sku", skuParam);
-  const scriptHref = `/api/export/remediation${scriptParams.size ? `?${scriptParams}` : ""}`;
+  const exportParams = filterParams(activeRule, showResolved);
+  if (!showResolved) exportParams.set("show", "active");
+  const scriptHref = `/api/export/remediation?${exportParams}`;
+  const csvHref = `/api/export/findings?${exportParams}`;
   const scopeLabel = skuParam
     ? skuDisplayName(skuParam)
     : sourceParam
@@ -396,13 +329,17 @@ export default async function FindingsPage({
           {/* A vendor-scoped view has no matching script: PowerShell only
               manages Microsoft licenses, and an unscoped script would
               include findings this view does not show. */}
-          {isAdmin && !sourceParam && !rightSizeLockedView && (
-            <>
-              <CopyScriptButton url={scriptHref} />
-              <ButtonAnchor href={scriptHref}>Download .ps1</ButtonAnchor>
-            </>
-          )}
-          <ButtonAnchor href="/api/export/findings">Export CSV</ButtonAnchor>
+          {isAdmin &&
+            !showResolved &&
+            !sourceParam &&
+            !rightSizeLockedView &&
+            rowCount > 0 && (
+              <>
+                <CopyScriptButton url={scriptHref} />
+                <ButtonAnchor href={scriptHref}>Download .ps1</ButtonAnchor>
+              </>
+            )}
+          <ButtonAnchor href={csvHref}>Export CSV</ButtonAnchor>
         </div>
       </header>
 
