@@ -1,0 +1,7 @@
+{
+  "title": "Better license checks for accounts synced from Active Directory",
+  "summary": "Inactive and never-active findings now mark accounts synced from on-premises Active Directory, because Microsoft 365 cannot see sign-ins that only reach a domain controller. Admins can import the last sign-in dates from Active Directory in Settings so that they count as activity, and reclaim policies can skip synced accounts. Microsoft 365 apps usage now also counts as activity. The markers and the import appear after the next sync, and no new consent is needed.",
+  "type": "new",
+  "publishedOn": "2026-12-31",
+  "idempotencyKey": "licensemeter:2026-12-31-ad-synced-accounts"
+}

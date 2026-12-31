@@ -18,6 +18,7 @@ import { InviteForm } from "~/components/workspace/InviteForm";
 import { JoinRequestActions } from "~/components/workspace/JoinRequestActions";
 import { LeakAlertsToggle } from "~/components/workspace/LeakAlertsToggle";
 import { MemberActions } from "~/components/workspace/MemberActions";
+import { OnPremisesLogonsForm } from "~/components/workspace/OnPremisesLogonsForm";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
 import {
   FeatureLockPanel,
@@ -60,6 +61,7 @@ import { holdsJoinableDomain, pendingJoinRequests } from "~/server/domainJoin";
 import { emailEnabled } from "~/server/email";
 import { hasFeature } from "~/server/entitlement";
 import { loadSharedAddress } from "~/server/notificationAddress";
+import { onPremisesSyncedUser } from "~/server/onPremisesLogons";
 import {
   listRecipients,
   MAX_RECIPIENTS_PER_KIND,
@@ -134,6 +136,7 @@ export default async function SettingsPage() {
     financeRecipients,
     chatDestinations,
     chatHistory,
+    onPremises,
   ] = await Promise.all([
     withTenant(db, ctx.tenant.id, (session) =>
       session.query.memberships.findMany({
@@ -278,6 +281,23 @@ export default async function SettingsPage() {
             ),
         )
       : Promise.resolve([]),
+    canEdit
+      ? withTenant(db, ctx.tenant.id, (session) =>
+          session
+            .select({
+              synced: sql<number>`count(*)::int`,
+              imported: sql<number>`count(${tenantUsers.workloadActivity} ->> 'onPremisesLastLogon')::int`,
+            })
+            .from(tenantUsers)
+            .where(
+              and(
+                eq(tenantUsers.tenantId, ctx.tenant.id),
+                onPremisesSyncedUser,
+              ),
+            )
+            .then((rows) => rows[0]),
+        )
+      : undefined,
   ]);
   // The monthly executive report to finance belongs to the executive report.
   const execReport = hasFeature(ctx.entitlement, "execReport");
@@ -548,6 +568,15 @@ export default async function SettingsPage() {
             )}
           </dl>
         </Card>
+
+        {onPremises && onPremises.synced > 0 && (
+          <Card title="On-premises sign-in dates">
+            <OnPremisesLogonsForm
+              synced={onPremises.synced}
+              imported={onPremises.imported}
+            />
+          </Card>
+        )}
 
         <div id="chat-alerts" className="scroll-mt-6">
           {canChat ? (

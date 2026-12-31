@@ -173,6 +173,9 @@ export default async function UserDetailPage({
             {user.accountEnabled ? "enabled" : "disabled"}
           </Pill>
           {user.userType === "Guest" && <Pill tone="teal">guest</Pill>}
+          {user.workloadActivity?.onPremisesSynced && (
+            <Pill tone="outline">AD-synced</Pill>
+          )}
         </div>
       </header>
 
@@ -267,12 +270,9 @@ export default async function UserDetailPage({
         <h2 className="text-ink-faint text-xs font-medium tracking-[0.18em] uppercase">
           Activity by workload
         </h2>
-        <dl className="tnum border-line bg-line mt-3 grid grid-cols-2 gap-px border font-mono text-sm sm:grid-cols-5">
-          {Object.entries(ACTIVITY_LABELS).map(([key, label], index) => (
-            <div
-              key={key}
-              className={`bg-card p-4 ${index === 4 ? "max-sm:col-span-2" : ""}`}
-            >
+        <dl className="tnum border-line bg-line mt-3 grid grid-cols-2 gap-px border font-mono text-sm sm:grid-cols-3">
+          {Object.entries(ACTIVITY_LABELS).map(([key, label]) => (
+            <div key={key} className="bg-card p-4">
               <dt className="text-ink-faint font-sans text-xs">{label}</dt>
               <dd className="mt-1">
                 {fmtDate(
@@ -283,11 +283,21 @@ export default async function UserDetailPage({
               </dd>
             </div>
           ))}
+          <div className="bg-card p-4">
+            <dt className="text-ink-faint font-sans text-xs">
+              Microsoft 365 apps
+            </dt>
+            <dd className="mt-1">
+              {fmtDate(user.usageProfile?.appLastActivity ?? null)}
+            </dd>
+          </div>
         </dl>
         <p className="text-ink-faint mt-2 text-xs">
           Last interactive sign-in {fmtDate(user.lastInteractiveSignIn)} ·
-          non-interactive {fmtDate(user.lastNonInteractiveSignIn)} · synced{" "}
-          {fmtDate(user.syncedAt)}
+          non-interactive {fmtDate(user.lastNonInteractiveSignIn)}
+          {user.workloadActivity?.onPremisesLastLogon &&
+            ` · on-premises ${fmtDate(user.workloadActivity.onPremisesLastLogon)}`}{" "}
+          · synced {fmtDate(user.syncedAt)}
         </p>
       </section>
 

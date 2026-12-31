@@ -388,6 +388,7 @@ export const joinSignals = (args: {
         copilot?.hasPerAppSignal ??
         storedCopilot?.copilotHasPerAppSignal ??
         false,
+      ...(g.onPremisesSyncEnabled === true && { onPremisesSynced: true }),
     };
 
     const lastInteractiveSignIn = toDate(g.signInActivity?.lastSignInDateTime);
@@ -400,6 +401,7 @@ export const joinSignals = (args: {
       previous?.lastActivity ?? null,
       lastInteractiveSignIn,
       lastNonInteractiveSignIn,
+      toDate(appLastActivity),
     );
 
     const licenses = uniqueLicenses(
@@ -435,6 +437,7 @@ export const joinSignals = (args: {
       userType: g.userType,
       createdDateTime: toDate(g.createdDateTime),
       lastActivity,
+      onPremisesSynced: workloadActivity.onPremisesSynced,
       copilotLastActivity: toDate(workloadActivity.copilot),
       copilotInAppLastActivity: toDate(workloadActivity.copilotInApp),
       copilotChatLastActivity: toDate(workloadActivity.copilotChat),

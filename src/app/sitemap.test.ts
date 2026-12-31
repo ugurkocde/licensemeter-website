@@ -46,7 +46,7 @@ it("uses editorial dates and omits lastmod on undated pages", async () => {
     ["/de/compare/cipp", "2026-11-06"],
     ["/compare/coreview-alternatives", "2026-12-28"],
     ["/de/compare/coreview-alternatives", "2026-12-28"],
-    ["/dpa", "2026-12-11"],
+    ["/dpa", "2026-12-31"],
     ["/de/sla", "2026-11-13"],
   ] as const;
   for (const [path, lastModified] of datedPages) {

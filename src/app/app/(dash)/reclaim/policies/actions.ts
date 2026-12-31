@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { AD_SYNCED_GROUP } from "~/lib/reclaimPolicy";
 import { apiFeatureAccess } from "~/server/access";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
@@ -107,11 +108,18 @@ export async function changePolicy(
     });
     if (!parsed.success)
       return { error: "Check the finding rule, object IDs and maximum users." };
+    const config = {
+      ...parsed.data,
+      excludedGroupIds: [
+        ...parsed.data.excludedGroupIds,
+        ...(data.has("excludeAdSynced") ? [AD_SYNCED_GROUP] : []),
+      ],
+    };
     if (policy && scope) {
       await tx
         .update(reclaimPolicies)
         .set({
-          ...parsed.data,
+          ...config,
           mode: "dry_run",
           updatedByOid: actorOid,
           updatedAt: new Date(
@@ -126,7 +134,7 @@ export async function changePolicy(
     const [created] = await tx
       .insert(reclaimPolicies)
       .values({
-        ...parsed.data,
+        ...config,
         tenantId,
         createdByOid: actorOid,
         updatedByOid: actorOid,

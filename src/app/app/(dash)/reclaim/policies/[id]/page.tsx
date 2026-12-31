@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { PolicyForm } from "~/components/workspace/ReclaimPolicyForm";
 import { fmtDateTime, fmtMoney } from "~/lib/format";
+import { AD_SYNCED_GROUP } from "~/lib/reclaimPolicy";
 import { RULE_META } from "~/lib/rules";
 import { hasRole, requireFeature } from "~/server/access";
 import { db } from "~/server/db";
@@ -105,6 +106,8 @@ export default async function PolicyDetail({
           {policy.enabled ? "Nightly evaluation" : "Paused"} ·{" "}
           {policy.mode === "request" ? "Approval queue" : "Dry-run"} · Up to{" "}
           {policy.maxUsers} users
+          {policy.excludedGroupIds.includes(AD_SYNCED_GROUP) &&
+            " · Skips AD-synced accounts"}
         </p>
       </header>
       {canEdit && (

@@ -138,8 +138,9 @@ Get-MgUser -All -Property 'displayName,userPrincipalName,createdDateTime,signInA
     automatic: {
       heading: "How LicenseMeter detects it",
       paragraphs: [
-        "LicenseMeter joins Entra sign-in activity with per-workload usage reports (Exchange, OneDrive, SharePoint, Teams) into one last-activity timestamp per user. The rule fires when a licensed account has no observed activity from either source and the account is at least 30 days old, a grace period that keeps freshly created accounts from being flagged during onboarding.",
+        "LicenseMeter joins Entra sign-in activity with per-workload usage reports (Exchange, OneDrive, SharePoint, Teams, Copilot) and Microsoft 365 apps usage into one last-activity timestamp per user. The rule fires when a licensed account has no observed activity from any of these sources and the account is at least 30 days old, a grace period that keeps freshly created accounts from being flagged during onboarding.",
         "The rule needs a reliable per-user activity signal. If the tenant has no Entra ID P1, detection falls back to the per-workload usage reports alone; if report names are also concealed, per-user inactivity rules are skipped entirely and an aggregate finding reports how many users show no activity, with a hint on how to enable identifiable report names.",
+        "Accounts synced from on-premises Active Directory are marked in the finding. Someone who only signs in to a domain controller leaves no trace in Microsoft 365, so import the sign-in dates from Active Directory or check lastLogonTimestamp there before removing those licenses.",
       ],
     },
     cost: {
@@ -203,7 +204,7 @@ Get-MgUser -All -Filter "signInActivity/lastSignInDateTime le $cutoff" -Property
     automatic: {
       heading: "How LicenseMeter detects it",
       paragraphs: [
-        "The nightly sync joins sign-in activity with the Exchange, OneDrive, SharePoint and Teams usage reports into a single last-activity timestamp per user. The rule fires when that timestamp is older than the workspace's inactivity window: 90 days by default, adjustable per workspace between 30 and 180 days, and each finding's title states the exact day count.",
+        "The nightly sync joins sign-in activity with the Exchange, OneDrive, SharePoint and Teams usage reports and Microsoft 365 apps usage into a single last-activity timestamp per user. The rule fires when that timestamp is older than the workspace's inactivity window: 90 days by default, adjustable per workspace between 30 and 180 days, and each finding's title states the exact day count.",
         "Detection degrades gracefully instead of failing. Without Entra ID P1, signInActivity is unavailable and inactivity falls back to the per-workload usage reports. If the tenant also conceals report display names, per-user findings are impossible, so the engine emits one aggregate finding stating how many of the tenant's users show no activity, along with the admin-center setting that restores per-user detail.",
       ],
     },

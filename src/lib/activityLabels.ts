@@ -66,6 +66,7 @@ const ACTION_LABELS: Record<string, string> = {
   member_identity_linked: "Member confirmed with Microsoft",
   domain_join_mode_changed: "Who can join changed",
   threshold_changed: "Inactivity threshold changed",
+  on_premises_logons_imported: "On-premises sign-in dates imported",
   finding_exclusions_changed: "Finding exclusions changed",
   right_size_statement_changed:
     "Unused Microsoft 365 features statement changed",

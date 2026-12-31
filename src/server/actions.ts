@@ -94,6 +94,10 @@ import {
   sharedAddressSchema,
   type SharedEmailJob,
 } from "~/server/notificationAddress";
+import {
+  parseOnPremisesLogons,
+  saveOnPremisesLogons,
+} from "~/server/onPremisesLogons";
 import { notifyOps } from "~/server/ops";
 import { clientIp, rateLimitDurable } from "~/server/rateLimit";
 import { maybeSendWelcome } from "~/server/welcome";
@@ -1038,6 +1042,40 @@ export const setFindingExclusions = async (
     patterns: parsed.patterns.length,
   });
   return refreshAnalysis(ctx.tenant.id);
+};
+
+/**
+ * Sign-in dates exported from on-premises Active Directory, which Microsoft
+ * Graph does not provide. They count as activity for matching synced accounts.
+ */
+export const importOnPremisesLogons = async (
+  formData: FormData,
+): Promise<ActionResult & { matched?: number; unmatched?: number }> => {
+  const ctx = await apiAccess("admin");
+  if (!ctx) return fail("Not allowed");
+  if (ctx.tenant.isDemo) return fail(DEMO_READONLY);
+  const tenantId = ctx.tenant.id;
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0)
+    return fail("Choose the exported CSV file.");
+  if (file.size > 5 * 1024 * 1024)
+    return fail("The file must be 5 MB or smaller.");
+  if (!(await rateLimitDurable(`adlogons:${tenantId}`, 10, 60 * 60 * 1000)))
+    return fail("Too many imports. Please try again later.");
+  const parsed = parseOnPremisesLogons(await file.text());
+  if (!parsed.ok) return fail(parsed.error);
+
+  const matched = await withSourceLock(tenantId, (tx) =>
+    saveOnPremisesLogons(tx, tenantId, parsed.logons),
+  );
+  if (matched === 0)
+    return fail(
+      "No user in the file matches an account synced from Active Directory. Check the UserPrincipalName column, or run a sync first.",
+    );
+  const unmatched = parsed.logons.size - matched;
+  await audit(ctx, "on_premises_logons_imported", { matched, unmatched });
+  const refreshed = await refreshAnalysis(tenantId);
+  return refreshed.ok ? { ok: true, matched, unmatched } : refreshed;
 };
 
 /**

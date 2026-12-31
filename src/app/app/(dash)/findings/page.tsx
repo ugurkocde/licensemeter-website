@@ -512,7 +512,10 @@ export default async function FindingsPage({
                 </thead>
                 <tbody>
                   {pageRows.map((f) => {
-                    const detail = f.detail as { upn?: string };
+                    const detail = f.detail as {
+                      upn?: string;
+                      onPremisesSynced?: boolean;
+                    };
                     return (
                       <tr
                         key={f.id}
@@ -537,6 +540,9 @@ export default async function FindingsPage({
                               <span className="text-xs">
                                 <RightSizeTier detail={f.detail} />
                               </span>
+                            )}
+                            {detail.onPremisesSynced && (
+                              <Pill tone="outline">AD-synced</Pill>
                             )}
                           </div>
                         </td>
@@ -631,7 +637,10 @@ export default async function FindingsPage({
             )}
             <ul className="flex flex-col gap-3">
               {pageRows.map((f) => {
-                const detail = f.detail as { upn?: string };
+                const detail = f.detail as {
+                  upn?: string;
+                  onPremisesSynced?: boolean;
+                };
                 return (
                   <li key={f.id} className="border-line bg-card border p-4">
                     <div className="flex flex-wrap items-center gap-2">
@@ -650,6 +659,9 @@ export default async function FindingsPage({
                         <span className="text-xs">
                           <RightSizeTier detail={f.detail} />
                         </span>
+                      )}
+                      {detail.onPremisesSynced && (
+                        <Pill tone="outline">AD-synced</Pill>
                       )}
                       <StatusPill status={f.status} />
                     </div>

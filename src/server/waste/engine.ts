@@ -70,10 +70,14 @@ export type WasteUser = {
   accountEnabled: boolean;
   userType: string | null;
   createdDateTime: Date | null;
-  /** Best per-user activity signal (sign-ins and/or workload reports); null = never observed. */
+  /** Best per-user activity signal (sign-ins, workload and app reports); null = never observed. */
   lastActivity: Date | null;
   /** A missing CSV row cannot establish inactivity or absence of usage. */
   csvUsageMissing?: boolean;
+  /** Synced from on-premises AD: absence of cloud activity is weaker evidence. */
+  onPremisesSynced?: boolean;
+  /** ISO date of the last on-premises sign-in, when an admin imported it. */
+  onPremisesLastLogon?: string;
   /** Last Copilot activity when per-user copilot data could be joined. */
   copilotLastActivity: Date | null;
   copilotInAppLastActivity?: Date | null;
@@ -371,6 +375,20 @@ const userDetail = (u: WasteUser, prices: Record<string, number>) => ({
   lastActivity: u.lastActivity?.toISOString() ?? null,
   licenses: licenseDetail(u.licenses, prices),
 });
+
+const ON_PREMISES_HINT =
+  "This account is synced from on-premises Active Directory. LicenseMeter cannot see sign-ins that only reach a domain controller. Import sign-in dates from Active Directory in Settings, or check lastLogonTimestamp and any on-premises use rights before you remove the license.";
+
+/** Marks inactivity findings that on-premises use could disprove. */
+const onPremisesDetail = (u: WasteUser) =>
+  u.onPremisesSynced
+    ? {
+        onPremisesSynced: true,
+        ...(u.onPremisesLastLogon
+          ? { onPremisesLastLogon: u.onPremisesLastLogon }
+          : { hint: ON_PREMISES_HINT }),
+      }
+    : {};
 
 const formatGb = (bytes: number): string => {
   const gb = bytes / (1024 * 1024 * 1024);
@@ -861,6 +879,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           title: `Licensed but never active: ${u.displayName ?? u.upn}`,
           detail: {
             ...userDetail(u, prices),
+            ...onPremisesDetail(u),
             ...(partialActivity && { carriedForward: true }),
             accountAgeDays: ageDays,
           },
@@ -883,6 +902,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               : `No activity for ${days} days: ${u.displayName ?? u.upn}`,
           detail: {
             ...userDetail(u, prices),
+            ...onPremisesDetail(u),
             ...(partialActivity && { carriedForward: true }),
             inactiveDays: days,
             inactiveThresholdDays: inactiveThreshold,

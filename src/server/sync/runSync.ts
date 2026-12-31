@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runNightlyReclaimPolicies } from "~/server/reclaim/policyRuns";
+import { carryOnPremisesLogons } from "~/server/onPremisesLogons";
 import { readAssigningGroups } from "~/server/reclaim/licenseGroups";
 import {
   and,
@@ -1449,6 +1450,7 @@ export const runSync = async (
             tenantId,
             now,
           );
+        await carryOnPremisesLogons(tx, tenantId, joined.users);
         for (const batch of chunk(joined.users, 250)) {
           await tx
             .insert(tenantUsers)
@@ -2273,6 +2275,8 @@ async function analyzeActivityBackfill(
         userType: r.userType,
         createdDateTime: r.createdDateTime,
         lastActivity: r.lastActivity,
+        onPremisesSynced: r.workloadActivity?.onPremisesSynced,
+        onPremisesLastLogon: r.workloadActivity?.onPremisesLastLogon,
         copilotLastActivity: r.workloadActivity?.copilot
           ? new Date(r.workloadActivity.copilot)
           : null,
@@ -2389,6 +2393,8 @@ async function analyzeStoredInventory(
     createdDateTime: r.createdDateTime,
     lastActivity: r.lastActivity,
     csvUsageMissing: r.workloadActivity?.csvUsageMissing,
+    onPremisesSynced: r.workloadActivity?.onPremisesSynced,
+    onPremisesLastLogon: r.workloadActivity?.onPremisesLastLogon,
     copilotLastActivity: r.workloadActivity?.copilot
       ? new Date(r.workloadActivity.copilot)
       : null,

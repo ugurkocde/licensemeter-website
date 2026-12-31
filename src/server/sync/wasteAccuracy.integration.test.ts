@@ -101,6 +101,7 @@ vi.mock("~/server/graph/msConnection", () => ({
 }));
 
 const { runAnalysis, runSync } = await import("~/server/sync/runSync");
+const { importOnPremisesLogons } = await import("~/server/actions");
 const { renderWasteReportPdf } = await import("~/server/report/renderReport");
 
 const E3 = "05e9a617-0261-4cee-bb44-138d3ef5d965"; // 36.70 EUR in the catalog
@@ -250,6 +251,133 @@ describe("catalog price refresh", () => {
       [E3]: [1234, "custom"],
       [COPILOT]: [2500, "default"],
     });
+  });
+});
+
+describe("accounts synced from on-premises AD", () => {
+  it("keeps the marker through re-analysis and clears people who use the Office apps", async () => {
+    const silent = { signInActivity: null, onPremisesSyncEnabled: true };
+    const users = [
+      graphUser("u-ad", "ad@contoso.com", silent),
+      graphUser("u-apps", "apps@contoso.com", silent),
+    ];
+    const today = new Date().toISOString().slice(0, 10);
+    const sync = (withApps: boolean) =>
+      runSync(TENANT, {
+        client: client(
+          [sku(E3, "SPE_E3", 2, 2)],
+          {
+            getM365AppUserDetail: () =>
+              Promise.resolve({
+                rows: withApps
+                  ? [
+                      {
+                        userPrincipalName: "apps@contoso.com",
+                        desktopAppUse: true,
+                        lastActivityDate: today,
+                      },
+                    ]
+                  : [],
+                hasHeader: true,
+                dataRowCount: withApps ? 1 : 0,
+                reportRefreshDate: today,
+              }),
+          },
+          users,
+        ),
+      });
+    const never = async () =>
+      (await openFindings())
+        .filter((f) => f.rule === "never_active")
+        .sort((a, b) => a.graphUserId!.localeCompare(b.graphUserId!));
+
+    await sync(false);
+    expect((await never()).map((f) => f.graphUserId)).toEqual([
+      "u-ad",
+      "u-apps",
+    ]);
+    await sync(true);
+    expect((await never()).map((f) => f.graphUserId)).toEqual(["u-ad"]);
+    await runAnalysis(TENANT);
+    expect(await never()).toMatchObject([
+      { graphUserId: "u-ad", detail: { onPremisesSynced: true } },
+    ]);
+  });
+});
+
+describe("imported on-premises sign-in dates", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const upload = (csv: string) => {
+    const data = new FormData();
+    data.set("file", new File([csv], "ad-logons.csv"));
+    return importOnPremisesLogons(data);
+  };
+  const synced = { signInActivity: null, onPremisesSyncEnabled: true };
+  const users = [
+    graphUser("u-recent", "Recent@contoso.com", synced),
+    graphUser("u-old", "old@contoso.com", synced),
+    graphUser("u-cloud", "cloud@contoso.com", { signInActivity: null }),
+  ];
+  const skus = [sku(E3, "SPE_E3", 3, 3)];
+  const sync = (extra: Partial<GraphClient> = {}, list = users) =>
+    runSync(TENANT, { client: client(skus, extra, list) });
+  const rules = async (): Promise<Record<string, string>> =>
+    Object.fromEntries(
+      (await openFindings()).map((f) => [f.graphUserId!, f.rule]),
+    );
+  const csv = `"UserPrincipalName","LastLogon"\r\n"recent@CONTOSO.com","${today}"\r\n"old@contoso.com","2025-01-15"\r\n"cloud@contoso.com","${today}"\r\n"blank@contoso.com",\r\n`;
+
+  it("clears active people, dates the old ones and survives later syncs", async () => {
+    await sync();
+    expect(await rules()).toEqual({
+      "u-recent": "never_active",
+      "u-old": "never_active",
+      "u-cloud": "never_active",
+    });
+    expect(await upload(csv)).toEqual({ ok: true, matched: 2, unmatched: 1 });
+    const expected = {
+      "u-old": "inactive_90d",
+      "u-cloud": "never_active",
+    };
+    expect(await rules()).toEqual(expected);
+    await sync();
+    expect(await rules()).toEqual(expected);
+    const old = (await openFindings()).find((f) => f.graphUserId === "u-old")!;
+    expect(old.detail).toMatchObject({
+      onPremisesSynced: true,
+      onPremisesLastLogon: "2025-01-15",
+    });
+    expect(old.detail).not.toHaveProperty("hint");
+    expect(await currentDb.query.savingsLedger.findMany()).toEqual([]);
+  });
+
+  it("keeps an import that finishes while a sync is reading Microsoft", async () => {
+    await sync();
+    await sync({
+      listUsers: async () => {
+        expect((await upload(csv)).ok).toBe(true);
+        return users;
+      },
+    });
+    expect(await rules()).not.toHaveProperty("u-recent");
+  });
+
+  it("drops the date once an account is no longer synced from AD", async () => {
+    await sync();
+    await upload(csv);
+    await sync(
+      {},
+      users.map((u) => ({ ...u, onPremisesSyncEnabled: false })),
+    );
+    expect(await rules()).toHaveProperty("u-recent", "never_active");
+  });
+
+  it("changes nothing for a file without matching synced accounts", async () => {
+    await sync();
+    expect(
+      await upload(`UserPrincipalName,LastLogon\ncloud@contoso.com,${today}`),
+    ).toMatchObject({ ok: false });
+    expect(await rules()).toHaveProperty("u-cloud", "never_active");
   });
 });
 

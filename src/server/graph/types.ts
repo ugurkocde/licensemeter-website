@@ -45,6 +45,8 @@ export type GraphUser = {
   accountEnabled: boolean;
   userType: string | null;
   createdDateTime: string | null;
+  /** True while synced from on-premises AD; null when never synced. */
+  onPremisesSyncEnabled?: boolean | null;
   assignedLicenses: { skuId: string; disabledPlans: string[] }[];
   licenseAssignmentStates: GraphLicenseAssignmentState[] | null;
   signInActivity?: {

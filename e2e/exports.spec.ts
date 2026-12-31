@@ -96,3 +96,42 @@ test("Findings downloads follow the visible filters across pages", async ({
     true,
   );
 });
+
+test("Findings for AD-synced accounts are marked in the list, detail and exports", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Open the sample tenant" })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto("/app/findings?rule=never_active");
+  const marked = page.locator("tbody tr").filter({ hasText: "AD-synced" });
+  await expect(marked).toHaveCount(2);
+
+  const params = "rule=never_active";
+  const rows = parseCsv(
+    await (await page.request.get(`/api/export/findings?${params}`)).text(),
+  );
+  const column = rows[0]!.indexOf("Synced from on-premises AD");
+  expect(rows.slice(1).filter((row) => row[column] === "Yes")).toHaveLength(2);
+  const script = await (
+    await page.request.get(`/api/export/remediation?${params}`)
+  ).text();
+  expect(
+    script.match(/CAUTION: Synced from on-premises Active Directory/g),
+  ).toHaveLength(2);
+
+  await marked.first().getByRole("link").first().click();
+  await expect(
+    page.getByText("Synced from on-premises Active Directory", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/check lastLogonTimestamp/)).toBeVisible();
+  await page.getByRole("link", { name: "Open user profile" }).click();
+  await expect(page.getByText("AD-synced", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Microsoft 365 apps", { exact: true }),
+  ).toBeVisible();
+});

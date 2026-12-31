@@ -17,6 +17,8 @@ type RemediationDetail = {
   upn?: string;
   licenses?: LicenseDetail[];
   aggregate?: boolean;
+  onPremisesSynced?: boolean;
+  onPremisesLastLogon?: string;
   unassigned?: number;
   skuPartNumber?: string;
   redundantSkuIds?: string[];
@@ -222,6 +224,11 @@ export const generateRemediationScript = (
 
       if (!detail.upn) continue;
       lines.push(`# ${oneLine(f.title)}`);
+      if (detail.onPremisesSynced && !detail.onPremisesLastLogon) {
+        lines.push(
+          "#   CAUTION: Synced from on-premises Active Directory. Check lastLogonTimestamp there before removing licenses.",
+        );
+      }
 
       // Escape once, use everywhere; strip line breaks so nothing can leave a
       // comment line or split a statement.
