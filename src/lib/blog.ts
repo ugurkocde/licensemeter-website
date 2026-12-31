@@ -126,13 +126,13 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "service plan reference",
             href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists plans that cannot be assigned together, grouped by service:",
+          " has a list of plans that it says cannot be assigned together, grouped by service:",
         ],
       },
       {
         type: "table",
         caption: "Selection from Microsoft’s conflict tables",
-        head: ["Service", "Plans that cannot be assigned together"],
+        head: ["Service", "Plan names in the reference"],
         rows: [
           [["Intune"], ["INTUNE_A, INTUNE_A_VL, INTUNE_B"]],
           [
@@ -161,7 +161,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Microsoft says these tables are for reference only and that it does not plan to update them periodically for newly added services. Use them as a hint, and trust the error in your own tenant.",
+          "Microsoft says these tables are for reference only and that it does not plan to update them periodically for newly added services. Some entries may no longer block an assignment, as the next section shows for Exchange Online and SharePoint Online. Use the tables as a hint, and trust the error in your own tenant.",
         ],
       },
       {
@@ -182,7 +182,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "announced on January 20, 2023",
             href: "https://techcommunity.microsoft.com/blog/exchange/introducing-support-for-concurrent-exchange-online-license-assignments/3721098",
           },
-          " that one user can hold more than one Exchange Online license, and that any combination of its listed plans is allowed. The list includes Office 365 E1, E3 and E5, Microsoft 365 Business Basic, Standard and Premium, and the frontline plans.",
+          " that one user can hold more than one Exchange Online license, and that any combination of its listed plans is allowed. The list includes Office 365 E1, E3 and E5, Microsoft 365 Business Basic, Standard and Premium, and the frontline plans. The same post says that SharePoint Online already supported concurrent license assignments.",
         ],
       },
       {
@@ -397,7 +397,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Confirm the result.",
             body: [
-              "Read all assignments of the user with the command below. The product you kept should be Active with no error. A product you removed should be gone from every source. If you turned off a plan, its ID should appear under DisabledPlans for the assignment you changed. Then check that the user can open the service.",
+              "Read all assignments of the user with the command below. The product you kept should be Active with no error. If you removed only a direct license, the entry without a group ID should be gone, and entries from groups can remain. If you wanted to remove the product completely, no entry for it should remain. If you turned off a plan, its ID should appear under DisabledPlans for the assignment you changed. Then check that the user can open the service.",
             ],
           },
         ],
@@ -459,7 +459,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "On December 31, 2026, we ran the three read-only scripts in a test tenant with Microsoft Graph PowerShell SDK 2.42.0. With a temporary user and the free Power Automate license, the second script showed a plan as on and, after we turned it off, as off. One read right after the change still showed the old value, so repeat a check that looks wrong. We did not reproduce a license conflict. The first script returned no rows, so its output for a real conflict and the complete fix are untested.",
+          "On December 31, 2026, we ran the three read-only scripts in a test tenant with Microsoft Graph PowerShell SDK 2.42.0. For a temporary user with the free Power Automate license, the second script reported PlanOff as False before we turned off a plan and as True on six reads afterwards. In an earlier run, the first read after the change still said False, so repeat a check that looks wrong. We did not reproduce a license conflict. The first script returned no rows, so its output for a real conflict and the complete fix are untested.",
         ],
       },
       {
