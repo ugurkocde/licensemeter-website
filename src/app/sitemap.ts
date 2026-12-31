@@ -7,6 +7,7 @@ import { HEAD_TO_HEAD, ROUNDUPS } from "~/lib/compare/registry";
 import { BLOG_POSTS } from "~/lib/blog";
 import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
 import { DPA_EFFECTIVE_ISO } from "~/lib/dpa";
+import { isGermanPath } from "~/lib/routeLocale";
 import { SLA_TERMS } from "~/lib/sla";
 
 /** Legal pages: indexable but low priority, they rarely change. */
@@ -82,7 +83,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/sla",
     "/de/sla",
   ].map((path) => {
-    const englishPath = path.startsWith("/de/") ? path.slice(3) : path;
+    const englishPath = isGermanPath(path) ? path.slice(3) : path;
     const localized = LOCALIZED.includes(englishPath);
     const lastModified = CONTENT_DATES[englishPath];
     return {

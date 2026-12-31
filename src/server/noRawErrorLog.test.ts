@@ -14,6 +14,14 @@ it("keeps raw errors and derived text out of console arguments", async () => {
     "if (err instanceof Error) console.log(err.stack)",
     "if (err instanceof Error) console.log(err.cause)",
     'console.log(new TypeError("failed"))',
+    'Promise.resolve().catch((err) => console.error("failed", err))',
+    "Promise.resolve().catch((reason) => console.warn({ reason }))",
+    "Promise.resolve().catch((err) => console.error(err.message))",
+    'Promise.resolve().catch((err) => console.error(err["message"]))',
+    "Promise.resolve().catch((err) => console.log(String(err)))",
+    "Promise.resolve().catch((err) => console.error(err as string))",
+    'Promise.resolve().catch((err) => { console.error(err); err = "handled" })',
+    'Promise.resolve().catch((err: unknown) => { console.error(err); err = "handled" })',
   ];
   const valid = [
     "console.error(withoutQueryParams(err))",
@@ -21,6 +29,9 @@ it("keeps raw errors and derived text out of console arguments", async () => {
     "console.warn(`failure: ${opsErrorText(err)}`)",
     'const result = { message: "done" }; console.info(result.message)',
     'console.log(err instanceof Error ? err.name : "unknown")',
+    'try {} catch (err) { if (err === 404) console.log(err); else err = new Error("failed"); throw err; }',
+    "Promise.resolve().catch((err) => console.log(err.name, logErrorText(err)))",
+    'const data = JSON.parse("{}"); console.log(data)',
   ];
   const code = [
     'import { logErrorText, opsErrorText, withoutQueryParams } from "./opsError";',

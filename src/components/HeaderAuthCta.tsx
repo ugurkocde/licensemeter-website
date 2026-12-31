@@ -1,10 +1,11 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 
 import { DemoButton } from "~/components/demo/DemoBooking";
 import { ButtonAnchor, ButtonLink } from "~/components/ui";
+import { useMarketingRoute } from "~/components/useMarketingRoute";
 import { SIGN_IN_PAGE } from "~/lib/signIn";
 
 /**
@@ -15,7 +16,7 @@ import { SIGN_IN_PAGE } from "~/lib/signIn";
  */
 export function HeaderAuthCta() {
   const [signedIn, setSignedIn] = useState(false);
-  const german = usePathname().startsWith("/de/");
+  const { german, home } = useMarketingRoute();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -43,9 +44,11 @@ export function HeaderAuthCta() {
     </ButtonLink>
   ) : (
     <>
-      <div className={german ? "hidden xl:block" : "hidden lg:block"}>
-        <DemoButton placement="header" className="marketing-header-cta" />
-      </div>
+      {!home && (
+        <div className={german ? "hidden xl:block" : "hidden lg:block"}>
+          <DemoButton placement="header" className="marketing-header-cta" />
+        </div>
+      )}
       <div className="hidden lg:block">
         <a href={SIGN_IN_PAGE} className="marketing-nav-link">
           {german ? "Anmelden" : "Sign in"}
@@ -61,6 +64,7 @@ export function HeaderAuthCta() {
         ) : (
           "Start free"
         )}
+        {home && <ArrowRight size={16} aria-hidden="true" />}
       </ButtonAnchor>
     </>
   );

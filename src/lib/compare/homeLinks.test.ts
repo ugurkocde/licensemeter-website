@@ -57,10 +57,11 @@ describe("homepage compare links", () => {
 describe("roundup answers, pricing tables and related links", () => {
   const hubs = ROUNDUPS.filter((r) => r.answer);
 
-  it("covers both search hubs", () => {
+  it("covers the search hubs and the CoreView alternatives page", () => {
     expect(hubs.map((r) => r.slug).sort()).toEqual([
       "best-microsoft-365-license-management-tools",
       "best-open-source-license-management-tools",
+      "coreview-alternatives",
     ]);
   });
 
@@ -102,6 +103,21 @@ describe("roundup answers, pricing tables and related links", () => {
 describe("competitor prices typed into the hub answers", () => {
   const cases = [
     ["best-microsoft-365-license-management-tools", "cipp", "EUR 99"],
+    [
+      "best-microsoft-365-license-management-tools",
+      "m365-manager-plus",
+      "$945",
+    ],
+    [
+      "best-microsoft-365-license-management-tools",
+      "m365-manager-plus",
+      "$1,545",
+    ],
+    [
+      "best-microsoft-365-license-management-tools",
+      "syskit-point",
+      "EUR 5,000",
+    ],
     ["best-open-source-license-management-tools", "cipp", "EUR 99"],
     ["best-open-source-license-management-tools", "snipe-it", "39.99"],
     ["best-open-source-license-management-tools", "glpi", "EUR 19"],

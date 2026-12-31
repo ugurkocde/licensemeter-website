@@ -1,56 +1,19 @@
 import Link from "next/link";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import {
   ConnectorLogo,
   CONNECTOR_BRANDS,
   type ConnectorBrand,
 } from "~/components/ConnectorLogo";
 import { DemoButton } from "~/components/demo/DemoBooking";
-import { SignInButtons } from "~/components/SignInButtons";
-import type { LandingActionProps } from "~/components/landing/LandingSections";
-import { DEMO_FIGURES, demoEuros } from "~/lib/demoFigures";
-
-function TrustLine() {
-  return (
-    <ul className="home-hero-trust" aria-label="Scan details">
-      {["Read-only by default", "Hosted in the EU", "No credit card"].map(
-        (item) => (
-          <li key={item}>
-            <Check size={14} aria-hidden="true" />
-            {item}
-          </li>
-        ),
-      )}
-    </ul>
-  );
-}
-
-function FindingsTable() {
-  return (
-    <table className="home-hero-findings">
-      <caption className="sr-only">Sample tenant findings by category</caption>
-      <thead>
-        <tr>
-          <th scope="col">Finding category</th>
-          <th scope="col">Monthly cost</th>
-        </tr>
-      </thead>
-      <tbody>
-        {sampleRows.map((row) => (
-          <tr key={row.title}>
-            <th scope="row">{row.title}</th>
-            <td>€ {demoEuros(row.cents)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+import { ANNOUNCED_POST } from "~/lib/blog";
+import { SavingsMeter } from "./SavingsMeter";
 
 const displayBrands = new Set<ConnectorBrand>([
   "microsoft",
   "adobe",
   "zoom",
+  "slack",
   "atlassian",
   "salesforce",
   "github",
@@ -60,16 +23,14 @@ const displayBrands = new Set<ConnectorBrand>([
 
 function ConnectorBand() {
   return (
-    <div className="home-hero-connectors">
+    <div className="lm-connectors lm-wrap">
       <p>Connects to the tools you already pay for</p>
       <ul>
         {CONNECTOR_BRANDS.filter(({ id }) => displayBrands.has(id)).map(
           ({ id, name }) => (
             <li key={id}>
               <Link href={`/connectors/${id}`}>
-                <span className="home-hero-logo">
-                  <ConnectorLogo brand={id} size={19} />
-                </span>
+                <ConnectorLogo brand={id} size={24} />
                 {name}
               </Link>
             </li>
@@ -80,101 +41,55 @@ function ConnectorBand() {
   );
 }
 
-const category = DEMO_FIGURES.byCategory;
-const sampleRows = [
-  {
-    title: "Former employees",
-    cents: category.leavers,
-  },
-  {
-    title: "Unassigned licenses",
-    cents: category.shelfware,
-  },
-  {
-    title: "Inactive seats",
-    cents: category.idle,
-  },
-  {
-    title: "Unused Copilot seats",
-    cents: category.copilotUnused,
-  },
-  {
-    title: "Unmatched SaaS accounts",
-    cents: category.orphaned,
-  },
-  {
-    title: "Smaller license fits",
-    cents: category.rightSizing,
-  },
-  {
-    title: "Guest licenses",
-    cents: category.guests,
-  },
-];
+export type ScanProps = { signInEnabled: boolean; signInHref: string };
 
-export function HomeHero(action: LandingActionProps) {
+export function ScanLink({ signInEnabled, signInHref }: ScanProps) {
   return (
-    <div className="marketing-design home-hero-surface">
-      <section
-        id="get-started"
-        aria-labelledby="home-hero-heading"
-        className="marketing-shell home-hero"
-      >
-        <div className="home-hero-lead">
-          <h1 id="home-hero-heading" className="home-hero-title">
-            Stop paying for
-            <br className="hidden xl:block" /> licenses nobody uses.
-          </h1>
-          <div>
-            <p className="home-hero-description mb-5">
-              Find unused Microsoft 365 licenses and SaaS seats, and see what
-              they cost in euros per month alongside your AI spend.
-            </p>
-            <div className="home-hero-actions">
-              <SignInButtons
-                {...action}
-                primaryLabel="Run my free scan"
-                showNote={false}
-                afterPrimary={
-                  <DemoButton
-                    placement="hero"
-                    size="hero"
-                    className="w-full sm:w-auto"
-                  />
-                }
-              />
-            </div>
-            <TrustLine />
-          </div>
-        </div>
-        <section
-          id="sample-tenant"
-          aria-labelledby="home-hero-sample-heading"
-          className="home-hero-panel"
-        >
-          <div className="home-hero-savings">
-            <h2 id="home-hero-sample-heading">
-              Unused licenses in the sample tenant
-            </h2>
-            <p className="home-hero-total">
-              € {demoEuros(DEMO_FIGURES.monthlyWasteCents)}
-            </p>
-            <p className="text-ink-soft">per month</p>
-            <p className="text-ink-soft mt-4">
-              {DEMO_FIGURES.users} users · {DEMO_FIGURES.findingsCount} findings
-            </p>
-            <Link href="/sample-report" className="home-hero-report-link">
-              See the full sample report{" "}
-              <ArrowUpRight size={15} aria-hidden="true" />
+    <Link
+      href={signInEnabled ? signInHref : "/support"}
+      className="lm-button lm-primary"
+    >
+      {signInEnabled ? "Run my free scan" : "Request scan access"}
+      <ArrowRight size={18} aria-hidden="true" />
+    </Link>
+  );
+}
+
+export function HomeHero(action: ScanProps) {
+  return (
+    <section id="get-started" aria-labelledby="home-hero-heading">
+      <div className="lm-hero">
+        <div className="lm-hero-content lm-wrap">
+          <div className="lm-copy">
+            <Link href={`/blog/${ANNOUNCED_POST}`} className="lm-news">
+              <span>New</span> Introducing Software Metering
+              <ChevronRight size={15} aria-hidden="true" />
             </Link>
+            <h1 id="home-hero-heading">
+              Stop paying for <br />
+              licenses <em>nobody uses.</em>
+            </h1>
+            <p>
+              Find unused Microsoft 365 licenses and SaaS seats, see what they
+              cost, and track your AI spend in one place.
+            </p>
+            <div className="lm-actions">
+              <ScanLink {...action} />
+              <DemoButton placement="hero" size="hero" className="lm-button" />
+            </div>
+            <ul className="lm-trust" aria-label="Scan details">
+              {["Read-only scan", "EU hosted", "No credit card"].map((item) => (
+                <li key={item}>
+                  <Check size={15} aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="home-hero-ledger">
-            <span className="home-hero-sample-label">Sample tenant</span>
-            <FindingsTable />
-          </div>
-        </section>
-        <ConnectorBand />
-      </section>
-    </div>
+          <SavingsMeter />
+        </div>
+      </div>
+      <ConnectorBand />
+    </section>
   );
 }

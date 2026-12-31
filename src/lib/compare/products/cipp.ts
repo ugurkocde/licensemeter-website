@@ -15,9 +15,9 @@ const REPO = "https://github.com/CyberDrain/CIPP";
 export const cipp: Product = {
   slug: "cipp",
   name: "CIPP",
-  seoTitle: "LicenseMeter vs CIPP for Microsoft 365 licenses",
+  seoTitle: "CIPP pricing: free or EUR 99/month vs LicenseMeter",
   seoDescription:
-    "CIPP is a free AGPL portal for MSPs with a License Optimization tab. See where it beats LicenseMeter, a sourced feature table, pricing and who fits which.",
+    "Hosted CIPP costs EUR 99 per month flat, not per tenant or user. Self-hosting is free plus Azure costs. Compare features and prices with LicenseMeter.",
   url: "https://cyberdrain.com/products/cipp/",
   category: "oss",
   checkedOn: "2026-11-06",
@@ -37,8 +37,8 @@ export const cipp: Product = {
       de: "Tiefere Analyse von Microsoft-365-Lizenzen: Vorschläge zu Verkleinerung, Bündelung und Wechsel von monatlicher zu jährlicher Laufzeit anhand der tatsächlichen Nutzung, nicht nur ungenutzte Lizenzen.",
     },
     {
-      en: "Removes licenses from the same screen, in bulk, while LicenseMeter only generates a script for your admin to run.",
-      de: "Entzieht Lizenzen direkt aus derselben Ansicht, auch gesammelt, während LicenseMeter nur ein Skript für Ihre Admins erzeugt.",
+      en: "Removes licenses from the same screen, in bulk. LicenseMeter removes licenses only through its opt-in one-click reclaim (hosted Pro and MSP, or self-hosted, off until an Owner connects it) after an approved request, and otherwise generates a script for your admin to run.",
+      de: "Entzieht Lizenzen direkt aus derselben Ansicht, auch gesammelt. LicenseMeter entzieht Lizenzen nur über den optionalen One-Click-Reclaim (gehostet in Pro und MSP oder selbst betrieben, standardmäßig deaktiviert, bis ein Owner ihn verbindet) nach einer freigegebenen Anfrage und erzeugt sonst ein Skript, das Ihre Admins ausführen.",
     },
     {
       en: "Multi-tenant by design through GDAP, with broad Microsoft 365 administration (standards and drift, security, Intune, Exchange) in the same tool.",
@@ -74,8 +74,8 @@ export const cipp: Product = {
     },
   ],
   pricing: {
-    en: "Free to self-host in your own Azure subscription. Hosted CIPP from CyberDrain costs EUR 99 per month.",
-    de: "Kostenlos im Eigenbetrieb in Ihrem eigenen Azure-Abonnement. Gehostetes CIPP von CyberDrain kostet 99 EUR pro Monat.",
+    en: "Hosted CIPP from CyberDrain costs EUR 99 per month, flat: it is not charged per tenant, user or identity, and unlimited support is included. Self-hosting is free in your own Azure subscription, where CyberDrain puts the Azure costs at about EUR 25 per month at average usage.",
+    de: "Gehostetes CIPP von CyberDrain kostet pauschal 99 EUR pro Monat: Es wird nicht nach Tenant, Benutzer oder Identität abgerechnet, und unbegrenzter Support ist enthalten. Der Eigenbetrieb in Ihrem eigenen Azure-Abonnement ist kostenlos; die Azure-Kosten beziffert CyberDrain auf rund 25 EUR pro Monat bei durchschnittlicher Nutzung.",
   },
   features: {
     m365InactiveUsers: {

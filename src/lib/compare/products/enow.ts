@@ -32,8 +32,8 @@ export const enow: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "365 Governance Accelerator Standard Edition is listed at $3,500 a year up to 1,000 users, $6,500 up to 5,000 and $9,500 above. Which edition includes License Optimization is not published.",
-    de: "Der 365 Governance Accelerator Standard Edition kostet laut Liste 3.500 $ pro Jahr bis 1.000 Konten, 6.500 $ bis 5.000 und 9.500 $ darüber. In welcher Edition License Optimization enthalten ist, ist nicht veröffentlicht.",
+    en: "No published price for the licensing reports: ENow lists those from release 1.4.0 as Professional Edition, and only Standard Edition has public prices ($3,500 a year up to 1,000 users, $6,500 up to 5,000, $9,500 above).",
+    de: "Kein veröffentlichter Preis für die Lizenzberichte: ENow ordnet die Berichte aus Version 1.4.0 der Professional Edition zu, und öffentliche Preise gibt es nur für die Standard Edition (3.500 $ pro Jahr bis 1.000 Nutzer, 6.500 $ bis 5.000, 9.500 $ darüber).",
   },
   features: {
     m365InactiveUsers: {
@@ -148,8 +148,8 @@ export const enow: Product = {
     publicPricing: {
       value: "partial",
       note: {
-        en: "Standard Edition prices are published; which edition includes License Optimization is not.",
-        de: "Preise der Standard Edition sind veröffentlicht; welche Edition License Optimization enthält, nicht.",
+        en: "Standard Edition prices are published; the licensing reports are Professional Edition, which has no public price.",
+        de: "Preise der Standard Edition sind veröffentlicht; die Lizenzberichte gehören zur Professional Edition ohne öffentlichen Preis.",
       },
       source: R140,
     },

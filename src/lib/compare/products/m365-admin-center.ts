@@ -47,8 +47,8 @@ export const m365AdminCenterProduct: Product = {
     },
   ],
   pricing: {
-    en: "Included with every Microsoft 365 subscription.",
-    de: "In jedem Microsoft-365-Abonnement enthalten.",
+    en: "Included with Microsoft 365 business and enterprise subscriptions.",
+    de: "In Microsoft-365-Abonnements für Unternehmen enthalten.",
   },
   features: {
     m365InactiveUsers: {

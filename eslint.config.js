@@ -74,6 +74,19 @@ export default tseslint.config(
           message:
             "Pass the replacement as a function, () => text: a dynamic replacement string expands $& and $1 patterns.",
         },
+        {
+          selector:
+            "ImportDeclaration[source.value='next/navigation'] > ImportSpecifier[imported.name=/^useSelectedLayoutSegments?$/]",
+          message:
+            "Use useMarketingRoute in marketing layout components to check the selected segment.",
+        },
+        {
+          selector:
+            "CallExpression[callee.type='MemberExpression'][callee.property.name=/^(startsWith|indexOf|includes)$/][arguments.0.type='Literal']:matches([arguments.0.value='/de'], [arguments.0.value='/de/']), " +
+            "BinaryExpression[operator=/^(===|!==)$/]:matches([left.value='/de'], [right.value='/de'])",
+          message:
+            "Use isGermanPath from ~/lib/routeLocale to detect German routes.",
+        },
       ],
     },
   },

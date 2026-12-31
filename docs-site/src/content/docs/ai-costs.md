@@ -32,4 +32,4 @@ Sample AI pages are labeled **Sample data** and **No live connection**. They are
 
 If live costs are missing, confirm that you supplied an organization admin key, not a regular model-inference key, then inspect the provider's connector status and sync history.
 
-Setup guides: [OpenAI](/connectors/openai/) and [Anthropic](/connectors/anthropic/).
+Setup guides: [OpenAI](/connectors/openai/) and [Anthropic](/connectors/anthropic/). For the wider picture, see [how to track ChatGPT and Claude seats and API spend next to Microsoft 365](https://www.licensemeter.com/blog/track-chatgpt-claude-seats-api-spend).

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 
+import { useMarketingRoute } from "~/components/useMarketingRoute";
 import { ANNOUNCED_POST } from "~/lib/blog";
 
 const COPY = {
@@ -29,7 +29,9 @@ const COPY = {
  * is one link to the announcement post; the German routes get German copy.
  */
 export const AnnouncementBanner = () => {
-  const german = usePathname().startsWith("/de/");
+  const { german, home } = useMarketingRoute();
+  // The homepage includes the announcement in its introduction.
+  if (home) return null;
   const t = german ? COPY.de : COPY.en;
   return (
     <div role="region" aria-label={t.label} className="bg-ink text-white">

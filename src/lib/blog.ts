@@ -63,6 +63,1616 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "fix-mutuallyexclusiveviolation-license-assignment",
+    title: "How to fix mutually exclusive service plans in Microsoft 365",
+    seoTitle: "MutuallyExclusiveViolation: fix the M365 license error",
+    seoDescription:
+      "Two service plans on one user conflict. Find the plans and the products behind them, then remove one license or turn off one plan. With PowerShell checks.",
+    description:
+      "License assignment failed because service plans are mutually exclusive? Find the two plans and the products that contain them, then remove the redundant license or turn off one plan.",
+    excerpt:
+      "MutuallyExclusiveViolation means two products for the same user contain service plans that cannot be assigned together. Find the two plans, decide which product the user needs, then remove the other license or turn off one plan.",
+    publishedOn: "2026-12-31",
+    author: UGUR,
+    tag: "Guide",
+    cta: {
+      title: "Find overlaps that show no error",
+      body: "LicenseMeter flags possible overlap for a fixed list of product pairs on active users, taking turned-off plans into account. It estimates the monthly impact from your price book. The finding is included in every plan, including Free.",
+      primary: {
+        label: "Compare it with the admin center",
+        href: "/compare/m365-admin-center",
+      },
+      secondary: {
+        label: "Read the detection rules",
+        href: "https://docs.licensemeter.com/findings/rules/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          {
+            strong: "MutuallyExclusiveViolation",
+          },
+          " means that two products for the same user contain service plans that cannot be assigned at the same time. Find the two plans, decide which product the user needs, then remove the other license or turn off one of the plans. If a group license still shows the error after that, select Reprocess.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Some tools show the problem as a message instead. ",
+          {
+            text: "Atria’s documentation",
+            href: "https://docs.getatria.com/docs/troubleshooting/msoluser&service",
+          },
+          " quotes it as “License Assignment Failed because Service Plans GUID, GUID are mutually exclusive”, where each GUID is the ID of a service plan, not of a product. If you see DependencyViolation while removing a license, use ",
+          {
+            text: "the DependencyViolation guide",
+            href: "/blog/fix-dependencyviolation-license-removal",
+          },
+          ". If you see it while assigning an add-on, check for a missing prerequisite plan.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "causes",
+        text: "Which plans conflict",
+      },
+      {
+        type: "p",
+        text: [
+          "A product such as Office 365 E3 is a bundle of service plans. Microsoft’s ",
+          {
+            text: "service plan reference",
+            href: "https://learn.microsoft.com/en-us/entra/identity/users/licensing-service-plan-reference",
+          },
+          " has a list of plans that it says cannot be assigned together, grouped by service:",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Selection from Microsoft’s conflict tables",
+        head: ["Service", "Plan names in the reference"],
+        rows: [
+          [["Intune"], ["INTUNE_A, INTUNE_A_VL, INTUNE_B"]],
+          [
+            ["SharePoint Online"],
+            [
+              "SHAREPOINTDESKLESS, SHAREPOINTSTANDARD, SHAREPOINTENTERPRISE, ONEDRIVEENTERPRISE and others",
+            ],
+          ],
+          [
+            ["Skype for Business"],
+            ["MCOIMP, MCOLITE, MCOSTANDARD, MCOSTANDARD_MIDMARKET"],
+          ],
+          [
+            ["Skype for Business calling plans"],
+            ["MCOPSTN1, MCOPSTN2, MCOPSTN5"],
+          ],
+          [["Yammer"], ["YAMMER_ENTERPRISE, YAMMER_EDU, YAMMER_MIDSIZE"]],
+          [
+            ["Dynamics CRM"],
+            [
+              "DYN365_ENTERPRISE_SALES, DYN365_ENTERPRISE_TEAM_MEMBERS, DYN365_ENTERPRISE_P1_IW and others",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says these tables are for reference only and that it does not plan to update them periodically for newly added services. Some entries may no longer block an assignment, as the next section shows for Exchange Online and SharePoint Online. Use the tables as a hint, and trust the error in your own tenant.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "e1-e3",
+        text: "Office 365 E1 and E3 together: Microsoft’s pages disagree",
+      },
+      {
+        type: "p",
+        text: [
+          "The service plan reference and the ",
+          {
+            text: "group licensing article",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+          },
+          " still use Office 365 E1 with Office 365 E3 as their example of a conflict, because of Exchange Online Plan 1 and Plan 2. The Exchange team ",
+          {
+            text: "announced on January 20, 2023",
+            href: "https://techcommunity.microsoft.com/blog/exchange/introducing-support-for-concurrent-exchange-online-license-assignments/3721098",
+          },
+          " that one user can hold more than one Exchange Online license, and that any combination of its listed plans is allowed. The list includes Office 365 E1, E3 and E5, Microsoft 365 Business Basic, Standard and Premium, and the frontline plans. The same post says that SharePoint Online already supported concurrent license assignments.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "If E1 with E3 fails in your tenant,",
+            },
+            " do not assume that Exchange is the cause. Read which plans the error names.",
+          ],
+          [
+            {
+              strong: "If E1 with E3 works,",
+            },
+            " the user now holds two licenses and no error tells you. Exchange Online applies the features of the higher plan, so the lower license may be a seat you do not need.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "find-users",
+        text: "Find users with a recorded conflict",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft says that direct assignment errors appear immediately, while group-based licensing records the failure on the user and shows it later. In the Microsoft 365 admin center, open ",
+          {
+            strong: "Billing > Licenses",
+          },
+          ", select the product and open ",
+          {
+            strong: "Errors & issues",
+          },
+          ". To check all products in one pass, use this read-only script with PowerShell 7 and the Microsoft Graph PowerShell SDK. Sign in with a role that can read users and subscribed products, for example Global Reader. The permissions in the script also need consent, and User.Read.All needs it from an admin.",
+        ],
+      },
+      {
+        type: "code",
+        label: "List recorded license conflicts (read-only)",
+        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\nGet-MgUser -All -Property Id, UserPrincipalName, LicenseAssignmentStates |\n  ForEach-Object {\n    $user = $_\n    $user.LicenseAssignmentStates |\n      Where-Object Error -eq "MutuallyExclusiveViolation" |\n      ForEach-Object {\n        [pscustomobject]@{\n          User    = $user.UserPrincipalName\n          Product = $skuName[$_.SkuId] ?? $_.SkuId\n          Source  = $_.AssignedByGroup ?? "Direct"\n          State   = $_.State\n        }\n      }\n  }',
+      },
+      {
+        type: "p",
+        text: [
+          "Source shows Direct or the ID of the group that assigned the license. If the script finishes without output, Microsoft Graph returned no assignment with this error. A direct assignment that was rejected may appear only in the response to that request, and ",
+          {
+            text: "recent changes can take time to show",
+            href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "decode",
+        text: "Find the products behind the two plans",
+      },
+      {
+        type: "p",
+        text: [
+          "If your error names two service plan IDs, paste them and the user into this script and run it in the same session. If it names none, compare the service plans of the failed product with those of the user’s other products, and start with the services in the table above.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Show which of your products contain the plans (read-only)",
+        code: '$ErrorActionPreference = "Stop"\n$userId  = "user@contoso.com"\n$planIds = "<first service plan ID>", "<second service plan ID>"\n\n$states = (Get-MgUser -UserId $userId -Property LicenseAssignmentStates).LicenseAssignmentStates\n\nforeach ($sku in Get-MgSubscribedSku -All) {\n  foreach ($plan in $sku.ServicePlans | Where-Object ServicePlanId -in $planIds) {\n    $rows = @($states | Where-Object SkuId -eq $sku.SkuId)\n    if (-not $rows) { $rows = @($null) }\n    foreach ($row in $rows) {\n      [pscustomobject]@{\n        PlanId  = $plan.ServicePlanId\n        Plan    = $plan.ServicePlanName\n        Product = $sku.SkuPartNumber\n        Source  = if ($row) { $row.AssignedByGroup ?? "Direct" } else { "No assignment returned" }\n        State   = $row.State\n        Error   = $row.Error\n        PlanOff = if ($row) { $row.DisabledPlans -contains $plan.ServicePlanId }\n      }\n    }\n  }\n}',
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "Source",
+            },
+            " is Direct, a group ID or No assignment returned. The last one means that the user’s licenseAssignmentStates had no entry for this product, which can be the case for the product you tried to assign.",
+          ],
+          [
+            {
+              strong: "State and Error",
+            },
+            " describe that assignment. They and PlanOff are empty when no assignment was returned.",
+          ],
+          [
+            {
+              strong: "PlanOff",
+            },
+            " is True when the assignment lists the plan as turned off. False does not prove that the plan works or that it caused the conflict.",
+          ],
+          [
+            {
+              strong: "No row for an ID",
+            },
+            " means that Microsoft Graph returned no subscribed product with that plan. Check the ID, then search for it in Microsoft’s reference.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The rows are candidates. Microsoft’s ",
+          {
+            text: "licenseAssignmentState resource",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/licenseassignmentstate?view=graph-rest-1.0",
+          },
+          " describes the fields, but it does not name the other product in a conflict.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "fix",
+        text: "Choose the fix",
+      },
+      {
+        type: "table",
+        caption: "Which fix fits which situation",
+        head: ["Situation", "Fix", "Check first"],
+        rows: [
+          [
+            ["One product covers everything the user needs"],
+            ["Remove the other license"],
+            ["The mailbox warning below"],
+          ],
+          [
+            ["The user needs something from both products"],
+            ["Turn off one of the two conflicting plans"],
+            ["Which plan the user works with today"],
+          ],
+          [
+            ["The conflict comes from a group license"],
+            [
+              "Remove the redundant direct license, or change the services on the group license",
+            ],
+            ["A change to the group applies to all its members"],
+          ],
+          [
+            ["The user moves between licensed groups"],
+            [
+              "Add the new group, confirm the license, then remove the old group",
+            ],
+            [
+              "If a conflict blocks the new license, solve that first and plan for a gap in access",
+            ],
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "Protect the mailbox.",
+        text: [
+          "Check whether the license or plan you want to remove is the user’s only Exchange Online entitlement. If it is, find out whether ",
+          {
+            text: "Delicensing Resiliency",
+            href: "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-user-mailboxes/exchange-online-delicensing-resiliency",
+          },
+          " is turned on and covers the mailbox. Without it, ",
+          {
+            text: "Exchange Online immediately disconnects",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/exchange/user-and-shared-mailboxes/no-soft-deleted-mailbox-after-license-removal",
+          },
+          " a regular mailbox that has no hold, and you have 30 days to assign an Exchange Online license again. With it, Microsoft describes a delay of 30 days before the mailbox is disconnected, and permanent deletion after about 60 days.",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Remove a redundant direct license.",
+            body: [
+              "Open ",
+              {
+                strong: "Users > Active users",
+              },
+              ", select the user, open ",
+              {
+                strong: "Licenses and Apps",
+              },
+              ", clear the product and save. In Microsoft Graph, ",
+              {
+                text: "assignLicense",
+                href: "https://learn.microsoft.com/en-us/graph/api/user-assignlicense?view=graph-rest-1.0",
+              },
+              " accepts licenses to add and to remove in one request.",
+            ],
+          },
+          {
+            title: "Or turn off one plan.",
+            body: [
+              "Go to ",
+              {
+                strong: "Billing > Licenses",
+              },
+              ", select the product and then the user or group, clear the service and save.",
+            ],
+          },
+          {
+            title: "Reprocess if a group error remains.",
+            body: [
+              "On ",
+              {
+                strong: "Errors & issues",
+              },
+              ", select the affected user or group and choose ",
+              {
+                strong: "Reprocess",
+              },
+              ". Microsoft limits this to 20 users at a time.",
+            ],
+          },
+          {
+            title: "Confirm the result.",
+            body: [
+              "Read all assignments of the user with the command below. The product you kept should be Active with no error. If you removed only a direct license, the entry without a group ID should be gone, and entries from groups can remain. If you wanted to remove the product completely, no entry for it should remain. If you turned off a plan, its ID should appear under DisabledPlans for the assignment you changed. Then check that the user can open the service.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "code",
+        label: "List all license assignments of the user (read-only)",
+        code: '$userId = "user@contoso.com"\n\n(Get-MgUser -UserId $userId -Property LicenseAssignmentStates -ErrorAction Stop).LicenseAssignmentStates |\n  Format-List SkuId, AssignedByGroup, State, Error,\n    @{ Name = "DisabledPlans"; Expression = { $_.DisabledPlans -join ", " } }',
+      },
+      {
+        type: "note",
+        title: "Be careful if you script the change.",
+        text: [
+          "Microsoft’s ",
+          {
+            text: "PowerShell guide for turning off services",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/enterprise/disable-access-to-services-with-microsoft-365-powershell?view=o365-worldwide",
+          },
+          " warns that DisabledPlans overwrites the user’s existing list, so plans that were off can come back on. A script that reads and merges the old list first can still go wrong. In one of our tests, two changes ran without a pause and both reported success, but later reads showed one disabled plan instead of two. Check the IDs of the disabled plans after each change before you make the next one.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "cost",
+        text: "Check whether the user needs both licenses",
+      },
+      {
+        type: "p",
+        text: [
+          "Turning off a plan can clear the error, but it does not free a seat. If both products stay assigned, both seats stay in use. If one product covers what the user needs, remove the other one from every source. Your bill changes only after you also reduce the number of purchased licenses. See ",
+          {
+            text: "how to find unassigned Microsoft 365 licenses",
+            href: "/blog/find-unassigned-microsoft-365-licenses",
+          },
+          " and ",
+          {
+            text: "how to prepare a license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter covers the case without an error. Its “Suite + standalone double-pay” finding, included in every plan, checks active users for a fixed list of pairs, for example Office 365 E3 with Office 365 E1, or Microsoft 365 E5 with Power BI Pro. It takes turned-off plans into account and estimates the monthly impact from your price book, where a product without a price counts as zero. Check what the user needs before you remove anything. The finding does not diagnose MutuallyExclusiveViolation or repair failed assignments. For other tools, see our ",
+          {
+            text: "comparison of Microsoft 365 license management tools with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tested",
+        text: "What was tested",
+      },
+      {
+        type: "p",
+        text: [
+          "On December 31, 2026, we ran the three read-only scripts in a test tenant with Microsoft Graph PowerShell SDK 2.42.0. For a temporary user with the free Power Automate license, the second script reported PlanOff as False before we turned off a plan and as True on six reads afterwards. In an earlier run, the first read after the change still said False, so repeat a check that looks wrong. We did not reproduce a license conflict. The first script returned no rows, so its output for a real conflict and the complete fix are untested.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong: "What does MutuallyExclusiveViolation mean?",
+            },
+            " Two products for the same user contain service plans that cannot be assigned at the same time. Remove one of the products or turn off one of the two plans.",
+          ],
+          [
+            {
+              strong: "Can a user have Office 365 E1 and E3 at the same time?",
+            },
+            " Microsoft’s pages disagree. The Exchange team announced in January 2023 that these Exchange Online plans can be combined, while the service plan reference still says that the assignment fails. If E3 covers what the user needs, the E1 license may be redundant.",
+          ],
+          [
+            {
+              strong:
+                "What is the difference between MutuallyExclusiveViolation and DependencyViolation?",
+            },
+            " MutuallyExclusiveViolation is about two plans that cannot be together. DependencyViolation is about a plan that needs another one: a removal is blocked because another product depends on the license, or an add-on is assigned without its prerequisite.",
+          ],
+          [
+            {
+              strong: "Does Reprocess fix the error?",
+            },
+            " Not alone. Correct the cause first. If a group license still shows the error, select Reprocess to apply it again.",
+          ],
+          [
+            {
+              strong: "Does turning off a service plan reduce the cost?",
+            },
+            " No. The license stays assigned. To save money, remove the license and then reduce the number of purchased licenses when your agreement allows it.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "track-chatgpt-claude-seats-api-spend",
+    title:
+      "How to track ChatGPT and Claude seats and API spend next to Microsoft 365",
+    seoTitle: "Track ChatGPT and Claude seats and API spend",
+    seoDescription:
+      "Seats and API usage are billed separately. How to track both for ChatGPT, OpenAI, Claude and Anthropic next to Microsoft 365, and which tools do it.",
+    description:
+      "ChatGPT and Claude seats are billed separately from OpenAI and Anthropic API usage. See where each number comes from, how to put them next to Microsoft 365 licenses, and which tools cover them.",
+    excerpt:
+      "Estimate seat costs from a member list and your contract prices. Read API spend from the vendor's daily cost report. Keep them as separate lines, and match subscription and API console members against Microsoft Entra ID.",
+    publishedOn: "2026-12-30",
+    author: UGUR,
+    tag: "Guide",
+    cta: {
+      title: "Put AI seats and API spend next to Microsoft 365",
+      body: "The OpenAI, Anthropic, ChatGPT and Claude connectors are included in every LicenseMeter plan, including Free. Connect Microsoft 365 first, then add the ones you pay for.",
+      primary: {
+        label: "See all connectors",
+        href: "/connectors",
+      },
+      secondary: {
+        label: "Read the AI costs docs",
+        href: "https://docs.licensemeter.com/ai-costs/",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "To track ChatGPT and Claude for a company, keep two numbers per vendor: ",
+          { strong: "seat costs" },
+          ", estimated as assigned seats of each type multiplied by your contract price, and ",
+          { strong: "API spend" },
+          ", which the vendor reports per day. LicenseMeter does this next to Microsoft 365 licenses on its Free plan. It reads daily OpenAI and Anthropic API costs with an admin key, and matches a pasted ChatGPT or Claude member list against Microsoft Entra ID. It does not sync ChatGPT or Claude seats automatically. Torii, Zylo and CloudEagle.ai also cover AI tools and Microsoft 365, and their coverage varies by vendor and plan.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "seats-and-api",
+        text: "Seats and API usage are separate bills",
+      },
+      {
+        type: "p",
+        text: [
+          "OpenAI says that ",
+          {
+            text: "ChatGPT and the API platform have separate billing systems",
+            href: "https://help.openai.com/en/articles/8156019-how-can-i-move-my-chatgpt-subscription-to-the-api",
+          },
+          ". Anthropic says that ",
+          {
+            text: "the Claude API is billed separately from a paid Claude plan",
+            href: "https://support.claude.com/en/articles/9876003-i-have-a-paid-claude-subscription-pro-max-team-or-enterprise-plans-why-do-i-have-to-pay-separately-to-use-the-claude-api-and-console",
+          },
+          ". A report that shows only one of the two is incomplete. A member list also shows assigned seats, not what you are billed for, so check purchased seats against your invoice.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Where each number comes from",
+        head: ["Cost", "Source", "What LicenseMeter needs"],
+        rows: [
+          [
+            [{ strong: "ChatGPT seats" }],
+            ["Workspace member list, for assigned seats by type"],
+            ["Access to the workspace member list, and your price per seat"],
+          ],
+          [
+            [{ strong: "Claude seats" }],
+            [
+              {
+                text: "Member CSV export",
+                href: "https://support.claude.com/en/articles/13133750-manage-members-on-team-and-enterprise-plans",
+              },
+              ", for assigned seats by type",
+            ],
+            ["An organization Admin or above, and your price per seat"],
+          ],
+          [
+            [{ strong: "OpenAI API" }],
+            [
+              {
+                text: "Costs endpoint",
+                href: "https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs",
+              },
+              ", in daily buckets",
+            ],
+            ["An organization Admin API key"],
+          ],
+          [
+            [{ strong: "Claude API" }],
+            [
+              {
+                text: "Cost report",
+                href: "https://platform.claude.com/docs/en/manage-claude/usage-cost-api",
+              },
+              ", in USD",
+            ],
+            ["A Claude Console organization and an Admin API key"],
+          ],
+          [
+            [{ strong: "Microsoft 365" }],
+            ["Assigned and purchased licenses in Microsoft Graph"],
+            ["Read-only admin consent, and your price per license"],
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "set-up",
+        text: "Set it up in LicenseMeter",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Connect Microsoft 365.",
+            body: [
+              "The other connectors need a live, read-only ",
+              {
+                text: "Microsoft 365 connection",
+                href: "https://docs.licensemeter.com/connectors/microsoft/",
+              },
+              ", because people are matched against Microsoft Entra ID.",
+            ],
+          },
+          {
+            title: "Add the OpenAI and Anthropic admin keys.",
+            body: [
+              "The ",
+              { text: "OpenAI connector", href: "/connectors/openai" },
+              " requests up to 180 days of daily costs on the first sync. The ",
+              { text: "Anthropic connector", href: "/connectors/anthropic" },
+              " requests around 90 days. Regular model keys do not work.",
+            ],
+          },
+          {
+            title: "Paste the ChatGPT and Claude member lists.",
+            body: [
+              "Include the header row. Email is required. Name, seat type, status and last activity are used when the columns exist. See the ",
+              { text: "ChatGPT", href: "/connectors/chatgpt" },
+              " and ",
+              { text: "Claude", href: "/connectors/claude" },
+              " guides.",
+            ],
+          },
+          {
+            title: "Enter your price per seat.",
+            body: [
+              "Set a monthly price for each seat type in the ",
+              {
+                text: "price book",
+                href: "https://docs.licensemeter.com/licenses-and-prices/",
+              },
+              ". Missing prices can make the estimated waste too low.",
+            ],
+          },
+          {
+            title: "Review the findings and the AI costs page.",
+            body: [
+              "Look for seats held by accounts that are disabled in Entra ID, and members with no directory match. The ",
+              {
+                text: "AI costs page",
+                href: "https://docs.licensemeter.com/ai-costs/",
+              },
+              " shows daily API spend in USD.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "limits",
+        text: "What LicenseMeter does not show",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "No automatic seat sync." },
+            " ChatGPT and Claude seats are a snapshot of the list you pasted. Paste the complete list again before each review.",
+          ],
+          [
+            { strong: "No inactivity without activity dates." },
+            " Anthropic documents name, email, role and seat type in the Claude member export and does not mention a last activity date. LicenseMeter can flag an inactive seat only when the pasted data includes one.",
+          ],
+          [
+            { strong: "No API cost per person." },
+            " LicenseMeter groups OpenAI costs by line item and Anthropic costs by description, such as the model. It does not import a breakdown per person.",
+          ],
+          [
+            { strong: "No Claude Enterprise usage cost." },
+            " LicenseMeter uses Anthropic's legacy cost report for Claude Console organizations. That report is not available to Claude Enterprise organizations and leaves out Priority Tier costs. Anthropic offers a separate analytics API for Claude Enterprise, which LicenseMeter does not use.",
+          ],
+          [
+            { strong: "No currency conversion." },
+            " API costs stay in USD and are not added to your license total.",
+          ],
+          [
+            { strong: "No prompts or responses." },
+            " The connectors do not read them.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "tools",
+        text: "Tools that track AI seats and API spend",
+      },
+      {
+        type: "p",
+        text: [
+          "We make LicenseMeter, so check the linked vendor pages yourself. We read them on December 30, 2026.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "ChatGPT and Claude tracking next to Microsoft 365",
+        head: ["Tool", "Seats", "API and usage spend", "Price"],
+        rows: [
+          [
+            [{ strong: "LicenseMeter" }],
+            ["ChatGPT and Claude, from a pasted member list"],
+            ["Daily OpenAI and Anthropic costs"],
+            [
+              {
+                text: "Free plan, EUR 0",
+                href: "/pricing",
+              },
+            ],
+          ],
+          [
+            [{ strong: "Torii" }],
+            [
+              {
+                text: "Syncs ChatGPT members and seat types",
+                href: "https://support.toriihq.com/hc/en-us/articles/55340197247643-ChatGPT-Integration",
+              },
+              " for Enterprise, Edu and Healthcare workspaces. Syncs Claude.ai seats through its AI Lens browser extension",
+            ],
+            [
+              {
+                text: "Daily OpenAI and Claude Platform API costs",
+                href: "https://support.toriihq.com/hc/en-us/articles/54178614774555-Syncing-AI-cost-data-from-Cursor-OpenAI-Claude-Platform-and-Claude-ai",
+              },
+              " with its AI Module, per user for Claude Platform. Claude.ai costs need a Claude Enterprise plan",
+            ],
+            [
+              {
+                text: "No price on its pricing page",
+                href: "https://www.toriihq.com/pricing",
+              },
+            ],
+          ],
+          [
+            [{ strong: "Zylo" }],
+            [
+              {
+                text: "User-level data for vendors that assign seats, such as ChatGPT",
+                href: "https://zylo.com/blog/does-zylo-work-with-your-tech-stack",
+              },
+            ],
+            [
+              {
+                text: "OpenAI and Anthropic spend by SKU, project or account",
+                href: "https://zylo.com/blog/does-zylo-work-with-your-tech-stack",
+              },
+              ". ",
+              {
+                text: "Claude Enterprise usage and cost is in public preview",
+                href: "https://zylo.com/changelog",
+              },
+            ],
+            [{ text: "Quote", href: "https://zylo.com/pricing" }],
+          ],
+          [
+            [{ strong: "CloudEagle.ai" }],
+            [
+              {
+                text: "Tracks fixed licenses and tokens side by side",
+                href: "https://www.cloudeagle.ai/product/ai-governance/ai-usage-control",
+              },
+            ],
+            [
+              "Token use and cost by model, user and API key, with your unit price where the vendor API has none",
+            ],
+            [{ text: "Quote", href: "https://www.cloudeagle.ai/pricing" }],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Consider Torii, Zylo or CloudEagle.ai if you need many more apps or cost per person. If seats must sync automatically, ask whether the integration supports your ChatGPT or Claude plan and returns every assigned seat. Choose LicenseMeter if Microsoft 365 is your main cost and you want AI seats and API spend in the same workspace without a sales process. See also ",
+          { text: "LicenseMeter vs Torii", href: "/compare/torii" },
+          " and ",
+          { text: "LicenseMeter vs Zylo", href: "/compare/zylo" },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "without-a-tool",
+        text: "Track it without a tool",
+      },
+      {
+        type: "p",
+        text: [
+          "For a one-time check, a spreadsheet is enough. Open ",
+          { strong: "Analytics" },
+          " in the OpenAI platform, select ",
+          { strong: "Organization analytics" },
+          " and then ",
+          { strong: "Spend" },
+          ". You need to be an organization owner or have the Usage Dashboard permission. In the Claude Console, open the ",
+          { strong: "Cost" },
+          " page. Add the member lists with your seat prices, then compare the email addresses with your enabled Entra ID accounts. OpenAI documents ",
+          {
+            text: "how to review and export API usage and costs",
+            href: "https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "faq",
+        text: "Frequently asked questions",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Which tool tracks ChatGPT and Claude seats next to Microsoft 365 licenses?",
+            },
+            " LicenseMeter does this on its Free plan, using a pasted ChatGPT or Claude member list. Torii syncs ChatGPT members for eligible workspaces and Claude.ai seats through its browser extension. Zylo documents user-level data for ChatGPT, and CloudEagle.ai documents tracking of fixed licenses and tokens.",
+          ],
+          [
+            {
+              strong: "Does a ChatGPT or Claude seat include API usage?",
+            },
+            " Treat them as separate bills. OpenAI bills API usage separately from ChatGPT, although eligible subscriptions may offer promotional API credits. Anthropic bills the Claude API separately too, although Claude Max, Ultra and Team plans include monthly API credits.",
+          ],
+          [
+            {
+              strong: "Can I read Claude API costs on a Claude Team plan?",
+            },
+            " Not with the Team plan itself. Anthropic's Admin API is not available to organizations on the claude.ai Team plan. If your company also has a Claude Console organization, an admin can create the key there.",
+          ],
+          [
+            {
+              strong: "Does removing a Claude member lower the bill?",
+            },
+            " Not by itself. Anthropic states that removing a member frees the seat for someone else but does not automatically reduce the total number of seats on your plan.",
+          ],
+          [
+            {
+              strong: "How do I find AI seats of people who have left?",
+            },
+            " Compare the member list with Microsoft Entra ID. A seat on a disabled account is a strong signal. A member with no match can also be an external person or use a different email address, so check before you remove anything.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "usage-reports-show-anonymous-user-names",
+    title:
+      "Why Microsoft 365 usage reports show anonymous user names, and how to show real ones",
+    seoTitle: "Microsoft 365 reports show anonymous user names",
+    seoDescription:
+      "Microsoft hides names in usage reports by default. Why it happens, how a Global Administrator shows real names, and what to get approved first.",
+    description:
+      "Microsoft 365 usage reports hide user, group and site names by default. This is a tenant-wide privacy setting, not an error. See what it hides, how to change it and what you can still do with names hidden.",
+    excerpt:
+      "Microsoft has hidden user, group and site names in usage reports by default since September 1, 2021. It is one tenant-wide setting. After privacy approval, a Global Administrator can change it in the Microsoft 365 admin center.",
+    publishedOn: "2026-12-30",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See which findings still work with hidden report names",
+      body: "LicenseMeter's read-only Microsoft 365 connector reads the report privacy setting and never changes it. Disabled-account and licensed-guest findings stay per user. Usage-based findings can fall back to aggregate counts.",
+      primary: {
+        label: "Find disabled accounts still licensed",
+        href: "/waste/disabled-accounts-still-licensed",
+      },
+      secondary: {
+        label: "Find inactive licensed users",
+        href: "/waste/inactive-licensed-users",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Microsoft 365 usage reports show anonymous strings instead of user names because Microsoft hides user, group and site names by default. It has done so since September 1, 2021, to help companies support their local privacy laws. It is one tenant-wide setting, not an error and not a fault in a single report. A Global Administrator can change it under ",
+          { strong: "Settings > Org Settings > Services > Reports" },
+          " by clearing ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          ". Get privacy approval first, then allow a few minutes for the change to take effect.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft documents the symptom, the cause and the fix in ",
+          {
+            text: "its article on anonymous user names in reports",
+            href: "https://learn.microsoft.com/en-us/troubleshoot/microsoft-365/admin/miscellaneous/reports-show-anonymous-user-name",
+          },
+          " and in the ",
+          {
+            text: "usage reports overview",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-is-hidden",
+        text: "What the setting hides, and where it applies",
+      },
+      {
+        type: "table",
+        caption: "Examples of fields concealed by default, by report area",
+        head: ["Report area", "Hidden by default"],
+        rows: [
+          [
+            [
+              "User-level usage reports, such as Active users and Mailbox usage",
+            ],
+            [
+              "User IDs, usernames, display names and user principal names, where present",
+            ],
+          ],
+          [["OneDrive and SharePoint site usage"], ["Site IDs and site URLs"]],
+          [["Microsoft 365 apps group usage"], ["Group IDs and group names"]],
+          [["Viva Engage group usage"], ["Group name and group admin"]],
+          [["Teams team usage"], ["Team names"]],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The same setting applies to the Microsoft 365 usage reports in the admin center, in ",
+          { strong: "Microsoft Graph" },
+          " and in ",
+          { strong: "Power BI" },
+          ", and to the usage reports in the ",
+          { strong: "Microsoft Teams admin center" },
+          ". Microsoft adds that some other reports in the Teams admin center follow it too. Source: ",
+          {
+            text: "Show user, group, or site details in usage reports",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "What we saw in our lab.",
+        text: [
+          "On December 30, 2026 we read four usage reports in our own lab tenant through Microsoft Graph (beta endpoint), read-only. The sampled reports concealed identities. A separate check of the setting through Microsoft Graph v1.0 returned DisplayConcealedNames : True. We did not change the setting.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "admin-center",
+        text: "Show real names in the admin center",
+      },
+      {
+        type: "p",
+        text: [
+          "Changing this affects the whole tenant. It covers Microsoft 365 usage reports in the admin center, Graph, Power BI and the Teams admin center, plus some other Teams admin center reports. Microsoft notes that showing identifiable user information is a logged event in the Microsoft Purview portal audit log. Record the current setting and the reason for the change, and get your privacy approval before you start. See also LicenseMeter's note on ",
+          {
+            text: "report privacy and detection coverage",
+            href: "https://docs.licensemeter.com/troubleshooting/report-privacy/",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Sign in as a Global Administrator.",
+            body: [
+              "Microsoft documents the global administrator role for this setting. Open the ",
+              { strong: "Microsoft 365 admin center" },
+              ".",
+            ],
+          },
+          {
+            title: "Open the Reports setting.",
+            body: [
+              "Select ",
+              { strong: "Settings" },
+              " (use ",
+              { strong: "Show all" },
+              " if you do not see it), then ",
+              { strong: "Org Settings" },
+              ". On the ",
+              { strong: "Services" },
+              " tab, select ",
+              { strong: "Reports" },
+              ".",
+            ],
+          },
+          {
+            title: "Clear the concealment checkbox.",
+            body: [
+              "Uncheck ",
+              { strong: "Conceal user, group, and site names in all reports" },
+              " and select ",
+              { strong: "Save" },
+              ".",
+            ],
+          },
+          {
+            title: "Wait, then export again.",
+            body: [
+              "It takes a few minutes for the change to take effect. Open the report or run a new export after that.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "graph-powershell",
+        text: "Check or change it with Microsoft Graph PowerShell",
+      },
+      {
+        type: "p",
+        text: [
+          "The setting is the ",
+          { strong: "displayConcealedNames" },
+          " property of the adminReportSettings resource. ",
+          { strong: "true" },
+          " configures concealment of usernames, groups and sites for the reports this tenant setting covers. ",
+          { strong: "false" },
+          " lets authorized viewers see identifiable details in those reports once the change takes effect. Role restrictions still apply. The snippets below use delegated sign-in with a work or school account. This check only reads the setting:",
+        ],
+      },
+      {
+        type: "code",
+        label: "Microsoft Graph PowerShell: read the report privacy setting",
+        code: '# Read-only. Shows whether usage reports conceal names.\nImport-Module Microsoft.Graph.Reports\nConnect-MgGraph -Scopes "ReportSettings.Read.All" -NoWelcome\nGet-MgAdminReportSetting',
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft lists ReportSettings.Read.All as the least privileged permission, delegated or application. An administrator must consent to the scope for Microsoft Graph PowerShell, and the signed-in user also needs an appropriate Microsoft Entra administrator role. Both Microsoft pages list this API for the global service only, not for the US Government or China operated by 21Vianet clouds. See ",
+          {
+            text: "Get adminReportSettings",
+            href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-get?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "note",
+        title: "The next command changes the whole tenant.",
+        text: [
+          "Run it only after the privacy approval, and check with Get-MgContext that you are signed in to the right tenant. It changes the setting for Microsoft 365 usage reports in the admin center, Graph, Power BI and the Teams admin center. Some other Teams admin center reports follow it too.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: show real names (tenant-wide change)",
+        code: '# CHANGES THE WHOLE TENANT. Run only after privacy approval.\nImport-Module Microsoft.Graph.Reports\nConnect-MgGraph -Scopes "ReportSettings.ReadWrite.All" -NoWelcome\nUpdate-MgAdminReportSetting -BodyParameter @{ displayConcealedNames = $false }',
+      },
+      {
+        type: "p",
+        text: [
+          "The update needs ReportSettings.ReadWrite.All with administrator consent. The scope alone is not enough for delegated access: the signed-in user also needs an appropriate Microsoft Entra administrator role. Read the value back with the check above. See ",
+          {
+            text: "Update adminReportSettings",
+            href: "https://learn.microsoft.com/en-us/graph/api/adminreportsettings-update?view=graph-rest-1.0",
+          },
+          ". We ran the read-only check in our lab, but not the update. The update commands follow Microsoft's examples and the property description in the ",
+          {
+            text: "adminReportSettings resource type",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/adminreportsettings?view=graph-rest-1.0",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To turn concealment back on, use a session that meets the same role and consent requirements, and set the value to ",
+          { strong: "$true" },
+          ":",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: conceal names again (tenant-wide change)",
+        code: "# CHANGES THE WHOLE TENANT. Re-enables report identity concealment.\nUpdate-MgAdminReportSetting -BodyParameter @{ displayConcealedNames = $true }",
+      },
+      {
+        type: "p",
+        text: [
+          "In the admin center, select the ",
+          { strong: "Conceal user, group, and site names in all reports" },
+          " checkbox again and save. Exports you already downloaded, and data that reporting tools already collected, are not erased when you conceal names again.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "names-hidden",
+        text: "What you can still do with names hidden",
+      },
+      {
+        type: "p",
+        text: [
+          "Keeping names concealed is a valid choice when your privacy rules require it. Some reviews do not need usage reports at all:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Directory data." },
+            " Billing > Licenses shows how many licenses you assigned and left unassigned, and Users > Active users shows who is licensed, unlicensed or a guest. Neither is a usage report. Disabled accounts that still hold licenses also come from the directory, so a review of ",
+            {
+              text: "disabled users with licenses",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            " does not depend on report names. Source: ",
+            {
+              text: "usage reports overview",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+            },
+            ".",
+          ],
+          [
+            { strong: "Entra sign-in activity." },
+            " signInActivity is a property of the user object, not of a usage report. Microsoft's guidance for lastSuccessfulSignInDateTime lists a Microsoft Entra ID P1 or P2 license and the AuditLog.Read.All and User.Read.All permissions, and names Reports Reader as the least privileged role for the activity logs. That property exists from December 1, 2023 and is not backfilled. lastSignInDateTime records interactive attempts, including failed ones. See ",
+            {
+              text: "Microsoft's inactive accounts guide",
+              href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts",
+            },
+            ", the ",
+            {
+              text: "signInActivity resource type",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0",
+            },
+            " and our ",
+            {
+              text: "inactive users guide",
+              href: "/blog/find-inactive-users-microsoft-365#concealed-user-names",
+            },
+            ".",
+          ],
+          [
+            { strong: "Aggregate counts." },
+            " In our lab, the active user report kept its license and last activity columns readable, and 14 of 26 rows had at least one activity date. Apply a defined cutoff and report missing dates separately, because a blank date does not prove that a seat is idle. The report does not tell you whose license to review. The ",
+            {
+              text: "Copilot usage guide",
+              href: "/blog/check-microsoft-365-copilot-usage#concealed-user-names",
+            },
+            " covers the same trade-off.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "still-hidden",
+        text: "If names are still hidden after the change",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Wait a few minutes." },
+            " Microsoft says the change takes a few minutes to take effect.",
+          ],
+          [
+            { strong: "Read the setting back." },
+            " Run Get-MgAdminReportSetting and check the DisplayConcealedNames property. True means concealment is configured. False means it is off in the settings, but does not confirm that every covered report has picked up the change.",
+          ],
+          [
+            { strong: "Export again." },
+            " A file you downloaded earlier keeps the values it had.",
+          ],
+          [
+            { strong: "Check the viewer's role." },
+            " Microsoft marks Usage Summary Reports Reader and User Experience Success Manager as roles with no user details. Changing the setting in the admin center needs a Global Administrator.",
+          ],
+          [
+            { strong: "Unknown is a different issue." },
+            " New users can show as unknown because of occasional delays in creating user profiles. Reports typically become available within 24 to 72 hours, but can take several days.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "with-licensemeter",
+        text: "What LicenseMeter does with hidden names",
+      },
+      {
+        type: "p",
+        text: [
+          "The Microsoft 365 connector only reads this setting, with ReportSettings.Read.All. It never changes it. ",
+          { strong: "Settings > Detection capabilities" },
+          " shows whether identifiable usage reports are available.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Stays per user:" },
+            " ",
+            {
+              text: "disabled accounts that still hold licenses",
+              href: "/waste/disabled-accounts-still-licensed",
+            },
+            " and licensed guests. They come from directory data. Unassigned paid seats stay available per product, from subscription inventory.",
+          ],
+          [
+            { strong: "Degrades:" },
+            " ",
+            {
+              text: "inactive licensed users",
+              href: "/waste/inactive-licensed-users",
+            },
+            ". When Entra sign-in activity is unavailable, LicenseMeter uses available, identifiable workload reports for per-user inactivity checks. If the available workload reports conceal identities, it skips those per-user rules and reports an aggregate count of users with no activity observed in those reports. Separately, if an available Copilot usage report conceals identities, it reports an aggregate count of Copilot seats with no recorded usage.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The disabled-account and unassigned-seat checks are in the Free plan. See ",
+          { text: "pricing", href: "/pricing" },
+          " or ",
+          {
+            text: "compare Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Why do my Microsoft 365 usage reports show anonymous user names?",
+            },
+            " Since September 1, 2021, Microsoft 365 usage reports have concealed user information by default. It is a privacy default for the tenant, not a fault.",
+          ],
+          [
+            { strong: "What are the replacement values?" },
+            " Microsoft calls them anonymous user names. The linked documentation does not describe how they are generated.",
+          ],
+          [
+            { strong: "Who can show the real names?" },
+            " Microsoft documents the global administrator role for the admin center change. The Microsoft Graph update needs ReportSettings.ReadWrite.All with administrator consent, plus an appropriate Microsoft Entra administrator role for the signed-in user.",
+          ],
+          [
+            { strong: "Does the change only affect the admin center?" },
+            " No. It also applies to usage reports in Microsoft Graph, Power BI and the Teams admin center. Showing identifiable user information is a logged event in the Microsoft Purview portal audit log.",
+          ],
+          [
+            { strong: "Can I show names in one report only?" },
+            " No. The checkbox and the Graph property control the same tenant-wide setting. You cannot use it to reveal names in just one covered report.",
+          ],
+          [
+            {
+              strong:
+                "Can I review Microsoft 365 licenses without showing names?",
+            },
+            " Partly. Disabled accounts and guests come from directory data, and unassigned seats from subscription data. Reading lastSuccessfulSignInDateTime through Microsoft Graph needs Entra ID P1 or P2 and the matching Graph permissions. Concealed usage reports support totals, not a per-person review.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
+    slug: "reclaim-licenses-from-deleted-users",
+    title: "How to reclaim Microsoft 365 licenses from deleted users",
+    seoTitle: "Reclaim Microsoft 365 licenses from deleted users",
+    seoDescription:
+      "Deleting a Microsoft 365 user frees the license, but you keep paying for the seat. How to check it is free, reuse it or cut the count, and what a restore does.",
+    description:
+      "Deleting a Microsoft 365 user frees the assigned license but does not lower the bill. Check the seat, reassign it or reduce the subscription, and know what a restore can bring back.",
+    excerpt:
+      "Deleting a user frees the license, so there is nothing left to remove from the deleted account. Reassign the seat to avoid buying another one, or reduce the subscription quantity to stop paying for it when your billing terms allow. A restore can bring the user's license assignments back.",
+    publishedOn: "2026-12-29",
+    author: {
+      name: "Ugur Koc",
+      role: "Maintainer, Microsoft MVP for Intune",
+      url: "https://ugurkoc.de",
+    },
+    tag: "Guide",
+    cta: {
+      title: "See the seats that deleted users leave behind",
+      body: "LicenseMeter's read-only Microsoft 365 connector compares purchased and assigned seats after it verifies the Microsoft 365 inventory. The unassigned paid seats finding estimates monthly cost from your price book.",
+      primary: {
+        label: "Review unassigned paid seats",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Verify a license removal",
+        href: "/blog/verify-license-removal-after-offboarding",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "You do not need to remove a license from a deleted Microsoft 365 user. Deleting the account frees the license, and you can assign it to someone else while the user is still listed under Deleted users. You keep paying for the seat, though, until you reduce the license count on the subscription. Restoring the user within 30 days can bring back their previous license assignments, so check available seats before a restore and verify the assignments afterward.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          'Microsoft says it plainly in its guide to deleting a user: after you delete the account, "you\'re still paying for the license", and it is not assigned to someone else automatically. See ',
+          {
+            text: "Microsoft's guide to deleting a user",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/delete-a-user?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-happens",
+        text: "What happens to the license, mailbox and OneDrive",
+      },
+      {
+        type: "table",
+        caption: "What deleting a Microsoft 365 user does, by item",
+        head: ["Item", "After you delete the user", "What to do"],
+        rows: [
+          [
+            ["Assigned license"],
+            ["Free to assign to another user"],
+            ["Reassign it, or reduce the subscription"],
+          ],
+          [
+            ["Your bill"],
+            ["Unchanged. The seat is still in the subscription"],
+            [
+              "Remove the seat under Billing > Your products when your terms allow it",
+            ],
+          ],
+          [
+            ["User account"],
+            ["Listed under Deleted users and restorable for 30 days"],
+            [
+              "Check seat availability before a restore and verify the assignment afterward",
+            ],
+          ],
+          [
+            ["Mailbox without a hold"],
+            ["Recoverable for 30 days, then permanently removed"],
+            ["Save or hand over the mail before you delete the account"],
+          ],
+          [
+            ["Mailbox with a hold applied before deletion"],
+            [
+              "Becomes an inactive mailbox and stays while the hold or retention applies",
+            ],
+            ["Confirm the hold is applied before you delete the account"],
+          ],
+          [
+            ["OneDrive"],
+            [
+              "Under standard cleanup, kept for the OneDrive retention period, 30 days by default, then moved to the site collection recycle bin for 93 days",
+            ],
+            ["Move the files you need within the retention period"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Sources: ",
+          {
+            text: "restore a user",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/restore-user?view=o365-worldwide",
+          },
+          ", ",
+          {
+            text: "inactive mailboxes",
+            href: "https://learn.microsoft.com/en-us/purview/inactive-mailboxes-in-office-365",
+          },
+          " and ",
+          {
+            text: "OneDrive retention and deletion",
+            href: "https://learn.microsoft.com/en-us/sharepoint/retention-and-deletion",
+          },
+          ". Retention policies, retention labels and eDiscovery holds take precedence over the standard OneDrive deletion process.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "reclaim-the-seat",
+        text: "Reclaim the seat in four steps",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Check that the seat is free.",
+            body: [
+              "In the Microsoft 365 admin center, open ",
+              { strong: "Billing > Licenses" },
+              " and compare assigned and total licenses for the product. Check the available count once the deletion has been processed.",
+            ],
+          },
+          {
+            title: "Decide whether the user might come back.",
+            body: [
+              "If a restore within 30 days is likely, keep a seat free for it.",
+            ],
+          },
+          {
+            title: "Reassign the seat if someone needs it.",
+            body: ["Giving it to a new starter avoids buying another license."],
+          },
+          {
+            title: "Reduce the subscription if nobody does.",
+            body: [
+              "Open ",
+              { strong: "Billing > Your products" },
+              " (",
+              { strong: "Subscriptions" },
+              " in the simplified view), select the subscription, select ",
+              { strong: "Remove licenses" },
+              ", enter the new total and save. This needs billing permissions, so it may be a different admin from the one who deleted the user.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "h2",
+        id: "when-you-can-reduce",
+        text: "When you can lower the seat count",
+      },
+      {
+        type: "p",
+        text: [
+          "The date depends on how you bought the subscription. Microsoft's guide to buying and removing licenses describes these cases:",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Microsoft Customer Agreement (MCA):" },
+            " you can reduce the subscription within seven days of purchase or renewal. If you add licenses mid-term, you have seven days to reduce the number you just added. Recurring billing must be on. A reduction outside the window shows on the first invoice after the renewal date.",
+          ],
+          [
+            { strong: "Microsoft Online Subscription Agreement (MOSA):" },
+            " you can reduce the count, and the next invoice is prorated.",
+          ],
+          [
+            { strong: "Reseller or Microsoft representative:" },
+            " ask them to change the count.",
+          ],
+          [
+            { strong: "Prepaid with a product key:" },
+            " you cannot remove licenses. You renew with a key for fewer licenses.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "See ",
+          {
+            text: "Microsoft's guide to buying or removing licenses",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ". If the window is closed, add the seat to your ",
+          {
+            text: "license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "list-deleted-users",
+        text: "List deleted users that held a license",
+      },
+      {
+        type: "p",
+        text: [
+          "A deleted account can still carry a record of its license assignments. This read-only script lists the assignments recorded on deleted users and the date 30 days after deletion. These are not seats in use: the licenses are already free. If a product is no longer in your tenant's list, the script shows its SKU ID.",
+        ],
+      },
+      {
+        type: "code",
+        label:
+          "Microsoft Graph PowerShell: deleted users and their recorded licenses",
+        code: '# Read-only. Lists deleted users and the licenses recorded on their accounts.\nConnect-MgGraph -Scopes "User.Read.All","LicenseAssignment.Read.All" -NoWelcome\n\n$skuNames = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuNames["$($_.SkuId)"] = $_.SkuPartNumber }\n\nGet-MgDirectoryDeletedItemAsUser -All -Property id,displayName,mail,deletedDateTime,assignedLicenses |\n  Where-Object { $_.AssignedLicenses.Count -gt 0 } |\n  Select-Object DisplayName, Mail, DeletedDateTime,\n    @{ n = \'RestorableUntil\'; e = { $_.DeletedDateTime.AddDays(30) } },\n    @{ n = \'RecordedLicenses\'; e = { ($_.AssignedLicenses | ForEach-Object { $id = "$($_.SkuId)"; if ($skuNames[$id]) { $skuNames[$id] } else { $id } }) -join \', \' } } |\n  Sort-Object RestorableUntil',
+      },
+      {
+        type: "p",
+        text: [
+          "The script needs the Microsoft.Graph.Authentication and Microsoft.Graph.Identity.DirectoryManagement modules. Sign in with a work or school account that has a supported Entra role, such as Directory Readers. An administrator must consent to User.Read.All for Microsoft Graph PowerShell. Microsoft lists User.Read.All as the least privileged permission for ",
+          {
+            text: "reading deleted users",
+            href: "https://learn.microsoft.com/en-us/graph/api/directory-deleteditems-list?view=graph-rest-1.0",
+          },
+          " and LicenseAssignment.Read.All for ",
+          {
+            text: "reading subscribed products",
+            href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
+          },
+          ". Allow a short delay: in our test, a user deleted moments earlier was missing from the first run and present in the next.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "restore",
+        text: "What happens to the license when you restore the user",
+      },
+      {
+        type: "p",
+        text: [
+          'Microsoft\'s pages differ here. The Microsoft Entra page says licenses assigned at the time of deletion are restored "even if there are none available", which can leave you using more licenses than you bought. The Microsoft 365 admin center page tells you to make sure enough licenses are available and to add a license after the restore. See ',
+          {
+            text: "the Entra page",
+            href: "https://learn.microsoft.com/en-us/entra/fundamentals/users-restore",
+          },
+          " and ",
+          {
+            text: "the admin center page",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/add-users/restore-user?view=o365-worldwide",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "We tested this through Microsoft Graph on December 29, 2026, with one cloud-only user and one directly assigned free Power Automate license. The assigned count went from 5 to 4 after the deletion, while the user was still under Deleted users. It returned to 5 after the restore, and the license was back on the account. We did not test group-based licenses or a tenant with no free seats, so check the account's licenses after every restore.",
+        ],
+      },
+      {
+        type: "note",
+        title: "Permanent deletion is not needed to free the seat.",
+        text: [
+          "The seat is free as soon as the deletion is processed. Once the account is permanently deleted, neither you nor Microsoft Support can restore it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "before-you-delete",
+        text: "Check these before you delete the account",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Shared mailbox or forwarding." },
+            " Microsoft says not to delete an account that was converted to a shared mailbox or that has email forwarding, because both still need the account. See ",
+            {
+              text: "when a shared mailbox needs a license",
+              href: "/blog/shared-mailbox-license",
+            },
+            ".",
+          ],
+          [
+            { strong: "Synced accounts." },
+            " If the user comes from on-premises Active Directory, delete them there. Otherwise the next sync may bring the account back.",
+          ],
+          [
+            { strong: "Retention." },
+            " If you must keep the mailbox, apply a qualifying hold, or a retention policy set to retain Exchange mailbox content, and confirm it before you delete the account. A delete-only policy does not keep the mailbox.",
+          ],
+          [
+            { strong: "Disabled is not deleted." },
+            " Blocking sign-in leaves the license assigned. See ",
+            {
+              text: "how to remove licenses from disabled users",
+              href: "/blog/remove-license-from-disabled-user",
+            },
+            ".",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "with-licensemeter",
+        text: "Find the leftover seats with LicenseMeter",
+      },
+      {
+        type: "p",
+        text: [
+          "After a successful directory sync, the user list in LicenseMeter reflects the accounts still in Microsoft 365, so deleted users drop out. The ",
+          {
+            text: "unassigned paid seats",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          " finding shows unused paid capacity by product, priced per month from your price book. The ",
+          {
+            text: "disabled account still licensed",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          " finding flags disabled accounts that still hold eligible licenses. Both work without Entra ID P1. The Microsoft 365 connector is read-only, and reducing the subscription remains a step you take with Microsoft or your reseller.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Both checks are in the Free plan. See ",
+          { text: "pricing", href: "/pricing" },
+          " or ",
+          {
+            text: "compare Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              strong:
+                "Does deleting a user free up their Microsoft 365 license?",
+            },
+            " Yes. The license can be assigned to another user while the deleted account is still restorable. It is not reassigned automatically.",
+          ],
+          [
+            { strong: "Do I still pay for the license of a deleted user?" },
+            " Yes, until the seat is removed from the subscription. Reassigning it does not lower the bill, but it can save you from buying another license. Deleting the account does not change the number of licenses you bought.",
+          ],
+          [
+            { strong: "Do I have to wait 30 days to reuse the license?" },
+            " No. The 30 days are the period in which you can restore the user, not a hold on the license.",
+          ],
+          [
+            { strong: "Should I remove the license before I delete the user?" },
+            " Not to free the seat, because the deletion does that. Settle the mailbox and OneDrive first, since both follow their own retention rules.",
+          ],
+          [
+            { strong: "Does a restored user get the license back?" },
+            " In our Microsoft Graph test, the directly assigned license came back. Microsoft Entra says prior licenses can return even when no seats are available. The Microsoft 365 admin center guide tells you to check seat availability and add a license after restoring the user if they need Microsoft 365. Verify the user's assignments after restoring them.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "find-underused-windows-365-cloud-pcs",
     title: "How to find and reclaim underused Windows 365 Cloud PCs",
     seoTitle: "Find underused Windows 365 Cloud PCs (Intune reports)",
@@ -2028,6 +3638,11 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
             text: "how to track SaaS renewal dates and decide which seats to keep",
             href: "/blog/track-saas-renewal-dates",
           },
+          ". For AI tools, see ",
+          {
+            text: "how to track ChatGPT and Claude seats and API spend",
+            href: "/blog/track-chatgpt-claude-seats-api-spend",
+          },
           ".",
         ],
       },
@@ -2487,12 +4102,15 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
   {
     slug: "fix-dependencyviolation-license-removal",
     title: "DependencyViolation when removing a Microsoft 365 license: fix",
+    seoTitle: "DependencyViolation error: what to do first (Microsoft 365)",
+    seoDescription:
+      "Find the product that still depends on the license, remove or reassign it, then retry the removal. Steps for direct and group licenses, with Graph checks.",
     description:
       "Microsoft 365 license removal failed with DependencyViolation? Identify the dependent plan, remove or reassign it, then retry.",
     excerpt:
       "A DependencyViolation error on a failed Microsoft 365 license removal means another product or service plan assigned to the same user depends on the license you are removing. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
     publishedOn: "2026-12-10",
-    updatedOn: "2026-12-19",
+    updatedOn: "2026-12-31",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -2570,7 +4188,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
             text: "service plan reference",
             href: "https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference",
           },
-          " lists it for service plans that cannot be assigned at the same time.",
+          " lists it for service plans that cannot be assigned at the same time. If your message says that service plans are mutually exclusive, use the ",
+          {
+            text: "MutuallyExclusiveViolation guide",
+            href: "/blog/fix-mutuallyexclusiveviolation-license-assignment",
+          },
+          " instead.",
         ],
       },
       {
@@ -2758,7 +4381,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       {
         type: "p",
         text: [
-          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved.",
+          "After you make the change in Microsoft 365, a later sync confirms whether the related LicenseMeter finding has been resolved. To see how this differs from removing licenses by hand in the admin center, read ",
+          {
+            text: "LicenseMeter compared with the Microsoft 365 admin center",
+            href: "/compare/m365-admin-center",
+          },
+          ".",
         ],
       },
       {
@@ -2775,6 +4403,13 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
                 "What action should be taken first when a DependencyViolation error appears?",
             },
             " Work out which dependent product or service plan still needs the license. Remove or reassign the dependent product or service plan first, then retry the prerequisite removal.",
+          ],
+          [
+            {
+              strong:
+                "What should I do first when removing a group-based license fails with DependencyViolation?",
+            },
+            " Find the product or service plan that depends on the group license, and remove or reassign it. Then retry the removal of the group license. If it is still blocked, look for another product that depends on it. Use Reprocess only for a group assignment error that remains after you corrected its cause. If the error came up while you assigned an add-on, check for a missing prerequisite plan instead.",
           ],
           [
             {
@@ -4417,6 +6052,11 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           { text: "the plans", href: "/pricing" },
           " and ",
           { text: "how MSPs use the portfolio", href: "/msp" },
+          ". To compare LicenseMeter with the admin center and other tools, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
           ".",
         ],
       },
@@ -4784,7 +6424,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
         type: "note",
         title: "Look for overlaps",
         text: [
-          "Microsoft's example of a conflict is a user who has Office 365 E1 assigned directly and then receives Office 365 E3 through a group. Its listed fixes are to disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment. To read which assignments a user holds, see ",
+          "Microsoft's example of a conflict is a user who has Office 365 E1 assigned directly and then receives Office 365 E3 through a group. Its listed fixes are to disable one conflicting plan, remove the redundant direct license, or adjust the group license assignment. The Exchange team has said since January 2023 that these Exchange Online plans can be combined, so check which plans your error names. The steps are in ",
+          {
+            text: "how to fix MutuallyExclusiveViolation",
+            href: "/blog/fix-mutuallyexclusiveviolation-license-assignment",
+          },
+          ". To read which assignments a user holds, see ",
           {
             text: "how to verify a license was removed after offboarding",
             href: "/blog/verify-license-removal-after-offboarding#check-assignment-source",
@@ -6092,6 +7737,11 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           {
             text: "the detection rules reference",
             href: "https://docs.licensemeter.com/findings/rules/",
+          },
+          ". For how LicenseMeter compares with other tools on inactive-seat detection, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
           },
           ".",
         ],
@@ -7429,7 +9079,12 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           ],
           [
             { strong: "Does deleting the account release the license?" },
-            " Microsoft says that when you delete a user account, their license is immediately available to assign to someone else. Settle OneDrive and mailbox retention before you delete an account.",
+            " Microsoft says that when you delete a user account, their license is immediately available to assign to someone else. Settle OneDrive and mailbox retention before you delete an account. See ",
+            {
+              text: "how to reclaim licenses from deleted users",
+              href: "/blog/reclaim-licenses-from-deleted-users",
+            },
+            ".",
           ],
           [
             {
@@ -8023,6 +9678,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "the guide to PowerShell license audits",
             href: "/blog/powershell-license-audit-enough",
           },
+          ". To compare LicenseMeter with other tools and the admin center, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
           ".",
         ],
       },
@@ -8200,11 +9860,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
   {
     slug: "microsoft-365-license-review-before-renewal",
     title: "How to prepare a Microsoft 365 license review before renewal",
+    seoTitle: "Microsoft 365 license review before renewal: seats and tools",
+    seoDescription:
+      "Decide how many Microsoft 365 seats to renew: a seat formula with an example, the last date to reduce, and which tools supply each number.",
     description:
       "Find the last date to reduce Microsoft 365 seats, refresh data, shortlist candidates, check Exchange retention and record the decision before renewal.",
     excerpt:
       "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
     publishedOn: "2026-12-01",
+    updatedOn: "2026-12-31",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -8224,6 +9888,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          {
+            strong:
+              "For each product, renew the assigned seats people still need, plus approved new hires, plus a small reserve.",
+          },
+          " Do not renew the number on the last invoice. The Microsoft 365 admin center gives you purchased seats, assigned seats and activity. LicenseMeter reads the same counts and the available activity, and estimates the cost of flagged seats that have a price. On Pro and MSP it also suggests a seat count for upcoming paid renewals with enough data. Someone who knows the team still has to confirm the result.",
+        ],
+      },
       {
         type: "h2",
         id: "the-steps",
@@ -8257,7 +9931,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             title: "Reduce seats inside the window that applies to you.",
             body: [
-              "Remove the licenses from users first, then from the subscription.",
+              "If too few seats are free, unassign licenses from users first. Then lower the quantity.",
             ],
           },
           {
@@ -8288,11 +9962,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           ],
           [
             { strong: "The billing account type." },
-            " Microsoft says that with an MCA billing account type you can only remove licenses from your subscription if it's within seven days of buying or renewing it. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought.",
+            " With an MCA billing account type, Microsoft allows an immediate reduction only within seven days of buying or renewing the subscription. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought. A reduction made later shows on the first invoice after the renewal date.",
+          ],
+          [
+            { strong: "A partner subscription." },
+            " If you buy through a Cloud Solution Provider, the partner changes the quantity. For new commerce subscriptions, Microsoft lets partners schedule a lower quantity for the renewal while the subscription is active and set to renew automatically. An immediate reduction is generally possible only within seven days of purchase or of the completed renewal. Seats added midterm have their own seven days, for those seats only. Ask your partner for the date by which they need your number.",
           ],
           [
             { strong: "The subscription details page." },
-            " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
+            " In its section for an MCA billing account, Microsoft describes a limited time window after you buy or renew, or after you recently bought more. If the window is closed, the subscription details page lists the date when your change takes effect.",
           ],
           [
             { strong: "Recurring billing." },
@@ -8311,6 +9989,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "guide to buying or removing licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ", its ",
+          {
+            text: "Partner Center article on subscriptions",
+            href: "https://learn.microsoft.com/en-us/partner-center/customers/create-a-new-subscription",
           },
           " and its ",
           {
@@ -8449,6 +10132,144 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
+        id: "how-many-seats",
+        text: "Decide how many seats to keep",
+      },
+      {
+        type: "p",
+        text: [
+          "Do this once per product, because a spare E3 seat does not cover a missing Copilot seat. The numbers below are an example, not customer data.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Example seat calculation for one product on one subscription",
+        head: ["Line", "Seats", "Where the number comes from"],
+        rows: [
+          [["Purchased"], ["200"], ["The subscription in the admin center"]],
+          [["Assigned"], ["188"], ["Licenses held by users today"]],
+          [
+            ["Assigned but not needed"],
+            ["23"],
+            ["Your shortlist, after owners confirmed it"],
+          ],
+          [["Still needed"], ["165"], ["188 minus 23"]],
+          [["Approved new hires"], ["6"], ["HR or the hiring managers"]],
+          [["Reserve"], ["4"], ["Your decision, with a reason"]],
+          [
+            [{ strong: "Seats to renew" }],
+            [{ strong: "175" }],
+            ["165 plus 6 plus 4, so 25 fewer than purchased"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Taking a license away from a user frees the seat, but you keep paying for it until the subscription quantity goes down. In this example, at least 13 of the 188 assigned seats must be unassigned before the quantity can drop to 175. Unassigning all 23 leaves 10 free seats for the hires and the reserve.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tools",
+        text: "Which tools help you decide",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's own tools are enough for a one-time review of a small tenant, if you join the exports yourself. A dedicated tool helps when you want the numbers joined, priced and kept current. Checked on December 31, 2026.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Tools for a Microsoft 365 license review before renewal",
+        head: ["Tool", "What it gives you", "What is left for you"],
+        rows: [
+          [
+            [{ strong: "Microsoft 365 admin center" }],
+            [
+              "Subscriptions and quantities, plus ",
+              {
+                text: "usage reports",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+              },
+              " that generally cover the last 7, 30, 90 and 180 days. The ",
+              {
+                text: "Active users report",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide",
+              },
+              " exports to CSV.",
+            ],
+            ["Join users, activity and prices in a spreadsheet."],
+          ],
+          [
+            [{ strong: "Usage analytics in Power BI" }],
+            [
+              "Trends for the last 12 months. ",
+              {
+                text: "User details cover the last full calendar month",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "Use another source for each person's activity over a longer period. Microsoft's ",
+              {
+                text: "setup guide",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/enable-usage-analytics?view=o365-worldwide",
+              },
+              " asks for a Power BI Pro license.",
+            ],
+          ],
+          [
+            [{ strong: "Microsoft Graph PowerShell" }],
+            [
+              {
+                text: "Purchased and assigned units per product",
+                href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
+              },
+              ", and sign-in dates per user. ",
+              {
+                text: "Sign-in dates need Entra ID P1 or P2",
+                href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+              },
+              ", the AuditLog.Read.All permission and permission to read users.",
+            ],
+            [
+              "Write and maintain the scripts, and add prices. A sign-in does not prove that someone used a given product.",
+            ],
+          ],
+          [
+            [{ strong: "LicenseMeter Free" }],
+            [
+              "Findings for disabled, inactive and never active accounts and unassigned seats, with estimated costs where your price book has a price. Also a calendar for contract dates. When upcoming renewals have paid seats to cut and their decision deadline has not passed, you see one combined number for them.",
+            ],
+            ["Work out the seat count per product, and confirm with owners."],
+          ],
+          [
+            [{ strong: "LicenseMeter Pro and MSP" }],
+            [
+              "A renewal savings plan: the seats to renew and to cut for upcoming paid renewals with enough data, estimated yearly savings where your prices allow it, a calendar export and reminder emails.",
+            ],
+            ["Confirm with owners, add planned hires and change the quantity."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "For each Microsoft product, the plan starts with the assigned seats and subtracts the ones that open or acknowledged findings mark as reclaimable, counting each person once per product. It adds a buffer to the rest, 5% by default, rounds up to a whole seat and caps the result at the seats you pay for now. To plan for hires, an Admin can set target seats for a whole contract. They replace the calculated number unless an earlier contract already covers some of the same subscriptions. A renewal labeled as a conservative estimate may have more reclaimable seats than it shows, because some activity was not available per user. LicenseMeter plan prices are on the ",
+          { text: "pricing page", href: "/pricing" },
+          ". For tools from other vendors, see the ",
+          {
+            text: "comparison of Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
         id: "validate-and-retention",
         text: "Validate with owners and check Exchange retention",
       },
@@ -8462,7 +10283,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         type: "note",
         title: "Exchange Online starts a countdown.",
         text: [
-          "Removing a license that includes Exchange Online starts Microsoft's 30-day countdown before the user's mailbox is deleted. Check retention before the removal, not after it.",
+          "By default, removing a license that includes Exchange Online disconnects a regular user mailbox that has no hold. Microsoft deletes it permanently after 30 days unless a license is assigned again. Check holds and retention before the removal, not after it.",
         ],
       },
       {
@@ -8495,13 +10316,13 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. To reduce the number, first remove licenses from users, then remove the licenses from the subscription. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
+          "Microsoft says you can buy or remove licenses for your business subscriptions in the Microsoft 365 admin center. It also says you can't reduce the number of licenses for your subscription if all licenses are currently assigned to users. If too few seats are free for the reduction you planned, unassign licenses from users first, then lower the subscription quantity. These are two separate steps, and the second one may be subject to a window, depending on your billing account type, as described above.",
         ],
       },
       {
         type: "p",
         text: [
-          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user: a license that comes through a group is shown as not reclaimable, and the user has to be removed from the group instead. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. For a license that includes Exchange Online, undo within 14 days restores the license and the mailbox with it. See ",
+          "For the first step, one-click reclaim removes unused Microsoft 365 licenses from LicenseMeter instead of a PowerShell script. It is included in the Pro and MSP plans and is off until a workspace Owner connects it. It removes only licenses assigned directly to a user. A license that comes through a group is shown as not reclaimable: change the user's group membership or the group's license assignment instead, and check who else is affected. A request needs approval, every user is checked again in Microsoft right before anything changes, and every removal can be undone for 14 days. Undo first checks that a seat is free, and works as long as reclaim is still connected. Undo assigns the license again. By default, a license assigned within 30 days can reconnect a regular user mailbox that has no hold. Check the user, holds and the state of the mailbox before the removal. See ",
           {
             text: "how one-click reclaim works",
             href: "https://docs.licensemeter.com/findings/reclaim/",
@@ -8523,7 +10344,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          "On Pro and MSP, Owners and Admins also get a renewal reminder email 90, 60 and 30 days before each paid renewal, with its calendar file attached. Annual and multi-year terms are covered by default; a monthly subscription gets a 30 day reminder only if you set its billing term to include it in reminders.",
+          "On Pro and MSP, Owners and Admins get reminder emails for paid annual and multi-year renewals in the plan, with a calendar file attached. The reminders are scheduled at 90, 60 and 30 days before the renewal. A renewal that LicenseMeter first sees 45 days out gets the 60 day reminder. They can be turned off for the workspace or by each person. A Microsoft subscription on a monthly New Commerce term gets only the 30 day reminder, and only if an Admin includes it on the Renewals page. Subscriptions that are entirely on trial get none.",
         ],
       },
       {
@@ -8536,9 +10357,22 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
         items: [
           [
             {
+              strong: "How many Microsoft 365 seats should I keep at renewal?",
+            },
+            " For each product, take the assigned seats people still need, add approved new hires and add a small reserve. With 165 needed seats, 6 hires and a reserve of 4, renew 175.",
+          ],
+          [
+            {
+              strong:
+                "Which tools help with a Microsoft 365 license review before renewal?",
+            },
+            " The Microsoft 365 admin center covers quantities and activity, and Microsoft Graph PowerShell adds account sign-in dates if you have Entra ID P1 or P2, the AuditLog.Read.All permission and permission to read users. LicenseMeter reads seat counts and available activity directly from Microsoft 365 and, on the Free plan, estimates the cost of flagged seats that have a price. Pro and MSP add the seats to renew and cut for upcoming paid renewals with enough data.",
+          ],
+          [
+            {
               strong: "Is the renewal date the last day I can reduce seats?",
             },
-            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account, Microsoft says licenses can only be removed within seven days of buying or renewing.",
+            " Not necessarily. The notice period determines how far ahead you need to act, so check the displayed decision deadline. For an MCA billing account with recurring billing on, an immediate reduction is possible within seven days of buying or renewing, and licenses added midterm have their own seven days. Outside that window, the subscription details page lists the date when the change takes effect.",
           ],
           [
             {
@@ -8564,7 +10398,7 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "What happens to the mailbox when I remove an Exchange Online license?",
             },
-            " Microsoft's 30-day countdown before the mailbox is deleted starts. With one-click reclaim, undo within 14 days restores the license and the mailbox with it, provided a seat is free and reclaim is still connected.",
+            " By default, a regular user mailbox without a hold is disconnected, and Microsoft deletes it permanently after 30 days unless an Exchange Online license is assigned again. With one-click reclaim, undo within 14 days assigns the license again, provided a seat is free and reclaim is still connected.",
           ],
           [
             {
@@ -9584,7 +11418,8 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "p",
         text: [
-          'Microsoft\'s permissions reference lists LicenseAssignment.Read.All in two forms, both with the display text "Read all license assignments." The application permission "Allows an app to read license assignments for users and groups, without a signed-in user" and requires admin consent. The delegated permission allows the same read on behalf of the signed-in user, and Microsoft lists it as not requiring admin consent. See ',
+          "LicenseAssignment.Read.All lets an app read license assignments for users and groups. It cannot assign, change or remove a license. ",
+          'Microsoft\'s permissions reference lists it in two forms, both with the display text "Read all license assignments." The application permission "Allows an app to read license assignments for users and groups, without a signed-in user" and requires admin consent. The delegated permission allows the same read on behalf of the signed-in user, and Microsoft lists it as not requiring admin consent. See ',
           {
             text: "Microsoft's Graph permissions reference",
             href: "https://learn.microsoft.com/en-us/graph/permissions-reference",
@@ -9911,7 +11746,12 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
               strong:
                 "Can LicenseAssignment.Read.All assign or remove licenses?",
             },
-            ' No. Microsoft describes it as a read permission. Managing assignments is LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments".',
+            ' No. Microsoft describes it as a read permission. Managing assignments is LicenseAssignment.ReadWrite.All, shown as "Manage all license assignments". LicenseMeter\'s connector never holds it. The separate, opt-in ',
+            {
+              text: "one-click reclaim app",
+              href: "https://docs.licensemeter.com/findings/reclaim/",
+            },
+            " holds it as its single permission.",
           ],
           [
             { strong: "Does the delegated permission need admin consent?" },
@@ -10805,6 +12645,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             text: "how MSPs use the portfolio",
             href: "/msp",
           },
+          ". To weigh LicenseMeter against other tools that find inactive licensed users, see ",
+          {
+            text: "Microsoft 365 license management tools, compared with prices",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
           ".",
         ],
       },
@@ -10944,7 +12789,14 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           [
             ["Deleted users in the recycle bin"],
             ["Not returned. The users endpoint lists only existing users"],
-            ["Check Deleted users in the Entra admin center."],
+            [
+              "Check Deleted users in the Entra admin center. See ",
+              {
+                text: "how to reclaim licenses from deleted users",
+                href: "/blog/reclaim-licenses-from-deleted-users",
+              },
+              ".",
+            ],
           ],
           [
             ["Enabled accounts nobody uses"],

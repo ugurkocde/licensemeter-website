@@ -63,6 +63,12 @@ const noRawErrorLog = {
         const variable = scope.set.get(node.name);
         if (variable?.defs.some((def) => def.type === "CatchClause"))
           return risky || !!(type.flags & ts.TypeFlags.Any);
+        // Later writes don't rule out logging the original parameter value.
+        if (
+          (risky || type.flags & ts.TypeFlags.Any) &&
+          variable?.defs.some((def) => def.type === "Parameter")
+        )
+          return true;
         // Scope references cover both declarations and later assignments.
         const writes =
           variable?.references.filter((ref) => ref.writeExpr) ?? [];
