@@ -9860,11 +9860,15 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
   {
     slug: "microsoft-365-license-review-before-renewal",
     title: "How to prepare a Microsoft 365 license review before renewal",
+    seoTitle: "Microsoft 365 license review before renewal: seats and tools",
+    seoDescription:
+      "Decide how many Microsoft 365 seats to renew: a seat formula with an example, the last date to reduce, and which tools supply each number.",
     description:
       "Find the last date to reduce Microsoft 365 seats, refresh data, shortlist candidates, check Exchange retention and record the decision before renewal.",
     excerpt:
       "To prepare a Microsoft 365 license review before renewal, find the last date on which you can still reduce seats, then work back from it: refresh your data, shortlist reclaim candidates, validate them and check Exchange retention. The renewal date is not always that deadline, so read your agreement and the subscription details page before you plan the work.",
     publishedOn: "2026-12-01",
+    updatedOn: "2026-12-31",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -9884,6 +9888,16 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
     },
     body: [
+      {
+        type: "p",
+        text: [
+          {
+            strong:
+              "For each product, renew the assigned seats people still need, plus approved new hires, plus a small reserve.",
+          },
+          " Do not renew the number on the last invoice. The Microsoft 365 admin center gives you purchased seats, assigned seats and activity. LicenseMeter joins them, prices each unused seat and, on Pro and MSP, suggests a seat count for every upcoming renewal. Someone who knows the team still has to confirm the result.",
+        ],
+      },
       {
         type: "h2",
         id: "the-steps",
@@ -9951,6 +9965,10 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
             " Microsoft says that with an MCA billing account type you can only remove licenses from your subscription if it's within seven days of buying or renewing it. If you buy licenses in the middle of your billing period, you have seven days from when you buy them to reduce the number you bought.",
           ],
           [
+            { strong: "A partner subscription." },
+            " If you buy through a Cloud Solution Provider, the partner changes the quantity. Microsoft tells partners that licenses on a new commerce subscription can be decreased only within seven days of being added, whether at purchase, at renewal or midterm, except where the law requires otherwise. Ask your partner for the date by which they need your number.",
+          ],
+          [
             { strong: "The subscription details page." },
             " In its section for an MCA billing account, Microsoft says you can only remove licenses during a limited time window after you buy or renew, or if you recently bought more. If the window is closed, the subscription details page lists the date when your plan changes take effect.",
           ],
@@ -9971,6 +9989,11 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
           {
             text: "guide to buying or removing licenses",
             href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/licenses/buy-licenses?view=o365-worldwide",
+          },
+          ", its ",
+          {
+            text: "Partner Center article on subscriptions",
+            href: "https://learn.microsoft.com/en-us/partner-center/customers/create-a-new-subscription",
           },
           " and its ",
           {
@@ -10109,6 +10132,128 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       },
       {
         type: "h2",
+        id: "how-many-seats",
+        text: "Decide how many seats to keep",
+      },
+      {
+        type: "p",
+        text: [
+          "Do this once per product, because a spare E3 seat does not cover a missing Copilot seat. The numbers below are an example, not customer data.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Example seat calculation for one product",
+        head: ["Line", "Seats", "Where the number comes from"],
+        rows: [
+          [["Purchased"], ["200"], ["The subscription in the admin center"]],
+          [["Assigned"], ["188"], ["Licenses held by users today"]],
+          [
+            ["Assigned but not needed"],
+            ["23"],
+            ["Your shortlist, after owners confirmed it"],
+          ],
+          [["Still needed"], ["165"], ["188 minus 23"]],
+          [["Approved new hires"], ["6"], ["HR or the hiring managers"]],
+          [["Reserve"], ["4"], ["Your decision, with a reason"]],
+          [
+            [{ strong: "Seats to renew" }],
+            [{ strong: "175" }],
+            ["165 plus 6 plus 4, so 25 fewer than purchased"],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Taking a license away from a user frees the seat, but you keep paying for it until the subscription quantity goes down. In this example, the 23 seats must be unassigned before the quantity can drop to 175.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tools",
+        text: "Which tools help you decide",
+      },
+      {
+        type: "p",
+        text: [
+          "Microsoft's own tools are enough for a one-time review of a small tenant, if you join the exports yourself. A dedicated tool helps when you want the numbers joined, priced and kept current. Checked on December 31, 2026.",
+        ],
+      },
+      {
+        type: "table",
+        caption: "Tools for a Microsoft 365 license review before renewal",
+        head: ["Tool", "What it gives you", "What is left for you"],
+        rows: [
+          [
+            [{ strong: "Microsoft 365 admin center" }],
+            [
+              "Subscriptions and quantities, plus ",
+              {
+                text: "usage reports",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide",
+              },
+              " that generally cover the last 7, 30, 90 and 180 days, with a CSV export.",
+            ],
+            ["Join users, activity and prices in a spreadsheet."],
+          ],
+          [
+            [{ strong: "Usage analytics in Power BI" }],
+            [
+              "Trends for the last 12 months. ",
+              {
+                text: "User details cover the last full calendar month",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "Use another source for each person's activity over a longer period. Installing the template app needs a Power BI Pro license.",
+            ],
+          ],
+          [
+            [{ strong: "Microsoft Graph PowerShell" }],
+            [
+              "Purchased and assigned units per product, and sign-in dates per user. ",
+              {
+                text: "Sign-in dates need Entra ID P1 or P2",
+                href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
+              },
+              ".",
+            ],
+            ["Write and maintain the scripts, and add prices."],
+          ],
+          [
+            [{ strong: "LicenseMeter Free" }],
+            [
+              "Findings for disabled, inactive and never active accounts and unassigned seats, priced from your price book. Also a calendar for contract dates, and the total number of seats to cut across upcoming renewals.",
+            ],
+            ["Work out the seat count per product, and confirm with owners."],
+          ],
+          [
+            [{ strong: "LicenseMeter Pro and MSP" }],
+            [
+              "A renewal savings plan: for each upcoming renewal, the seats to renew, the seats to cut and the yearly savings, with a calendar export and reminder emails.",
+            ],
+            ["Confirm with owners, add planned hires and change the quantity."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The plan takes assigned seats, subtracts the people that open findings flag, and adds a buffer of 5% that an Admin can change. It never suggests more seats than you pay for now. For a contract, an Admin can set target seats instead, for example to include planned hires. If Microsoft hides user names in its reports, the plan is marked as a conservative estimate. Prices are on the ",
+          { text: "pricing page", href: "/pricing" },
+          ". For tools from other vendors, see the ",
+          {
+            text: "comparison of Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
         id: "validate-and-retention",
         text: "Validate with owners and check Exchange retention",
       },
@@ -10194,6 +10339,19 @@ Get-MgUser -All -Property DisplayName,UserPrincipalName,AccountEnabled,AssignedL
       {
         type: "list",
         items: [
+          [
+            {
+              strong: "How many Microsoft 365 seats should I keep at renewal?",
+            },
+            " For each product, take the assigned seats people still need, add approved new hires and add a small reserve. With 165 needed seats, 6 hires and a reserve of 4, renew 175.",
+          ],
+          [
+            {
+              strong:
+                "Which tools help with a Microsoft 365 license review before renewal?",
+            },
+            " The Microsoft 365 admin center covers quantities and activity, and Microsoft Graph PowerShell adds sign-in dates. LicenseMeter joins this data with your prices on the Free plan. Its Pro and MSP plans add the seats to renew and cut for each upcoming renewal.",
+          ],
           [
             {
               strong: "Is the renewal date the last day I can reduce seats?",
