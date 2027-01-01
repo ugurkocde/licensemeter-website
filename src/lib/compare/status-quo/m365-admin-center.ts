@@ -48,7 +48,7 @@ export const m365AdminCenter: StatusQuoComparison = {
     },
     {
       dimension: "Offboarding leaks",
-      them: "You can filter sign-in-blocked users on the Active users page and check their licenses one by one. Nothing surfaces the pattern for you.",
+      them: "On the Active users page, a custom filter can combine blocked sign-in with an assigned product license, so you can list blocked users who hold a license you select. You run that check yourself.",
       licensemeter: LM.offboarding,
     },
     {
