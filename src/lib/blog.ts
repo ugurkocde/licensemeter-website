@@ -72,7 +72,7 @@ export const BLOG_POSTS: BlogPost[] = [
     description:
       "We found no documented seat limit per department for Microsoft 365 user licenses. Compare groups, administrative units, a budget script and CoreView License Pools.",
     excerpt:
-      "For user licenses, Microsoft 365 adds up the seats of a product across the tenant, and we found no documented limit per department, group or administrative unit. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
+      "For Microsoft 365 user licenses, we found no documented seat limit per department, group or administrative unit. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
     publishedOn: "2027-01-01",
     author: UGUR,
     tag: "Guide",
@@ -92,7 +92,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "For user licenses, Microsoft 365 adds up the seats of a product across the tenant. The Licenses page can show ",
+          "For user licenses, the Licenses page in the Microsoft 365 admin center can show ",
           {
             text: "one total for all subscriptions of the same product",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
@@ -246,14 +246,14 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Create one group per department",
             body: [
-              "First confirm that your subscription includes group-based licensing. Use a security group, a mail-enabled group or a Microsoft 365 group. For a fixed team, add the members by hand. For a department that changes often, use a security group or Microsoft 365 group with dynamic membership and a rule such as ",
+              "First confirm that your subscription includes group-based licensing. Use a Microsoft Entra security group. For a fixed team, add the members by hand. For a department that changes often, use dynamic user membership with a rule such as ",
               { strong: 'user.department -eq "Sales"' },
               ". For that, the tenant needs enough Microsoft Entra ID P1 or Intune for Education licenses to cover each unique user in its dynamic groups. You do not have to assign those licenses to the users, according to ",
               {
                 text: "Microsoft's dynamic membership rules page",
                 href: "https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership",
               },
-              ". The rule is only as good as the Department text on the user, so keep it clean.",
+              ". If you want to reuse a mail-enabled or Microsoft 365 group, first check that it can hold licenses. The rule is only as good as the Department text on the user, so keep it clean.",
             ],
           },
           {
@@ -348,7 +348,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "This limits who, not how many",
         text: [
-          "A scoped administrator still draws from the tenant-wide count. As the question above describes, one unit can assign seats that another unit paid for. Use units to decide who may assign, and a budget or a tool to decide how many.",
+          "The scope limits where the role applies. It does not limit how many of the tenant's available seats the unit can use. As the question above describes, one unit can assign seats that another unit paid for. Use units to decide who may assign, and a budget or a tool to decide how many.",
         ],
       },
       {
@@ -370,7 +370,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Compare assigned seats with a department budget (read-only)",
-        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n# license-budget.csv has the columns Department, Product and Seats\n$budget = @{}\nImport-Csv ./license-budget.csv | ForEach-Object {\n  if (-not $_.Department.Trim() -or -not $_.Product.Trim()) { throw "Budget row without Department or Product" }\n  $key = "$($_.Department.Trim())|$($_.Product.Trim())"\n  if ($budget.ContainsKey($key)) { throw "Duplicate budget row: $key" }\n  $budget[$key] = [int][uint32]::Parse($_.Seats)\n}\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\n$assigned = @{}\nGet-MgUser -All -Property Id, Department, AssignedLicenses | ForEach-Object {\n  $department = "$($_.Department)".Trim()\n  if (-not $department) { $department = "(no department)" }\n  foreach ($license in $_.AssignedLicenses) {\n    $product = $skuName[$license.SkuId] ?? $license.SkuId\n    $assigned["$department|$product"]++\n  }\n}\n\n@($budget.Keys) + @($assigned.Keys) | Sort-Object -Unique | ForEach-Object {\n  $department, $product = $_ -split "\\|", 2\n  [pscustomobject]@{\n    Department = $department\n    Product    = $product\n    Assigned   = [int]$assigned[$_]\n    Budget     = $budget[$_]\n    Left       = if ($null -ne $budget[$_]) { $budget[$_] - [int]$assigned[$_] }\n  }\n}',
+        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n# license-budget.csv has the columns Department, Product and Seats\n$budget = @{}\nImport-Csv ./license-budget.csv | ForEach-Object {\n  if (-not $_.Department.Trim() -or -not $_.Product.Trim()) { throw "Budget row without Department or Product" }\n  $key = "$($_.Department.Trim())|$($_.Product.Trim())"\n  if ($budget.ContainsKey($key)) { throw "Duplicate budget row: $key" }\n  $budget[$key] = [int][uint32]::Parse($_.Seats)\n}\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\n$assigned = @{}\nGet-MgUser -All -Property Id, Department, AssignedLicenses | ForEach-Object {\n  $department = "$($_.Department)".Trim()\n  if ($department -eq "(no department)") { throw "Reserved department name on user $($_.Id)" }\n  if (-not $department) { $department = "(no department)" }\n  foreach ($license in $_.AssignedLicenses) {\n    $product = $skuName[$license.SkuId] ?? $license.SkuId\n    $assigned["$department|$product"]++\n  }\n}\n\n@($budget.Keys) + @($assigned.Keys) | Sort-Object -Unique | ForEach-Object {\n  $department, $product = $_ -split "\\|", 2\n  [pscustomobject]@{\n    Department = $department\n    Product    = $product\n    Assigned   = [int]$assigned[$_]\n    Budget     = $budget[$_]\n    Left       = if ($null -ne $budget[$_]) { $budget[$_] - [int]$assigned[$_] }\n  }\n}',
       },
       {
         type: "code",
@@ -382,11 +382,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Department, Product, Seats" },
-            " are the columns of the CSV file. Product is the SKU part number, the same text that Get-MgSubscribedSku shows as SkuPartNumber. Seats is your budget as a whole number, 0 or higher. Use one row per department and product. The script stops at a duplicate row, an empty Department or Product, or an invalid number. A department name must not contain the | character.",
+            " are the columns of the CSV file. Product is the SKU part number, the same text that Get-MgSubscribedSku shows as SkuPartNumber. Seats is your budget as a whole number from 0 to 2,147,483,647. Use one row per department and product. The script stops at a duplicate row, an empty Department or Product, or an invalid number. A department name must not contain the | character.",
           ],
           [
             { strong: "Assigned" },
-            " counts each user once per product. It uses the Department text on the user and ignores upper and lower case. Users without a department appear as (no department), so do not use that text as a real department name. To give them a budget, use the same text in the CSV file. A product without a known name appears as its ID.",
+            " counts each user once per product. It uses the Department text on the user and ignores upper and lower case. Users without a department appear as (no department). To give them a budget, use the same text in the CSV file. The script stops if a user has that text as a real department name. A product without a known name appears as its ID.",
           ],
           [
             { strong: "Left" },
@@ -397,9 +397,9 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Keep the Department text clean, because Sale and Sales count as two departments. Make the budgets for a product add up to no more than the seats you bought, which you can read under ",
+          "Keep the Department text clean, because Sale and Sales count as two departments. Keep the budgets for a product within the capacity you want to use. You can read the product total under ",
           { strong: "Billing > Licenses" },
-          ". The script does not compare budgets with your purchased seats, and it does not see capacity that is bought for the tenant and not assigned to users, such as Windows 365 Flex. ",
+          ". If you budget only paid seats, check the quantity of each subscription under Billing > Your products and leave out trials. The script does not compare budgets with your purchased seats, and it does not see capacity that is bought for the tenant and not assigned to users, such as Windows 365 Flex. ",
           {
             text: "Recent changes can take time to show",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
@@ -438,7 +438,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Assign mode",
               href: "https://help.coreview.com/assign-mode/assign-mode-overview",
             },
-            " builds them from CoreView portal attributes. In both modes you can allocate products to pools, which prevents operators from over-allocating them. With Reporting only, CoreView shows the licenses in use and enforces nothing. The pool limit applies to operators without the Global License role. The ",
+            " builds them from CoreView portal attributes. In both modes you can allocate products to pools. CoreView can then stop an operator who is limited to a pool from going over its allocation. With Reporting only, it shows the licenses in use and enforces nothing. Operators with the Global License role can manage the allocation, and direct assignments in Microsoft do not go through CoreView. The ",
             {
               text: "CoreView pricing page",
               href: "https://www.coreview.com/pricing",
@@ -528,10 +528,10 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           ["e2e-Legal showed Assigned 0, Budget 3 and Left 3."],
           [
-            "For all three user products in the tenant, the script totals matched a separate count that used the same AssignedLicenses property, in six of six rounds. Microsoft's consumedUnits matched as well. In an earlier run it showed the old number for one product in the first round. Neither count separates direct from group licenses.",
+            "We compared the script totals for all three user products with a separate count of the AssignedLicenses property and with Microsoft's consumedUnits. All three agreed from the second of six rounds on. In the first round after the change, the script itself counted 4 FLOW_FREE licenses while the other two counts were 6. In another run that day, consumedUnits was the one that showed 4. So wait and run the check again after a change. None of these counts separates direct from group licenses.",
           ],
           [
-            "The script stopped at a duplicate budget row, at an empty Department or Product, and at a negative, an empty and a decimal number.",
+            "The script stopped at a duplicate budget row, at an empty Department or Product, and at a negative, an empty and a decimal number. It also stopped when we gave a test user the reserved department name.",
           ],
         ],
       },
@@ -552,16 +552,16 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             {
               strong:
-                "Can I limit the licenses a department can use in Microsoft 365?",
+                "Can I limit how many Microsoft 365 user licenses a department assigns?",
             },
-            " We found no documented built-in limit. You can track the use with a licensed group per department and a budget check. To enforce a limit, use a custom or third-party tool that checks it before it assigns.",
+            " We found no documented built-in limit for user licenses. Use groups to organize assignments and compare the assigned licenses with a budget. To enforce a limit, all assignments have to go through a tool that checks it.",
           ],
           [
             {
               strong:
                 "Does an administrative unit give a department its own seats?",
             },
-            " No. It limits where a role assignment applies. The seats still come from the tenant-wide count.",
+            " No. It limits where a role assignment applies. It does not reserve seats for the unit.",
           ],
           [
             {
