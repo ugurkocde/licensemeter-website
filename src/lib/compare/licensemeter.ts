@@ -45,7 +45,7 @@ export const LICENSEMETER_CLAIMS = {
     "Disabled accounts still holding paid seats surface automatically as findings, including connected-app seats matched to the same accounts, with an estimated monthly cost where a price is available.",
   remediation:
     "Generates the PowerShell remediation script for the seats you choose. Your IT reviews and runs it. The Microsoft 365 connector holds no write permission; on hosted Pro and MSP and in self-hosted installations an Owner can optionally connect one-click reclaim, a separate app that removes directly assigned licenses only after an approved request, with a 14-day undo.",
-  beyondMicrosoft: `Connectors cross-check ${listJoin(NON_MICROSOFT_CONNECTORS)} seats against Entra ID in the same pass.`,
+  beyondMicrosoft: `Connectors match seats or members from ${listJoin(NON_MICROSOFT_CONNECTORS)} against Entra ID. For OpenAI and Anthropic these are API console members. ChatGPT and Claude seats come from the latest member list you import.`,
 } as const;
 
 export type LicenseMeterClaim = keyof typeof LICENSEMETER_CLAIMS;
