@@ -80,7 +80,7 @@ export const findingSkuIds = (
 
 export const generateRemediationScript = (
   rows: FindingRow[],
-  opts: { skuId?: string } = {},
+  opts: { skuId?: string; skuName?: string } = {},
 ): string => {
   const only = opts.skuId?.toLowerCase();
   if (only) rows = rows.filter((f) => findingSkuIds(f).includes(only));
@@ -88,7 +88,7 @@ export const generateRemediationScript = (
     "# LicenseMeter remediation script (generated)",
     ...(only
       ? [
-          `# Limited to one subscription: ${oneLine(skuDisplayName(only))}. Other licenses stay assigned.`,
+          `# Limited to one subscription: ${oneLine(opts.skuName ?? skuDisplayName(only))}. Other licenses stay assigned.`,
         ]
       : []),
     "# Review every line before running. Requires the Microsoft Graph PowerShell SDK",

@@ -5,6 +5,7 @@ import { audit } from "~/server/audit";
 import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { findingExportQuery } from "~/server/findingQuery";
+import { loadSkuNames } from "~/server/reclaim/requests";
 import { generateRemediationScript } from "~/server/waste/remediation";
 
 /** Generated PowerShell remediation script for open findings (optionally one rule). */
@@ -33,7 +34,10 @@ export const GET = async (req: NextRequest) => {
       rule: filters.activeRule ?? "all",
       ...(skuId ? { skuId } : {}),
     });
-    const script = generateRemediationScript(rows, { skuId });
+    const script = generateRemediationScript(rows, {
+      skuId,
+      skuName: skuId && (await loadSkuNames(ctx.tenant.id))(skuId),
+    });
     return new Response(script, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",

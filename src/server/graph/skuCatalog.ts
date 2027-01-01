@@ -418,6 +418,14 @@ export const SKU_CATALOG: Record<string, CatalogEntry> = {
     defaultMonthlyPriceCents: 700,
   },
 
+  // Counted as real seats with no public price: it comes with the developer
+  // program or a Visual Studio subscription, and its seats are limited.
+  "c42b9cae-ea4f-4ab7-9717-81576235ccac": {
+    partNumber: "DEVELOPERPACK_E5",
+    name: "Microsoft 365 E5 Developer",
+    defaultMonthlyPriceCents: 0,
+  },
+
   // Known free: viral, trial, developer, resource and capacity SKUs that
   // Microsoft provisions at no charge. They are never waste and their seats
   // never count as purchases.
@@ -620,6 +628,8 @@ export const skuDisplayName = (
 ): string => {
   const entry = SKU_CATALOG[skuId];
   if (entry) return entry.name;
+  // A CSV import has no part number and stores the exported product name.
+  if (partNumber && skuId.startsWith("csv:")) return partNumber;
   if (partNumber) return prettifyPartNumber(partNumber);
   return skuId;
 };

@@ -165,6 +165,23 @@ describe("never_active", () => {
   });
 });
 
+it("names a license the catalog lacks from its synced part number", () => {
+  const skuId = "88888888-8888-4888-8888-888888888888";
+  const [finding] = run({
+    users: [user({ accountEnabled: false, licenses: [lic(skuId)] })],
+    prices: { [skuId]: 100 },
+    skus: [
+      {
+        skuId,
+        skuPartNumber: "FUTURE_SUITE_E9",
+        prepaidEnabled: 1,
+        consumedUnits: 1,
+      },
+    ],
+  });
+  expect(finding!.detail.licenses).toMatchObject([{ name: "Future Suite E9" }]);
+});
+
 describe("accounts synced from on-premises AD", () => {
   it("marks both inactivity rules and leaves cloud-only accounts unmarked", () => {
     const findings = run({

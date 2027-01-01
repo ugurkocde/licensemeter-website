@@ -1,0 +1,7 @@
+{
+  "title": "License names instead of IDs",
+  "summary": "Findings, user pages, the savings ledger and PowerShell scripts now show a readable product name for licenses that LicenseMeter does not have in its price list, instead of the license ID. Microsoft 365 E5 Developer now has its proper name. Existing findings update after the next sync.",
+  "type": "fixed",
+  "publishedOn": "2027-01-01",
+  "idempotencyKey": "licensemeter:2027-01-01-license-names"
+}

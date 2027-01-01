@@ -10,7 +10,7 @@ import { FindingChip } from "~/components/workspace/FindingChip";
 import { Pill } from "~/components/ui";
 import { fmtDate, fmtMoney } from "~/lib/format";
 import { RIGHT_SIZING_RULES } from "~/lib/rules";
-import { skuDisplayName } from "~/server/graph/skuCatalog";
+import { loadSkuNames } from "~/server/reclaim/requests";
 import { requireAccess } from "~/server/access";
 import { hasFeature } from "~/server/entitlement";
 import { db } from "~/server/db";
@@ -122,6 +122,7 @@ export default async function UserDetailPage({
     skus,
     Object.fromEntries(prices.map((p) => [p.skuId, p.monthlyPriceCents])),
   );
+  const skuName = await loadSkuNames(ctx.tenant.id);
   const monthlyCost = pricing.totalCents;
   const currency = ctx.tenant.currency;
   const rightSizeBySku = new Map<
@@ -210,7 +211,7 @@ export default async function UserDetailPage({
               className="border-line flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3 last:border-b-0"
             >
               <div>
-                <span className="font-medium">{skuDisplayName(l.skuId)}</span>
+                <span className="font-medium">{skuName(l.skuId)}</span>
                 {pricing.rows[i]!.onTrialSku && (
                   <Pill
                     tone="plum"
