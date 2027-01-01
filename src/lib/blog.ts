@@ -68,7 +68,7 @@ export const BLOG_POSTS: BlogPost[] = [
       "Microsoft 365 license pools: what exists and how to approximate them",
     seoTitle: "Microsoft 365 license pools: what exists, what to use",
     seoDescription:
-      "We found no built-in department quota for Microsoft 365 user licenses, only a Graph preview. Compare groups, delegation and a budget script.",
+      "We found no built-in department quota for Microsoft 365 user licenses. See what Graph allotments preview and how to track seats by department.",
     description:
       "We found no generally available way to reserve Microsoft 365 user licenses for a department. Microsoft Graph previews pools called allotments. Compare groups, administrative units, a budget script and CoreView.",
     excerpt:
