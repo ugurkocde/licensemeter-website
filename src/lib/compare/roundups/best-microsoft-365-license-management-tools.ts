@@ -234,6 +234,17 @@ export const bestM365Tools: Roundup = {
       },
     },
     {
+      href: "/blog/microsoft-365-license-pools",
+      label: {
+        en: "Microsoft 365 license pools",
+        de: "Lizenzpools in Microsoft 365",
+      },
+      body: {
+        en: "Track seats per department, delegate assignments and check budgets, and what it takes to enforce a limit.",
+        de: "Lizenzen je Abteilung verfolgen, Zuweisungen delegieren und Budgets prüfen, und was eine feste Grenze braucht.",
+      },
+    },
+    {
       href: "/blog/software-metering",
       label: {
         en: "Software metering",
