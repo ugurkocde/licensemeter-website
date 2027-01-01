@@ -68,11 +68,11 @@ export const BLOG_POSTS: BlogPost[] = [
       "Microsoft 365 license pools: what exists and how to approximate them",
     seoTitle: "Microsoft 365 license pools: what exists, what to use",
     seoDescription:
-      "We found no documented department limit for Microsoft 365 user licenses. Track seats with groups, delegate with units and check budgets with a script.",
+      "Microsoft 365 has license pools only as a Graph preview called allotments. See what works today: groups, administrative units and a budget script.",
     description:
-      "We found no documented seat limit per department for Microsoft 365 user licenses. Compare groups, administrative units, a budget script and CoreView License Pools.",
+      "Microsoft documents license pools only as a Graph preview called allotments, with no way to create one per department. Compare groups, administrative units, a budget script and CoreView.",
     excerpt:
-      "For Microsoft 365 user licenses, we found no documented seat limit per department, group or administrative unit. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
+      "Microsoft documents license pools only as a Microsoft Graph preview called allotments, and describes no way to create one per department. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
     publishedOn: "2027-01-01",
     author: UGUR,
     tag: "Guide",
@@ -97,24 +97,51 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "one total for all subscriptions of the same product",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
           },
-          ". We found no documented Microsoft limit per department, group or administrative unit for those seats. Groups can organize assignments, administrative units can limit who may assign, and a script can flag a department that is over its budget. None of them reserves seats. A hard limit needs a custom or third-party tool that checks the limit before it assigns, such as CoreView.",
+          ". Microsoft documents smaller license pools only as a Microsoft Graph preview called allotments, and describes no way to create one for a department. We found no other documented limit per department, group or administrative unit. Groups can organize assignments, administrative units can limit who may assign, and a script can flag a department that is over its budget. None of them reserves seats. A hard limit needs a custom or third-party tool that checks the limit before it assigns, such as CoreView.",
         ],
       },
       {
         type: "h2",
         id: "what-is-a-pool",
-        text: "What a license pool is, and what is not native",
+        text: "What a license pool is, and what Microsoft offers",
       },
       {
         type: "p",
         text: [
-          "A license pool is a share of a product's seats that belongs to one part of the company, such as a department, a country or a subsidiary. That part can assign seats from its share but cannot go over it. CoreView uses the name for one of its features. We did not find it as a feature name in the Microsoft pages we read.",
+          "A license pool is a share of a product's seats that belongs to one part of the company, such as a department, a country or a subsidiary. That part can assign seats from its share but cannot go over it. CoreView uses the name License Pools for one of its features. Microsoft uses the word allotment.",
         ],
       },
       {
         type: "p",
         text: [
-          "Two forum answers support this. On 2022-08-11 a Microsoft moderator answered a ",
+          "In a ",
+          {
+            text: "Microsoft Entra blog post",
+            href: "https://techcommunity.microsoft.com/blog/microsoft-entra-blog/migrate-your-apps-to-access-the-license-managements-apis-from-microsoft-graph/2464366",
+          },
+          " last updated on July 29, 2022, Microsoft announced a new licensing platform. It said that allotments would let you separate licenses into smaller batches, set limits on how many are used and delegate who manages them. On January 1, 2027, the ",
+          {
+            text: "cloud licensing API overview",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/cloud-licensing-api-overview?view=graph-rest-beta",
+          },
+          " still describes allotments as a beta and says that use in production applications is not supported. The ",
+          {
+            text: "allotment reference",
+            href: "https://learn.microsoft.com/en-us/graph/api/resources/cloudlicensing-allotment?view=graph-rest-beta",
+          },
+          " has methods to list allotments and to assign licenses from them. It has no method to create, split or resize one, and the number of licenses in an allotment is read-only.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "We listed the allotments in our test tenant on the same day. Each of its four products had exactly one allotment, with the scope organization and the full number of licenses. That is one tenant, so yours can differ. You can check it with a read-only GET request to /beta/admin/cloudLicensing/allotments.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two forum answers describe the same gap. On 2022-08-11 a Microsoft moderator answered a ",
           {
             text: "Microsoft Q&A question about administrative units",
             href: "https://learn.microsoft.com/en-us/answers/questions/955831/can-licenses-be-directly-assigned-to-an-administra",
@@ -137,7 +164,7 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "note",
         title: "How sure is this",
         text: [
-          "Both answers are forum posts, not product documentation. We found no newer Microsoft page that describes a seat limit per department or administrative unit when we checked on 2027-01-01. That is an absence of evidence, so check the current Microsoft documentation if you rely on it.",
+          "Both answers are forum posts, not product documentation. The preview can change at any time, and a missing method in the documentation does not prove that Microsoft offers none elsewhere. We checked on 2027-01-01. Look at the current Microsoft pages before you rely on this.",
         ],
       },
       {
@@ -399,7 +426,7 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "Keep the Department text clean, because Sale and Sales count as two departments. Keep the budgets for a product within the capacity you want to use. You can read the product total under ",
           { strong: "Billing > Licenses" },
-          ". If you budget only paid seats, check the quantity of each subscription under Billing > Your products and leave out trials. The script does not compare budgets with your purchased seats, and it does not see capacity that is bought for the tenant and not assigned to users, such as Windows 365 Flex. ",
+          ". If you budget only paid seats, check the quantity of each subscription under Billing > Your products and leave out trials. The script still counts every assignment of the product, including those on trial seats. The script does not compare budgets with your purchased seats, and it does not see capacity that is bought for the tenant and not assigned to users, such as Windows 365 Flex. ",
           {
             text: "Recent changes can take time to show",
             href: "https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0",
@@ -438,7 +465,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Assign mode",
               href: "https://help.coreview.com/assign-mode/assign-mode-overview",
             },
-            " builds them from CoreView portal attributes. In both modes you can allocate products to pools. CoreView can then stop an operator who is limited to a pool from going over its allocation. With Reporting only, it shows the licenses in use and enforces nothing. Operators with the Global License role can manage the allocation, and direct assignments in Microsoft do not go through CoreView. The ",
+            " builds them from CoreView portal attributes. In both modes you can allocate products to pools. CoreView can then stop an operator who is limited to a pool from going over its allocation. With Reporting only, it shows the licenses in use and enforces nothing. Operators with the Global License role are not held to one pool. They can also change the allocation if an organization setting allows it. Direct assignments in Microsoft do not go through CoreView. The ",
             {
               text: "CoreView pricing page",
               href: "https://www.coreview.com/pricing",
@@ -538,7 +565,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We deleted both test users afterwards. Not tested: administrative unit scoping, running out of seats in a group, and CoreView. Those parts rest on the Microsoft and CoreView pages in this guide.",
+          "We deleted both test users afterwards. Not tested: assigning licenses from an allotment, administrative unit scoping, running out of seats in a group, and CoreView. Those parts rest on the Microsoft and CoreView pages in this guide.",
         ],
       },
       { type: "h2", id: "faq", text: "Frequently asked questions" },
@@ -547,7 +574,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Does Microsoft 365 have license pools?" },
-            " We found no documented Microsoft feature that reserves user licenses for a department. In 2022 a Microsoft moderator said no to separate seats for an administrative unit, and in 2024 an MVP said that you cannot create license pools. We found no newer Microsoft page that changes this on 2027-01-01.",
+            " Only as a preview. Microsoft Graph describes license pools called allotments, but the API is in beta, is not supported in production applications and has no documented method to create a pool for a department. We checked on 2027-01-01.",
           ],
           [
             {
@@ -623,6 +650,23 @@ export const BLOG_POSTS: BlogPost[] = [
               href: "https://techcommunity.microsoft.com/discussions/admincenter/limiting-admins-to-specific-domains-and-licenses-quantities/4264336",
             },
             ": the forum answers.",
+          ],
+          [
+            {
+              text: "Cloud licensing API in Microsoft Graph",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/cloud-licensing-api-overview?view=graph-rest-beta",
+            },
+            ", ",
+            {
+              text: "allotment resource",
+              href: "https://learn.microsoft.com/en-us/graph/api/resources/cloudlicensing-allotment?view=graph-rest-beta",
+            },
+            " and ",
+            {
+              text: "Microsoft Entra blog, license management APIs",
+              href: "https://techcommunity.microsoft.com/blog/microsoft-entra-blog/migrate-your-apps-to-access-the-license-managements-apis-from-microsoft-graph/2464366",
+            },
+            ": allotments and their preview status.",
           ],
           [
             {
@@ -2366,7 +2410,7 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["Take a license back"],
             [
-              "For Enterprise, review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected. Removing the license has effects on the Cloud PC, covered in the grace period section below. Flex has no user license to remove. To remove a user's access, remove them from the Microsoft Entra group in the provisioning policy. In Shared mode the user loses access. In Dedicated mode the Cloud PC enters a grace period, during which the user can still work on it. Neither change reduces the number of licenses you bought. If you remove the whole group assignment in Shared mode, ",
+              "For Enterprise, review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected. Removing the license has effects on the Cloud PC, covered in the grace period section below. Flex has no user license to remove. To remove a user's access, remove them from the Microsoft Entra group in the provisioning policy. In Shared mode the user loses access, unless another assigned group still includes them. In Dedicated mode the Cloud PC enters a grace period, during which the user can still work on it. Neither change reduces the number of licenses you bought. If you remove the whole group assignment in Shared mode, ",
               {
                 text: "its Cloud PCs are deprovisioned without a grace period",
                 href: "https://learn.microsoft.com/en-us/windows-365/enterprise/create-provisioning-policy",
