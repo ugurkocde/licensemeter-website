@@ -42,7 +42,7 @@ export const LICENSEMETER_CLAIMS = {
   financeHandoff:
     "One CSV of all findings with owner, rule and monthly cost, current as of the last sync and written for the finance side of the renewal conversation.",
   offboarding:
-    "Disabled accounts still holding paid seats surface automatically as priced findings, including the connected-app seats the same people still hold.",
+    "Disabled accounts still holding paid seats surface automatically as findings, including connected-app seats matched to the same accounts, with an estimated monthly cost where a price is available.",
   remediation:
     "Generates the PowerShell remediation script for the seats you choose. Your IT reviews and runs it. The Microsoft 365 connector holds no write permission; on hosted Pro and MSP and in self-hosted installations an Owner can optionally connect one-click reclaim, a separate app that removes directly assigned licenses only after an approved request, with a 14-day undo.",
   beyondMicrosoft: `Connectors cross-check ${listJoin(NON_MICROSOFT_CONNECTORS)} seats against Entra ID in the same pass.`,

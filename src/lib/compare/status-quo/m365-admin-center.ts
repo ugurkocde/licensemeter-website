@@ -23,7 +23,7 @@ export const m365AdminCenter: StatusQuoComparison = {
       dimension: "Assignment counts",
       them: "Authoritative. Billing > Licenses is the source of truth for assigned and unassigned seats per product.",
       licensemeter:
-        "Read nightly from the same Graph data. Unassigned paid seats become findings per product, with an estimated monthly cost where a price is available.",
+        "With the live connector, purchased and assigned seat counts are read nightly from Microsoft Graph. Unassigned paid seats become findings per product, with an estimated monthly cost where a price is available.",
     },
     {
       dimension: "Activity per user",
@@ -53,7 +53,7 @@ export const m365AdminCenter: StatusQuoComparison = {
     },
     {
       dimension: "Finance handoff",
-      them: "Usage reports export to CSV, with names concealed by default and no cost columns.",
+      them: "Usage data, including the Active users report, exports to CSV with names concealed by default. You add the cost from your billing data.",
       licensemeter: LM.financeHandoff,
     },
     {
@@ -116,7 +116,7 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
       where:
         "Billing > Licenses in the Microsoft 365 admin center. It shows assigned and unassigned licenses per product.",
       leftToYou:
-        "Which assigned seats nobody uses is a separate check. The page shows no cost.",
+        "Which assigned seats nobody uses is a separate check, and so is their cost.",
       source: {
         label: "Usage reports overview",
         href: `${LEARN}microsoft-365/admin/activity-reports/activity-reports?view=o365-worldwide`,
@@ -138,7 +138,7 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
       where:
         "Reports > Usage > Microsoft Copilot > Copilot. The user table has last activity dates per person.",
       leftToYou:
-        "The table includes everyone who had a license in the past 180 days, so check who still has one. A blank date is not proof that a seat is unused. The report shows no price.",
+        "The table includes everyone who had a license in the past 180 days, so check who still has one. A blank date is not proof that a seat is unused.",
       source: {
         label: "Copilot usage report",
         href: `${LEARN}microsoft-365/admin/activity-reports/microsoft-365-copilot-usage?view=o365-worldwide`,
@@ -170,7 +170,7 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
       where:
         "Microsoft 365 Lighthouse, for managed service providers. Users > Account management > Inactive users.",
       leftToYou:
-        "It finds accounts inactive for over six months, based on sign-ins, and shows up to 500 per tenant. The tab shows no cost.",
+        "It finds accounts inactive for over six months, based on sign-ins, and shows up to 500 per tenant. Estimate the cost of unused licenses separately.",
       source: {
         label: "Lighthouse inactive users",
         href: `${LEARN}microsoft-365/lighthouse/m365-lighthouse-manage-inactive-users?view=o365-worldwide`,
