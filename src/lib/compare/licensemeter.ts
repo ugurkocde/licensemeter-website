@@ -36,7 +36,7 @@ export const LICENSEMETER_CLAIMS = {
   perUserJoin:
     "With the live connector, one nightly sync joins directory status, license assignments and the sign-in, Exchange, OneDrive, SharePoint, Teams, Copilot and Microsoft 365 apps activity your tenant makes available into a single per-user picture. Usage per person needs visible user names in Microsoft's reports.",
   cadence:
-    "Nightly sync plus manual sync, with full sync history, a weekly digest with the waste number and the largest open findings, and an optional monthly PDF report.",
+    "Nightly and manual sync with the live connector, a list of recent syncs, a weekly digest with the waste number and the largest open findings, and an optional monthly PDF report.",
   findingsWorkflow:
     "Findings persist across syncs with an acknowledge and reopen workflow, so the seats you have already handled stay handled.",
   financeHandoff:

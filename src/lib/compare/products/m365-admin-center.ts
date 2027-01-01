@@ -54,8 +54,8 @@ export const m365AdminCenterProduct: Product = {
     m365InactiveUsers: {
       value: "partial",
       note: {
-        en: "The Active users report has one row per user with last active dates and assigned licenses for five services, in one export. It has no product name, sign-in dates or price. Those are up to you.",
-        de: "Der Bericht „Aktive Benutzer“ hat eine Zeile je Person mit dem Datum der letzten Aktivität und den zugewiesenen Lizenzen für fünf Dienste, in einem Export. Produktname, Anmeldedatum und Preis fehlen. Das bleibt Ihnen überlassen.",
+        en: "The Active users report shows, per user, last active dates and whether a license is assigned for each of five services. Its documented columns have no sign-in dates or prices. Those are up to you.",
+        de: "Der Bericht „Aktive Benutzer“ zeigt je Person das Datum der letzten Aktivität und ob für jeden von fünf Diensten eine Lizenz zugewiesen ist. Die dokumentierten Spalten enthalten keine Anmeldedaten und keine Preise. Das bleibt Ihnen überlassen.",
       },
       source: ACTIVE_USERS,
     },

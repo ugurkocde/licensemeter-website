@@ -23,11 +23,11 @@ export const m365AdminCenter: StatusQuoComparison = {
       dimension: "Assignment counts",
       them: "Authoritative. Billing > Licenses is the source of truth for assigned and unassigned seats per product.",
       licensemeter:
-        "Read nightly from the same Graph data. Unassigned paid seats do not just appear in a count: they become priced shelfware findings.",
+        "Read nightly from the same Graph data. Unassigned paid seats become findings per product, with an estimated monthly cost where a price is available.",
     },
     {
       dimension: "Activity per user",
-      them: "Reports > Usage > Microsoft 365 apps > Active users has one row per user, with last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams, in one export. It has no product name, sign-in dates, Copilot or desktop app activity, or price. Microsoft also documents that you cannot enter one account and get a list of the services it uses.",
+      them: "Reports > Usage > Microsoft 365 apps > Active users has one row per user, with last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams, and an export. The documented columns have no sign-in dates, Copilot or desktop app activity, or price. Microsoft also documents that you cannot enter one account and get a list of the services it uses.",
       licensemeter: LM.perUserJoin,
     },
     {
@@ -105,7 +105,7 @@ const LEARN = "https://learn.microsoft.com/en-us/";
 
 export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
   answer:
-    "Yes, for a one-time check of one small tenant. Billing > Licenses shows unassigned seats, and the Active users report exports last activity dates for five services, one row per user, once an administrator has made user names visible. A license tool helps when you want an estimated monthly cost for unused seats, the same check every night without exports, or several tenants. LicenseMeter does this through a read-only connector, and its Free plan has no seat limit.",
+    "Yes, for a one-time check of one small tenant. Billing > Licenses shows unassigned seats, and the Active users report exports one row per user with last activity dates for five services. User names are hidden until a Global Administrator shows them. A license tool helps when you want an estimated monthly cost for unused seats, the same check every night without exports, or several tenants. LicenseMeter does this through a read-only connector, and its Free plan has no seat limit.",
   checkedOn: "2027-01-01",
   intro:
     "The admin center comes with Microsoft 365 and is the source of truth for license counts. Here is what you can find in it, what is left to you, and when a tool is worth it.",
@@ -127,7 +127,7 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
       where:
         "Reports > Usage > Microsoft 365 apps > Active users. One row per user, one export.",
       leftToYou:
-        "The columns are last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams. There is no product name, sign-in date, Copilot or desktop app activity, or price. User names are hidden by default, and a Global Administrator can show them. You pick the cutoff and read the dates yourself.",
+        "The columns are last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams. The documented columns have no sign-in dates, Copilot or desktop app activity, or price. User names are hidden by default, and a Global Administrator can show them. You pick the cutoff and read the dates yourself.",
       source: {
         label: "Active users report",
         href: `${LEARN}microsoft-365/admin/activity-reports/active-users-ww?view=o365-worldwide`,
@@ -186,13 +186,13 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
   addTool: [
     "You want an estimated monthly cost for unused seats.",
     "You want the same check every night without exports.",
-    "You want product names, sign-in dates and activity in one view.",
+    "You want sign-in dates, Copilot use and other activity in one view.",
     "You look after several tenants.",
   ],
   otherToolsNote:
     "LicenseMeter is one of several tools for this job. The guide to Microsoft 365 license management tools compares them.",
   billNote: {
-    text: "Unassigning a license frees the seat but does not lower the bill. The bill drops when the subscription has fewer licenses. With a Microsoft Customer Agreement, recurring billing must be on, and you can remove licenses within seven days of buying or renewing. Seats added midterm have their own seven days. A later reduction shows on the first invoice after renewal.",
+    text: "Unassigning a license frees the seat but does not lower the bill. The bill drops when the subscription has fewer licenses. With a Microsoft Customer Agreement, recurring billing must be on, and you can remove licenses within seven days of buying or renewing. If you add seats midterm, you have seven days to remove only the seats you just added. A later reduction shows on the first invoice after renewal.",
     source: {
       label: "Buy or remove licenses",
       href: `${LEARN}microsoft-365/commerce/buy-licenses?view=o365-worldwide`,
@@ -205,11 +205,11 @@ export const M365_ADMIN_CENTER_GUIDE: M365AdminCenterGuide = {
     },
     {
       q: "Can the admin center show inactive licensed users in one report?",
-      a: "In part. The Active users report has user names hidden by default. It has one row per user with last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams, in one export. It has no product name, sign-in dates, Copilot or desktop app activity, or price.",
+      a: "In part. The Active users report has user names hidden by default. It has one row per user with last active dates and assigned licenses for Exchange, OneDrive, SharePoint, Viva Engage and Teams, and you can export it. The documented columns have no sign-in dates, Copilot or desktop app activity, or price.",
     },
     {
       q: "Does removing a license lower my Microsoft 365 bill?",
-      a: "Not by itself. Unassigning frees the seat, but the bill drops only when the subscription has fewer licenses. With a Microsoft Customer Agreement, recurring billing must be on, and you can remove licenses within seven days of buying or renewing. Seats added midterm have their own seven days. A later reduction shows on the first invoice after renewal.",
+      a: "Not by itself. Unassigning frees the seat, but the bill drops only when the subscription has fewer licenses. With a Microsoft Customer Agreement, recurring billing must be on, and you can remove licenses within seven days of buying or renewing. If you add seats midterm, you have seven days to remove only the seats you just added. A later reduction shows on the first invoice after renewal.",
     },
     {
       q: "Does LicenseMeter replace the Microsoft 365 admin center?",

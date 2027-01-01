@@ -211,22 +211,22 @@ export default function M365AdminCenterComparePage() {
         <div className="mt-6 grid gap-8 md:grid-cols-2">
           <div>
             <h3 className="font-display text-xl tracking-tight">
-              Product names, sign-ins and Copilot in one view
+              Sign-ins, Copilot and activity in one view
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               The Active users report gives you one row per person, with last
-              active dates and assigned licenses for five services. It does not
-              name the product, such as E3, E5 or Business Premium. It has no
-              sign-in dates, no Copilot or desktop app activity and no price.
-              Those are on other pages, in other reports or on your invoice, and
-              you join them by hand. With the live connector, LicenseMeter joins
-              the signals your tenant makes available every night. Per-person
-              usage needs visible user names in the reports.
+              active dates and assigned licenses for five services. Its
+              documented columns have no sign-in dates, no Copilot or desktop
+              app activity and no price. Those are on other pages, in other
+              reports or on your invoice, and you join them by hand. With the
+              live connector, LicenseMeter joins the signals your tenant makes
+              available every night. Per-person usage needs visible user names
+              in the reports.
             </p>
           </div>
           <div>
             <h3 className="font-display text-xl tracking-tight">
-              A cost figure per wasted seat
+              An estimated cost for license waste
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               Usage reports show activity metrics, not seat costs, and the
@@ -321,9 +321,9 @@ export default function M365AdminCenterComparePage() {
           Keep the admin center. Add the joined, priced view.
         </h2>
         <p className="text-ink-soft mt-3 max-w-xl leading-relaxed">
-          Connect read-only and the free scan turns the reports you already have
-          into findings with an estimated monthly cost where a price is
-          available. The{" "}
+          Run a free one-time scan, or set up the read-only live connector for
+          free nightly monitoring. Findings carry an estimated monthly cost
+          where a price is available. The{" "}
           <Link
             href="/security"
             className="text-ink hover:text-brand-text font-medium underline underline-offset-4"
@@ -341,8 +341,7 @@ export default function M365AdminCenterComparePage() {
             primaryLabel="Run my free scan"
           />
           <p className="text-ink-faint mt-3 text-xs">
-            Free scans and continuous monitoring. No credit card, read-only
-            access.
+            No credit card, read-only access.
           </p>
         </div>
       </section>
