@@ -1,7 +1,12 @@
 import { CoverageToggle } from "~/components/billing/CoverageToggle";
 import { coverageSummary } from "~/components/billing/billingView";
 import { Card, Pill } from "~/components/ui";
-import { extraTenantPriceLabel, type BillingInterval } from "~/lib/pricing";
+import {
+  ENTERPRISE_EXTRA_TENANT_YEAR,
+  extraTenantPriceLabel,
+  formatPrice,
+  type BillingInterval,
+} from "~/lib/pricing";
 import type {
   CoverageWorkspace,
   MspCoverage,
@@ -30,9 +35,10 @@ export const CoverageSection = ({
   interval: BillingInterval;
 }) => {
   const planRunning = coverage.quantity > 0;
+  const enterprise = coverage.plan === "enterprise";
   const beyond = coverage.attachedCount - coverage.coveredCount;
   return (
-    <Card title="Client tenants">
+    <Card title={enterprise ? "Company tenants" : "Client tenants"}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-ink font-medium">
@@ -41,8 +47,8 @@ export const CoverageSection = ({
               : `${coverage.attachedCount} attached`}
           </p>
           <p className="text-ink-soft text-sm">
-            Covered workspaces get every MSP feature. The oldest attached
-            workspaces are covered first.
+            Covered workspaces get every {enterprise ? "Enterprise" : "MSP"}{" "}
+            feature. The oldest attached workspaces are covered first.
           </p>
         </div>
 
@@ -56,8 +62,11 @@ export const CoverageSection = ({
               : `${beyond} attached workspaces are`}{" "}
             beyond the {coverage.quantity} your plan covers and{" "}
             {beyond === 1 ? "stays" : "stay"} on Free. Add tenants to your
-            subscription ({extraTenantPriceLabel(interval)} each) or detach a
-            workspace you no longer need covered.
+            subscription (
+            {enterprise
+              ? `${formatPrice(ENTERPRISE_EXTRA_TENANT_YEAR)} per year`
+              : extraTenantPriceLabel(interval)}{" "}
+            each) or detach a workspace you no longer need covered.
           </p>
         )}
 
@@ -103,8 +112,9 @@ export const CoverageSection = ({
 
         <p className="text-ink-faint text-xs">
           Only workspaces where you hold the owner role can be attached.
-          Detaching removes the workspace from your MSP plan and nothing else:
-          its data, members and connections stay as they are.
+          Detaching removes the workspace from your plan and takes your shared
+          team out of it. Its data, own members and connections stay as they
+          are.
         </p>
       </div>
     </Card>

@@ -31,14 +31,17 @@ import { rateLimitDurable } from "~/server/rateLimit";
 import { loadTrial } from "~/server/trialStore";
 import { logErrorText } from "~/server/opsError";
 
-const bodySchema = z.object({
-  plan: z.enum(["pro", "msp"]),
-  interval: z.enum(["month", "year"]),
-});
+const bodySchema = z.union([
+  z.object({
+    plan: z.enum(["pro", "msp"]),
+    interval: z.enum(["month", "year"]),
+  }),
+  z.object({ plan: z.literal("enterprise"), interval: z.literal("year") }),
+]);
 
 /**
- * Starts a Polar checkout. Pro is bought for the active workspace, MSP for the
- * caller's MSP account; the owner is always derived from the session, never
+ * Starts a Polar checkout. Pro is bought for the active workspace, MSP
+ * and Enterprise for the caller's account; the owner is always derived from the session, never
  * from the request.
  */
 export const POST = async (req: Request) => {
@@ -69,8 +72,8 @@ export const POST = async (req: Request) => {
   }
 
   let owner: EntitlementOwner;
-  if (product.plan === "msp") {
-    // The active workspace becomes a client tenant of the MSP plan. While its
+  if (product.plan !== "pro") {
+    // The active workspace becomes a tenant of the MSP or Enterprise plan. While its
     // own Pro plan still runs, that plan would keep billing next to the new
     // one, so it has to end first.
     const own = await mspCheckoutBlocker(ctx.tenant.id);
@@ -171,7 +174,7 @@ export const POST = async (req: Request) => {
 
   await audit(
     ctx,
-    product.plan === "msp" ? "msp_checkout_started" : "checkout_started",
+    product.plan === "pro" ? "checkout_started" : "msp_checkout_started",
     {
       provider: "polar",
       plan: product.plan,

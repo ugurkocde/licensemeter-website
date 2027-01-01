@@ -1,0 +1,7 @@
+{
+  "title": "One team across all your tenants",
+  "summary": "On the MSP plan you can now invite a colleague once and they can open every workspace your plan covers, including ones you attach later. Changing a role or removing someone applies everywhere at once, and every workspace owner can switch team access off for their workspace.",
+  "type": "new",
+  "publishedOn": "2027-01-01",
+  "idempotencyKey": "licensemeter:shared-team-2027-01-01"
+}

@@ -9,6 +9,7 @@ import { upgradePath } from "~/lib/upgrade";
 import { auth, type Session } from "~/server/auth";
 import { cookieOptions } from "~/server/auth/session";
 import { db } from "~/server/db";
+import { claimTeamInvites } from "~/server/billing/mspTeam";
 import { withSystemScope, withTenant } from "~/server/db/tenant";
 import { memberships, tenants } from "~/server/db/schema";
 import { ensureDemoWorkspace } from "~/server/demo/seed";
@@ -197,6 +198,9 @@ const provisionWorkspace = async (session: Session): Promise<boolean> => {
  *   in FROM the workspace tenant itself, because both are admin/user-mutable
  *   and must not grant cross-tenant access;
  *
+ * - invites to the shared team of an MSP or Enterprise account: claimed once
+ *   for every workspace, see claimTeamInvites;
+ *
  * An unclaimed invite has no object id. Same-tenant sign-in alone opens
  * nothing: it goes through the workspace's "who can join" setting like a domain match. A person with no membership at all is
  * provisioned (domain join or a workspace of their own), so sign-in always
@@ -219,10 +223,21 @@ const resolveAccess = async (
     !isDemo && session.user.emailProven === true
       ? (session.user.email ?? "").trim().toLowerCase()
       : "";
+  // Shared-team rows are claimed as a whole below, under stricter rules.
   const unclaimedInvite = and(
     isNull(memberships.oid),
+    isNull(memberships.mspTeamMemberId),
     gt(memberships.createdAt, inviteCutoff),
   );
+
+  if (!isDemo) {
+    await withSystemScope(() =>
+      claimTeamInvites(
+        { oid, tid, name: session.user.name || null, provenEmail, identifiers },
+        inviteCutoff,
+      ),
+    );
+  }
 
   // Ordered, so the active workspace without a cookie is stable across requests.
   const accessible = () =>

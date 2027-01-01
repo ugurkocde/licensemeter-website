@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessContext } from "~/server/access";
 import type * as Polar from "~/server/billing/polar";
 import type { MspCoverage } from "~/server/billing/mspAccount";
+import type { TeamMember } from "~/server/billing/mspTeam";
 import { entitlementOf, type EntitlementRecord } from "~/server/entitlement";
 import type { EntitlementRow } from "~/server/db/schema";
 import type { TrialRecord } from "~/server/trial";
@@ -60,6 +61,7 @@ vi.mock("~/env", () => ({
   reverseTrialEnabled: () => billing && trialSwitch,
 }));
 vi.mock("~/server/access", () => ({
+  INVITE_TTL_DAYS: 14,
   requireAccess: async () => ctx,
   hasRole: (c: AccessContext, min: MembershipRole) => {
     const rank = { viewer: 0, admin: 1, owner: 2 };
@@ -67,6 +69,8 @@ vi.mock("~/server/access", () => ({
   },
 }));
 vi.mock("~/server/billing/mspAccount", () => ({ listCoverage }));
+vi.mock("~/server/billing/mspTeam", () => ({ listTeam: async () => team }));
+vi.mock("~/app/app/(dash)/billing/teamActions", () => ({}));
 vi.mock("~/server/downgradeStore", () => ({ loadDowngradeSetup }));
 vi.mock("~/app/app/(dash)/billing/actions", () => ({
   attachWorkspaceAction: vi.fn(),
@@ -79,12 +83,15 @@ let trialSwitch = true;
 let paidHistory = false;
 let own: EntitlementRecord | null;
 let msp: EntitlementRecord | null;
+let team: TeamMember[];
+let enterpriseProduct: string | null;
 vi.mock("~/server/billing/polar", async (importOriginal) => ({
   ...(await importOriginal<typeof Polar>()),
   entitlementRowOf: async (
     owner: { tenantId: string } | { mspAccountId: string },
   ) => ("tenantId" in owner ? own : msp) as EntitlementRow | null,
-  polarProductId: () => "product",
+  polarProductId: ({ plan }: { plan: string }) =>
+    plan === "enterprise" ? enterpriseProduct : "product",
 }));
 vi.mock("~/server/trialStore", () => ({
   loadTrial: async () => trial,
@@ -139,6 +146,7 @@ const ctxWith = (
 
 const NO_ACCOUNT: MspCoverage = {
   account: null,
+  plan: null,
   state: "free",
   source: null,
   currentPeriodEnd: null,
@@ -170,6 +178,8 @@ beforeEach(() => {
   coverage = NO_ACCOUNT;
   own = null;
   msp = null;
+  team = [];
+  enterpriseProduct = null;
   ctx = ctxWith("owner", null);
   setup = EMPTY_SETUP;
   trial = null;
@@ -380,8 +390,57 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     expect(html.match(/Buy on Microsoft Marketplace/g)).toHaveLength(2);
     expect(html.match(/Pay by card/g)).toHaveLength(2);
     expect(html).toContain(`href="${OFFER_URL}"`);
-    expect(html.match(/Coming soon/g)).toHaveLength(1);
+    expect(html).not.toContain("Coming soon");
     expect(html).not.toContain("Manage subscription");
+  });
+
+  it("offers Enterprise on a quote, and by card once its product exists", async () => {
+    const quoted = await render();
+    expect(quoted).toContain("EUR 1,990");
+    expect(quoted).toContain("3 company tenants included");
+    expect(quoted).toMatch(/href="mailto:[^"]*Enterprise%20quote/);
+    expect(quoted.match(/Pay by card/g)).toHaveLength(2);
+    enterpriseProduct = "enterprise-product";
+    expect((await render()).match(/Pay by card/g)).toHaveLength(3);
+    // A running Pro plan has to end first, so nobody pays twice.
+    own = record({ currentPeriodEnd: new Date(Date.now() + 86_400_000) });
+    ctx = ctxWith("owner", own);
+    expect(await render()).toContain("You can buy Enterprise once Pro ends.");
+  });
+
+  it("shows the shared team, with invitations only on a running plan", async () => {
+    ctx = ctxWith("owner", record({ plan: "enterprise" }));
+    const running: MspCoverage = {
+      ...NO_ACCOUNT,
+      account: { id: "a1", name: null },
+      plan: "enterprise",
+      state: "active",
+      source: "polar",
+      quantity: 3,
+      attachedCount: 1,
+      coveredCount: 1,
+      workspaces: [workspace(1, true)],
+    };
+    team = [
+      {
+        id: "m1",
+        email: "cara@corp.example",
+        name: "Cara",
+        role: "admin",
+        joined: true,
+        invitedAt: NOW,
+      },
+    ];
+    coverage = running;
+    const html = await render();
+    expect(html).toContain("Company tenants");
+    expect(html).toContain("Invite to team");
+    expect(html).toContain("cara@corp.example");
+    coverage = { ...running, plan: null, state: "free", quantity: 0 };
+    ctx = ctxWith("owner", null);
+    const lapsed = await render();
+    expect(lapsed).not.toContain("Invite to team");
+    expect(lapsed).toContain("cara@corp.example");
   });
 
   it("offers Microsoft billing and an invoice by email next to the plans", async () => {
@@ -506,12 +565,13 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     expect(await render({ feature: "mcp" })).not.toContain("Included in Pro");
   });
 
-  it("labels an unbuilt feature as coming soon in its explanation", async () => {
+  it("explains the features of the MSP plan as available", async () => {
     const html = await render({ feature: "mspTeam" });
-    expect(html.match(/Coming soon/g)).toHaveLength(2);
+    expect(html).toContain("Included in MSP");
+    expect(html).not.toContain("Coming soon");
     const alerts = await render({ feature: "portfolioAlerts" });
     expect(alerts).toContain("Included in MSP");
-    expect(alerts.match(/Coming soon/g)).toHaveLength(1);
+    expect(alerts).not.toContain("Coming soon");
   });
 
   it("confirms a purchase and says activation can take a minute", async () => {
@@ -533,6 +593,7 @@ describe.skipIf(BillingPage === null)("billing page", () => {
     ctx = ctxWith("owner", record({ plan: "msp" }));
     coverage = {
       account: { id: "a1", name: null },
+      plan: "msp",
       state: "active",
       source: "polar",
       currentPeriodEnd: FUTURE,

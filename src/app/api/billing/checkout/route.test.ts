@@ -125,6 +125,24 @@ describe("billing checkout", () => {
     });
   });
 
+  it("sells Enterprise yearly to the account, without a card trial", async () => {
+    const monthly = await POST(
+      request({ plan: "enterprise", interval: "month" }),
+    );
+    expect(monthly.status).toBe(400);
+    expect(ensureMspAccount).not.toHaveBeenCalled();
+
+    const res = await POST(request({ plan: "enterprise", interval: "year" }));
+    expect(res.status).toBe(200);
+    expect(polar.createPolarCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product: { plan: "enterprise", interval: "year" },
+        owner: { mspAccountId: MSP_ID },
+        allowTrial: false,
+      }),
+    );
+  });
+
   it("answers 503 when Polar is not enabled", async () => {
     enabled = false;
     const res = await POST(request({ plan: "pro", interval: "month" }));

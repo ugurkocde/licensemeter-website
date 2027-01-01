@@ -22,17 +22,20 @@ async function checkHostedSchema() {
   try {
     // This metadata view only exposes columns visible to the application role.
     const [result] = await sql`
-      SELECT count(*) = 2 AS ready
+      SELECT count(*) = 5 AS ready
       FROM information_schema.columns
       WHERE table_schema = 'public'
         AND (table_name, column_name, data_type) IN (
           ('tenant_skus', 'renewing_seats', 'integer'),
-          ('tenants', 'copilot_report_unavailable', 'boolean')
+          ('tenants', 'copilot_report_unavailable', 'boolean'),
+          ('tenants', 'msp_team_access', 'boolean'),
+          ('memberships', 'msp_team_member_id', 'uuid'),
+          ('msp_team_members', 'home_tid', 'text')
         )
     `;
     if (!result.ready) {
       console.error(
-        "Hosted schema is missing required columns or their types differ. Check scripts/db-add-renewal-seats-and-copilot-coverage.sql and application grants before redeploying.",
+        "Hosted schema is missing required columns or their types differ. Check scripts/db-add-renewal-seats-and-copilot-coverage.sql, scripts/db-add-shared-team-and-enterprise.sql and application grants before redeploying.",
       );
       process.exitCode = 1;
     }

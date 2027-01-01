@@ -99,7 +99,7 @@ describe("planBadge", () => {
   it("explains a workspace beyond the MSP quantity", () => {
     expect(planBadge(entitlement("free", "overQuantity", END))).toEqual({
       label: "Free",
-      detail: "Not covered by your MSP plan",
+      detail: "Not covered by the plan it is attached to",
       tone: "gold",
     });
   });

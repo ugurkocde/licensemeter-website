@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import {
+  ENTERPRISE_INCLUDED_TENANTS,
+  ENTERPRISE_PRICE_YEAR,
   MSP_EXTRA_TENANT_PRICE,
   MSP_INCLUDED_TENANTS,
   PLAN_PRICES,
@@ -137,6 +139,12 @@ export function PricingTeaser({
           {reverseTrial
             ? `New customers can try Pro free for 14 days without a card. MSP starts with a ${TRIAL_DAYS}-day trial.`
             : `Paid plans include a ${TRIAL_DAYS}-day trial.`}
+        </p>
+        <p className="mt-3">
+          Several tenants of your own? Enterprise covers{" "}
+          {ENTERPRISE_INCLUDED_TENANTS} company tenants from{" "}
+          {formatEuro(ENTERPRISE_PRICE_YEAR, "en")} per year, with one shared
+          team and priority support.
         </p>
         <Link href="/pricing" className="lm-text-link mt-3">
           Compare every feature <ArrowRight size={16} aria-hidden="true" />

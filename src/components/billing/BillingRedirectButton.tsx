@@ -7,6 +7,7 @@ import type { BillingInterval, PricedPlan } from "~/lib/pricing";
 
 type Target =
   | { kind: "checkout"; plan: PricedPlan; interval: BillingInterval }
+  | { kind: "checkout"; plan: "enterprise"; interval: "year" }
   | { kind: "portal" };
 
 const ENDPOINT: Record<Target["kind"], string> = {

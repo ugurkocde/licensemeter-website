@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { MSP_INCLUDED_TENANTS, PLAN_PRICES } from "~/lib/pricing";
+import {
+  ENTERPRISE_PRICE_YEAR,
+  enterprisePriceFor,
+  MSP_INCLUDED_TENANTS,
+  PLAN_PRICES,
+} from "~/lib/pricing";
 import {
   PLAN_IDS,
   PRICING_CONTENT,
@@ -67,7 +72,6 @@ describe("pricing content", () => {
     const { en, de } = PRICING_CONTENT;
     for (const id of PLAN_IDS) {
       expect(de.plans[id].items).toHaveLength(en.plans[id].items.length);
-      expect(de.plans[id].soon?.length).toBe(en.plans[id].soon?.length);
     }
     expect(de.faq.items).toHaveLength(en.faq.items.length);
     expect(de.facts.items).toHaveLength(en.facts.items.length);
@@ -239,8 +243,8 @@ describe("pricing content", () => {
       ["en-dash", /\u2013/],
       ["spaced hyphen", / - /],
       // The SLA and its service credits are published at /sla and may be
-      // named; promises the plans do not make stay banned.
-      ["priority support", /priority support/i],
+      // named; promises the plans do not make stay banned. Priority support is
+      // an Enterprise commitment only, checked below.
       ["Azure credit", /azure credit/i],
     ];
     for (const lang of PRICING_LANGS) {
@@ -254,43 +258,46 @@ describe("pricing content", () => {
     }
   });
 
-  it("never presents unbuilt features as available", () => {
+  it("promises priority support on Enterprise only", () => {
+    const priority = /priority support|bevorzugte[rn]? support/i;
     for (const lang of PRICING_LANGS) {
-      const groups = comparisonGroups(lang, ALL_CHANNELS);
-      const soon = groups.filter((g) => g.soon);
-      expect(soon.map((g) => g.id)).toEqual(["soon"]);
-      expect(soon[0]!.rows.map((r) => r.id)).toEqual(["mspTeam"]);
-      const alerts = groups
-        .find((group) => group.id === "msp")
-        ?.rows.find((row) => row.id === "portfolioAlerts");
-      expect(alerts?.cells.map((cell) => cell.kind)).toEqual([
-        "no",
-        "no",
-        "yes",
-      ]);
-      expect(
-        PRICING_CONTENT[lang].plans.msp.items.some(
-          ({ text }) => text === alerts?.label,
-        ),
-      ).toBe(true);
-      for (const row of soon[0]!.rows) {
-        expect(row.cells.some((cell) => cell.kind === "yes")).toBe(false);
+      const { plans, compare, facts, enterprise, faq } = PRICING_CONTENT[lang];
+      expect(strings([plans, compare, facts]).join("\n")).not.toMatch(priority);
+      expect(strings(enterprise).join("\n")).toMatch(priority);
+      for (const { a } of faq.items.filter((i) => priority.test(i.a))) {
+        expect(a).toContain("Enterprise");
       }
-      /* Planned labels do not also appear in the included plan items. */
-      const soonLabels = soon[0]!.rows.map((r) => r.label);
-      const available = [
-        ...groups.filter((g) => !g.soon).flatMap((g) => g.rows),
-      ].map((r) => r.label);
-      const included = PLAN_IDS.flatMap((id) =>
-        PRICING_CONTENT[lang].plans[id].items.map((item) => item.text),
-      );
-      for (const label of soonLabels) {
-        expect(available).not.toContain(label);
-        expect(included).not.toContain(label);
-      }
-      expect(PRICING_CONTENT[lang].plans.msp.soon).toEqual(soonLabels);
     }
-    expect(allStrings("en").join("\n")).not.toMatch(/team roles|delegation/i);
+  });
+
+  it("sells the shared team on MSP and Enterprise, never on Pro", () => {
+    for (const lang of PRICING_LANGS) {
+      const { plans, enterprise } = PRICING_CONTENT[lang];
+      const row = comparisonGroups(lang, ALL_CHANNELS)
+        .find((g) => g.id === "msp")!
+        .rows.find((r) => r.id === "mspTeam")!;
+      expect(row.cells.map((cell) => cell.kind)).toEqual(["no", "no", "yes"]);
+      expect(plans.msp.items.map((i) => i.text)).toContain(row.label);
+      expect(plans.pro.items.map((i) => i.text)).not.toContain(row.label);
+      expect(
+        enterprise.items.some((i) => /one team|ein team/i.test(i.text)),
+      ).toBe(true);
+      const alerts = comparisonGroups(lang, ALL_CHANNELS)
+        .find((g) => g.id === "msp")!
+        .rows.find((r) => r.id === "portfolioAlerts")!;
+      expect(plans.msp.items.map((i) => i.text)).toContain(alerts.label);
+    }
+  });
+
+  it("prices Enterprise from the shared figures in both languages", () => {
+    const { en, de } = PRICING_CONTENT;
+    expect(de.enterprise.items).toHaveLength(en.enterprise.items.length);
+    expect(ENTERPRISE_PRICE_YEAR).toBe(1990);
+    expect(en.enterprise.note).toContain("3 company tenants included");
+    expect(en.enterprise.note).toContain("€250");
+    expect(enterprisePriceFor(1)).toBe(1990);
+    expect(enterprisePriceFor(3)).toBe(1990);
+    expect(enterprisePriceFor(10)).toBe(3740);
   });
 
   it("says every price covers unlimited users and devices", () => {

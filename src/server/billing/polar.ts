@@ -5,6 +5,10 @@ import { z } from "zod";
 
 import { env } from "~/env";
 import {
+  ENTERPRISE_INCLUDED_TENANTS,
+  MSP_INCLUDED_TENANTS,
+} from "~/lib/pricing";
+import {
   applyEntitlementEvent,
   ownerRef,
   parseOwnerRef,
@@ -17,7 +21,12 @@ import { db } from "~/server/db";
 import { entitlements, mspAccounts, tenants } from "~/server/db/schema";
 import { entitlementOf } from "~/server/entitlement";
 import { notifyOps } from "~/server/ops";
-import type { EntitlementStatus, PaidPlan, PlanInterval } from "~/server/types";
+import type {
+  AccountPlan,
+  EntitlementStatus,
+  PaidPlan,
+  PlanInterval,
+} from "~/server/types";
 import { alertId, alertLabel, opsErrorText } from "~/server/opsError";
 
 /**
@@ -31,8 +40,11 @@ import { alertId, alertLabel, opsErrorText } from "~/server/opsError";
 
 export type PolarProduct = { plan: PaidPlan; interval: PlanInterval };
 
-/** Client tenants included in the MSP base price. */
-export const MSP_INCLUDED_TENANTS = 10;
+/** Tenants included in the base price of a plan that covers several. */
+const INCLUDED_TENANTS: Record<AccountPlan, number> = {
+  msp: MSP_INCLUDED_TENANTS,
+  enterprise: ENTERPRISE_INCLUDED_TENANTS,
+};
 
 /** Length of the trial offered to an owner who never had a paid plan. */
 export const TRIAL_DAYS = 30;
@@ -42,6 +54,8 @@ const productTable = (): [string | undefined, PolarProduct][] => [
   [env.POLAR_PRODUCT_PRO_YEAR, { plan: "pro", interval: "year" }],
   [env.POLAR_PRODUCT_MSP_MONTH, { plan: "msp", interval: "month" }],
   [env.POLAR_PRODUCT_MSP_YEAR, { plan: "msp", interval: "year" }],
+  // Enterprise is sold per year only.
+  [env.POLAR_PRODUCT_ENTERPRISE_YEAR, { plan: "enterprise", interval: "year" }],
 ];
 
 /** The Polar product id configured for a plan and interval, or null. */
@@ -160,9 +174,9 @@ const ownerOf = (sub: PolarSubscription): EntitlementOwner | null =>
  * parse, a Pro plan on an MSP account or the reverse) is reported, never
  * guessed.
  *
- * Quantity: Pro always covers one workspace. The MSP products are modelled as
- * seat-based, where `seats` is the total number of client tenants covered, the
- * included ten among them; the floor keeps the included ten even if Polar
+ * Quantity: Pro always covers one workspace. The MSP and Enterprise products are
+ * seat-based, where `seats` is the total number of tenants covered, the
+ * included ones among them; the floor keeps the included ones even if Polar
  * reports fewer seats or none at all.
  */
 export function entitlementEventOf(
@@ -203,9 +217,9 @@ export function entitlementEventOf(
       plan: product.plan,
       status,
       quantity:
-        product.plan === "msp"
-          ? Math.max(MSP_INCLUDED_TENANTS, sub.seats ?? 0)
-          : 1,
+        product.plan === "pro"
+          ? 1
+          : Math.max(INCLUDED_TENANTS[product.plan], sub.seats ?? 0),
       trialEnd: dateOrNull(sub.trial_end),
       currentPeriodEnd,
       cancelAtPeriodEnd: sub.cancel_at_period_end,
@@ -508,10 +522,13 @@ export async function createPolarCheckout(
       ? { trial_interval: "day", trial_interval_count: TRIAL_DAYS }
       : { allow_trial: false }),
     // Seat fields are accepted for seat-based products only, which is how the
-    // MSP products are modelled: the included tenants are the minimum.
-    ...(input.product.plan === "msp"
-      ? { seats: MSP_INCLUDED_TENANTS, min_seats: MSP_INCLUDED_TENANTS }
-      : {}),
+    // MSP and Enterprise products are modelled: the included tenants are the minimum.
+    ...(input.product.plan === "pro"
+      ? {}
+      : {
+          seats: INCLUDED_TENANTS[input.product.plan],
+          min_seats: INCLUDED_TENANTS[input.product.plan],
+        }),
   };
   const json = await polarFetch("/v1/checkouts/", { method: "POST", body });
   const checkout = z

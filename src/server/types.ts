@@ -26,7 +26,13 @@ export type SubscriptionStatus =
   | "paused";
 
 /** Paid hosted plans. A workspace without an entitlement row is on Free. */
-export type PaidPlan = "pro" | "msp";
+export type PaidPlan = "pro" | "msp" | "enterprise";
+
+/** Plans that belong to an account and cover several workspaces. */
+export type AccountPlan = Exclude<PaidPlan, "pro">;
+
+/** Roles of the shared team; owner stays with each workspace. */
+export type TeamRole = "viewer" | "admin";
 
 /** Who granted a paid plan. "comped" is set by hand and never by a webhook. */
 export type EntitlementSource = "marketplace" | "polar" | "comped";
@@ -333,6 +339,11 @@ export type AuditAction =
   | "msp_workspace_attached"
   | "msp_workspace_detached"
   | "msp_checkout_started"
+  | "msp_team_member_added"
+  | "msp_team_member_removed"
+  | "msp_team_member_role_changed"
+  | "msp_team_invite_resent"
+  | "msp_team_access_changed"
   | "reverse_trial_extended"
   | "reverse_trial_ended_early"
   | "mcp_token_created"

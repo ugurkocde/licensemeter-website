@@ -601,6 +601,10 @@ export const importPrices = async (
   return { ...result, applied: bySku.size, skipped, invalid: invalid.length };
 };
 
+/** Rows mirrored from a shared team follow that team, not this workspace. */
+const TEAM_MANAGED =
+  "This person comes from the shared team. The owner of the plan manages them, or a workspace owner can turn off team access.";
+
 /** Invite a member by email/UPN; they get access on their first sign-in. */
 export const addMember = async (formData: FormData): Promise<ActionResult> => {
   const ctx = await apiAccess("admin");
@@ -654,6 +658,7 @@ export const addMember = async (formData: FormData): Promise<ActionResult> => {
   if (existing?.role === "owner" && ctx.membership.role !== "owner") {
     return fail("Only owners can change an owner invite");
   }
+  if (existing?.mspTeamMemberId) return fail(TEAM_MANAGED);
   if (existing) {
     await withTenant(db, ctx.tenant.id, (session) =>
       session
@@ -716,6 +721,7 @@ export const resendInvite = async (
     }),
   );
   if (!target) return fail("Invite not found");
+  if (target.mspTeamMemberId) return fail(TEAM_MANAGED);
   if (target.oid) return fail("This member has already signed in");
   if (
     !(await rateLimitDurable(
@@ -776,6 +782,7 @@ export const removeMember = async (
     }),
   );
   if (!target) return fail("Member not found");
+  if (target.mspTeamMemberId) return fail(TEAM_MANAGED);
   if (target.role === "owner" && ctx.membership.role !== "owner") {
     return fail("Only owners can remove owners");
   }
@@ -831,6 +838,7 @@ export const changeMemberRole = async (
     }),
   );
   if (!target) return fail("Member not found");
+  if (target.mspTeamMemberId) return fail(TEAM_MANAGED);
   if (target.id === ctx.membership.id) {
     return fail("You cannot change your own role");
   }

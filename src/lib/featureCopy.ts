@@ -68,9 +68,9 @@ export const FEATURE_COPY: Record<Feature, FeatureCopy> = {
       "One set of alerts covers every client tenant, instead of one workspace at a time.",
   },
   mspTeam: {
-    label: "MSP team",
+    label: "One team across all covered tenants",
     description:
-      "One team works across all client tenants, without an invitation per workspace.",
+      "Invite a colleague once and they can open every tenant your plan covers, without an invitation per workspace.",
   },
 };
 

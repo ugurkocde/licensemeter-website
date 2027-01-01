@@ -1,4 +1,7 @@
 import {
+  ENTERPRISE_EXTRA_TENANT_YEAR,
+  ENTERPRISE_INCLUDED_TENANTS,
+  ENTERPRISE_PRICE_YEAR,
   MSP_EXTRA_TENANT_PRICE,
   MSP_INCLUDED_TENANTS,
   PLAN_PRICES,
@@ -51,8 +54,7 @@ type TextKey =
   | "tenTenantsPlus"
   | "noSupport"
   | "email"
-  | "uptime"
-  | "planned";
+  | "uptime";
 
 /** A check, a dash, a dash read as "not applicable", or a short text value. */
 type CellSpec = "yes" | "no" | "na" | { text: TextKey };
@@ -106,6 +108,7 @@ const COMPARISON_GROUPS = [
     rows: [
       { id: "portfolio", cells: ALL },
       { id: "portfolioAlerts", cells: MSP_ONLY },
+      { id: "mspTeam", cells: MSP_ONLY, isNew: true },
       {
         id: "tenantsCovered",
         cells: [
@@ -147,11 +150,6 @@ const COMPARISON_GROUPS = [
       { id: "polar", cells: ["na", "yes", "yes"] },
     ],
   },
-  {
-    /* Not built yet: listed apart from the plans, never with a checkmark. */
-    id: "soon",
-    rows: [{ id: "mspTeam", cells: ["no", "no", { text: "planned" }] }],
-  },
 ] as const satisfies readonly {
   id: string;
   rows: readonly RowSpec<string>[];
@@ -166,8 +164,6 @@ export type ComparisonCell =
 export type ComparisonGroup = {
   id: GroupId;
   label: string;
-  /** True for the group of features that are announced but not available. */
-  soon: boolean;
   rows: {
     id: RowId;
     label: string;
@@ -192,8 +188,6 @@ type PlanCopy = {
   spotlight?: string;
   includedTitle: string;
   items: PlanItem[];
-  /** Announced, not available: rendered apart, without checkmarks. */
-  soon?: string[];
 };
 
 export type PricingContent = {
@@ -215,7 +209,6 @@ export type PricingContent = {
   freeTag: string;
   recommended: string;
   planDetails: string;
-  soonTitle: string;
   newBadge: string;
   cta: {
     free: string;
@@ -225,6 +218,16 @@ export type PricingContent = {
     demo: string;
   };
   plans: Record<PlanId, PlanCopy>;
+  /** The Enterprise band under the plan cards: one yearly price, on a quote. */
+  enterprise: {
+    audience: string;
+    pitch: string;
+    from: string;
+    note: string;
+    includedTitle: string;
+    items: { text: string; detail: string }[];
+    quote: string;
+  };
   /** The Software Metering spotlight under the plan cards. */
   metering: {
     eyebrow: string;
@@ -304,7 +307,6 @@ const en: PricingContent = {
   freeTag: "Open source · No support",
   recommended: "Recommended",
   planDetails: "All plan details",
-  soonTitle: "Coming soon",
   newBadge: "New",
   cta: {
     free: "Start free",
@@ -442,9 +444,47 @@ const en: PricingContent = {
         },
         { text: "Onboarding call" },
         { text: "Portfolio alerts" },
+        {
+          text: "One team across all client tenants",
+          detail: "Invite a colleague once instead of once per tenant",
+        },
       ],
-      soon: ["One team across all client tenants"],
     },
+  },
+  enterprise: {
+    audience: "For organizations with several tenants of their own",
+    pitch:
+      "Pro across every tenant your company owns, with one shared team, priority support and help through procurement.",
+    from: "from",
+    note: `Excluding VAT, billed yearly. ${ENTERPRISE_INCLUDED_TENANTS} company tenants included, then ${formatEuro(ENTERPRISE_EXTRA_TENANT_YEAR, "en")} each per year.`,
+    includedTitle: "Everything in Pro, plus",
+    items: [
+      {
+        text: `${ENTERPRISE_INCLUDED_TENANTS} company tenants covered`,
+        detail: "For subsidiaries, regions or production and test",
+      },
+      {
+        text: "One team across all company tenants",
+        detail: "Invite a colleague once instead of once per tenant",
+      },
+      {
+        text: "Priority support",
+        detail: "By phone, Microsoft Teams and email, during support hours",
+      },
+      {
+        text: "Help through procurement",
+        detail: "Security questionnaires, vendor onboarding, quote and invoice",
+      },
+      {
+        text: "Guided onboarding",
+        detail: "We connect your tenants and prices together with you",
+      },
+      {
+        text: "Yearly renewal review",
+        detail: "A call before your Microsoft renewal, based on your data",
+      },
+    ],
+    quote: "Request a quote",
   },
   metering: {
     eyebrow: "Included in Pro and MSP",
@@ -505,7 +545,6 @@ const en: PricingContent = {
       support: "Support",
       governance: "Data governance",
       buying: "Buying",
-      soon: "Coming soon",
     },
     rows: {
       scan: "Read-only tenant scan",
@@ -548,7 +587,6 @@ const en: PricingContent = {
       noSupport: "No support",
       email: "Email",
       uptime: UPTIME_EN,
-      planned: "Planned",
     },
   },
   facts: {
@@ -617,8 +655,12 @@ const en: PricingContent = {
         a: `You can connect as many client tenants as you like on Free and manage them yourself. Pro covers one workspace, your own tenant, with white-label PDF reports under your own brand. MSP covers ${MSP_INCLUDED_TENANTS} client tenants with everything in Pro, one brand across every client report, plus an onboarding call. Further tenants cost ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "en")} each per month.`,
       },
       {
+        q: "We have several tenants of our own. Which plan do we need?",
+        a: `Enterprise. It covers ${ENTERPRISE_INCLUDED_TENANTS} tenants your organization owns from ${formatEuro(ENTERPRISE_PRICE_YEAR, "en")} per year, and each further tenant costs ${formatEuro(ENTERPRISE_EXTRA_TENANT_YEAR, "en")} per year. One shared team works across all of them, and you get priority support by phone, Microsoft Teams and email. MSP is for service providers that manage the tenants of their clients.`,
+      },
+      {
         q: "Do I need a plan if I self-host?",
-        a: "No. The self-hosted edition is MIT licensed and includes every feature without a plan. The paid plans, the uptime target and support apply to the hosted service at licensemeter.com.",
+        a: "No. The self-hosted edition is MIT licensed and includes the product features without a plan. The shared team across tenants is part of the hosted MSP and Enterprise plans. The paid plans, the uptime target and support apply to the hosted service at licensemeter.com.",
       },
       {
         q: "Can I cancel?",
@@ -664,7 +706,6 @@ const de: PricingContent = {
   freeTag: "Open Source · Kein Support",
   recommended: "Empfohlen",
   planDetails: "Alle Tarifdetails",
-  soonTitle: "In Vorbereitung",
   newBadge: "Neu",
   cta: {
     free: "Kostenlos starten",
@@ -804,9 +845,49 @@ const de: PricingContent = {
         },
         { text: "Onboarding-Gespräch" },
         { text: "Portfolio-Benachrichtigungen" },
+        {
+          text: "Ein Team für alle Kunden-Tenants",
+          detail: "Kollegen einmal einladen statt einmal pro Tenant",
+        },
       ],
-      soon: ["Ein Team für alle Kunden-Tenants"],
     },
+  },
+  enterprise: {
+    audience: "Für Unternehmen mit mehreren eigenen Tenants",
+    pitch:
+      "Pro für alle Tenants Ihres Unternehmens, mit einem gemeinsamen Team, bevorzugtem Support und Unterstützung im Einkauf.",
+    from: "ab",
+    note: `Zzgl. USt., jährliche Abrechnung. ${ENTERPRISE_INCLUDED_TENANTS} eigene Tenants inklusive, jeder weitere ${formatEuro(ENTERPRISE_EXTRA_TENANT_YEAR, "de")} pro Jahr.`,
+    includedTitle: "Alles aus Pro, zusätzlich",
+    items: [
+      {
+        text: `${ENTERPRISE_INCLUDED_TENANTS} eigene Tenants abgedeckt`,
+        detail: "Für Tochterfirmen, Regionen oder Produktion und Test",
+      },
+      {
+        text: "Ein Team für alle eigenen Tenants",
+        detail: "Kollegen einmal einladen statt einmal pro Tenant",
+      },
+      {
+        text: "Bevorzugter Support",
+        detail: "Per Telefon, Microsoft Teams und E-Mail zu den Supportzeiten",
+      },
+      {
+        text: "Unterstützung im Einkauf",
+        detail:
+          "Sicherheitsfragebögen, Lieferantenanlage, Angebot und Rechnung",
+      },
+      {
+        text: "Begleitetes Onboarding",
+        detail: "Wir verbinden Ihre Tenants und Preise gemeinsam mit Ihnen",
+      },
+      {
+        text: "Jährliche Prüfung vor der Verlängerung",
+        detail:
+          "Ein Gespräch vor Ihrer Microsoft-Verlängerung, auf Basis Ihrer Daten",
+      },
+    ],
+    quote: "Angebot anfordern",
   },
   metering: {
     eyebrow: "Enthalten in Pro und MSP",
@@ -867,7 +948,6 @@ const de: PricingContent = {
       support: "Support",
       governance: "Datenschutz und Governance",
       buying: "Kauf",
-      soon: "In Vorbereitung",
     },
     rows: {
       scan: "Nur lesender Tenant-Scan",
@@ -912,7 +992,6 @@ const de: PricingContent = {
       noSupport: "Kein Support",
       email: "E-Mail",
       uptime: UPTIME_DE,
-      planned: "Geplant",
     },
   },
   facts: {
@@ -981,8 +1060,12 @@ const de: PricingContent = {
         a: `Im Free-Tarif können Sie beliebig viele Kunden-Tenants verbinden und selbst verwalten. Pro deckt einen Workspace ab, Ihren eigenen Tenant, mit White-Label-PDF-Berichten unter Ihrer eigenen Marke. MSP deckt ${MSP_INCLUDED_TENANTS} Kunden-Tenants mit allem aus Pro ab, mit einer Marke auf jedem Kundenbericht und einem Onboarding-Gespräch. Jeder weitere Tenant kostet ${formatEuro(MSP_EXTRA_TENANT_PRICE.month, "de")} pro Monat.`,
       },
       {
+        q: "Wir haben mehrere eigene Tenants. Welchen Tarif brauchen wir?",
+        a: `Enterprise. Darin sind ${ENTERPRISE_INCLUDED_TENANTS} Tenants Ihres Unternehmens enthalten, zum Preis ab ${formatEuro(ENTERPRISE_PRICE_YEAR, "de")} pro Jahr. Jeder weitere kostet ${formatEuro(ENTERPRISE_EXTRA_TENANT_YEAR, "de")} pro Jahr. Ein gemeinsames Team arbeitet in allen Tenants, und Sie erhalten bevorzugten Support per Telefon, Microsoft Teams und E-Mail. MSP ist für Dienstleister, die Tenants ihrer Kunden verwalten.`,
+      },
+      {
         q: "Brauche ich einen Tarif, wenn ich selbst hoste?",
-        a: "Nein. Die selbst gehostete Edition steht unter der MIT-Lizenz und enthält alle Funktionen ohne Tarif. Die kostenpflichtigen Tarife, das Verfügbarkeitsziel und der Support gelten für den gehosteten Dienst unter licensemeter.com.",
+        a: "Nein. Die selbst gehostete Edition steht unter der MIT-Lizenz und enthält die Produktfunktionen ohne Tarif. Das gemeinsame Team über mehrere Tenants gehört zu den gehosteten Tarifen MSP und Enterprise. Die kostenpflichtigen Tarife, das Verfügbarkeitsziel und der Support gelten für den gehosteten Dienst unter licensemeter.com.",
       },
       {
         q: "Kann ich kündigen?",
@@ -1040,7 +1123,6 @@ export const comparisonGroups = (
   return COMPARISON_GROUPS.map((group) => ({
     id: group.id,
     label: c.groups[group.id],
-    soon: group.id === "soon",
     rows: group.rows
       .filter((row) => channels.marketplace || row.id !== "marketplace")
       .map((row) => ({
