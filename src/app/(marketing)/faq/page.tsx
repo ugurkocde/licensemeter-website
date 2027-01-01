@@ -52,6 +52,10 @@ const FAQS = [
     a: "No. With P1, LicenseMeter uses precise last-sign-in timestamps. Without it, detection automatically falls back to Microsoft 365 usage reports. The settings page shows exactly which signals are active for your tenant.",
   },
   {
+    q: "Some of our users only sign in to on-premises Active Directory. Are they reported as inactive?",
+    a: "They can be, because Microsoft 365 does not record sign-ins that only reach a domain controller. LicenseMeter labels these findings as AD-synced, so you know to check before removing a license. Admins can also export the last sign-in dates from Active Directory with a PowerShell command and import them, and a recent date clears the finding. Use of Exchange, OneDrive, SharePoint, Teams, Copilot or the Microsoft 365 apps counts as activity too, when your usage reports show user names.",
+  },
+  {
     q: "Our usage reports have concealed user names. Does it still work?",
     a: "Yes, with reduced granularity: directory-based findings (disabled accounts, shelfware, guests) stay per-user, usage-based findings become aggregate counts. A Global Admin can enable identifiable report names in the Microsoft 365 admin center; the change is audit-logged.",
   },

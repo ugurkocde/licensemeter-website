@@ -16,7 +16,7 @@ LicenseMeter provides exports for analysis and review. Viewer, Admin and Owner r
 
 Use **PDF report** on Overview and the export controls on the relevant pages. Exports reflect the data and price basis available when generated. Refresh first if you need current results.
 
-On **Findings**, the CSV includes all pages matching the current search and filters. PowerShell commands cover supported Microsoft actions within that selection. A mixed download can also include comments with manual steps for other vendors. The script option is unavailable on the resolved view and when filtering by another vendor.
+On **Findings**, the CSV includes all pages matching the current search and filters. PowerShell commands cover supported Microsoft actions within that selection. A mixed download can also include comments with manual steps for other vendors. The **Synced from on-premises AD** column marks inactivity findings that [on-premises sign-ins](/troubleshooting/ad-only-sign-ins/) could explain. The script option is unavailable on the resolved view and when filtering by another vendor.
 
 ## Share the executive report
 

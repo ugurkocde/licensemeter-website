@@ -16,6 +16,7 @@ Start with the workspace name, the last successful sync and the provider's conne
 | Microsoft consent fails | Read the displayed error, confirm the selected tenant and the administrator's ability to grant the requested permissions. Self-hosted operators should also check registered redirect URIs. |
 | Sync fails after previously working | Check secret expiry, permission changes and provider availability. Inspect Sync history before retrying. |
 | No inactivity findings | Check the source's activity columns, threshold, sign-in capability and report privacy. |
+| Active people appear as never active or inactive | They may only sign in to on-premises Active Directory, which Microsoft 365 cannot see. See [Users who only sign in to Active Directory](/troubleshooting/ad-only-sign-ins/). |
 | User appears orphaned | Compare email addresses and aliases across the provider and directory. Check for legitimate external collaborators. |
 | Prices or totals look too low | Look for unpriced products and incomplete contract-price coverage. |
 | Acknowledged finding still contributes to unresolved totals | Acknowledgement is a review state. A later sync must confirm that the condition disappeared. |

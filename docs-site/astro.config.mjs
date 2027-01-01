@@ -124,6 +124,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Overview', slug: 'troubleshooting' },
 						{ label: 'Report privacy and detection coverage', slug: 'troubleshooting/report-privacy' },
+						{ label: 'Users who only sign in to Active Directory', slug: 'troubleshooting/ad-only-sign-ins' },
 					],
 				},
 			],
