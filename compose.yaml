@@ -65,6 +65,9 @@ services:
       SUPPORT_TURNSTILE_SECRET_KEY: ${SUPPORT_TURNSTILE_SECRET_KEY:-}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      OPS_ERROR_EMAIL_ENABLED: ${OPS_ERROR_EMAIL_ENABLED:-}
+      OPS_ERROR_WEBHOOK_URL: ${OPS_ERROR_WEBHOOK_URL:-}
+      OPS_ERROR_WEBHOOK_SECRET: ${OPS_ERROR_WEBHOOK_SECRET:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

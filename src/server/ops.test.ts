@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     NODE_ENV: "test",
     ALERT_WEBHOOK_URL: undefined as string | undefined,
     ALERT_EMAIL: undefined as string | undefined,
+    OPS_ERROR_EMAIL_ENABLED: undefined as string | undefined,
   },
   emailEnabled: vi.fn(() => false),
   sendEmail: vi.fn((_args: { subject: string; html: string }) =>
@@ -82,6 +83,7 @@ beforeEach(async () => {
   mocks.after.mockClear();
   mocks.env.ALERT_WEBHOOK_URL = "https://hooks.example.test/ops";
   mocks.env.ALERT_EMAIL = undefined;
+  mocks.env.OPS_ERROR_EMAIL_ENABLED = undefined;
   mocks.emailEnabled.mockReset();
   mocks.sendEmail.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -794,3 +796,16 @@ it("records a database-path send even when the local cooldown map is full", asyn
     vi.useRealTimers();
   }
 }, 60_000);
+
+it("reserves only webhook slots for crashes until email is enabled", async () => {
+  mocks.env.ALERT_EMAIL = "ops@example.test";
+  mocks.emailEnabled.mockReturnValue(true);
+  for (let i = 0; i < 6; i++) await notifyOps("crash", { rawError: true });
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+  expect(mocks.sendEmail).not.toHaveBeenCalled();
+  await notifyOps("ordinary");
+  expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+  mocks.env.OPS_ERROR_EMAIL_ENABLED = "true";
+  await notifyOps("crash", { rawError: true });
+  expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+});

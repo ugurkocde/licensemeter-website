@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { decryptSecret } from "~/server/crypto";
 import { secretAad } from "~/server/cryptoCore";
 import { db } from "~/server/db";
+import { retryRead } from "~/server/db/retry";
 import { chatDeliveries, chatIntegrations, tenants } from "~/server/db/schema";
 import { withSystemScope, withTenant } from "~/server/db/tenant";
 import { hasFeature } from "~/server/entitlement";
@@ -217,24 +218,26 @@ export async function runChatDeliveryJob() {
     const started = Date.now();
     // Round-robin across workspaces, capped per workspace. A large failing
     // destination must not consume the whole global job before others run.
-    const ranked = db
-      .select({
-        id: chatDeliveries.id,
-        tenantId: chatDeliveries.tenantId,
-        nextAttemptAt: chatDeliveries.nextAttemptAt,
-        turn: sql<number>`row_number() over (partition by ${chatDeliveries.tenantId} order by ${chatDeliveries.nextAttemptAt}, ${chatDeliveries.id})`.as(
-          "turn",
-        ),
-      })
-      .from(chatDeliveries)
-      .where(due(new Date()))
-      .as("ranked");
-    const rows = await db
-      .select({ id: ranked.id, tenantId: ranked.tenantId })
-      .from(ranked)
-      .where(lte(ranked.turn, 10))
-      .orderBy(ranked.turn, ranked.nextAttemptAt, ranked.id)
-      .limit(100);
+    const rows = await retryRead(async () => {
+      const ranked = db
+        .select({
+          id: chatDeliveries.id,
+          tenantId: chatDeliveries.tenantId,
+          nextAttemptAt: chatDeliveries.nextAttemptAt,
+          turn: sql<number>`row_number() over (partition by ${chatDeliveries.tenantId} order by ${chatDeliveries.nextAttemptAt}, ${chatDeliveries.id})`.as(
+            "turn",
+          ),
+        })
+        .from(chatDeliveries)
+        .where(due(new Date()))
+        .as("ranked");
+      return db
+        .select({ id: ranked.id, tenantId: ranked.tenantId })
+        .from(ranked)
+        .where(lte(ranked.turn, 10))
+        .orderBy(ranked.turn, ranked.nextAttemptAt, ranked.id)
+        .limit(100);
+    });
     let processed = 0;
     let cursor = 0;
     await Promise.all(

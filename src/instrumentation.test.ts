@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const notifyOps = vi.hoisted(() => vi.fn(() => Promise.resolve()));
@@ -16,6 +17,7 @@ const context = {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.stubEnv("OPS_ERROR_WEBHOOK_URL", undefined);
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "abcdef1234567890");
@@ -292,4 +294,140 @@ describe("withoutQueryParams", () => {
     expect(withoutQueryParams(err)).toBe(err);
     expect(withoutQueryParams("text")).toBe("text");
   });
+});
+
+describe("crash webhook", () => {
+  const post = vi.fn((_url: string, _init: RequestInit & { body: string }) =>
+    Promise.resolve(new Response(null)),
+  );
+  const report = (routePath = "/test") =>
+    onRequestError(new Error("private"), request, { ...context, routePath });
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubGlobal("fetch", post.mockReset());
+    vi.stubEnv("OPS_ERROR_WEBHOOK_URL", "https://example.test/report");
+    vi.stubEnv("OPS_ERROR_WEBHOOK_SECRET", undefined);
+    vi.stubEnv("VERCEL_URL", undefined);
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("signs only safe fields and keeps pooler metadata across query sanitization", async () => {
+    vi.stubEnv("OPS_ERROR_WEBHOOK_SECRET", "test-key");
+    const error = Object.assign(
+      new Error("private@example.test\n    at private"),
+      {
+        query: "select private",
+        params: ["private"],
+        cause: { code: "57P01", severity_local: "FATAL" },
+      },
+    );
+    await onRequestError(error, request, context);
+    const init = post.mock.calls[0]![1];
+    expect(init).toMatchObject({
+      method: "POST",
+      redirect: "error",
+      signal: expect.any(AbortSignal) as unknown,
+    });
+    const body = init.body;
+    expect(body).not.toContain("private");
+    expect(body).not.toContain("a@b.c");
+    expect(JSON.parse(body)).toEqual({
+      route: "GET /api/export/dpa",
+      kind: "App Router / route",
+      commit: "abcdef1234567890",
+      deployment: null,
+      timestamp: new Date().toISOString(),
+      message: "Database error (query failed)",
+      stack: expect.stringContaining("    at ") as unknown,
+      code: "57P01",
+      severity: "FATAL",
+    });
+    const t = Math.floor(Date.now() / 1000);
+    const mac = createHmac("sha256", "test-key")
+      .update(String(t))
+      .update(".")
+      .update(body)
+      .digest("hex");
+    expect(new Headers(init.headers).get("X-LicenseMeter-Signature")).toBe(
+      `t=${t},v1=${mac}`,
+    );
+    expect(notifyOps).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ rawError: true }),
+    );
+    await onRequestError(error, request, { routePath: "/other" });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits untrusted codes, severity and the unsigned header", async () => {
+    await onRequestError(
+      Object.assign(new Error("private"), {
+        code: "ABCDE",
+        severity: "private",
+      }),
+      request,
+    );
+    const init = post.mock.calls[0]![1];
+    expect(new Headers(init.headers).has("X-LicenseMeter-Signature")).toBe(
+      false,
+    );
+    expect(JSON.parse(init.body)).toMatchObject({
+      code: null,
+      severity: null,
+      kind: null,
+      route: "GET unknown route",
+    });
+  });
+
+  it("requires production, node and a configured endpoint", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await report();
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("NODE_ENV", "development");
+    await report();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    await report();
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("OPS_ERROR_WEBHOOK_URL", undefined);
+    await report();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("claims concurrent keys once and expires the 20-key cap", async () => {
+    await Promise.all([report(), report()]);
+    expect(post).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 20; i++) await report(`/test/${i}`);
+    expect(post).toHaveBeenCalledTimes(20);
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    await report();
+    expect(post).toHaveBeenCalledTimes(21);
+  });
+
+  it.each(["network", "timeout", "status"])(
+    "shortens cooldown after %s failure",
+    async (failure) => {
+      if (failure === "status")
+        post.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      else
+        post.mockRejectedValueOnce(
+          new DOMException(
+            "private",
+            failure === "timeout" ? "TimeoutError" : "NetworkError",
+          ),
+        );
+      await report();
+      await report();
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(notifyOps).toHaveBeenCalledTimes(2);
+      vi.setSystemTime(Date.now() + 60_000);
+      await report();
+      expect(post).toHaveBeenCalledTimes(2);
+    },
+  );
 });
