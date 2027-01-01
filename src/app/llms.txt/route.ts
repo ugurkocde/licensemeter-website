@@ -44,7 +44,7 @@ Official website: ${base}/ (documentation at https://docs.licensemeter.com/). Li
     )}; each states where the other product is stronger and links a source for every claim (German version at ${base}/de/compare)
 ${ROUNDUPS.map((r) => `- [${r.title.en}](${base}/compare/${r.slug}): ${r.description.en}`).join("\n")}
 - [vs PowerShell audit](${base}/compare/powershell-audit): honest comparison of a manual Get-MgUser/Get-MgSubscribedSku audit with continuous joined-signal detection
-- [vs the M365 admin center](${base}/compare/m365-admin-center): what the admin center covers and what it does not (per-seat cost figures, joined activity, offboarding-leak detection)
+- [vs the M365 admin center](${base}/compare/m365-admin-center): is the admin center enough to find wasted licenses? What it shows for free, what is left to you (a monthly cost per unused seat, nightly checks without exports, several tenants) and when a license tool helps
 - [vs Excel tracking](${base}/compare/excel-license-tracking): why license spreadsheets go stale and what live sync plus activity-joined findings add
 - [Security](${base}/security): granted scopes, stored data, residency, subprocessors, DPA
 - [Trust Center](${base}/trust-center): how data is accessed, where it lives, who processes it, retention, the security program, vulnerability management, incident response, business continuity, sub-processor certifications and the documents behind it (German version at ${base}/de/trust-center)

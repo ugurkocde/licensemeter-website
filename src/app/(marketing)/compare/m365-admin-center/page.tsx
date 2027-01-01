@@ -6,18 +6,38 @@ import { SignInButtons } from "~/components/SignInButtons";
 import { ComparisonTable } from "~/components/compare/ComparisonTable";
 import { CorrectionNote } from "~/components/compare/CorrectionNote";
 import { statusQuoSourcePath } from "~/lib/compare";
-import { m365AdminCenter } from "~/lib/compare/status-quo/m365-admin-center";
+import {
+  M365_ADMIN_CENTER_GUIDE as GUIDE,
+  m365AdminCenter,
+} from "~/lib/compare/status-quo/m365-admin-center";
+
+const TITLE = "Microsoft 365 admin center vs a license optimization tool";
 
 export const metadata: Metadata = {
-  title: "LicenseMeter vs the Microsoft 365 admin center",
+  title: TITLE,
   description:
-    "An honest comparison for admins who work from Billing > Licenses and Reports > Usage: what the admin center answers well, and what a joined, priced, continuously monitored view adds.",
+    "Is the Microsoft 365 admin center enough to find unused licenses? What it shows, what is left to you, and when a license tool helps.",
   alternates: { canonical: "/compare/m365-admin-center" },
 };
 
 const BASE = publicSiteUrl();
 
-/* Static breadcrumb; "<" escaped so nothing can terminate the script. */
+const LINK =
+  "text-ink hover:text-brand-text font-medium underline underline-offset-4";
+
+const TH =
+  "text-ink-faint px-4 py-3 text-xs font-medium tracking-[0.18em] uppercase";
+
+const checkedOnLabel = new Date(
+  `${GUIDE.checkedOn}T00:00:00Z`,
+).toLocaleDateString("en-US", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/* Static JSON-LD; "<" escaped so nothing can terminate the script. */
 const COMPARE_LD = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -26,11 +46,25 @@ const COMPARE_LD = {
     {
       "@type": "ListItem",
       position: 2,
-      name: "LicenseMeter vs the Microsoft 365 admin center",
+      name: TITLE,
       item: `${BASE}/compare/m365-admin-center`,
     },
   ],
 };
+
+const FAQ_LD = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: GUIDE.faq.map((item) => ({
+    "@type": "Question",
+    name: item.q,
+    acceptedAnswer: { "@type": "Answer", text: item.a },
+  })),
+};
+
+const ld = (data: object) => ({
+  __html: JSON.stringify(data).replaceAll("<", "\\u003c"),
+});
 
 export default function M365AdminCenterComparePage() {
   const demoEnabled = isDemoMode();
@@ -43,14 +77,124 @@ export default function M365AdminCenterComparePage() {
         Compare
       </p>
       <h1 className="font-display mt-4 text-4xl tracking-tight text-balance">
-        LicenseMeter vs the Microsoft 365 admin center
+        {TITLE}
       </h1>
+      <section className="border-line bg-card mt-6 border px-6 py-5">
+        <p className="text-brand-text text-xs font-medium tracking-[0.18em] uppercase">
+          Short answer
+        </p>
+        <p className="text-ink mt-2 max-w-3xl leading-relaxed">
+          {GUIDE.answer}
+        </p>
+      </section>
       <p className="text-ink-soft mt-4 max-w-2xl text-lg leading-relaxed">
-        The admin center is included, and for what it claims to do it is
-        authoritative: Billing &gt; Licenses is the source of truth for
-        assignment counts, and Reports &gt; Usage answers most spot-check
-        questions. This page is about the questions it stops answering when the
-        job is finding waste, pricing it and watching it month after month.
+        {GUIDE.intro}
+      </p>
+      <p className="text-ink-faint mt-3 text-xs">
+        Microsoft documentation checked on {checkedOnLabel}.
+      </p>
+
+      <section className="mt-12" aria-labelledby="tasks-heading">
+        <h2 id="tasks-heading" className="font-display text-2xl tracking-tight">
+          {GUIDE.tasksTitle}
+        </h2>
+        <div className="border-line mt-4 overflow-x-auto border">
+          <table
+            className="w-full border-collapse text-sm"
+            style={{ minWidth: "760px" }}
+          >
+            <thead>
+              <tr className="border-line bg-card border-b text-left">
+                <th scope="col" className={TH}>
+                  You want to find
+                </th>
+                <th scope="col" className={TH}>
+                  Where to look
+                </th>
+                <th scope="col" className={TH}>
+                  What is left to you
+                </th>
+                <th scope="col" className={TH}>
+                  Source
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {GUIDE.tasks.map((task) => (
+                <tr
+                  key={task.find}
+                  className="border-line border-b align-top last:border-b-0"
+                >
+                  <th
+                    scope="row"
+                    className="text-ink px-4 py-3 text-left font-medium"
+                  >
+                    {task.find}
+                  </th>
+                  <td className="text-ink-soft px-4 py-3 leading-relaxed">
+                    {task.where}
+                  </td>
+                  <td className="text-ink-soft px-4 py-3 leading-relaxed">
+                    {task.leftToYou}
+                  </td>
+                  <td className="px-4 py-3">
+                    <a
+                      href={task.source.href}
+                      rel="nofollow noopener"
+                      className="text-ink hover:text-brand-text underline underline-offset-4"
+                    >
+                      {task.source.label}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="mt-14 grid gap-8 md:grid-cols-2">
+        <div className="border-line bg-card border px-6 py-6">
+          <h2 className="font-display text-xl tracking-tight">
+            Stay with the admin center if
+          </h2>
+          <ul className="text-ink-soft mt-3 flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed">
+            {GUIDE.stayWith.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="border-line bg-card border px-6 py-6">
+          <h2 className="font-display text-xl tracking-tight">
+            Add a license tool if
+          </h2>
+          <ul className="text-ink-soft mt-3 flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed">
+            {GUIDE.addTool.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+      <p className="text-ink-soft mt-4 max-w-3xl text-sm leading-relaxed">
+        {GUIDE.otherToolsNote}{" "}
+        <Link
+          href="/compare/best-microsoft-365-license-management-tools"
+          className={LINK}
+        >
+          See the comparison
+        </Link>
+        .
+      </p>
+
+      <p className="text-ink-soft border-line mt-8 max-w-3xl border-l-2 pl-4 text-sm leading-relaxed">
+        {GUIDE.billNote.text}{" "}
+        <a
+          href={GUIDE.billNote.source.href}
+          rel="nofollow noopener"
+          className={LINK}
+        >
+          {GUIDE.billNote.source.label}
+        </a>
       </p>
 
       <section className="mt-14">
@@ -60,21 +204,6 @@ export default function M365AdminCenterComparePage() {
         <ComparisonTable comparison={m365AdminCenter} />
       </section>
 
-      <section className="border-line bg-card mt-14 border px-6 py-6">
-        <h2 className="font-display text-2xl tracking-tight">
-          When the admin center is enough
-        </h2>
-        <p className="text-ink-soft mt-3 max-w-3xl text-sm leading-relaxed">
-          Honestly: for a lot of the daily work. Buying and assigning seats,
-          checking counts before a true-up, a quick look at whether Teams
-          adoption moved, a tenant small enough to eyeball - the admin center
-          does all of that, included and authoritative. Every number
-          LicenseMeter shows starts life in the same Graph data the admin center
-          reads. The difference is not the data; it is the join, the cost figure
-          and the watching.
-        </p>
-      </section>
-
       <section className="mt-14">
         <h2 className="font-display text-2xl tracking-tight">
           What the admin center does not do
@@ -82,16 +211,16 @@ export default function M365AdminCenterComparePage() {
         <div className="mt-6 grid gap-8 md:grid-cols-2">
           <div>
             <h3 className="font-display text-xl tracking-tight">
-              The per-user join
+              Product names, sign-ins and Copilot in one view
             </h3>
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
-              The usage reports are organized by workload, not by person, and
-              Microsoft&rsquo;s own documentation says you cannot generate a
-              report where you enter one account and get everything it uses.
-              Answering &ldquo;which licensed people have been inactive
-              everywhere for 90 days?&rdquo; means exporting several CSVs and
-              joining them by hand. That join is exactly what LicenseMeter
-              maintains for you, nightly.
+              The Active users report gives you one row per person, with last
+              active dates and assigned licenses for five services. It does not
+              name the product, such as E3, E5 or Business Premium. It has no
+              sign-in dates, no Copilot or desktop app activity and no price.
+              Those are on other pages, in other reports or on your invoice, and
+              you join them by hand. LicenseMeter keeps that join up to date
+              every night.
             </p>
           </div>
           <div>
@@ -139,15 +268,48 @@ export default function M365AdminCenterComparePage() {
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               Since September 2021 Microsoft conceals user names in usage
               reports by default, in the admin center and in the Graph API
-              alike. LicenseMeter is subject to the same setting - no vendor can
-              read around it - but it degrades rule by rule: usage-based
-              findings become aggregate counts while directory-based findings
+              alike. LicenseMeter is subject to the same setting, because no
+              vendor can read around it. It degrades rule by rule. Usage-based
+              findings become aggregate counts, while directory-based findings
               such as disabled accounts, shelfware and guests keep working per
-              user, and the settings page explains how a Global Administrator
+              user. The settings page explains how a Global Administrator
               re-enables identifiable names for both tools at once.
             </p>
           </div>
         </div>
+      </section>
+
+      <section className="mt-14" aria-labelledby="faq-heading">
+        <h2 id="faq-heading" className="font-display text-2xl tracking-tight">
+          Questions and answers
+        </h2>
+        <dl className="border-line bg-card mt-6 max-w-3xl border">
+          {GUIDE.faq.map((item) => (
+            <div
+              key={item.q}
+              className="border-line border-b px-6 py-5 last:border-b-0"
+            >
+              <dt className="text-ink font-medium">{item.q}</dt>
+              <dd className="text-ink-soft mt-2 text-sm leading-relaxed">
+                {item.a}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="border-line mt-14 border-t pt-10">
+        <h2 className="font-display text-2xl tracking-tight">Related</h2>
+        <ul className="mt-5 flex max-w-3xl flex-col gap-3">
+          {GUIDE.related.map((r) => (
+            <li key={r.href} className="text-ink-soft leading-relaxed">
+              <Link href={r.href} className={LINK}>
+                {r.label}
+              </Link>
+              <span className="mt-0.5 block text-sm">{r.body}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <CorrectionNote repoPath={statusQuoSourcePath(m365AdminCenter.slug)} />
@@ -185,10 +347,9 @@ export default function M365AdminCenterComparePage() {
 
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(COMPARE_LD).replaceAll("<", "\\u003c"),
-        }}
+        dangerouslySetInnerHTML={ld(COMPARE_LD)}
       />
+      <script type="application/ld+json" dangerouslySetInnerHTML={ld(FAQ_LD)} />
     </main>
   );
 }
