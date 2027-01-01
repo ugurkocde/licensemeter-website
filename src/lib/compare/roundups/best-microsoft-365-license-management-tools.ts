@@ -240,8 +240,8 @@ export const bestM365Tools: Roundup = {
         de: "Lizenzpools in Microsoft 365",
       },
       body: {
-        en: "How to split seats by department with groups, administrative units and a budget script.",
-        de: "So teilen Sie Lizenzen nach Abteilung auf: mit Gruppen, Verwaltungseinheiten und einem Budget-Skript.",
+        en: "Track seats per department, delegate assignments and check budgets, and what it takes to enforce a limit.",
+        de: "Lizenzen je Abteilung verfolgen, Zuweisungen delegieren und Budgets prüfen, und was eine feste Grenze braucht.",
       },
     },
     {
