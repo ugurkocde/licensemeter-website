@@ -356,24 +356,32 @@ const daysBetween = (from: Date, to: Date): number =>
 const licenseCost = (licenses: UserLicense[], prices: Record<string, number>) =>
   licenses.reduce((sum, l) => sum + (prices[l.skuId] ?? 0), 0);
 
+/** Names a SKU, using its synced part number when the catalog lacks it. */
+type NameOfSku = (skuId: string) => string;
+
 const licenseDetail = (
   licenses: UserLicense[],
   prices: Record<string, number>,
+  nameOf: NameOfSku,
 ) =>
   licenses.map((l) => ({
     skuId: l.skuId,
-    name: skuDisplayName(l.skuId),
+    name: nameOf(l.skuId),
     monthlyPriceCents: prices[l.skuId] ?? 0,
     assignedByGroup: l.assignedByGroup,
     assignedVia: l.assignedVia,
     pathUnknown: l.pathUnknown === true,
   }));
 
-const userDetail = (u: WasteUser, prices: Record<string, number>) => ({
+const userDetail = (
+  u: WasteUser,
+  prices: Record<string, number>,
+  nameOf: NameOfSku,
+) => ({
   upn: u.upn,
   displayName: u.displayName,
   lastActivity: u.lastActivity?.toISOString() ?? null,
-  licenses: licenseDetail(u.licenses, prices),
+  licenses: licenseDetail(u.licenses, prices, nameOf),
 });
 
 const ON_PREMISES_HINT =
@@ -737,6 +745,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
     { users: number; byPlan: Map<string, number> }
   >();
   const partNumberOf = new Map(skus.map((s) => [s.skuId, s.skuPartNumber]));
+  const nameOf: NameOfSku = (skuId) =>
+    skuDisplayName(skuId, partNumberOf.get(skuId));
   const skuById = new Map(skus.map((s) => [s.skuId.toLowerCase(), s]));
   const currencyRatePpm = input.currencyRatePpm ?? 1_000_000;
   const unusedFeatureStatement = new Set<RightSizeCapabilityGroup>(
@@ -788,7 +798,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         graphUserId: u.graphId,
         skuId: null,
         title: `Disabled account still licensed: ${u.displayName ?? u.upn}`,
-        detail: userDetail(u, prices),
+        detail: userDetail(u, prices, nameOf),
         monthlyImpactCents: licenseCost(u.licenses, prices),
       });
       continue; // avoid double-flagging the same seat via inactivity rules
@@ -804,7 +814,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         graphUserId: u.graphId,
         skuId: null,
         title: `Licensed guest account: ${u.displayName ?? u.upn}`,
-        detail: userDetail(u, prices),
+        detail: userDetail(u, prices, nameOf),
         monthlyImpactCents: licenseCost(u.licenses, prices),
       });
       continue;
@@ -878,7 +888,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           skuId: null,
           title: `Licensed but never active: ${u.displayName ?? u.upn}`,
           detail: {
-            ...userDetail(u, prices),
+            ...userDetail(u, prices, nameOf),
             ...onPremisesDetail(u),
             ...(partialActivity && { carriedForward: true }),
             accountAgeDays: ageDays,
@@ -901,7 +911,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
               ? `Inactive licensed user: ${u.displayName ?? u.upn}`
               : `No activity for ${days} days: ${u.displayName ?? u.upn}`,
           detail: {
-            ...userDetail(u, prices),
+            ...userDetail(u, prices, nameOf),
             ...onPremisesDetail(u),
             ...(partialActivity && { carriedForward: true }),
             inactiveDays: days,
@@ -936,8 +946,8 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
         ) {
           redundantIds.add(dup);
           pairs.push({
-            suite: skuDisplayName(suiteId),
-            redundant: skuDisplayName(dup),
+            suite: nameOf(suiteId),
+            redundant: nameOf(dup),
           });
         }
       }
@@ -958,6 +968,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
           licenses: licenseDetail(
             u.licenses.filter((l) => redundantIds.has(l.skuId.toLowerCase())),
             prices,
+            nameOf,
           ),
         },
         monthlyImpactCents: [...redundantIds].reduce(
@@ -1289,7 +1300,7 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
                 copilotChatLastActivity:
                   u.copilotChatLastActivity?.toISOString() ?? null,
               }),
-              licenses: licenseDetail([license], prices),
+              licenses: licenseDetail([license], prices, nameOf),
             },
             monthlyImpactCents: prices[skuId] ?? 0,
           });
@@ -1373,14 +1384,14 @@ export const analyzeWaste = (input: WasteInput): WasteFinding[] => {
       rule: "service_plans_disabled",
       graphUserId: null,
       skuId,
-      title: `${count} users have service plans disabled on ${skuDisplayName(skuId)} (most often ${planNames})`,
+      title: `${count} users have service plans disabled on ${nameOf(skuId)} (most often ${planNames})`,
       detail: {
         aggregate: true,
         skuId,
         usersWithDisabledPlans: count,
         topDisabledPlans: topPlans,
         hint: hasRightSize
-          ? `See Right-size findings for priced downgrade recommendations on ${skuDisplayName(skuId)}.`
+          ? `See Right-size findings for priced downgrade recommendations on ${nameOf(skuId)}.`
           : `If these users do not need ${planNames}, a smaller SKU may fit them.`,
       },
       monthlyImpactCents: 0,

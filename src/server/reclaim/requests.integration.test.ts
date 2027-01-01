@@ -223,23 +223,23 @@ describe("requestReclaim", () => {
 
   it("names a license the static catalog does not know from the workspace's subscriptions", async () => {
     // Not in the SKU catalog: only the synced part number tells what it is.
-    const DEV_E5 = "c42b9cae-ea4f-4ab7-9717-81576235ccac";
+    const FUTURE_E9 = "88888888-8888-4888-8888-888888888888";
     await currentDb.insert(schema.tenantSkus).values({
       tenantId: tenant.id,
-      skuId: DEV_E5,
-      skuPartNumber: "DEVELOPERPACK_E5",
-      displayName: "Developerpack E5",
+      skuId: FUTURE_E9,
+      skuPartNumber: "FUTURE_SUITE_E9",
+      displayName: "Future Suite E9",
     });
-    const f1 = await seedUser("u1", [license(DEV_E5)]);
+    const f1 = await seedUser("u1", [license(FUTURE_E9)]);
     const plan = await loadReclaimPlan(tenant, [f1]);
-    expect(plan.candidates[0]!.reclaimable[0]!.name).toBe("Developerpack E5");
+    expect(plan.candidates[0]!.reclaimable[0]!.name).toBe("Future Suite E9");
     expect((await requestReclaim(form([f1]))).ok).toBe(true);
     const [action] = await currentDb.query.reclaimActions.findMany();
     expect(action!.licenses[0]).not.toHaveProperty("name");
 
     // An older removal stored the raw id as its name: it is named when shown.
     const skuName = await loadSkuNames(tenant.id);
-    expect(skuName(DEV_E5, DEV_E5)).toBe("Developerpack E5");
+    expect(skuName(FUTURE_E9, FUTURE_E9)).toBe("Future Suite E9");
     // Nothing known anywhere: the stored name is kept, never blanked.
     const unknown = "99999999-9999-4999-8999-999999999999";
     expect(skuName(unknown, "Old stored name")).toBe("Old stored name");

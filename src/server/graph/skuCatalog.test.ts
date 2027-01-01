@@ -41,6 +41,17 @@ describe("SKU_CATALOG", () => {
   });
 });
 
+it("names E5 Developer and keeps the product name of a CSV import", () => {
+  expect(skuDisplayName("c42b9cae-ea4f-4ab7-9717-81576235ccac")).toBe(
+    "Microsoft 365 E5 Developer",
+  );
+  // Its limited seats stay in the inventory and in findings.
+  expect(isKnownFreeSku("c42b9cae-ea4f-4ab7-9717-81576235ccac")).toBe(false);
+  expect(skuDisplayName("csv:app-for-work", "App for Work")).toBe(
+    "App for Work",
+  );
+});
+
 describe("isKnownFreeSku", () => {
   it("flags catalog free SKUs by GUID and by part number", () => {
     expect(isKnownFreeSku("440eaaa8-b3e0-484b-a8be-62870b9ba70a")).toBe(true);

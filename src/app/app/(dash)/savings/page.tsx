@@ -12,7 +12,7 @@ import { fmtDate, fmtMoney, fmtNumber } from "~/lib/format";
 import { RULE_META } from "~/lib/rules";
 import { hadReverseTrial } from "~/server/trialStore";
 import { requireAccess } from "~/server/access";
-import { skuDisplayName } from "~/server/graph/skuCatalog";
+import { loadSkuNames } from "~/server/reclaim/requests";
 import { RESOLUTION_LABELS } from "~/server/savings/ledger";
 import {
   loadSavingsPageData,
@@ -77,6 +77,7 @@ export default async function SavingsPage() {
   }
 
   const { ledger, confidence } = data;
+  const skuName = await loadSkuNames(tenant.id);
   const currency = tenant.currency;
   const max = Math.max(1, ...ledger.series.map((point) => point.cents));
   const metrics = [
@@ -195,7 +196,7 @@ export default async function SavingsPage() {
                       {entry.vendor}
                       {entry.skuId && (
                         <div className="text-ink-soft text-xs">
-                          {skuDisplayName(entry.skuId)}
+                          {skuName(entry.skuId)}
                         </div>
                       )}
                     </td>

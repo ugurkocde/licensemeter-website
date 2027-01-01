@@ -35,7 +35,7 @@ import { db } from "~/server/db";
 import { withTenant } from "~/server/db/tenant";
 import { findings, priceBook } from "~/server/db/schema";
 import { findingQuery } from "~/server/findingQuery";
-import { skuDisplayName } from "~/server/graph/skuCatalog";
+import { loadSkuNames } from "~/server/reclaim/requests";
 import type { FindingStatus } from "~/server/types";
 
 export const metadata: Metadata = { title: "Findings" };
@@ -274,7 +274,7 @@ export default async function FindingsPage({
   const scriptHref = `/api/export/remediation?${exportParams}`;
   const csvHref = `/api/export/findings?${exportParams}`;
   const scopeLabel = skuParam
-    ? skuDisplayName(skuParam)
+    ? (await loadSkuNames(ctx.tenant.id))(skuParam)
     : sourceParam
       ? sourceParam === "adobe"
         ? "Adobe"
