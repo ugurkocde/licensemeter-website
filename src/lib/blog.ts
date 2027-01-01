@@ -68,7 +68,7 @@ export const BLOG_POSTS: BlogPost[] = [
       "Microsoft 365 license pools: what exists and how to approximate them",
     seoTitle: "Microsoft 365 license pools: what exists, what to use",
     seoDescription:
-      "Microsoft 365 has no documented seat limit per department. Track seats with groups, delegate with administrative units and check budgets with a script.",
+      "We found no documented department limit for Microsoft 365 user licenses. Track seats with groups, delegate with units and check budgets with a script.",
     description:
       "We found no documented seat limit per department for Microsoft 365 user licenses. Compare groups, administrative units, a budget script and CoreView License Pools.",
     excerpt:
@@ -78,7 +78,7 @@ export const BLOG_POSTS: BlogPost[] = [
     tag: "Guide",
     cta: {
       title: "Find seats to take back before a department asks for more",
-      body: "LicenseMeter does not reserve seats or enforce department budgets. It finds unassigned paid seats, disabled accounts that still hold a license, and inactive licensed users where activity data is available. These findings are included in every plan, including Free.",
+      body: "LicenseMeter does not reserve seats or enforce department budgets. It finds unassigned paid seats, disabled accounts that still hold a paid license, and inactive licensed users where activity data is available. These findings are included in every plan, including Free.",
       primary: {
         label: "See unassigned Microsoft 365 licenses",
         href: "/waste/unassigned-microsoft-365-licenses",
@@ -164,7 +164,7 @@ export const BLOG_POSTS: BlogPost[] = [
               "No. A group has no seat limit of its own. Assignments can fail when the tenant does not have enough free seats.",
             ],
             [
-              "A security, mail-enabled or Microsoft 365 group. Dynamic membership has extra license requirements, described below.",
+              "A subscription that includes group-based licensing and a supported group type. Dynamic membership has extra requirements, described below.",
             ],
           ],
           [
@@ -193,9 +193,9 @@ export const BLOG_POSTS: BlogPost[] = [
               "Creates pools from criteria such as department, or from CoreView's own portal attributes, and lets operators assign within them.",
             ],
             [
-              "Yes for operators who assign through CoreView, when products are allocated to the pools and Reporting only is off.",
+              "Yes for operators who are limited to a pool, when products are allocated and Reporting only is off. Operators with the Global License role and direct assignments in Microsoft are outside that limit.",
             ],
-            ["A CoreView plan that includes License Pools."],
+            ["A CoreView plan or add-on that includes License Pools."],
           ],
         ],
       },
@@ -246,7 +246,7 @@ export const BLOG_POSTS: BlogPost[] = [
           {
             title: "Create one group per department",
             body: [
-              "Use a security group, a mail-enabled group or a Microsoft 365 group. For a fixed team, add the members by hand. For a department that changes often, use dynamic membership with a rule such as ",
+              "First confirm that your subscription includes group-based licensing. Use a security group, a mail-enabled group or a Microsoft 365 group. For a fixed team, add the members by hand. For a department that changes often, use a security group or Microsoft 365 group with dynamic membership and a rule such as ",
               { strong: 'user.department -eq "Sales"' },
               ". For that, the tenant needs enough Microsoft Entra ID P1 or Intune for Education licenses to cover each unique user in its dynamic groups. You do not have to assign those licenses to the users, according to ",
               {
@@ -331,12 +331,12 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Group licensing in a unit." },
-            " According to the ",
+            " Use Microsoft Graph or PowerShell for this. The ",
             {
               text: "administrative units page",
               href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/administrative-units",
             },
-            ", scoped management of group licensing works in the Microsoft Entra admin center and in Microsoft Graph or PowerShell, but not in the Microsoft 365 admin center.",
+            " lists the Microsoft Entra admin center as supported and the Microsoft 365 admin center as not supported, while the group licensing page sends you to the Microsoft 365 admin center. Test a portal in your own tenant before you rely on it.",
           ],
           [
             { strong: "Adding a group does not add its members." },
@@ -359,7 +359,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "This read-only script counts user licenses per department and product, from direct and group assignments, and compares them with a budget in a CSV file. It reports, it does not block. Run it with PowerShell 7 and the Microsoft Graph PowerShell SDK, from the folder that contains license-budget.csv. Sign in with a work or school account that has a role supported by ",
+          "This read-only script counts user licenses per department and product, from direct and group assignments, and compares them with a budget in a CSV file. It reports, it does not block. Run it with PowerShell 7 and the Microsoft Graph PowerShell SDK, from the folder that contains license-budget.csv. Sign in as a member of the tenant, not as a guest, with a work or school account that has a role supported by ",
           {
             text: "List subscribedSkus",
             href: "https://learn.microsoft.com/en-us/graph/api/subscribedsku-list?view=graph-rest-1.0",
@@ -370,7 +370,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Compare assigned seats with a department budget (read-only)",
-        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n# license-budget.csv has the columns Department, Product and Seats\n$budget = @{}\nImport-Csv ./license-budget.csv | ForEach-Object {\n  $key = "$($_.Department.Trim())|$($_.Product.Trim())"\n  if ($budget.ContainsKey($key)) { throw "Duplicate budget row: $key" }\n  $budget[$key] = [int][uint32]::Parse($_.Seats)\n}\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\n$assigned = @{}\nGet-MgUser -All -Property Id, Department, AssignedLicenses | ForEach-Object {\n  $department = "$($_.Department)".Trim()\n  if (-not $department) { $department = "(no department)" }\n  foreach ($license in $_.AssignedLicenses) {\n    $product = $skuName[$license.SkuId] ?? $license.SkuId\n    $assigned["$department|$product"]++\n  }\n}\n\n@($budget.Keys) + @($assigned.Keys) | Sort-Object -Unique | ForEach-Object {\n  $department, $product = $_ -split "\\|", 2\n  [pscustomobject]@{\n    Department = $department\n    Product    = $product\n    Assigned   = [int]$assigned[$_]\n    Budget     = $budget[$_]\n    Left       = if ($null -ne $budget[$_]) { $budget[$_] - [int]$assigned[$_] }\n  }\n}',
+        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n# license-budget.csv has the columns Department, Product and Seats\n$budget = @{}\nImport-Csv ./license-budget.csv | ForEach-Object {\n  if (-not $_.Department.Trim() -or -not $_.Product.Trim()) { throw "Budget row without Department or Product" }\n  $key = "$($_.Department.Trim())|$($_.Product.Trim())"\n  if ($budget.ContainsKey($key)) { throw "Duplicate budget row: $key" }\n  $budget[$key] = [int][uint32]::Parse($_.Seats)\n}\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\n$assigned = @{}\nGet-MgUser -All -Property Id, Department, AssignedLicenses | ForEach-Object {\n  $department = "$($_.Department)".Trim()\n  if (-not $department) { $department = "(no department)" }\n  foreach ($license in $_.AssignedLicenses) {\n    $product = $skuName[$license.SkuId] ?? $license.SkuId\n    $assigned["$department|$product"]++\n  }\n}\n\n@($budget.Keys) + @($assigned.Keys) | Sort-Object -Unique | ForEach-Object {\n  $department, $product = $_ -split "\\|", 2\n  [pscustomobject]@{\n    Department = $department\n    Product    = $product\n    Assigned   = [int]$assigned[$_]\n    Budget     = $budget[$_]\n    Left       = if ($null -ne $budget[$_]) { $budget[$_] - [int]$assigned[$_] }\n  }\n}',
       },
       {
         type: "code",
@@ -382,11 +382,11 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Department, Product, Seats" },
-            " are the columns of the CSV file. Product is the SKU part number, the same text that Get-MgSubscribedSku shows as SkuPartNumber. Seats is your budget as a whole number. Use one row per department and product. The script stops at a duplicate row or an invalid number. A department name must not contain the | character.",
+            " are the columns of the CSV file. Product is the SKU part number, the same text that Get-MgSubscribedSku shows as SkuPartNumber. Seats is your budget as a whole number, 0 or higher. Use one row per department and product. The script stops at a duplicate row, an empty Department or Product, or an invalid number. A department name must not contain the | character.",
           ],
           [
             { strong: "Assigned" },
-            " counts each user once per product. It uses the Department text on the user and ignores upper and lower case. Users without a department appear as (no department). A product without a known name appears as its ID.",
+            " counts each user once per product. It uses the Department text on the user and ignores upper and lower case. Users without a department appear as (no department), so do not use that text as a real department name. To give them a budget, use the same text in the CSV file. A product without a known name appears as its ID.",
           ],
           [
             { strong: "Left" },
@@ -438,7 +438,12 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Assign mode",
               href: "https://help.coreview.com/assign-mode/assign-mode-overview",
             },
-            " builds them from CoreView portal attributes. In both modes you can allocate products to pools, which prevents operators from over-allocating them. With Reporting only, CoreView shows the licenses in use and enforces nothing.",
+            " builds them from CoreView portal attributes. In both modes you can allocate products to pools, which prevents operators from over-allocating them. With Reporting only, CoreView shows the licenses in use and enforces nothing. The pool limit applies to operators without the Global License role. The ",
+            {
+              text: "CoreView pricing page",
+              href: "https://www.coreview.com/pricing",
+            },
+            " lists which plans include License Pools.",
           ],
           [
             { strong: "Direct assignments in Microsoft." },
@@ -482,7 +487,7 @@ export const BLOG_POSTS: BlogPost[] = [
           },
           ", ",
           {
-            text: "disabled accounts that still hold a license",
+            text: "disabled accounts that still hold a paid license",
             href: "/waste/disabled-accounts-still-licensed",
           },
           " and inactive licensed users where activity data is available. Cost estimates use your workspace prices where a price is set. These findings are included in every plan, including Free.",
@@ -523,10 +528,10 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           ["e2e-Legal showed Assigned 0, Budget 3 and Left 3."],
           [
-            "For the three user products in the tenant, the script total matched a separate count of users with the license in six of six rounds. It matched Microsoft's consumedUnits in five. In the first round after the change, that number was still the old one.",
+            "For all three user products in the tenant, the script totals matched a separate count that used the same AssignedLicenses property, in six of six rounds. Microsoft's consumedUnits matched as well. In an earlier run it showed the old number for one product in the first round. Neither count separates direct from group licenses.",
           ],
           [
-            "The script stopped at a duplicate budget row and at a negative, an empty and a decimal number.",
+            "The script stopped at a duplicate budget row, at an empty Department or Product, and at a negative, an empty and a decimal number.",
           ],
         ],
       },
@@ -2273,7 +2278,7 @@ export const BLOG_POSTS: BlogPost[] = [
     updatedOn: "2027-01-01",
     seoTitle: "Windows 365 license management: assign, check, reclaim",
     seoDescription:
-      "Windows 365 license management: where to assign Enterprise and Flex licenses, why Flex shows zero users, and how to find and reclaim underused Cloud PCs.",
+      "Windows 365 license management: where to assign Enterprise licenses, how Flex capacity works, and how to find and reclaim underused Cloud PCs.",
     description:
       "Find underused Windows 365 Cloud PCs with the Intune utilization and recommendations reports, then reassign, resize or remove licenses after confirming what data to keep.",
     excerpt:
@@ -2361,7 +2366,7 @@ export const BLOG_POSTS: BlogPost[] = [
           [
             ["Take a license back"],
             [
-              "For Enterprise, review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected. Removing the license has effects on the Cloud PC, covered in the grace period section below. Flex has no user license to remove. You end a user's access through the Microsoft Entra group in the provisioning policy, and that does not reduce the number of licenses you bought. If you remove the whole group assignment in Shared mode, ",
+              "For Enterprise, review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected. Removing the license has effects on the Cloud PC, covered in the grace period section below. Flex has no user license to remove. To remove a user's access, remove them from the Microsoft Entra group in the provisioning policy. In Shared mode the user loses access. In Dedicated mode the Cloud PC enters a grace period, during which the user can still work on it. Neither change reduces the number of licenses you bought. If you remove the whole group assignment in Shared mode, ",
               {
                 text: "its Cloud PCs are deprovisioned without a grace period",
                 href: "https://learn.microsoft.com/en-us/windows-365/enterprise/create-provisioning-policy",
