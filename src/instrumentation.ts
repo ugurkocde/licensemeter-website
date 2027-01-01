@@ -1,7 +1,7 @@
 /**
  * Next.js server-error hook: every unhandled error in route handlers, server
  * components and server actions lands here. Always logs; in production it
- * alerts through notifyOps (email and/or webhook, deduplicated per crash).
+ * sends deduplicated crash reports and operational alerts.
  * Uses raw process.env: instrumentation runs before env validation.
  */
 import {
@@ -32,8 +32,14 @@ const MAX_DETAIL_CHARS = 4000;
  * of user data. The request path is caller-controlled, so it is never used;
  * without a pattern the route is reported as unknown.
  */
-const routeOf = (_request: RequestInfo, context?: ErrorContext): string =>
-  context?.routePath ?? "unknown route";
+const crashContext = (request: RequestInfo, context?: ErrorContext) => ({
+  route: `${request.method} ${context?.routePath ?? "unknown route"}`,
+  kind: context?.routeType
+    ? [context.routerKind, context.routeType, context.renderSource]
+        .filter(Boolean)
+        .join(" / ")
+    : null,
+});
 
 /**
  * Dedup signature of a message: ids, emails and numbers vary per occurrence
@@ -81,11 +87,10 @@ export const crashDetail = (
   request: RequestInfo,
   context?: ErrorContext,
 ): string => {
+  const { route, kind } = crashContext(request, context);
   const lines = [
-    `Route: ${request.method} ${routeOf(request, context)}`,
-    context?.routeType
-      ? `Kind: ${[context.routerKind, context.routeType, context.renderSource].filter(Boolean).join(" / ")}`
-      : null,
+    `Route: ${route}`,
+    kind ? `Kind: ${kind}` : null,
     process.env.VERCEL_GIT_COMMIT_SHA
       ? `Commit: ${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)}`
       : null,
@@ -110,7 +115,7 @@ export const onRequestError = async (
 ): Promise<void> => {
   const err = withoutQueryParams(rawErr);
   const message = err instanceof Error ? err.message : String(err);
-  const route = `${request.method} ${routeOf(request, context)}`;
+  const { route, kind } = crashContext(request, context);
   // Route without query string, allowlisted fields and frames. Next.js logs
   // the error itself as well; this line adds the alert's view of it.
   console.error(
@@ -127,17 +132,28 @@ export const onRequestError = async (
   // the edge build only there (an early return still gets traced).
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const firstLine = (message.split("\n")[0] ?? "").slice(0, 200);
+    // Collapse outages across routes and store no message text in the key.
+    const dbDown = isDatabaseOutageError(rawErr);
+    const key = dbDown
+      ? "crash:database-unavailable"
+      : `crash:${route}:${shortHash(crashSignature(firstLine))}`;
+    let webhook: Promise<void> | undefined;
+    try {
+      const { sendErrorWebhook } = await import("~/server/opsErrorWebhook");
+      webhook = sendErrorWebhook(key, CRASH_COOLDOWN_MS, rawErr, {
+        route,
+        kind,
+        message: opsErrorText(err),
+        stack: stackFrames(err).join("\n").slice(0, MAX_DETAIL_CHARS) || null,
+      }).catch(() => undefined);
+    } catch {
+      // The other channels can still deliver.
+    }
     try {
       const { notifyOps } = await import("~/server/ops");
-      // The key keeps distinct crashes apart through a hash of the masked
-      // first line, so no message text is stored with it. A database outage
-      // crashes every route at once, so all of those share one key: one
-      // alert per cooldown instead of one per route.
-      const dbDown = isDatabaseOutageError(rawErr);
       await notifyOps(`unhandled error on ${route}: ${opsErrorText(err)}`, {
-        key: dbDown
-          ? "crash:database-unavailable"
-          : `crash:${route}:${shortHash(crashSignature(firstLine))}`,
+        rawError: true,
+        key,
         cooldownMs: CRASH_COOLDOWN_MS,
         subject: dbDown
           ? "LicenseMeter error: database unavailable"
@@ -147,5 +163,6 @@ export const onRequestError = async (
     } catch {
       // alerting must never cascade
     }
+    await webhook;
   }
 };

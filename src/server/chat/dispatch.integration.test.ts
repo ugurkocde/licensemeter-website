@@ -645,3 +645,26 @@ it("caps a workspace backlog so other workspaces still get delivered", async () 
     ),
   ).toHaveLength(5);
 });
+
+it("retries a disconnected ranked read and sends each delivery once", async () => {
+  const { enqueueChatEvent } = await import("./dispatch");
+  const { runChatDeliveryJob } = await import("./delivery");
+  await seed("slack");
+  await seed("teams");
+  await enqueueChatEvent(tenant, reclaim);
+  const query = vi
+    .spyOn(client, "query")
+    .mockRejectedValueOnce(
+      Object.assign(new Error(), { code: "57P01", severity: "FATAL" }),
+    );
+  try {
+    expect(await runChatDeliveryJob()).toEqual({ processed: 2 });
+    expect(query.mock.calls[0]?.[0]).toContain("row_number()");
+    expect(mockSend.mock.calls.map(([provider]) => provider).sort()).toEqual([
+      "slack",
+      "teams",
+    ]);
+  } finally {
+    query.mockRestore();
+  }
+});

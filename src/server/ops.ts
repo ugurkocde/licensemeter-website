@@ -95,6 +95,8 @@ const loadWorkspaces = async (
 };
 
 export type NotifyOptions = {
+  /** Unhandled request errors have a separate email opt-in. */
+  rawError?: true;
   /** Console log level. Defaults to error. */
   logLevel?: "error" | "info";
   /** Dedup key: identical keys within the cooldown are suppressed and counted. */
@@ -315,6 +317,8 @@ const deliver = async (text: string, opts: NotifyOptions): Promise<void> => {
   }
 
   const channels = alertChannels();
+  if (opts.rawError && env.OPS_ERROR_EMAIL_ENABLED !== "true")
+    channels.email = false;
   if (!dedupInfo && !channels.webhook && !channels.email) return;
 
   const channelCount = Number(channels.webhook) + Number(channels.email);
