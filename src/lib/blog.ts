@@ -68,11 +68,11 @@ export const BLOG_POSTS: BlogPost[] = [
       "Microsoft 365 license pools: what exists and how to approximate them",
     seoTitle: "Microsoft 365 license pools: what exists, what to use",
     seoDescription:
-      "Microsoft 365 has license pools only as a Graph preview called allotments. See what works today: groups, administrative units and a budget script.",
+      "We found no built-in department quota for Microsoft 365 user licenses, only a Graph preview. Compare groups, delegation and a budget script.",
     description:
-      "Microsoft documents license pools only as a Graph preview called allotments, with no way to create one per department. Compare groups, administrative units, a budget script and CoreView.",
+      "We found no generally available way to reserve Microsoft 365 user licenses for a department. Microsoft Graph previews pools called allotments. Compare groups, administrative units, a budget script and CoreView.",
     excerpt:
-      "Microsoft documents license pools only as a Microsoft Graph preview called allotments, and describes no way to create one per department. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
+      "We found no documented, generally available way to reserve Microsoft 365 user licenses for a department. Microsoft Graph previews license pools called allotments, but describes no way to create one per department. Track seats with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
     publishedOn: "2027-01-01",
     author: UGUR,
     tag: "Guide",
@@ -97,7 +97,7 @@ export const BLOG_POSTS: BlogPost[] = [
             text: "one total for all subscriptions of the same product",
             href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/assign-licenses-to-users?view=o365-worldwide",
           },
-          ". Microsoft documents smaller license pools only as a Microsoft Graph preview called allotments, and describes no way to create one for a department. We found no other documented limit per department, group or administrative unit. Groups can organize assignments, administrative units can limit who may assign, and a script can flag a department that is over its budget. None of them reserves seats. A hard limit needs a custom or third-party tool that checks the limit before it assigns, such as CoreView.",
+          ". We found no documented, generally available way to reserve those seats for a department, group or administrative unit. Microsoft Graph previews license pools called allotments, but the preview describes no way to create one for a department. Groups can organize assignments, administrative units can limit who may assign, and a script can flag a department that is over its budget. None of them reserves seats. A hard limit needs a custom or third-party tool that checks the limit before it assigns, such as CoreView.",
         ],
       },
       {
@@ -135,7 +135,12 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We listed the allotments in our test tenant on the same day. Each of its four products had exactly one allotment, with the scope organization and the full number of licenses. That is one tenant, so yours can differ. You can check it with a read-only GET request to /beta/admin/cloudLicensing/allotments.",
+          "We listed the allotments in our test tenant on the same day. Each of its four products had exactly one allotment, with the scope organization and the full number of licenses. That is one tenant, so yours can differ. You can check it with the read-only request ",
+          {
+            text: "List allotments",
+            href: "https://learn.microsoft.com/en-us/graph/api/cloudlicensing-admincloudlicensing-list-allotments?view=graph-rest-beta",
+          },
+          ".",
         ],
       },
       {
@@ -555,7 +560,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           ["e2e-Legal showed Assigned 0, Budget 3 and Left 3."],
           [
-            "We compared the script totals for all three user products with a separate count of the AssignedLicenses property and with Microsoft's consumedUnits. All three agreed from the second of six rounds on. In the first round after the change, the script itself counted 4 FLOW_FREE licenses while the other two counts were 6. In another run that day, consumedUnits was the one that showed 4. So wait and run the check again after a change. None of these counts separates direct from group licenses.",
+            "We compared the script totals for all three user products with a separate count of the AssignedLicenses property and with Microsoft's consumedUnits. All three agreed from the second of six rounds on. In the first of these rounds, the script itself counted 4 FLOW_FREE licenses while the other two counts were 6. In another run that day, consumedUnits was the one that showed 4. So wait and run the check again after a change. None of these counts separates direct from group licenses.",
           ],
           [
             "The script stopped at a duplicate budget row, at an empty Department or Product, and at a negative, an empty and a decimal number. It also stopped when we gave a test user the reserved department name.",
@@ -574,7 +579,7 @@ export const BLOG_POSTS: BlogPost[] = [
         items: [
           [
             { strong: "Does Microsoft 365 have license pools?" },
-            " Only as a preview. Microsoft Graph describes license pools called allotments, but the API is in beta, is not supported in production applications and has no documented method to create a pool for a department. We checked on 2027-01-01.",
+            " Not as a generally available way to reserve user licenses for a department, as far as we found. Microsoft Graph previews license pools called allotments. That API is in beta, is not supported in production applications and has no documented method to create a pool for a department. We checked on 2027-01-01.",
           ],
           [
             {
