@@ -72,7 +72,7 @@ A containerized proxy should join the web service's network. Do not publish Post
 
 - Email requires your own `RESEND_API_KEY` and verified `EMAIL_FROM` sender.
 - The support form requires your `SUPPORT_TO_EMAIL`. Self-hosted requests are not sent to the hosted support mailbox by default. Optionally set both Turnstile keys for your hostname.
-- Operational alerts optionally use `ALERT_EMAIL` and/or `ALERT_WEBHOOK_URL`. Configure destinations you control.
+- Operational alerts optionally use `ALERT_EMAIL` and/or `ALERT_WEBHOOK_URL`. Unhandled errors are emailed only with `OPS_ERROR_EMAIL_ENABLED=true`. Set `OPS_ERROR_WEBHOOK_URL` for structured crash reports and `OPS_ERROR_WEBHOOK_SECRET` to sign them. Configure destinations you control.
 - Vercel Analytics is not enabled by the Docker setup.
 
 ### Email delivery tracking

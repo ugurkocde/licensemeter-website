@@ -377,3 +377,26 @@ export const isDatabaseOutageError = (error: unknown): boolean => {
   }
   return false;
 };
+
+/** Read before rebuilding query errors. Poolers may omit the server routine and file. */
+export const opsErrorCodes = (err: unknown) => {
+  let code: string | null = null;
+  let severity: string | null = null;
+  for (let depth = 0; depth < 4 && err && typeof err === "object"; depth++) {
+    const e = err as Record<string, unknown>;
+    const value = e.code;
+    if (
+      typeof value === "string" &&
+      (DB_UNAVAILABLE_CODES.has(value) ||
+        (SQLSTATE.test(value) && fromPostgres(e)))
+    )
+      code ??= value;
+    code ??= codeOf(e, "code") ?? codeOf(e, "errorCode");
+    for (const level of [e.severity, e.severity_local]) {
+      if (typeof level === "string" && SEVERITIES.has(level))
+        severity ??= level;
+    }
+    err = e.cause;
+  }
+  return { code, severity };
+};

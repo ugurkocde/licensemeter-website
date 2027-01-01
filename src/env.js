@@ -155,6 +155,12 @@ export const env = createEnv({
 
     /** Ops alerts by email (requires RESEND_API_KEY + EMAIL_FROM). */
     ALERT_EMAIL: z.string().email().optional(),
+    /** Email unhandled errors as well. Defaults to off. */
+    OPS_ERROR_EMAIL_ENABLED: z.enum(["true", "false"]).optional(),
+    /** Webhook for unhandled errors. */
+    OPS_ERROR_WEBHOOK_URL: z.string().url().optional(),
+    /** Optional secret for signing the webhook body. */
+    OPS_ERROR_WEBHOOK_SECRET: z.string().optional(),
 
     /** Resend API key for the weekly digest. Optional; digest skips without it. */
     RESEND_API_KEY: z.string().optional(),
@@ -226,6 +232,9 @@ export const env = createEnv({
     PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL,
     ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL,
     ALERT_EMAIL: process.env.ALERT_EMAIL,
+    OPS_ERROR_EMAIL_ENABLED: process.env.OPS_ERROR_EMAIL_ENABLED,
+    OPS_ERROR_WEBHOOK_URL: process.env.OPS_ERROR_WEBHOOK_URL,
+    OPS_ERROR_WEBHOOK_SECRET: process.env.OPS_ERROR_WEBHOOK_SECRET,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     EMAIL_FROM: process.env.EMAIL_FROM,
     RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET,
