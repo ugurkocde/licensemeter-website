@@ -63,6 +63,563 @@ const METERING_DOCS =
 
 export const BLOG_POSTS: BlogPost[] = [
   {
+    slug: "microsoft-365-license-pools",
+    title:
+      "Microsoft 365 license pools: what exists and how to approximate them",
+    seoTitle: "Microsoft 365 license pools: what exists, what to use",
+    seoDescription:
+      "Microsoft 365 has one seat count per product for the whole tenant. See how to approximate license pools with groups, admin units and a budget script.",
+    description:
+      "Microsoft 365 keeps the seats of a product in one tenant-wide count. Microsoft's documentation does not describe a limit per department. Compare four options and a budget script.",
+    excerpt:
+      "Microsoft 365 keeps the seats of a product in one tenant-wide count, and Microsoft's documentation does not describe a seat limit per department, group or administrative unit. Approximate pools with licensed groups, delegate with administrative units and compare assigned seats with a budget.",
+    publishedOn: "2027-01-01",
+    author: UGUR,
+    tag: "Guide",
+    cta: {
+      title: "Find seats to take back before a department asks for more",
+      body: "LicenseMeter has no license pools and no department budgets. It finds unassigned, disabled and inactive licensed users and prices them from your price book. These findings are included in every plan, including Free.",
+      primary: {
+        label: "See unassigned Microsoft 365 licenses",
+        href: "/waste/unassigned-microsoft-365-licenses",
+      },
+      secondary: {
+        label: "Read the license review guide",
+        href: "/blog/microsoft-365-license-review-before-renewal",
+      },
+    },
+    body: [
+      {
+        type: "p",
+        text: [
+          "Microsoft 365 keeps the seats of a product in one count for the whole tenant. ",
+          "Microsoft's documentation does not describe a seat limit per department, group or administrative unit. ",
+          "You can approximate pools in three ways: one licensed group per department, administrative units to delegate who may assign, and a budget per department that you compare with the assigned seats. A hard limit per pool needs a third-party tool such as CoreView.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "what-is-a-pool",
+        text: "What a license pool is, and what is not native",
+      },
+      {
+        type: "p",
+        text: [
+          "A license pool is a share of a product's seats that belongs to one part of the company, such as a department, a country or a subsidiary. That part can assign seats from its share but cannot go over it. CoreView uses the name for one of its features. We did not find it as a feature name in the Microsoft pages we read.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two forum answers say the same thing. On 2022-08-11 a Microsoft moderator answered a ",
+          {
+            text: "Microsoft Q&A question about administrative units",
+            href: "https://learn.microsoft.com/en-us/answers/questions/955831/can-licenses-be-directly-assigned-to-an-administra",
+          },
+          " with: license assignment cannot be restricted at the administrative unit level. The moderator suggested group-based licensing with one group per business unit and access reviews to keep the group members correct. The asker had described the problem: the seats that several business units bought rest in one tenant-wide count, so one unit can assign seats that another unit paid for.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "On 2024-10-07 a Microsoft MVP replied in the ",
+          {
+            text: "Microsoft Community Hub",
+            href: "https://techcommunity.microsoft.com/discussions/admincenter/limiting-admins-to-specific-domains-and-licenses-quantities/4264336",
+          },
+          " that you can scope some admin tasks to administrative units, but you cannot create license pools. The reply says to build your own license management tool or use a third-party product.",
+        ],
+      },
+      {
+        type: "note",
+        title: "How sure is this",
+        text: [
+          "Both answers are forum posts, not product documentation. We found no newer Microsoft page that describes a seat limit per department or administrative unit when we checked on 2027-01-01. That is an absence of evidence, so check the current Microsoft documentation if you rely on it.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "options",
+        text: "Four options compared",
+      },
+      {
+        type: "table",
+        caption: "Ways to get something like license pools",
+        head: [
+          "Option",
+          "What it does",
+          "Does it stop an over-assignment",
+          "What you need",
+        ],
+        rows: [
+          [
+            ["One group per department"],
+            [
+              "Assigns the product to everyone in the department group, so the group shows who holds a seat.",
+            ],
+            [
+              "Only when the whole tenant has no free seats for the product. Then the assignment fails with a not enough licenses error. It does not stop a department at its own share.",
+            ],
+            [
+              "Security groups, and Microsoft Entra ID P1 if membership is dynamic.",
+            ],
+          ],
+          [
+            ["Administrative unit with a scoped License Administrator"],
+            [
+              "Lets an administrator change licenses only for the users in the unit.",
+            ],
+            ["No. It limits who can assign, not how many seats they can use."],
+            [
+              "A Microsoft Entra ID P1 or P2 license for each scoped administrator.",
+            ],
+          ],
+          [
+            ["Budget script"],
+            [
+              "Counts assigned seats per department and product and compares them with a budget in a CSV file.",
+            ],
+            ["No. It reports, it does not block."],
+            [
+              "PowerShell 7, the Microsoft Graph PowerShell SDK and a CSV file.",
+            ],
+          ],
+          [
+            ["CoreView License Pools"],
+            [
+              "Creates pools from a user property such as department and lets local operators assign within them.",
+            ],
+            [
+              "In Enforce mode, for assignments made through CoreView. Reporting only mode does not enforce anything.",
+            ],
+            ["A CoreView subscription."],
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "The facts in the table come from Microsoft's pages on ",
+          {
+            text: "group licensing",
+            href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+          },
+          ", ",
+          {
+            text: "administrative units",
+            href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/administrative-units",
+          },
+          " and ",
+          {
+            text: "roles with administrative unit scope",
+            href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/admin-units-assign-roles",
+          },
+          ", and from CoreView's help pages on ",
+          {
+            text: "License Pools",
+            href: "https://help.coreview.com/license-pools-get-started/license-pools-overview",
+          },
+          ", the ",
+          {
+            text: "License Pools center",
+            href: "https://help.coreview.com/license-pools-center",
+          },
+          " and ",
+          {
+            text: "Enforce mode",
+            href: "https://help.coreview.com/enforce-mode/enforce-mode-overview",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "group-per-department",
+        text: "Set up one licensed group per department",
+      },
+      {
+        type: "steps",
+        items: [
+          {
+            title: "Create one group per department",
+            body: [
+              "Use a security group, a mail-enabled group or a Microsoft 365 group. For a fixed team, add the members by hand. For a department that changes often, use dynamic membership with a rule such as ",
+              { strong: 'user.department -eq "Sales"' },
+              ". Dynamic membership needs a Microsoft Entra ID P1 license for each unique member, according to ",
+              {
+                text: "Microsoft's dynamic membership rules page",
+                href: "https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership",
+              },
+              ". The rule is only as good as the Department text on the user, so keep it clean.",
+            ],
+          },
+          {
+            title: "Assign the product to the group",
+            body: [
+              "In the Microsoft 365 admin center, open ",
+              { strong: "Billing > Licenses" },
+              ", select ",
+              { strong: "Assign licenses" },
+              ", pick the group and the subscription. You need at least the Groups Administrator, License Administrator or User Administrator role, as ",
+              {
+                text: "Microsoft's group licensing page",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+              },
+              " describes.",
+            ],
+          },
+          {
+            title: "Check the result",
+            body: [
+              "Open the product and select ",
+              { strong: "Errors & issues" },
+              ". Group licensing records a failure on the user and shows it later, so look there after each change.",
+            ],
+          },
+        ],
+      },
+      {
+        type: "p",
+        text: ["Keep these warnings in mind:"],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "No nested groups." },
+            " If you assign licenses to a nested group, only users in the first-level group are assigned licenses.",
+          ],
+          [
+            { strong: "A full tenant fails the assignment." },
+            " Microsoft lists Not enough licenses as an error when there are not enough available licenses for a product of the group. Its fixes are to buy more licenses, remove unused direct assignments or free licenses from other groups or users. The department group itself has no limit.",
+          ],
+          [
+            { strong: "Add the user to the destination group first." },
+            " When someone moves between departments, add them to the new group, confirm the license on their Licenses page, and only then remove them from the old group. Removing first leaves them unlicensed until processing finishes.",
+          ],
+          [
+            { strong: "Keep the department group as the source." },
+            " Check whether a user also has a direct license for the same product. If they do, decide which one stays, so the group shows who holds the seat.",
+          ],
+        ],
+      },
+      {
+        type: "h2",
+        id: "administrative-units",
+        text: "Delegate with administrative units",
+      },
+      {
+        type: "p",
+        text: [
+          "An administrative unit is a container for users, groups or devices. If you assign the License Administrator role with the scope of a unit, ",
+          {
+            text: "Microsoft says",
+            href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/admin-units-assign-roles",
+          },
+          " that administrator can assign, remove and update license assignments within the unit only. Each scoped administrator needs a Microsoft Entra ID P1 or P2 license. The unit members need Microsoft Entra ID Free.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Only users in the unit." },
+            " The scoped administrator can change licenses for users that are members of the unit, and for nobody else.",
+          ],
+          [
+            { strong: "Group licensing in a unit." },
+            " According to the ",
+            {
+              text: "administrative units page",
+              href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/administrative-units",
+            },
+            ", scoped management of group licensing works in the Microsoft Entra admin center and in Microsoft Graph or PowerShell, but not in the Microsoft 365 admin center.",
+          ],
+          [
+            { strong: "Adding a group does not add its members." },
+            " A group in a unit brings the group into scope, not its users. Add the users to the unit as well.",
+          ],
+        ],
+      },
+      {
+        type: "note",
+        title: "This limits who, not how many",
+        text: [
+          "A scoped administrator still draws from the tenant-wide count. In the situation in the Q&A above, one unit can assign seats that another unit paid for, and the unit has no share that runs out. Use units to decide who may assign, and use a budget or a tool to decide how many.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "budget-script",
+        text: "Compare assigned seats with a budget per department",
+      },
+      {
+        type: "p",
+        text: [
+          "This read-only script counts the licenses assigned per department and product, and lines them up with a budget that you keep in a CSV file. It reports, it does not block. Run it with PowerShell 7 and the Microsoft Graph PowerShell SDK. It asks for the User.Read.All and LicenseAssignment.Read.All permissions, and User.Read.All needs consent from an admin.",
+        ],
+      },
+      {
+        type: "code",
+        label: "Compare assigned seats with a department budget (read-only)",
+        code: '$ErrorActionPreference = "Stop"\nConnect-MgGraph -Scopes "User.Read.All", "LicenseAssignment.Read.All"\n\n# license-budget.csv has the columns Department, Product and Seats\n$budget = @{}\nImport-Csv ./license-budget.csv | ForEach-Object {\n  $budget["$($_.Department.Trim())|$($_.Product.Trim())"] = [int]$_.Seats\n}\n\n$skuName = @{}\nGet-MgSubscribedSku -All | ForEach-Object { $skuName[$_.SkuId] = $_.SkuPartNumber }\n\n$assigned = @{}\nGet-MgUser -All -Property Id, Department, AssignedLicenses | ForEach-Object {\n  $department = if ($_.Department) { $_.Department.Trim() } else { "(no department)" }\n  foreach ($license in $_.AssignedLicenses) {\n    $product = $skuName[$license.SkuId] ?? $license.SkuId\n    $assigned["$department|$product"]++\n  }\n}\n\n@($budget.Keys) + @($assigned.Keys) | Sort-Object -Unique | ForEach-Object {\n  $department, $product = $_ -split "\\|", 2\n  [pscustomobject]@{\n    Department = $department\n    Product    = $product\n    Assigned   = [int]$assigned[$_]\n    Budget     = $budget[$_]\n    Left       = if ($null -ne $budget[$_]) { $budget[$_] - [int]$assigned[$_] }\n  }\n}',
+      },
+      {
+        type: "code",
+        label: "Example license-budget.csv",
+        code: "Department,Product,Seats\nSales,SPE_E3,40\nSales,POWER_BI_PRO,10\nLegal,SPE_E3,12\n",
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Department, Product, Seats" },
+            " are the columns of the CSV file. Product is the SKU part number, the same text that Get-MgSubscribedSku shows as SkuPartNumber. Seats is your budget for that department and product.",
+          ],
+          [
+            { strong: "Assigned" },
+            " counts each user once per product. It uses the Department text on the user, and it matches department names without regard to case. Users without a department appear as (no department).",
+          ],
+          [
+            { strong: "Left" },
+            " is Budget minus Assigned. A value below zero means the department is over budget. An empty Budget means that no budget row exists for that department and product.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Two things make the numbers trustworthy. Keep the Department text clean, because Sale and Sales count as two departments. And make the budgets for a product add up to no more than the seats you bought, which you can read under ",
+          { strong: "Billing > Licenses" },
+          ". The script does not know your purchased seats.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "third-party",
+        text: "When a third-party tool fits",
+      },
+      {
+        type: "p",
+        text: [
+          "If you need a hard limit per department, a tool has to sit between the administrator and the assignment. CoreView's ",
+          {
+            text: "License Pools overview",
+            href: "https://help.coreview.com/license-pools-get-started/license-pools-overview",
+          },
+          " says its pools distribute licenses to segments such as departments or countries and delegate the management to local administrators. Pools are created from the property you choose, and they are recalculated every 30 minutes.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Enforce and Reporting only." },
+            " ",
+            {
+              text: "According to CoreView",
+              href: "https://help.coreview.com/enforce-mode/enforce-mode-overview",
+            },
+            ", Enforce mode gives each pool a set of SKUs and prevents operators from over-allocating. Reporting only shows the licenses in use per pool and enforces nothing.",
+          ],
+          [
+            { strong: "Direct assignments in Microsoft." },
+            " The ",
+            {
+              text: "License Pools center",
+              href: "https://help.coreview.com/license-pools-center",
+            },
+            " has an over-allocated filter. Its page says that licenses assigned directly in Microsoft, outside CoreView, can be brought into pools with the edit function. Check for those before you trust the counts.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "This can fit a tenant with many delegated administrators. For a smaller tenant, groups and the budget script may be enough. See ",
+          {
+            text: "LicenseMeter compared with CoreView",
+            href: "/compare/coreview",
+          },
+          " and ",
+          {
+            text: "the CoreView alternatives",
+            href: "/compare/coreview-alternatives",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "licensemeter",
+        text: "What LicenseMeter does and does not do",
+      },
+      {
+        type: "p",
+        text: [
+          "LicenseMeter has no license pools, no department budgets and no per-department report. What it does is find seats to take back before a department asks for more: ",
+          {
+            text: "unassigned licenses",
+            href: "/waste/unassigned-microsoft-365-licenses",
+          },
+          ", ",
+          {
+            text: "disabled accounts that still hold a license",
+            href: "/waste/disabled-accounts-still-licensed",
+          },
+          " and inactive licensed users. Each finding is priced from your workspace price book, and it is included in every plan, including Free.",
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "To see where it fits, read ",
+          {
+            text: "the comparison of Microsoft 365 license management tools",
+            href: "/compare/best-microsoft-365-license-management-tools",
+          },
+          ". To use the same idea by hand, follow ",
+          {
+            text: "the license review before renewal",
+            href: "/blog/microsoft-365-license-review-before-renewal",
+          },
+          ".",
+        ],
+      },
+      {
+        type: "h2",
+        id: "tested",
+        text: "What was tested",
+      },
+      {
+        type: "p",
+        text: [
+          "On 2027-01-01 we ran the budget script in a test tenant with version 2.42.0 of the Microsoft Graph PowerShell SDK. We created two temporary disabled users. Their Department text was e2e-Sales and e2e-sales, and each got one FLOW_FREE license directly. The CSV had a budget of 1 for e2e-Sales and 3 for e2e-Legal.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            "e2e-Sales showed Assigned 2, Budget 1 and Left -1. The two spellings of the department counted as one row.",
+          ],
+          ["e2e-Legal showed Assigned 0, Budget 3 and Left 3."],
+          [
+            "For all three products that are assigned to users in the tenant, the script total matched both a direct count of users with the license and the consumed units that Microsoft reports.",
+          ],
+          [
+            "We deleted both users and purged them from the deleted items. No test user was left over.",
+          ],
+        ],
+      },
+      {
+        type: "p",
+        text: [
+          "Not tested: administrative unit scoping, running out of seats in a group, and CoreView. Those parts rest on the Microsoft and CoreView pages in this guide.",
+        ],
+      },
+      { type: "h2", id: "faq", text: "Frequently asked questions" },
+      {
+        type: "list",
+        items: [
+          [
+            { strong: "Does Microsoft 365 have license pools?" },
+            " Microsoft's documentation does not describe them. A Microsoft moderator answered in 2022 that license assignment cannot be restricted at the administrative unit level, and an MVP said in 2024 that you cannot create license pools. We found no newer Microsoft page describing one on 2027-01-01.",
+          ],
+          [
+            {
+              strong:
+                "Can I limit the licenses a department can use in Microsoft 365?",
+            },
+            " Not natively, as far as Microsoft's documentation shows. You can approximate it with a licensed group per department and a budget check, or use a third-party tool that enforces the limit.",
+          ],
+          [
+            {
+              strong:
+                "Does an administrative unit give a department its own seats?",
+            },
+            " No. It limits which users a scoped administrator can change. The seats still come from the tenant-wide count.",
+          ],
+          [
+            { strong: "What happens when a licensed group runs out of seats?" },
+            " Microsoft records a Not enough licenses error on the users who could not get the license. The group has no share of its own, so this happens only when the whole tenant has none left for that product. We did not test this.",
+          ],
+          [
+            { strong: "Does the budget script stop an over-assignment?" },
+            " No. It is read-only and shows a Left value below zero when a department is over budget. Someone has to act on it.",
+          ],
+        ],
+      },
+      { type: "h2", id: "sources", text: "Sources" },
+      {
+        type: "p",
+        text: [
+          "All pages were read on 2027-01-01. They can change, so check the current version before you rely on a detail.",
+        ],
+      },
+      {
+        type: "list",
+        items: [
+          [
+            {
+              text: "Assign or unassign licenses to a group in the Microsoft 365 admin center",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-group-licenses?view=o365-worldwide",
+            },
+            ": roles, nested groups, moving users, errors.",
+          ],
+          [
+            {
+              text: "Dynamic membership rules for groups",
+              href: "https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-membership",
+            },
+            ": the department rule and the P1 requirement.",
+          ],
+          [
+            {
+              text: "Administrative units in Microsoft Entra ID",
+              href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/administrative-units",
+            },
+            " and ",
+            {
+              text: "Assign Microsoft Entra roles with administrative unit scope",
+              href: "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/admin-units-assign-roles",
+            },
+            ": scope, groups, licenses and the admin center limits.",
+          ],
+          [
+            {
+              text: "Microsoft Q&A, license pool for an administrative unit",
+              href: "https://learn.microsoft.com/en-us/answers/questions/955831/can-licenses-be-directly-assigned-to-an-administra",
+            },
+            " and ",
+            {
+              text: "Microsoft Community Hub, limiting admins to licenses quantities",
+              href: "https://techcommunity.microsoft.com/discussions/admincenter/limiting-admins-to-specific-domains-and-licenses-quantities/4264336",
+            },
+            ": the forum answers.",
+          ],
+          [
+            {
+              text: "CoreView License Pools overview",
+              href: "https://help.coreview.com/license-pools-get-started/license-pools-overview",
+            },
+            ", ",
+            {
+              text: "Enforce mode overview",
+              href: "https://help.coreview.com/enforce-mode/enforce-mode-overview",
+            },
+            " and ",
+            {
+              text: "License Pools center",
+              href: "https://help.coreview.com/license-pools-center",
+            },
+            ": pools, modes, recalculation and the over-allocated filter.",
+          ],
+        ],
+      },
+    ],
+  },
+  {
     slug: "fix-mutuallyexclusiveviolation-license-assignment",
     title: "How to fix mutually exclusive service plans in Microsoft 365",
     seoTitle: "MutuallyExclusiveViolation: fix the M365 license error",
@@ -1675,9 +2232,10 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "find-underused-windows-365-cloud-pcs",
     title: "How to find and reclaim underused Windows 365 Cloud PCs",
-    seoTitle: "Find underused Windows 365 Cloud PCs (Intune reports)",
+    updatedOn: "2027-01-01",
+    seoTitle: "Windows 365 license management: assign, check, reclaim",
     seoDescription:
-      "Use the Intune Cloud PC utilization and recommendations reports to find Cloud PCs with little connected time, then reassign, resize or remove the license.",
+      "Windows 365 license management: where to assign Enterprise and Flex licenses, why Flex shows zero users, and how to find and reclaim underused Cloud PCs.",
     description:
       "Find underused Windows 365 Cloud PCs with the Intune utilization and recommendations reports, then reassign, resize or remove licenses after confirming what data to keep.",
     excerpt:
@@ -1712,6 +2270,57 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "p",
         text: [
           "Connection time is the signal here, not sign-in activity. An account can sign in to Microsoft 365 every day and never open its Cloud PC, and the other way round. The sections below cover where the reports are, how to read them, how to choose between the four actions and what removing a license does.",
+        ],
+      },
+      {
+        type: "h2",
+        id: "license-management",
+        text: "Windows 365 license management: where each task is done",
+      },
+      {
+        type: "table",
+        caption: "Windows 365 license tasks and where to do them",
+        head: ["Task", "Where and how"],
+        rows: [
+          [
+            ["Assign Enterprise licenses"],
+            [
+              "Assign the license to the user in the Microsoft 365 admin center, or to a group in the Microsoft Entra admin center. Microsoft describes both in ",
+              {
+                text: "Assign licenses for Windows 365",
+                href: "https://learn.microsoft.com/en-us/windows-365/enterprise/assign-licenses",
+              },
+              ". A user needs the license before they can use a Cloud PC.",
+            ],
+          ],
+          [
+            ["Flex licenses"],
+            [
+              "Flex licenses are bought for the tenant and are not assigned to users, so the Microsoft 365 admin center shows them as assigned to zero users. Access comes from the Microsoft Entra groups that you assign in provisioning policies. One Flex license in Dedicated mode gives up to three Cloud PCs, each for one user, with one concurrent session. In Shared mode it gives one Cloud PC. See ",
+              {
+                text: "Windows 365 Flex licenses",
+                href: "https://learn.microsoft.com/en-us/windows-365/enterprise/windows-365-flex-license",
+              },
+              ".",
+            ],
+          ],
+          [
+            ["Check usage"],
+            [
+              "Use the License and utilization page (preview) under Monitor Cloud PCs in the Intune admin center. For Flex, the Connected Windows 365 Flex Cloud PCs report shows concurrent use. Both are in the ",
+              {
+                text: "Windows 365 operations guide",
+                href: "https://learn.microsoft.com/en-us/windows-365/enterprise/windows-365-operations-guide",
+              },
+              ".",
+            ],
+          ],
+          [
+            ["Take a license back"],
+            [
+              "For Enterprise, review the utilization report and reclaim licenses for Cloud PCs that were never or rarely connected. Removing the license has effects on the Cloud PC, covered in the grace period section below. A Flex license has no user to take it from. Change the provisioning policy group assignment instead.",
+            ],
+          ],
         ],
       },
       {
@@ -2095,18 +2704,37 @@ while ($uri) {
             },
             " No. It does not read Cloud PC connection time. Use the Intune reports for that. LicenseMeter covers the license side, such as disabled or inactive accounts that still hold licenses.",
           ],
+          [
+            {
+              strong:
+                "Why do Windows 365 Flex licenses show zero assigned users?",
+            },
+            " Flex licenses are purchased for the tenant and are not assigned to individual users, so the Microsoft 365 admin center shows them as assigned to zero users. Users get access through the Microsoft Entra groups in a provisioning policy. Use the Windows 365 utilization report to see how the licenses are used.",
+          ],
         ],
       },
       { type: "h2", id: "sources", text: "Sources" },
       {
         type: "p",
         text: [
-          "All Microsoft pages were read on 2026-12-24. Microsoft can change them, so check the current version before you rely on a detail.",
+          "The two license pages listed first and the operations guide were read on 2027-01-01. The other Microsoft pages were read on 2026-12-24. Microsoft can change them, so check the current version before you rely on a detail.",
         ],
       },
       {
         type: "list",
         items: [
+          [
+            {
+              text: "Assign licenses for Windows 365",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/assign-licenses",
+            },
+            " and ",
+            {
+              text: "Windows 365 Flex licenses",
+              href: "https://learn.microsoft.com/en-us/windows-365/enterprise/windows-365-flex-license",
+            },
+            ": assignment methods, Flex licenses for the tenant, what one license provides. Read on 2027-01-01.",
+          ],
           [
             {
               text: "Cloud PC utilization report for Windows 365",
@@ -6190,7 +6818,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
     excerpt:
       "To manage Microsoft 365 licenses, open Billing > Licenses in the Microsoft 365 admin center, select a product, and assign licenses to users or groups or unassign them when someone no longer needs one. Then repeat a short check once a month: compare purchased and assigned seats, clear assignment errors and confirm who owns each product.",
     publishedOn: "2026-12-06",
-    updatedOn: "2026-12-16",
+    updatedOn: "2027-01-01",
     author: {
       name: "Ugur Koc",
       role: "Maintainer, Microsoft MVP for Intune",
@@ -6212,7 +6840,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
     body: [
       {
         type: "p",
-        text: [{ strong: "Last updated: 2026-12-16." }],
+        text: [{ strong: "Last updated: 2027-01-01." }],
       },
       {
         type: "p",
@@ -6397,7 +7025,14 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       },
       {
         type: "p",
-        text: ["Know these limits before you rely on groups:"],
+        text: [
+          "If you want one group per department and a way to compare seats with a budget, read ",
+          {
+            text: "Microsoft 365 license pools",
+            href: "/blog/microsoft-365-license-pools",
+          },
+          ". Know these limits before you rely on groups:",
+        ],
       },
       {
         type: "list",

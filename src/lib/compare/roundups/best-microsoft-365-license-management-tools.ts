@@ -234,6 +234,17 @@ export const bestM365Tools: Roundup = {
       },
     },
     {
+      href: "/blog/microsoft-365-license-pools",
+      label: {
+        en: "Microsoft 365 license pools",
+        de: "Lizenzpools in Microsoft 365",
+      },
+      body: {
+        en: "How to split seats by department with groups, administrative units and a budget script.",
+        de: "So teilen Sie Lizenzen nach Abteilung auf: mit Gruppen, Verwaltungseinheiten und einem Budget-Skript.",
+      },
+    },
+    {
       href: "/blog/software-metering",
       label: {
         en: "Software metering",
