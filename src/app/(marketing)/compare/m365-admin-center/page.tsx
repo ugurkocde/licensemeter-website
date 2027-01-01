@@ -219,8 +219,9 @@ export default function M365AdminCenterComparePage() {
               name the product, such as E3, E5 or Business Premium. It has no
               sign-in dates, no Copilot or desktop app activity and no price.
               Those are on other pages, in other reports or on your invoice, and
-              you join them by hand. LicenseMeter keeps that join up to date
-              every night.
+              you join them by hand. With the live connector, LicenseMeter joins
+              the signals your tenant makes available every night. Per-person
+              usage needs visible user names in the reports.
             </p>
           </div>
           <div>
@@ -257,8 +258,8 @@ export default function M365AdminCenterComparePage() {
               a leaver who still holds a license, so new leavers keeping seats
               and new idle licenses bill quietly between visits. LicenseMeter
               syncs nightly, keeps findings across runs with an acknowledge and
-              reopen workflow, emails a weekly digest and delivers a monthly PDF
-              report, so the audit becomes a process instead of an errand.
+              reopen workflow, emails a weekly digest and can email a monthly
+              PDF report, so the audit becomes a process instead of an errand.
             </p>
           </div>
           <div>
@@ -268,12 +269,12 @@ export default function M365AdminCenterComparePage() {
             <p className="text-ink-soft mt-3 text-sm leading-relaxed">
               Since September 2021 Microsoft conceals user names in usage
               reports by default, in the admin center and in the Graph API
-              alike. LicenseMeter is subject to the same setting, because no
-              vendor can read around it. It degrades rule by rule. Usage-based
-              findings become aggregate counts, while directory-based findings
-              such as disabled accounts, shelfware and guests keep working per
-              user. The settings page explains how a Global Administrator
-              re-enables identifiable names for both tools at once.
+              alike. The same setting applies to the reports LicenseMeter reads.
+              While names are hidden, some usage findings are only available as
+              totals. Disabled licensed accounts and licensed guests are still
+              listed by person, and unassigned seats are counted by product. The
+              settings page explains how a Global Administrator re-enables
+              identifiable names for both tools at once.
             </p>
           </div>
         </div>
@@ -321,14 +322,15 @@ export default function M365AdminCenterComparePage() {
         </h2>
         <p className="text-ink-soft mt-3 max-w-xl leading-relaxed">
           Connect read-only and the free scan turns the reports you already have
-          into per-seat findings with a monthly cost attached. The{" "}
+          into findings with an estimated monthly cost where a price is
+          available. The{" "}
           <Link
             href="/security"
             className="text-ink hover:text-brand-text font-medium underline underline-offset-4"
           >
             security overview
           </Link>{" "}
-          lists every permission up front.
+          lists the permissions of the live Microsoft 365 connector.
         </p>
         <div className="mt-8">
           <SignInButtons

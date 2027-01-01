@@ -34,9 +34,9 @@ export const LICENSEMETER_CLAIMS = {
   cost: "Free for every tenant, including continuous monitoring and exports.",
   costFigures: `Priced findings carry a monthly cost from an editable per-tenant price book, prefilled with list-price estimates, in your workspace currency (${CURRENCY_SUMMARY}). Right-sizing recommendations price a target license your tenant does not own from the catalog list estimate. A few informational notices, such as disabled service plans or aggregate Microsoft 365 inactivity counts when report names are concealed, carry no price. Aggregate Copilot inactivity can still carry an estimated cost.`,
   perUserJoin:
-    "One nightly sync joins directory status, license assignments, sign-in activity and Exchange, OneDrive, SharePoint and Teams usage into a single per-user picture.",
+    "With the live connector, one nightly sync joins directory status, license assignments and the sign-in, Exchange, OneDrive, SharePoint, Teams, Copilot and Microsoft 365 apps activity your tenant makes available into a single per-user picture. Usage per person needs visible user names in Microsoft's reports.",
   cadence:
-    "Nightly sync plus manual sync, with full sync history, a weekly digest with the waste number and the largest open findings, and a monthly PDF report.",
+    "Nightly sync plus manual sync, with full sync history, a weekly digest with the waste number and the largest open findings, and an optional monthly PDF report.",
   findingsWorkflow:
     "Findings persist across syncs with an acknowledge and reopen workflow, so the seats you have already handled stay handled.",
   financeHandoff:
