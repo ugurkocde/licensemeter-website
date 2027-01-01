@@ -1,7 +1,7 @@
 import type { Product } from "../types";
 
 const LEARN = "https://learn.microsoft.com/en-us";
-const REPORTS = `${LEARN}/microsoft-365/admin/activity-reports/activity-reports`;
+const ACTIVE_USERS = `${LEARN}/microsoft-365/admin/activity-reports/active-users-ww`;
 const COPILOT = `${LEARN}/microsoft-365/admin/activity-reports/microsoft-365-copilot-usage`;
 const LICENSES = `${LEARN}/microsoft-365/commerce/licenses/subscriptions-and-licenses`;
 const OVERVIEW = `${LEARN}/microsoft-365/admin/admin-overview/admin-center-overview`;
@@ -54,10 +54,10 @@ export const m365AdminCenterProduct: Product = {
     m365InactiveUsers: {
       value: "partial",
       note: {
-        en: "Last-activity dates per workload, one report at a time. Joining them per person is up to you.",
-        de: "Letzte Aktivität je Dienst, ein Bericht nach dem anderen. Die Zusammenführung je Person bleibt Ihnen überlassen.",
+        en: "The Active users report shows, per user, last active dates and whether a license is assigned for each of five services. Its documented columns have no sign-in dates or prices. Those are up to you.",
+        de: "Der Bericht „Aktive Benutzer“ zeigt je Person das Datum der letzten Aktivität und ob für jeden von fünf Diensten eine Lizenz zugewiesen ist. Die dokumentierten Spalten enthalten keine Zeitpunkte der letzten Anmeldung und keine Preise. Das bleibt Ihnen überlassen.",
       },
-      source: REPORTS,
+      source: ACTIVE_USERS,
     },
     m365UnassignedSeats: {
       value: "yes",
