@@ -28,11 +28,11 @@ This illustration enables all setup options. Your installation may show fewer ch
 
 ## Data used
 
-The live connector reads directory users and assigned licenses, purchased and assigned SKU counts, available sign-in activity, usage and Copilot reports, and report-privacy settings. It does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content.
+The live connector reads directory users and assigned licenses, purchased and assigned SKU counts, whether an account is synced from on-premises Active Directory, available sign-in activity, usage and Copilot reports, and report-privacy settings. It does not request mailbox, calendar, Teams message, OneDrive file or SharePoint document content.
 
 | Application permission | Purpose |
 | --- | --- |
-| User.Read.All | Directory users, enabled state and assigned licenses |
+| User.Read.All | Directory users, enabled state, on-premises sync state and assigned licenses |
 | AuditLog.Read.All | Sign-in timestamps, subject to the tenant's licensing and available signal |
 | Reports.Read.All | Usage and Copilot activity reports |
 | LicenseAssignment.Read.All | Purchased versus assigned seat counts |
