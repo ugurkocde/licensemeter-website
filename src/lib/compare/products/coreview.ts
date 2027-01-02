@@ -74,7 +74,7 @@ export const coreview: Product = {
       value: "yes",
       note: {
         en: "Reports on unused, unassigned and over-assigned licenses; the License Pools Center shows available licenses per pool.",
-        de: "Berichte zu ungenutzten, nicht zugewiesenen und überzähligen Lizenzen; das License Pools Center zeigt freie Lizenzen je Pool.",
+        de: "Berichte zu ungenutzten und nicht zugewiesenen Lizenzen sowie zu Konten mit mehr oder umfangreicheren Lizenzen als nötig; das License Pools Center zeigt freie Lizenzen je Pool.",
       },
       source: "https://www.coreview.com/license-management",
     },
@@ -89,8 +89,8 @@ export const coreview: Product = {
     costPerFinding: {
       value: "partial",
       note: {
-        en: "Shows licenses with their cost and splits costs by department; the docs do not show a figure on each individual finding.",
-        de: "Zeigt Lizenzen mit Kosten und teilt Kosten nach Abteilung auf; eine Zahl je einzelnem Fund zeigt die Dokumentation nicht.",
+        en: "Shows licenses with their cost and splits costs by department; the docs do not show a cost attached to an individual finding.",
+        de: "Zeigt Lizenzen mit Kosten und teilt Kosten nach Abteilung auf; Kosten an einem einzelnen Fund zeigt die Dokumentation nicht.",
       },
       source: `${HELP}/understanding-the-optimization-center`,
     },
@@ -103,10 +103,10 @@ export const coreview: Product = {
       source: `${HELP}/subscription-center-understanding-warning-units-and-updating-price-per-unit`,
     },
     nonMicrosoftSaas: {
-      value: "no",
+      value: "unknown",
       note: {
-        en: "Microsoft 365 and on-premises Active Directory and Exchange; no other SaaS license sources are listed.",
-        de: "Microsoft 365 sowie lokales Active Directory und Exchange; andere SaaS-Lizenzquellen sind nicht aufgeführt.",
+        en: "Documents Microsoft 365 and an optional connector for on-premises Active Directory and Exchange; no other SaaS license sources found.",
+        de: "Dokumentiert sind Microsoft 365 und ein optionaler Konnektor für lokales Active Directory und Exchange; andere SaaS-Lizenzquellen haben wir nicht gefunden.",
       },
       source: PRICING,
     },
@@ -145,8 +145,8 @@ export const coreview: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Workflows, bulk actions and lifecycle templates assign or remove licenses. Reporting is read-only; management actions need an extra Graph consent.",
-        de: "Workflows, Massenaktionen und Vorlagen weisen Lizenzen zu oder entziehen sie. Berichte laufen nur lesend; Verwaltungsaktionen brauchen eine zusätzliche Graph-Zustimmung.",
+        en: "Workflows, bulk actions and lifecycle templates assign or remove licenses. Reporting is read-only; management actions that use Microsoft Graph need a separate consent.",
+        de: "Workflows, Massenaktionen und Vorlagen weisen Lizenzen zu oder entziehen sie. Berichte laufen nur lesend; Verwaltungsaktionen über Microsoft Graph brauchen eine separate Zustimmung.",
       },
       source: `${HELP}/onboarding-credentials-and-permissions-list`,
     },

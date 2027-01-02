@@ -1,15 +1,17 @@
 import type { Product } from "../types";
 
 const PRICING = "https://zylo.com/pricing";
+const AWS = "https://aws.amazon.com/marketplace/pp/prodview-amjjpn3byw55c";
 const STACK = "https://zylo.com/blog/does-zylo-work-with-your-tech-stack";
 const PRODUCT = "https://zylo.com/product";
+const OFFBOARDING = "https://zylo.com/blog/saas-offboarding-automation";
 
 export const zylo: Product = {
   slug: "zylo",
   name: "Zylo",
   url: "https://zylo.com",
   category: "smp",
-  checkedOn: "2026-11-06",
+  checkedOn: "2027-01-02",
   headToHead: true,
   summary: {
     en: "A hosted SaaS and AI spend management platform for enterprises. It builds a system of record for software spend, usage, AI consumption and contracts, mainly from finance data and direct integrations, with license reclamation, renewal management and optional managed services for operations and negotiation.",
@@ -17,8 +19,8 @@ export const zylo: Product = {
   },
   strengths: [
     {
-      en: "Sees paid apps across the whole portfolio: discovery from finance data, 61 direct integrations and a no-code connector for the rest.",
-      de: "Sieht bezahlte Anwendungen im gesamten Portfolio: Erkennung aus Finanzdaten, 61 direkte Integrationen und ein No-Code-Konnektor für den Rest.",
+      en: "Sees paid apps across the whole portfolio: discovery from finance data, 61 direct integrations (as of September 2026) and no-code import of usage data for other apps.",
+      de: "Sieht bezahlte Anwendungen im gesamten Portfolio: Erkennung aus Finanzdaten, 61 direkte Integrationen (Stand September 2026) und No-Code-Import von Nutzungsdaten für andere Anwendungen.",
     },
     {
       en: "Pricing benchmarks and a managed negotiation service for renewals.",
@@ -29,8 +31,8 @@ export const zylo: Product = {
       de: "Geht von tatsächlichen Zahlungen statt Anmeldeprotokollen aus und ordnet jede anstehende Verlängerung nach Sparpotenzial, mit Verlängerungskalender.",
     },
     {
-      en: "Acts on findings: removes or downgrades Office 365 licenses inside Zylo and runs reclamation workflows that survey users first.",
-      de: "Handelt bei Funden: entzieht oder verkleinert Office-365-Lizenzen direkt in Zylo und startet Rückhol-Workflows, die vorher bei den Personen nachfragen.",
+      en: "Can survey users about idle licenses. On Premium and Enterprise it can route the follow-up to Jira or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
+      de: "Kann Personen zu ungenutzten Lizenzen befragen. In Premium und Enterprise kann es die nächsten Schritte an Jira übergeben oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
     },
   ],
   pickThemIf: [
@@ -54,8 +56,8 @@ export const zylo: Product = {
     },
   ],
   pricing: {
-    en: "Quote-based. Three plans (Core, Premium, Enterprise) with no published prices and no free plan.",
-    de: "Auf Anfrage. Drei Tarife (Core, Premium, Enterprise) ohne veröffentlichte Preise und ohne kostenlosen Tarif.",
+    en: "Quote-based. Zylo's pricing page lists three plans (Core, Premium, Enterprise) without prices and no free plan. Its AWS Marketplace listing shows $50,000 for 12 months and asks buyers to request a private offer.",
+    de: "Auf Anfrage. Die Preisseite von Zylo nennt drei Tarife (Core, Premium, Enterprise) ohne Preise und keinen kostenlosen Tarif. Der Eintrag im AWS Marketplace zeigt 50.000 $ für 12 Monate und bittet um Anfrage eines individuellen Angebots.",
   },
   features: {
     m365InactiveUsers: {
@@ -67,10 +69,10 @@ export const zylo: Product = {
       source: "https://zylo.com/blog/microsoft-365-license-management",
     },
     m365UnassignedSeats: {
-      value: "yes",
+      value: "partial",
       note: {
-        en: "Shows whether licenses are used, underused or unassigned, described for licenses in general.",
-        de: "Zeigt, ob Lizenzen genutzt, wenig genutzt oder nicht zugewiesen sind, beschrieben für Lizenzen allgemein.",
+        en: "Describes showing used, underused and unassigned licenses for SaaS in general. Microsoft 365 seats bought but not assigned are not named.",
+        de: "Beschreibt genutzte, wenig genutzte und nicht zugewiesene Lizenzen für SaaS allgemein. Gekaufte, aber nicht zugewiesene Microsoft-365-Lizenzen werden nicht genannt.",
       },
       source: "https://zylo.com/solutions/license-waste",
     },
@@ -83,26 +85,27 @@ export const zylo: Product = {
       source: STACK,
     },
     costPerFinding: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "Ranks renewals by savings potential and totals identified savings; a figure on each unused license is not shown.",
-        de: "Ordnet Verlängerungen nach Sparpotenzial und summiert erkannte Einsparungen; eine Zahl je ungenutzter Lizenz wird nicht gezeigt.",
+        en: "Shows who holds a license, who has used it and what each idle license costs, and ranks renewals by savings potential.",
+        de: "Zeigt, wer eine Lizenz hat, wer sie genutzt hat und was jede ungenutzte Lizenz kostet, und ordnet Verlängerungen nach Sparpotenzial.",
       },
       source: PRODUCT,
     },
     customPrices: {
       value: "yes",
       note: {
-        en: "Starts from your actual payments rather than list prices, and shows cost per user.",
-        de: "Geht von Ihren tatsächlichen Zahlungen statt von Listenpreisen aus und zeigt Kosten je Person.",
+        en: "On Premium and Enterprise, Cost Allocation works out the cost per user from your contract data, and admins can enter or adjust it by hand.",
+        de: "In Premium und Enterprise berechnet Cost Allocation die Kosten je Person aus Ihren Vertragsdaten, und Admins können sie von Hand eingeben oder anpassen.",
       },
-      source: PRODUCT,
+      source:
+        "https://zylo.com/blog/zylo-tips-how-to-calculate-cost-per-user-and-showbacks",
     },
     nonMicrosoftSaas: {
       value: "yes",
       note: {
-        en: "61 direct integrations plus a no-code Usage Connect option.",
-        de: "61 direkte Integrationen plus No-Code-Option Usage Connect.",
+        en: "61 direct integrations as of September 2026, plus no-code import of usage data with Usage Connect.",
+        de: "61 direkte Integrationen, Stand September 2026, plus No-Code-Import von Nutzungsdaten mit Usage Connect.",
       },
       source: STACK,
     },
@@ -139,12 +142,12 @@ export const zylo: Product = {
       source: "https://zylo.com/solutions/renewal-savings",
     },
     automatedRemediation: {
-      value: "yes",
+      value: "partial",
       note: {
-        en: "Removes or downgrades Office 365 licenses inside Zylo; Premium adds Okta and Entra actions.",
-        de: "Entzieht oder verkleinert Office-365-Lizenzen in Zylo; Premium ergänzt Aktionen für Okta und Entra.",
+        en: "On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra, which then remove access to apps behind single sign-on. Zylo's 2026 offboarding guide says it does not remove or downgrade access natively, although a 2020 article described removing Office 365 licenses in Zylo.",
+        de: "In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, die dann den Zugriff auf Anwendungen mit Single Sign-on entziehen. Laut Zylos Offboarding-Leitfaden von 2026 entzieht oder verkleinert es Zugriffe nicht selbst, obwohl ein Artikel von 2020 den Entzug von Office-365-Lizenzen in Zylo beschrieb.",
       },
-      source: "https://zylo.com/blog/optimize-microsoft-office-365-licenses",
+      source: OFFBOARDING,
     },
     selfHost: {
       value: "unknown",
@@ -168,12 +171,12 @@ export const zylo: Product = {
       source: PRICING,
     },
     publicPricing: {
-      value: "no",
+      value: "partial",
       note: {
-        en: "Plan features are published, prices are not.",
-        de: "Funktionen der Tarife sind veröffentlicht, Preise nicht.",
+        en: "No prices on Zylo's own site. Its AWS Marketplace listing shows $50,000 for 12 months and refers to private offers.",
+        de: "Keine Preise auf Zylos eigener Website. Der Eintrag im AWS Marketplace zeigt 50.000 $ für 12 Monate und verweist auf individuelle Angebote.",
       },
-      source: PRICING,
+      source: AWS,
     },
     mspMultiTenant: {
       value: "unknown",
@@ -186,10 +189,10 @@ export const zylo: Product = {
     euHosting: {
       value: "unknown",
       note: {
-        en: "Its privacy policy describes US processing of personal data Zylo collects; where customer data is hosted is not stated.",
-        de: "Die Datenschutzerklärung beschreibt die Verarbeitung von Daten, die Zylo erhebt, in den USA; wo Kundendaten gehostet werden, ist nicht angegeben.",
+        en: "Its Slack Marketplace listing names data centers in the United States on AWS. An EU hosting option is not documented.",
+        de: "Der Eintrag im Slack Marketplace nennt Rechenzentren in den USA auf AWS. Eine Hosting-Option in der EU ist nicht dokumentiert.",
       },
-      source: "https://zylo.com/privacy-policy",
+      source: "https://slack.com/marketplace/A37JHBS0G-zylo",
     },
   },
 };

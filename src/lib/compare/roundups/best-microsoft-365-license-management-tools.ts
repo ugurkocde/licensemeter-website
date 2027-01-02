@@ -205,8 +205,8 @@ export const bestM365Tools: Roundup = {
         de: "Zylo-Alternativen",
       },
       body: {
-        en: "For SaaS spend beyond Microsoft 365.",
-        de: "Für SaaS-Ausgaben jenseits von Microsoft 365.",
+        en: "For teams comparing Zylo with Microsoft 365 license tools and other SaaS platforms.",
+        de: "Für Teams, die Zylo mit Microsoft-365-Lizenztools und anderen SaaS-Plattformen vergleichen.",
       },
     },
     {

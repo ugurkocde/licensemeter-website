@@ -2,6 +2,7 @@ import type { Product } from "../types";
 
 const PRICING = "https://www.bettercloud.com/pricing/";
 const M365 = "https://www.bettercloud.com/integrations/microsoft365/";
+const RIGHTSIZING = "https://help.bettercloud.com/en/articles/1028";
 const AI = "https://www.bettercloud.com/product-updates/ai-governance-arrives/";
 const SECURITY = "https://www.bettercloud.com/security-and-compliance/";
 
@@ -46,12 +47,12 @@ export const bettercloud: Product = {
   ],
   pickUsIf: [
     {
-      en: "You want unassigned seats and unused Microsoft 365 Copilot licenses reported and priced with your own contract prices.",
-      de: "Sie wollen nicht zugewiesene Lizenzen und ungenutzte Microsoft-365-Copilot-Lizenzen mit Ihren Vertragspreisen beziffert sehen.",
+      en: "You want unused Microsoft 365 Copilot licenses reported, with your own contract prices for supported standalone Copilot licenses.",
+      de: "Sie wollen ungenutzte Microsoft-365-Copilot-Lizenzen sehen, mit Ihren Vertragspreisen für unterstützte Copilot-Einzellizenzen.",
     },
     {
-      en: "You need EU hosting or a self-hosted install; BetterCloud stores customer data in US data centers on Google Cloud.",
-      de: "Sie brauchen Hosting in der EU oder eine selbst betriebene Installation; BetterCloud speichert Kundendaten in US-Rechenzentren auf Google Cloud.",
+      en: "You need EU hosting or a self-hosted install; BetterCloud stores customer personal data in US data centers on Google Cloud.",
+      de: "Sie brauchen Hosting in der EU oder eine selbst betriebene Installation; BetterCloud speichert personenbezogene Kundendaten in US-Rechenzentren auf Google Cloud.",
     },
   ],
   pricing: {
@@ -62,18 +63,18 @@ export const bettercloud: Product = {
     m365InactiveUsers: {
       value: "yes",
       note: {
-        en: "Identifies users with inactive or low use of specific apps and reclaims their licenses.",
-        de: "Findet Konten mit inaktiver oder geringer Nutzung bestimmter Anwendungen und holt ihre Lizenzen zurück.",
+        en: "Flags inactive or low-use users of supported Microsoft 365 apps as candidates for license reclamation.",
+        de: "Markiert Konten mit geringer oder keiner Nutzung unterstützter Microsoft-365-Anwendungen als Kandidaten für die Lizenzrückholung.",
       },
       source: M365,
     },
     m365UnassignedSeats: {
-      value: "unknown",
+      value: "yes",
       note: {
-        en: "No page found that flags purchased but unassigned Microsoft 365 seats.",
-        de: "Keine Seite gefunden, die gekaufte, aber nicht zugewiesene Microsoft-365-Lizenzen ausweist.",
+        en: "Its Microsoft rightsizing view counts unallocated licenses that could be dropped at renewal.",
+        de: "Die Microsoft-Ansicht zum Rightsizing zählt nicht zugeteilte Lizenzen, die zur Verlängerung entfallen könnten.",
       },
-      source: PRICING,
+      source: RIGHTSIZING,
     },
     copilotUsage: {
       value: "unknown",
@@ -92,12 +93,12 @@ export const bettercloud: Product = {
       source: "https://www.bettercloud.com/monitor/saas-license-management/",
     },
     customPrices: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "Contract management and benchmarking; entering per-license prices is not documented.",
-        de: "Vertragsverwaltung und Benchmarks; die Eingabe von Preisen je Lizenz ist nicht dokumentiert.",
+        en: "For Microsoft licenses, an admin enters the cost per seat in the settings to see savings in dollars.",
+        de: "Für Microsoft-Lizenzen tragen Admins die Kosten je Lizenz in den Einstellungen ein, um Einsparungen in Dollar zu sehen.",
       },
-      source: PRICING,
+      source: RIGHTSIZING,
     },
     nonMicrosoftSaas: {
       value: "yes",
@@ -142,10 +143,10 @@ export const bettercloud: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Workflows remove or reassign licenses after a configurable inactivity period.",
-        de: "Workflows entziehen oder verschieben Lizenzen nach einer einstellbaren Inaktivitätsdauer.",
+        en: "Workflows can remove or reassign licenses for supported apps. Reclaiming licenses found by Spend Optimization is started by an admin and needs the BetterCloud Complete plan, an Okta integration and a supported app setup.",
+        de: "Workflows können Lizenzen unterstützter Anwendungen entziehen oder neu zuweisen. Das Zurückholen von Lizenzen, die Spend Optimization findet, startet ein Admin. Es setzt den Tarif BetterCloud Complete, eine Okta-Integration und eine unterstützte App-Konfiguration voraus.",
       },
-      source: M365,
+      source: "https://help.bettercloud.com/en/articles/1066",
     },
     selfHost: {
       value: "no",

@@ -10,7 +10,7 @@ export const vertice: Product = {
   name: "Vertice",
   url: "https://www.vertice.one",
   category: "smp",
-  checkedOn: "2026-11-06",
+  checkedOn: "2027-01-02",
   headToHead: false,
   summary: {
     en: "A platform for finance and procurement teams: intake-to-procure workflows, vendor, risk and contract management, SaaS usage analytics, a software pricing dataset and negotiation with guaranteed savings, plus cloud and AI cost optimization. Vertice announced its acquisition of Vendr on 1 June 2026.",
@@ -18,23 +18,23 @@ export const vertice: Product = {
   },
   strengths: [
     {
-      en: "Negotiation as a service, with savings contractually guaranteed on the SaaS Purchasing plan.",
-      de: "Verhandlung als Dienstleistung, mit vertraglich garantierten Einsparungen im Tarif SaaS Purchasing.",
+      en: "Negotiation as a service, with savings contractually guaranteed on the Spend Optimization plan.",
+      de: "Verhandlung als Dienstleistung, mit vertraglich garantierten Einsparungen im Tarif Spend Optimization.",
     },
     {
       en: "Pricing intelligence on 32,000+ vendors, enlarged by the Vendr acquisition.",
       de: "Preisdaten zu über 32.000 Anbietern, erweitert durch die Übernahme von Vendr.",
     },
     {
-      en: "Procurement workflows LicenseMeter does not attempt: intake, approvals, vendor risk and contract management.",
-      de: "Beschaffungs-Workflows, die LicenseMeter nicht abdeckt: Anfragen, Freigaben, Lieferantenrisiko und Vertragsverwaltung.",
+      en: "Procurement intake, approvals, vendor risk and contract management in one platform.",
+      de: "Beschaffungsanfragen, Freigaben, Lieferantenrisiko und Vertragsverwaltung in einer Plattform.",
     },
   ],
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Published starting prices: Intake-to-Procure from $30,000, SaaS Purchasing from $40,000, Cloud Cost Optimization from $20,000. The page does not say per what period.",
-    de: "Veröffentlichte Einstiegspreise: Intake-to-Procure ab 30.000 $, SaaS Purchasing ab 40.000 $, Cloud Cost Optimization ab 20.000 $. Für welchen Zeitraum, sagt die Seite nicht.",
+    en: "Published starting prices: Intake-to-Procure from $30,000, Spend Optimization from $40,000, Cloud Cost Optimization from $20,000. The page does not say per what period.",
+    de: "Veröffentlichte Einstiegspreise: Intake-to-Procure ab 30.000 $, Spend Optimization ab 40.000 $, Cloud Cost Optimization ab 20.000 $. Für welchen Zeitraum, sagt die Seite nicht.",
   },
   features: {
     m365InactiveUsers: {
@@ -117,8 +117,8 @@ export const vertice: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "The Entra ID integration is said to reclaim licenses during offboarding; the mechanism is not documented.",
-        de: "Die Entra-ID-Integration soll Lizenzen bei Austritten zurückholen; wie, ist nicht dokumentiert.",
+        en: "The integrations page advertises reclaiming unused licenses during offboarding, under HR system integrations; how it works is not documented.",
+        de: "Die Seite zu Integrationen wirbt mit dem Zurückholen ungenutzter Lizenzen bei Austritten, bei den HR-Integrationen; wie das geht, ist nicht dokumentiert.",
       },
       source: INTEGRATIONS,
     },
@@ -157,10 +157,10 @@ export const vertice: Product = {
       source: PRICING,
     },
     euHosting: {
-      value: "yes",
+      value: "unknown",
       note: {
-        en: "Personal data is primarily stored and processed in the European Economic Area.",
-        de: "Personenbezogene Daten werden vorrangig im Europäischen Wirtschaftsraum gespeichert und verarbeitet.",
+        en: "Vertice says it stores and processes personal information primarily in the European Economic Area and may process it elsewhere. Where platform data is hosted is not stated.",
+        de: "Vertice speichert und verarbeitet personenbezogene Daten nach eigener Aussage vorrangig im Europäischen Wirtschaftsraum und kann sie auch anderswo verarbeiten. Wo Plattformdaten gehostet werden, ist nicht angegeben.",
       },
       source: "https://www.vertice.one/legal",
     },
