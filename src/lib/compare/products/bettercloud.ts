@@ -63,8 +63,8 @@ export const bettercloud: Product = {
     m365InactiveUsers: {
       value: "yes",
       note: {
-        en: "Identifies users with inactive or low use of specific apps and reclaims their licenses.",
-        de: "Findet Konten mit inaktiver oder geringer Nutzung bestimmter Anwendungen und holt ihre Lizenzen zurück.",
+        en: "Flags inactive or low-use users of supported Microsoft 365 apps as candidates for license reclamation.",
+        de: "Markiert Konten mit geringer oder keiner Nutzung unterstützter Microsoft-365-Anwendungen als Kandidaten für die Lizenzrückholung.",
       },
       source: M365,
     },

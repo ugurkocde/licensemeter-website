@@ -52,7 +52,7 @@ export const COMPARE_COPY = {
     englishOnly: "",
     ctaTitle: "See your own number",
     ctaBody:
-      "Connect read-only and the free scan prices the disabled, inactive and unassigned seats in your tenant. The security overview lists every permission up front.",
+      "Connect read-only and the free scan finds paid licenses on disabled or inactive accounts and unassigned paid seats, and estimates the monthly cost where a price is available. The security overview lists every permission up front.",
     ctaPrimary: "Run my free scan",
     ctaSample: "Open the sample tenant",
     ctaRequestAccess: "Request scan access",
@@ -108,7 +108,7 @@ export const COMPARE_COPY = {
     englishOnly: " (auf Englisch)",
     ctaTitle: "Sehen Sie Ihre eigene Zahl",
     ctaBody:
-      "Verbinden Sie sich nur lesend, und der kostenlose Scan beziffert deaktivierte, inaktive und nicht zugewiesene Lizenzen in Ihrem Tenant. Die Sicherheitsübersicht nennt jede Berechtigung vorab.",
+      "Verbinden Sie sich nur lesend, und der kostenlose Scan findet bezahlte Lizenzen auf deaktivierten oder inaktiven Konten sowie nicht zugewiesene bezahlte Lizenzen und schätzt die monatlichen Kosten, wenn ein Preis vorliegt. Die Sicherheitsübersicht nennt jede Berechtigung vorab.",
     ctaPrimary: "Kostenlosen Scan starten",
     ctaSample: "Beispiel-Tenant öffnen",
     /** Same fallback SignInButtons shows in English when sign-in is off. */

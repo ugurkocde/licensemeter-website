@@ -26,8 +26,8 @@ export const vertice: Product = {
       de: "Preisdaten zu über 32.000 Anbietern, erweitert durch die Übernahme von Vendr.",
     },
     {
-      en: "Procurement workflows LicenseMeter does not attempt: intake, approvals, vendor risk and contract management.",
-      de: "Beschaffungs-Workflows, die LicenseMeter nicht abdeckt: Anfragen, Freigaben, Lieferantenrisiko und Vertragsverwaltung.",
+      en: "Procurement intake, approvals, vendor risk and full contract management. LicenseMeter only tracks contract dates and notice deadlines.",
+      de: "Beschaffungsanfragen, Freigaben, Lieferantenrisiko und volle Vertragsverwaltung. LicenseMeter erfasst nur Vertragsdaten und Kündigungsfristen.",
     },
   ],
   pickThemIf: [],

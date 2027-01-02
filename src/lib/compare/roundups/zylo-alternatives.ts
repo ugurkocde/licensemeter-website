@@ -116,8 +116,8 @@ export const zyloAlternatives: Roundup = {
         de: "Finanz- und Einkaufsteams, die Verhandlungen abgeben wollen.",
       },
       verdict: {
-        en: "Procurement workflows, a large pricing dataset and contractually guaranteed savings in the Spend Optimization plan, which starts at $40,000. Usage comes from SSO data rather than per-app license connectors. Vertice says it stores personal information primarily in the European Economic Area, so ask where your platform data is kept.",
-        de: "Beschaffungs-Workflows, ein großer Preisdatenbestand und vertraglich garantierte Einsparungen im Tarif Spend Optimization, der bei 40.000 $ beginnt. Nutzung stammt aus SSO-Daten statt aus Lizenz-Konnektoren je Anwendung. Vertice speichert personenbezogene Daten nach eigener Aussage vorrangig im Europäischen Wirtschaftsraum, fragen Sie daher, wo Ihre Plattformdaten liegen.",
+        en: "Procurement workflows, a large pricing dataset and contractually guaranteed savings in the Spend Optimization plan, which starts at $40,000. It documents usage monitoring from SSO data and lists no per-app license connectors for it. Vertice says it stores personal information primarily in the European Economic Area, so ask where your platform data is kept.",
+        de: "Beschaffungs-Workflows, ein großer Preisdatenbestand und vertraglich garantierte Einsparungen im Tarif Spend Optimization, der bei 40.000 $ beginnt. Dokumentiert ist eine Nutzungsanalyse aus SSO-Daten, Lizenz-Konnektoren je Anwendung sind dafür nicht aufgeführt. Vertice speichert personenbezogene Daten nach eigener Aussage vorrangig im Europäischen Wirtschaftsraum, fragen Sie daher, wo Ihre Plattformdaten liegen.",
       },
     },
   ],
