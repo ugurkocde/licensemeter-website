@@ -67,11 +67,11 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to track Microsoft 365 license changes month over month",
     seoTitle: "Track Microsoft 365 license changes month over month",
     seoDescription:
-      "Graph shows only current counts. Save a monthly snapshot of purchased and assigned Microsoft 365 seats and compare two files with a read-only script.",
+      "Save a monthly snapshot of enabled and assigned Microsoft 365 seats for each product, then compare two files. Two PowerShell scripts for one or more tenants.",
     description:
-      "A guide for Microsoft 365 admins and MSPs: save a monthly snapshot of purchased and assigned seats, compare two files, and read what changed.",
+      "A guide for Microsoft 365 admins and MSPs: save a monthly snapshot of enabled and assigned seats, compare two files, and read what changed.",
     excerpt:
-      "Microsoft Graph returns current license counts only, so save a snapshot of purchased and assigned seats for each product on a fixed day each month. Then compare two files. Two read-only PowerShell scripts below do this for one tenant or a list of client tenants.",
+      "Save a snapshot of enabled and assigned seats for each product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns current counts, not history. Two PowerShell scripts do this for one tenant or a list of client tenants.",
     publishedOn: "2027-01-02",
     author: UGUR,
     tag: "Guide",
@@ -79,12 +79,12 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Save a snapshot of purchased and assigned seats for each product on a fixed day each month, then compare two files. Microsoft Graph returns ",
+          "Save a snapshot of enabled and assigned seats for each product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns ",
           {
             text: "current license counts",
             href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
           },
-          ", not past ones, so a month without a snapshot is hard to rebuild. The two PowerShell scripts below do this for one tenant or for a list of client tenants. They only read from Microsoft 365.",
+          ", not past ones, so a month without a snapshot is hard to rebuild. Enabled seats are the units of an active subscription. They show capacity, not what you were billed. The two PowerShell scripts below work for one tenant or for a list of client tenants and only read from Microsoft 365.",
         ],
       },
       {
@@ -95,7 +95,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We found no documented Microsoft report that lists purchased and assigned seats month by month. Each source below shows a part of the picture.",
+          "We found no single documented Microsoft report that gives both enabled and assigned seats for every product, month by month. Each source below shows a part of the picture.",
         ],
       },
       {
@@ -111,10 +111,33 @@ export const BLOG_POSTS: BlogPost[] = [
               },
             ],
             [
-              "Current purchased and assigned counts for each product. consumedUnits is the number of licenses that have been assigned.",
+              "Current enabled and assigned counts for each product. consumedUnits is the number of licenses that have been assigned.",
             ],
             ["Now only."],
             ["The resource has no date or history property."],
+          ],
+          [
+            [
+              {
+                text: "Microsoft 365 usage analytics",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+              },
+              " in Power BI",
+            ],
+            [
+              "A licensing report with the count of users who were assigned each license type and the distribution for each month.",
+            ],
+            [
+              "End-of-month data for a rolling 12 months, per the ",
+              {
+                text: "data model",
+                href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics-data-model?view=o365-worldwide",
+              },
+              ".",
+            ],
+            [
+              "We saw no field for enabled or purchased seats in the licensing table. It needs Power BI Pro and has to be turned on first.",
+            ],
           ],
           [
             [
@@ -127,7 +150,7 @@ export const BLOG_POSTS: BlogPost[] = [
               'The activity "Change user license". It is about assignments to users.',
             ],
             [
-              "Seven days on Microsoft Entra ID Free, 30 days on P1 and P2, per the ",
+              "By default seven days on Microsoft Entra ID Free, 30 days on P1 and P2, per the ",
               {
                 text: "retention page",
                 href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
@@ -147,7 +170,7 @@ export const BLOG_POSTS: BlogPost[] = [
               'The activity "Changed user license". To see which licenses changed, Microsoft points to the corresponding Updated user activity.',
             ],
             [
-              "Audit (Standard) keeps records 180 days by default. For activity by users with an E5 license or the listed Purview add-ons, Microsoft Entra records are kept one year by default, per the ",
+              "By default 180 days with Audit (Standard). With Audit (Premium), one year for Microsoft Entra records of users with Office 365 E5, Microsoft 365 E5 or a listed Purview add-on. Custom policies take priority, per the ",
               {
                 text: "retention policies page",
                 href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
@@ -155,7 +178,7 @@ export const BLOG_POSTS: BlogPost[] = [
               ".",
             ],
             [
-              "Retention depends on the license of the person who made the change, not of the person who got the license.",
+              "The default period depends on the license of the person who made the change, not of the person who got the license. There are no monthly totals.",
             ],
           ],
           [
@@ -167,22 +190,26 @@ export const BLOG_POSTS: BlogPost[] = [
               " (CSP partners)",
             ],
             [
-              "Charges for each billing period, for each customer's subscriptions, and events such as adding licenses mid-term. Charge types include addQuantity and removeQuantity, listed on the ",
+              "Charges for each billing period, for each customer's subscriptions, and events such as adding licenses mid-term. Charge types for new commerce licenses include addQuantity and removeQuantity, listed on the ",
               {
                 text: "charge types page",
                 href: "https://learn.microsoft.com/en-us/partner-center/billing/recon-file-charge-types",
               },
               ".",
             ],
-            ["One file per billing period."],
-            ["It is billing data. We saw no assigned seat field described."],
+            [
+              "Files are per billing period, and large invoices can be split into several files. The page does not say how long they stay available.",
+            ],
+            [
+              "It is billing data. It shows billed quantities, not assigned seats.",
+            ],
           ],
         ],
       },
       {
         type: "p",
         text: [
-          "A Microsoft Q&A moderator answered a question about finding past quantity changes. The advice was to open Billing > Your products, select the subscription and check whether an order history is available for it, then search the Purview audit log ",
+          "A Microsoft Q&A moderator answered a question about finding past quantity changes. The advice was to open Billing > Your products, select the subscription and check whether an order history is available for it, then search the Purview audit log, which only helps if auditing was on at the time ",
           {
             text: "(forum answer)",
             href: "https://learn.microsoft.com/en-us/answers/questions/6103997/unexpected-increase-in-microsoft-365-subscription",
@@ -215,7 +242,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Save a license snapshot for one or more tenants (read-only)",
-        code: '$ErrorActionPreference = "Stop"\n\n# One line per tenant: your own, or each client tenant you may read\n$tenants = @("contoso.onmicrosoft.com")\n\n$file = "./licenses-$(Get-Date -Format \'yyyy-MM-dd\').csv"\nif (Test-Path $file) { throw "$file already exists" }\n\n$rows = foreach ($tenant in $tenants) {\n  Connect-MgGraph -TenantId $tenant -Scopes "LicenseAssignment.Read.All" -ContextScope Process -NoWelcome\n  $tenantId = (Get-MgContext).TenantId\n  Get-MgSubscribedSku -All | Where-Object AppliesTo -eq "User" | ForEach-Object {\n    [pscustomobject]@{\n      Tenant    = $tenant\n      TenantId  = $tenantId\n      SkuId     = $_.SkuId\n      Product   = $_.SkuPartNumber\n      Enabled   = $_.PrepaidUnits.Enabled\n      Warning   = $_.PrepaidUnits.Warning\n      Suspended = $_.PrepaidUnits.Suspended\n      LockedOut = $_.PrepaidUnits.LockedOut\n      Assigned  = $_.ConsumedUnits\n    }\n  }\n  Disconnect-MgGraph | Out-Null\n}\n\n# Written only after every tenant was read\n$rows | Export-Csv $file\n"Saved $(@($rows).Count) rows to $file"',
+        code: '$ErrorActionPreference = "Stop"\n\n# One line per tenant: your own, or each client tenant you may read\n$tenants = @("contoso.onmicrosoft.com")\n\n$file = "./licenses-$(Get-Date -Format \'yyyy-MM-dd\').csv"\nif (Test-Path $file) { throw "$file already exists" }\n\n$rows = foreach ($tenant in $tenants) {\n  Connect-MgGraph -TenantId $tenant -Scopes "LicenseAssignment.Read.All" -ContextScope Process -NoWelcome\n  $tenantId = (Get-MgContext).TenantId\n  $skus = @(Get-MgSubscribedSku -All | Where-Object AppliesTo -eq "User")\n  if ($skus.Count -eq 0) { throw "No user products returned for $tenant" }\n  $skus | ForEach-Object {\n    [pscustomobject]@{\n      Tenant    = $tenant\n      TenantId  = $tenantId\n      SkuId     = $_.SkuId\n      Product   = $_.SkuPartNumber\n      Enabled   = $_.PrepaidUnits.Enabled\n      Warning   = $_.PrepaidUnits.Warning\n      Suspended = $_.PrepaidUnits.Suspended\n      LockedOut = $_.PrepaidUnits.LockedOut\n      Assigned  = $_.ConsumedUnits\n    }\n  }\n  Disconnect-MgGraph | Out-Null\n}\n\n# Written only after every tenant was read\n$rows | Export-Csv $file -NoClobber\n"Saved $(@($rows).Count) rows to $file"',
       },
       {
         type: "list",
@@ -235,7 +262,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Sign-in." },
-            " The script opens one sign-in for each tenant in $tenants. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
+            " The script connects to each tenant in $tenants in turn, so expect to sign in for each one. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/powershell/microsoftgraph/authentication-commands?view=graph-powershell-1.0",
@@ -244,7 +271,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Output." },
-            " It writes licenses-YYYY-MM-DD.csv in the current folder. It refuses to overwrite a file of the same day. It writes the file only after every tenant was read. The files contain tenant names and seat counts, no user names.",
+            " It writes licenses-YYYY-MM-DD.csv in the current folder. It stops if a file of the same day exists. It writes the file only after every tenant was read, and it stops if a tenant returns no user products. The files contain tenant names and seat counts, no user names.",
           ],
           [
             { strong: "Company-wide SKUs." },
@@ -304,13 +331,15 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "list",
         items: [
           [
-            "The script shows only products whose Enabled or Assigned changed. No output means no change in either number.",
+            "The script shows only products whose Enabled or Assigned changed. No output means that neither number changed.",
           ],
           ["A product missing from one file counts as 0 there."],
           [
-            "It stops if the two files do not cover the same tenants, if a file has no rows, or if a row is duplicated.",
+            "It stops if the two files do not cover the same tenants, if a file has no rows, or if the same tenant and product appear twice in one file. Use the snapshot files as they were saved.",
           ],
-          ["FreeNow is EnabledNow minus AssignedNow."],
+          [
+            "FreeNow is EnabledNow minus AssignedNow. It is a calculated number, not a billing field.",
+          ],
           [
             "It does not compare Warning, Suspended or LockedOut. Look at those columns in the file when Enabled falls.",
           ],
@@ -322,7 +351,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "table",
         caption:
-          "Example output. This is made-up example data, not a real tenant.",
+          "Example output, shortened. This is made-up example data, not a real tenant.",
         head: ["Tenant", "Product", "Enabled", "Assigned", "FreeNow"],
         rows: [
           [
@@ -363,12 +392,16 @@ export const BLOG_POSTS: BlogPost[] = [
         rows: [
           [
             ["Enabled up more than Assigned"],
-            ["Seats were bought ahead of need."],
-            ["Ask who ordered them."],
+            [
+              "Capacity grew faster than assignments, for example because seats were bought ahead of need.",
+            ],
+            ["Check the billing records and ask who ordered the seats."],
           ],
           [
             ["Assigned down, Enabled the same"],
-            ["Seats were freed but are still paid for."],
+            [
+              "Seats were freed. In a paid subscription you still pay for them if the billed quantity did not change.",
+            ],
             [
               "Follow ",
               {
@@ -380,13 +413,17 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             ["Assigned up, Enabled the same"],
-            ["New joiners are using free seats."],
-            ["Check FreeNow before the next order."],
+            [
+              "More seats are in use, for example by new joiners. The file does not show who received them.",
+            ],
+            [
+              "Check FreeNow before the next order, and the audit log if you need names.",
+            ],
           ],
           [
             ["Enabled down"],
             [
-              "Seats were removed, or the subscription expired or was canceled.",
+              "Seats may have been removed, or a subscription expired or was canceled.",
             ],
             [
               "Check the Warning, Suspended and LockedOut columns and the renewal date. See the ",
@@ -406,9 +443,11 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             ["Both numbers unchanged"],
-            ["No net change. People may still have swapped."],
             [
-              "Nothing in these files. The audit logs above list the individual events.",
+              "No net change in these two numbers. People may still have swapped.",
+            ],
+            [
+              "Search the audit logs for single assignment changes that are still within the retention period.",
             ],
           ],
         ],
@@ -457,7 +496,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter reads the tenant with a read-only connector. The Overview page charts monthly spend and estimated waste for each day it recorded, with a CSV export. The history window is 12 months on Free and 24 months on Pro and MSP. The chart starts with the first sync, so it cannot show months before you connected.",
+          "LicenseMeter reads the tenant with a read-only connector. The Overview page charts monthly spend and estimated waste for each day it recorded, with a CSV export. The chart appears once there are three daily snapshots. You can look back 12 months on Free and 24 months on Pro and MSP. History begins with the first recorded snapshot, so it cannot show months before you connected.",
         ],
       },
       {
@@ -465,7 +504,7 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "On Pro and MSP, the ",
           { text: "MCP server", href: "https://docs.licensemeter.com/mcp/" },
-          " returns monthly spend, waste, purchased seats and assigned seats as workspace totals. It uses the last recorded day of each calendar month. On the MSP plan, the portfolio shows an alert when a client's monthly waste rose more than 20% in about 30 days. The ",
+          " returns monthly spend, waste, purchased seats and assigned seats as workspace totals. It uses the last recorded day of each calendar month. On the MSP plan, the portfolio flags a client when its estimated monthly waste is more than 20% higher than about 30 days earlier. The ",
           {
             text: "license inventory CSV",
             href: "https://docs.licensemeter.com/exports/",
@@ -503,13 +542,13 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and Microsoft Graph PowerShell 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. The temporary users were removed.",
+          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and the Microsoft.Graph.Authentication module 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. A few minutes later the Microsoft Entra audit log listed a Change user license entry for each temporary user. The temporary users were removed.",
         ],
       },
       {
         type: "p",
         text: [
-          "We did not test interactive sign-in and consent, because we used an existing app token. We did not test a real second tenant, access through GDAP, or a real purchase or cancellation.",
+          "Our test connected with an existing access token and skipped the connect and disconnect commands in the script. So we did not test interactive sign-in, consent or switching between tenants. We also did not test a real second tenant, access through GDAP, or a real purchase or cancellation.",
         ],
       },
       { type: "h2", id: "faq", text: "Frequently asked questions" },
@@ -526,7 +565,12 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "(forum answer)",
               href: "https://learn.microsoft.com/en-us/answers/questions/6103997/unexpected-increase-in-microsoft-365-subscription",
             },
-            ". We found no documented monthly history of counts.",
+            ". For assigned licenses by month, Microsoft offers ",
+            {
+              text: "Microsoft 365 usage analytics",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+            },
+            " in Power BI. We found no documented monthly history of enabled seats for every product.",
           ],
           [
             { strong: "How do I find who changed a license?" },
@@ -540,16 +584,16 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Microsoft Purview audit log",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-activities",
             },
-            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed.",
+            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed. If you find nothing, widen the search to other user and group license activities. An empty result does not prove that nothing changed.",
           ],
           [
             { strong: "How long does Microsoft keep license changes?" },
-            " Entra audit logs are kept seven days on Free and 30 days on P1 and P2 ",
+            " It depends on the log. Microsoft Entra keeps its own audit log seven days on Free and 30 days on P1 and P2 by default ",
             {
               text: "(retention)",
               href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
             },
-            ". Purview Audit (Standard) keeps records 180 days by default ",
+            ". The separate Purview log keeps records 180 days by default with Audit (Standard), and Microsoft Entra records one year with Audit (Premium) if the person who made the change has a qualifying license. Custom policies can change this ",
             {
               text: "(retention policies)",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
@@ -561,7 +605,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Can I get last month's numbers if I did not save a snapshot?",
             },
-            " Not from subscribedSkus, which has no history. Audit events can help rebuild parts of the picture. Partners can also use the ",
+            " Not from subscribedSkus, which has no history. Microsoft 365 usage analytics can show assigned licenses for past months, and audit events show single changes. Partners can look up billed quantities in the ",
             {
               text: "reconciliation files",
               href: "https://learn.microsoft.com/en-us/partner-center/billing/use-the-reconciliation-files",
@@ -570,7 +614,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Does a lower assigned count reduce my bill?" },
-            " No. Unassigned seats are still paid for until you reduce the subscription. With a Microsoft Customer Agreement billing account, you can only remove licenses within seven days of buying or renewing. You cannot reduce while all licenses are assigned ",
+            " Not by itself. You also have to reduce the number of licenses in the subscription. With a Microsoft Customer Agreement billing account, you can do that within seven days of buying or renewing. Seats added in the middle of a term have their own seven days. Recurring billing must be on, and at least one license must be unassigned. After the seven days, the change appears on the first invoice after the renewal date ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/buy-licenses?view=o365-worldwide",
@@ -621,6 +665,23 @@ export const BLOG_POSTS: BlogPost[] = [
               href: "https://learn.microsoft.com/en-us/powershell/microsoftgraph/authentication-commands?view=graph-powershell-1.0",
             },
             " supports the -ContextScope Process behavior.",
+          ],
+          [
+            {
+              text: "Microsoft 365 usage analytics",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics?view=o365-worldwide",
+            },
+            " and its ",
+            {
+              text: "data model",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics-data-model?view=o365-worldwide",
+            },
+            " support the monthly licensing report and the 12-month window. The ",
+            {
+              text: "setup page",
+              href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/enable-usage-analytics?view=o365-worldwide",
+            },
+            " supports the Power BI Pro requirement.",
           ],
           [
             {
@@ -7758,7 +7819,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       {
         type: "p",
         text: [
-          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments. Two scripts that save and compare these counts are in ",
+          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments. Two scripts that save and compare enabled and assigned counts are in ",
           {
             text: "how to track Microsoft 365 license changes month over month",
             href: "/blog/track-microsoft-365-license-changes",
@@ -8140,7 +8201,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
           ],
           [
             { strong: "Are Office 365 licenses managed in a different place?" },
-            " No. Office 365 plans such as Office 365 E3 are separate products from Microsoft 365 plans, but you assign and unassign them in the same Microsoft 365 admin center, under Billing > Licenses or Users > Active users.",
+            " No. Office 365 plans such as Office 365 E3 are separate products from Microsoft 365 plans, but you assign and unassign them in the same Microsoft 365 admin center, under Billing > Licenses or Users > Active users. The exception is a self-service purchase by a user: an admin has to take it over first.",
           ],
           [
             { strong: "How often should I run this routine?" },

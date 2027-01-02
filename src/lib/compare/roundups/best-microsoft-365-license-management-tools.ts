@@ -240,8 +240,8 @@ export const bestM365Tools: Roundup = {
         de: "Lizenzänderungen von Monat zu Monat verfolgen",
       },
       body: {
-        en: "Two PowerShell scripts that save purchased and assigned seats for one or more tenants and compare two months.",
-        de: "Zwei PowerShell-Skripte, die gekaufte und zugewiesene Lizenzen für einen oder mehrere Tenants speichern und zwei Monate vergleichen.",
+        en: "Two PowerShell scripts that save enabled and assigned seats for one or more tenants and compare two months.",
+        de: "Zwei PowerShell-Skripte, die aktivierte und zugewiesene Lizenzen für einen oder mehrere Tenants speichern und zwei Monate vergleichen.",
       },
     },
     {
