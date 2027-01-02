@@ -62,10 +62,10 @@ export const syskitPoint: Product = {
       source: REPORTS,
     },
     costPerFinding: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "Shows annual savings totals, savings by add-on license and optional price columns on each redundant license. An amount is not documented for every type of finding.",
-        de: "Zeigt jährliche Einsparungen als Summen, Einsparungen je Zusatzlizenz und optionale Preisspalten je überlappender Lizenz. Ein Betrag ist nicht für jede Art von Fund dokumentiert.",
+        en: "The Redundant Licenses report can show the price of each redundant license. Other reports show savings as totals.",
+        de: "Der Bericht Redundant Licenses kann den Preis jeder überlappenden Lizenz zeigen. Andere Berichte zeigen Einsparungen als Summen.",
       },
       source: REPORTS,
     },

@@ -31,8 +31,8 @@ export const zylo: Product = {
       de: "Geht von tatsächlichen Zahlungen statt Anmeldeprotokollen aus und ordnet jede anstehende Verlängerung nach Sparpotenzial, mit Verlängerungskalender.",
     },
     {
-      en: "Can survey users about idle licenses and route the follow-up to Jira. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
-      de: "Kann Personen zu ungenutzten Lizenzen befragen und die nächsten Schritte an Jira übergeben. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
+      en: "Can survey users about idle licenses. On Premium and Enterprise it can route the follow-up to Jira or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
+      de: "Kann Personen zu ungenutzten Lizenzen befragen. In Premium und Enterprise kann es die nächsten Schritte an Jira übergeben oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
     },
   ],
   pickThemIf: [
@@ -143,8 +143,8 @@ export const zylo: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "Can survey users about idle licenses and open a Jira ticket. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. Zylo's pages do not confirm that it can remove a Microsoft 365 license itself.",
-        de: "Kann Personen zu ungenutzten Lizenzen befragen und ein Jira-Ticket anlegen. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Dass es eine Microsoft-365-Lizenz selbst entziehen kann, bestätigen Zylos Seiten nicht.",
+        en: "Can survey users about idle licenses. On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. Zylo's pages do not confirm that it can remove a Microsoft 365 license itself.",
+        de: "Kann Personen zu ungenutzten Lizenzen befragen. In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Dass es eine Microsoft-365-Lizenz selbst entziehen kann, bestätigen Zylos Seiten nicht.",
       },
       source: OFFBOARDING,
     },

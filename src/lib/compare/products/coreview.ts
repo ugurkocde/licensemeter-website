@@ -89,8 +89,8 @@ export const coreview: Product = {
     costPerFinding: {
       value: "partial",
       note: {
-        en: "Shows licenses with their cost and splits costs by department; the docs do not show a figure on each individual finding.",
-        de: "Zeigt Lizenzen mit Kosten und teilt Kosten nach Abteilung auf; eine Zahl je einzelnem Fund zeigt die Dokumentation nicht.",
+        en: "Shows licenses with their cost and splits costs by department; the docs do not show a cost attached to an individual finding.",
+        de: "Zeigt Lizenzen mit Kosten und teilt Kosten nach Abteilung auf; Kosten an einem einzelnen Fund zeigt die Dokumentation nicht.",
       },
       source: `${HELP}/understanding-the-optimization-center`,
     },

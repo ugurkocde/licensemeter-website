@@ -27,7 +27,7 @@ export const licensemeter: Product = {
   headToHead: false,
   summary: {
     en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, estimates the monthly cost where a price is available, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
-    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, bezahlte Lizenzen auf deaktivierten oder inaktiven Konten, nicht zugewiesene Lizenzen und ungenutzte Copilot-Lizenzen findet, die monatlichen Kosten schätzt, wenn ein Preis vorliegt, und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
+    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, bezahlte Lizenzen auf deaktivierten oder inaktiven Konten, nicht zugewiesene bezahlte Lizenzen und ungenutzte Copilot-Lizenzen findet, die monatlichen Kosten schätzt, wenn ein Preis vorliegt, und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
   },
   strengths: [],
   pickThemIf: [],
@@ -81,16 +81,16 @@ export const licensemeter: Product = {
     nonMicrosoftSaas: {
       value: "yes",
       note: {
-        en: `${connectors} connectors: ${listJoin(NON_MICROSOFT_CONNECTORS)}. Far fewer than a SaaS management platform.`,
-        de: `${connectors} Konnektoren: ${listJoin(NON_MICROSOFT_CONNECTORS, "und")}. Deutlich weniger als eine SaaS-Management-Plattform.`,
+        en: `${connectors} sources: ${listJoin(NON_MICROSOFT_CONNECTORS)}. ChatGPT and Claude members are imported as lists. Far fewer than a SaaS management platform.`,
+        de: `${connectors} Quellen: ${listJoin(NON_MICROSOFT_CONNECTORS, "und")}. Mitglieder von ChatGPT und Claude werden als Listen importiert. Deutlich weniger als eine SaaS-Management-Plattform.`,
       },
       source: `${DOCS}/connectors/`,
     },
     shadowItDiscovery: {
       value: "no",
       note: {
-        en: "Only the apps you connect are read. There is no discovery of unknown apps.",
-        de: "Gelesen werden nur verbundene Anwendungen. Unbekannte Anwendungen werden nicht aufgespürt.",
+        en: "Only sources you connect or import are read. There is no discovery of unknown apps.",
+        de: "Gelesen werden nur Quellen, die Sie verbinden oder importieren. Unbekannte Anwendungen werden nicht aufgespürt.",
       },
       source: `${DOCS}/connectors/`,
     },
@@ -119,10 +119,10 @@ export const licensemeter: Product = {
       source: `${DOCS}/renewals/`,
     },
     automatedRemediation: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "Partial because it is opt-in and covers only directly assigned Microsoft 365 licenses. On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and a removal can be undone for 14 days while reclaim stays connected and a seat is free. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
-        de: "Teilweise, weil es optional ist und nur direkt zugewiesene Microsoft-365-Lizenzen abdeckt. In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und ein Entzug lässt sich 14 Tage rückgängig machen, solange Reclaim verbunden und eine Lizenz frei ist. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
+        en: "Opt-in, and only for directly assigned Microsoft 365 licenses. On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and a removal can be undone for 14 days while reclaim stays connected and a seat is free. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
+        de: "Optional und nur für direkt zugewiesene Microsoft-365-Lizenzen. In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und ein Entzug lässt sich 14 Tage rückgängig machen, solange Reclaim verbunden und eine Lizenz frei ist. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
       },
       source: `${DOCS}/findings/reclaim/`,
     },

@@ -57,8 +57,8 @@ export const zyloAlternatives: Roundup = {
     {
       product: "licensemeter",
       bestFor: {
-        en: "Microsoft 365 teams that want unused seats and Copilot licenses priced before they buy a platform.",
-        de: "Microsoft-365-Teams, die ungenutzte Lizenzen und Copilot-Lizenzen beziffern wollen, bevor sie eine Plattform kaufen.",
+        en: "Microsoft 365 teams that want to find unused seats and see estimated costs, where a price is available, before they buy a platform.",
+        de: "Microsoft-365-Teams, die ungenutzte Lizenzen finden und geschätzte Kosten sehen wollen, sofern ein Preis vorliegt, bevor sie eine Plattform kaufen.",
       },
       verdict: {
         en: `The Free plan has no time limit, and paid hosted plans (Pro and MSP) exist. It is open source, EU-hosted and can be self-hosted, with findings for Microsoft 365 and Copilot. No shadow IT discovery. ${LICENSEMETER_GAPS.en}`,
