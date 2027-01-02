@@ -234,6 +234,17 @@ export const bestM365Tools: Roundup = {
       },
     },
     {
+      href: "/blog/track-microsoft-365-license-changes",
+      label: {
+        en: "Track license changes month over month",
+        de: "Lizenzänderungen von Monat zu Monat verfolgen",
+      },
+      body: {
+        en: "Two PowerShell scripts that save enabled and assigned seats for one or more tenants and compare two months.",
+        de: "Zwei PowerShell-Skripte, die aktivierte und zugewiesene Lizenzen für einen oder mehrere Tenants speichern und zwei Monate vergleichen.",
+      },
+    },
+    {
       href: "/blog/microsoft-365-license-pools",
       label: {
         en: "Microsoft 365 license pools",
