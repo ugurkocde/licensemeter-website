@@ -170,7 +170,7 @@ export const BLOG_POSTS: BlogPost[] = [
               'The activity "Changed user license". To see which licenses changed, Microsoft points to the corresponding Updated user activity.',
             ],
             [
-              "By default 180 days with Audit (Standard). With Audit (Premium), one year for Microsoft Entra records of users with Office 365 E5, Microsoft 365 E5 or a listed Purview add-on. Custom policies take priority, per the ",
+              "By default 180 days with Audit (Standard). With Audit (Premium), one year for Microsoft Entra records of users with Office 365 E5, Microsoft 365 E5 or a listed Purview add-on. Records made by apps or system processes are kept for a fixed year. Custom policies can change the period for user records, per the ",
               {
                 text: "retention policies page",
                 href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
@@ -178,7 +178,7 @@ export const BLOG_POSTS: BlogPost[] = [
               ".",
             ],
             [
-              "The default period depends on the license of the person who made the change, not of the person who got the license. There are no monthly totals.",
+              "For changes made by a person, the default period depends on the license of that person, not of the person who got the license. There are no monthly totals.",
             ],
           ],
           [
@@ -187,7 +187,7 @@ export const BLOG_POSTS: BlogPost[] = [
                 text: "Partner Center reconciliation files",
                 href: "https://learn.microsoft.com/en-us/partner-center/billing/use-the-reconciliation-files",
               },
-              " (CSP partners)",
+              " (direct-bill partners and indirect providers)",
             ],
             [
               "Charges for each billing period, for each customer's subscriptions, and events such as adding licenses mid-term. Charge types for new commerce licenses include addQuantity and removeQuantity, listed on the ",
@@ -471,7 +471,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "reconciliation file",
               href: "https://learn.microsoft.com/en-us/partner-center/billing/use-the-reconciliation-files",
             },
-            " before you bill a client.",
+            " before you bill a client. If you are an indirect reseller, use the invoice or billing data from your provider.",
           ],
           [
             "If you want a ready-made tool, Office Sentry is a free, open-source, self-hosted reporting tool for MSPs. Its README lists a report on licenses bought and assigned month by month and who was given or lost a license ",
@@ -593,7 +593,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "(retention)",
               href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
             },
-            ". The separate Purview log keeps records 180 days by default with Audit (Standard), and Microsoft Entra records one year with Audit (Premium) if the person who made the change has a qualifying license. Custom policies can change this ",
+            ". The separate Purview log keeps records 180 days by default with Audit (Standard), and Microsoft Entra records one year with Audit (Premium) if the person who made the change has a qualifying license. Custom policies can change this for user records. Records made by apps or system processes are kept for a fixed year ",
             {
               text: "(retention policies)",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
@@ -605,7 +605,7 @@ export const BLOG_POSTS: BlogPost[] = [
               strong:
                 "Can I get last month's numbers if I did not save a snapshot?",
             },
-            " Not from subscribedSkus, which has no history. Microsoft 365 usage analytics can show assigned licenses for past months, and audit events show single changes. Partners can look up billed quantities in the ",
+            " Not from subscribedSkus, which has no history. Microsoft 365 usage analytics can show assigned licenses for past months, and audit events show single changes. Partners that Microsoft bills directly can look up billed quantities in the ",
             {
               text: "reconciliation files",
               href: "https://learn.microsoft.com/en-us/partner-center/billing/use-the-reconciliation-files",
