@@ -67,7 +67,7 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to track Microsoft 365 license changes month over month",
     seoTitle: "Track Microsoft 365 license changes month over month",
     seoDescription:
-      "Save a monthly snapshot of enabled and assigned seats per user product in Microsoft 365, then compare two files. Two PowerShell scripts for any tenant list.",
+      "Save a monthly snapshot of enabled and assigned seats per user product in Microsoft 365, then compare two files. Two PowerShell scripts included.",
     description:
       "A guide for Microsoft 365 admins and MSPs: save a monthly snapshot of enabled and assigned seats, compare two files, and read what changed.",
     excerpt:
@@ -262,7 +262,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Sign-in." },
-            " The script connects to each tenant in $tenants in turn. Whether you see a sign-in prompt each time depends on your computer and the policies of the tenant. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
+            " The script connects to each tenant in $tenants in turn. As written, it works with tenants in the global Microsoft cloud, not in national clouds. Whether you see a sign-in prompt each time depends on your computer and the policies of the tenant. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/powershell/microsoftgraph/authentication-commands?view=graph-powershell-1.0",
