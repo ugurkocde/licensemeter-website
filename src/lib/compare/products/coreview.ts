@@ -74,7 +74,7 @@ export const coreview: Product = {
       value: "yes",
       note: {
         en: "Reports on unused, unassigned and over-assigned licenses; the License Pools Center shows available licenses per pool.",
-        de: "Berichte zu ungenutzten, nicht zugewiesenen und überzähligen Lizenzen; das License Pools Center zeigt freie Lizenzen je Pool.",
+        de: "Berichte zu ungenutzten und nicht zugewiesenen Lizenzen und zu Konten mit zu vielen Lizenzen; das License Pools Center zeigt freie Lizenzen je Pool.",
       },
       source: "https://www.coreview.com/license-management",
     },

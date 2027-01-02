@@ -6,6 +6,7 @@ const ENTRA =
 const M365 =
   "https://support.toriihq.com/hc/en-us/articles/5192093877659-Microsoft-365-Office-365-Integration";
 const PRICING = "https://www.toriihq.com/pricing";
+const AWS = "https://aws.amazon.com/marketplace/pp/prodview-2ivpaavvbdtug";
 
 export const torii: Product = {
   slug: "torii",
@@ -32,8 +33,8 @@ export const torii: Product = {
       de: "Erkennung von Schatten-IT über Browser-Erweiterung, OAuth-Freigaben, SSO und Finanzdaten.",
     },
     {
-      en: "Microsoft 365 Copilot reporting with prompts and active days per person and dormant-seat detection.",
-      de: "Berichte zu Microsoft 365 Copilot mit Prompts und aktiven Tagen je Person und Erkennung ruhender Lizenzen.",
+      en: "With the AI module, reporting for paid Microsoft 365 Copilot seats: prompt counts and active days per person, and seats without prompts.",
+      de: "Mit dem KI-Modul Berichte zu bezahlten Microsoft-365-Copilot-Lizenzen: Anzahl der Prompts und aktive Tage je Person sowie Lizenzen ohne Prompts.",
     },
   ],
   pickThemIf: [
@@ -57,8 +58,8 @@ export const torii: Product = {
     },
   ],
   pricing: {
-    en: "Quote-based, with no public price list and no free plan.",
-    de: "Auf Anfrage, ohne öffentliche Preisliste und ohne kostenlosen Tarif.",
+    en: "Quote-based, with no prices on Torii's own site and no free plan. Its AWS Marketplace listing shows $30,000 for 12 months of the Core Platform and asks buyers to request a private offer.",
+    de: "Auf Anfrage, ohne Preise auf Toriis eigener Website und ohne kostenlosen Tarif. Der Eintrag im AWS Marketplace zeigt 30.000 $ für 12 Monate der Core Platform und bittet um Anfrage eines individuellen Angebots.",
   },
   features: {
     m365InactiveUsers: {
@@ -80,8 +81,8 @@ export const torii: Product = {
     copilotUsage: {
       value: "yes",
       note: {
-        en: "With the AI module: Copilot seats, prompts and active days per person over 7 to 180 days, and seats with no prompts in 90 days.",
-        de: "Mit dem KI-Modul: Copilot-Lizenzen, Prompts und aktive Tage je Person über 7 bis 180 Tage sowie Lizenzen ohne Prompt in 90 Tagen.",
+        en: "With the AI module, for paid Copilot seats: prompt counts and active days per person over 7, 28, 90 and 180 days, and seats with no prompts in 90 days.",
+        de: "Mit dem KI-Modul, für bezahlte Copilot-Lizenzen: Anzahl der Prompts und aktive Tage je Person über 7, 28, 90 und 180 Tage sowie Lizenzen ohne Prompt in 90 Tagen.",
       },
       source: M365,
     },
@@ -173,12 +174,12 @@ export const torii: Product = {
       source: PRICING,
     },
     publicPricing: {
-      value: "no",
+      value: "partial",
       note: {
-        en: "No public price list.",
-        de: "Keine öffentliche Preisliste.",
+        en: "No prices on Torii's own site. Its AWS Marketplace listing shows $30,000 for 12 months of the Core Platform and refers to private offers.",
+        de: "Keine Preise auf Toriis eigener Website. Der Eintrag im AWS Marketplace zeigt 30.000 $ für 12 Monate der Core Platform und verweist auf individuelle Angebote.",
       },
-      source: PRICING,
+      source: AWS,
     },
     mspMultiTenant: {
       value: "partial",
@@ -189,12 +190,13 @@ export const torii: Product = {
       source: "https://www.toriihq.com/partners",
     },
     euHosting: {
-      value: "unknown",
+      value: "yes",
       note: {
-        en: "Its privacy notice excludes customer data, and we found no statement on where customer data is hosted.",
-        de: "Die Datenschutzerklärung schließt Kundendaten aus, und wir fanden keine Angabe, wo Kundendaten gehostet werden.",
+        en: "The help center names an EU region for customer accounts (app.euc.toriihq.com). Ask about each module: AI module telemetry is stored in the US by default.",
+        de: "Das Hilfecenter nennt eine EU-Region für Kundenkonten (app.euc.toriihq.com). Fragen Sie je Modul nach: Telemetrie des KI-Moduls liegt standardmäßig in den USA.",
       },
-      source: "https://www.toriihq.com/privacy-notice",
+      source:
+        "https://support.toriihq.com/hc/en-us/articles/5199815253787-Set-up-SSO-for-your-Torii-account",
     },
   },
 };

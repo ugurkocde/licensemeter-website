@@ -1,4 +1,9 @@
-import { MSP_INCLUDED_TENANTS, planPriceLabel } from "~/lib/pricing";
+import {
+  formatPrice,
+  MSP_EXTRA_TENANT_PRICE,
+  MSP_INCLUDED_TENANTS,
+  planPriceLabel,
+} from "~/lib/pricing";
 
 import { listJoin, NON_MICROSOFT_CONNECTORS } from "../licensemeter";
 import type { Product } from "../types";
@@ -21,15 +26,15 @@ export const licensemeter: Product = {
   checkedOn: "2026-12-01",
   headToHead: false,
   summary: {
-    en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, prices each finding, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
-    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, deaktivierte, inaktive und nicht zugewiesene Lizenzen sowie ungenutzte Copilot-Lizenzen findet, jeden Fund beziffert und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
+    en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, estimates their monthly cost, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
+    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, bezahlte Lizenzen auf deaktivierten oder inaktiven Konten, nicht zugewiesene Lizenzen und ungenutzte Copilot-Lizenzen findet, ihre monatlichen Kosten schätzt und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
   },
   strengths: [],
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: `Free, including continuous monitoring and the client portfolio view, with no time limit and no seat or tenant limit. Optional hosted plans: Pro at ${planPriceLabel("pro", "month")} and MSP at ${planPriceLabel("msp", "month")} for ${MSP_INCLUDED_TENANTS} client tenants. Self-hosted installs include every feature.`,
-    de: `Kostenlos, einschließlich laufender Überwachung und der Portfolio-Ansicht über Kunden-Tenants, ohne Zeitlimit und ohne Nutzer- oder Tenant-Limit. Optionale gehostete Tarife: Pro für ${planPriceLabel("pro", "month").replace("per month", "pro Monat")} und MSP für ${planPriceLabel("msp", "month").replace("per month", "pro Monat")} für ${MSP_INCLUDED_TENANTS} Kunden-Tenants. Selbst betriebene Installationen enthalten alle Funktionen.`,
+    en: `Free, including continuous monitoring and the client portfolio view, with no time limit and no seat or tenant limit. Optional hosted plans: Pro at ${planPriceLabel("pro", "month")} for one workspace, and MSP at ${planPriceLabel("msp", "month")} for ${MSP_INCLUDED_TENANTS} client tenants, then ${formatPrice(MSP_EXTRA_TENANT_PRICE.month)} per month for each extra one. Self-hosted installs include every feature.`,
+    de: `Kostenlos, einschließlich laufender Überwachung und der Portfolio-Ansicht über Kunden-Tenants, ohne Zeitlimit und ohne Nutzer- oder Tenant-Limit. Optionale gehostete Tarife: Pro für ${planPriceLabel("pro", "month").replace("per month", "pro Monat")} für einen Workspace und MSP für ${planPriceLabel("msp", "month").replace("per month", "pro Monat")} für ${MSP_INCLUDED_TENANTS} Kunden-Tenants, jeder weitere kostet ${formatPrice(MSP_EXTRA_TENANT_PRICE.month)} pro Monat. Selbst betriebene Installationen enthalten alle Funktionen.`,
   },
   repo: { url: REPO, license: "MIT" },
   features: {
@@ -60,8 +65,8 @@ export const licensemeter: Product = {
     costPerFinding: {
       value: "yes",
       note: {
-        en: "Findings for paid seats carry an estimated monthly cost in the workspace currency. A few informational notices carry no price.",
-        de: "Funde zu bezahlten Lizenzen tragen geschätzte monatliche Kosten in der Währung des Workspace. Einige reine Hinweise haben keinen Preis.",
+        en: "Findings carry an estimated monthly cost where a price is available. Some findings and notices have none, and unused Copilot seats are priced for supported standalone licenses only.",
+        de: "Funde tragen geschätzte monatliche Kosten, wenn ein Preis vorliegt. Manche Funde und Hinweise haben keinen, und ungenutzte Copilot-Lizenzen werden nur für unterstützte Einzellizenzen beziffert.",
       },
       source: `${DOCS}/licenses-and-prices/`,
     },
@@ -116,8 +121,8 @@ export const licensemeter: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and every removal can be undone for 14 days. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
-        de: "In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und jede Entziehung lässt sich 14 Tage rückgängig machen. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
+        en: "On the hosted Pro and MSP plans and in self-hosted installations, and only if an Owner connects it: one-click reclaim removes directly assigned Microsoft 365 licenses after an approved request, through a separate app with one permission, and a removal can be undone for 14 days while reclaim stays connected and a seat is free. Independently of reclaim, LicenseMeter generates a PowerShell script for the seats you pick, and your IT reviews and runs it.",
+        de: "In den gehosteten Tarifen Pro und MSP sowie selbst betrieben, und nur, wenn ein Owner es verbindet: Der One-Click-Reclaim entzieht direkt zugewiesene Microsoft-365-Lizenzen nach einer freigegebenen Anfrage, über eine separate App mit einer Berechtigung, und ein Entzug lässt sich 14 Tage rückgängig machen, solange Reclaim verbunden und eine Lizenz frei ist. Unabhängig vom Reclaim erzeugt LicenseMeter ein PowerShell-Skript für die gewählten Lizenzen, das Ihre IT prüft und ausführt.",
       },
       source: `${DOCS}/findings/reclaim/`,
     },
@@ -153,8 +158,8 @@ export const licensemeter: Product = {
     mspMultiTenant: {
       value: "yes",
       note: {
-        en: "Multiple workspaces on every plan; the MSP plan adds portfolio alerts, one team across clients and white-label reports.",
-        de: "Mehrere Workspaces in jedem Tarif; der MSP-Tarif ergänzt übergreifende Alarme, ein Team für alle Kunden und Berichte im eigenen Design.",
+        en: "The portfolio view across client tenants is in every plan. The MSP plan adds portfolio alerts and the paid features for each covered client tenant.",
+        de: "Die Portfolio-Ansicht über Kunden-Tenants ist in jedem Tarif enthalten. Der MSP-Tarif ergänzt übergreifende Alarme und die Bezahlfunktionen für jeden abgedeckten Kunden-Tenant.",
       },
       source: "https://www.licensemeter.com/msp",
     },

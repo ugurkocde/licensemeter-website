@@ -117,8 +117,8 @@ export const vertice: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "The Entra ID integration is said to reclaim licenses during offboarding; the mechanism is not documented.",
-        de: "Die Entra-ID-Integration soll Lizenzen bei Austritten zurückholen; wie, ist nicht dokumentiert.",
+        en: "The integrations page advertises reclaiming unused licenses during offboarding, under HR system integrations; how it works is not documented.",
+        de: "Die Seite zu Integrationen wirbt mit dem Zurückholen ungenutzter Lizenzen bei Austritten, bei den HR-Integrationen; wie das geht, ist nicht dokumentiert.",
       },
       source: INTEGRATIONS,
     },

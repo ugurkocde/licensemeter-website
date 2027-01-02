@@ -1,6 +1,7 @@
 import type { Product } from "../types";
 
 const PRICING = "https://zylo.com/pricing";
+const AWS = "https://aws.amazon.com/marketplace/pp/prodview-amjjpn3byw55c";
 const STACK = "https://zylo.com/blog/does-zylo-work-with-your-tech-stack";
 const PRODUCT = "https://zylo.com/product";
 const OFFBOARDING = "https://zylo.com/blog/saas-offboarding-automation";
@@ -30,8 +31,8 @@ export const zylo: Product = {
       de: "Geht von tatsächlichen Zahlungen statt Anmeldeprotokollen aus und ordnet jede anstehende Verlängerung nach Sparpotenzial, mit Verlängerungskalender.",
     },
     {
-      en: "Runs reclamation workflows that ask users first, then opens a ticket or starts the removal through Okta or Microsoft Entra.",
-      de: "Startet Rückhol-Workflows, die zuerst bei den Personen nachfragen und dann ein Ticket anlegen oder den Entzug über Okta oder Microsoft Entra anstoßen.",
+      en: "Asks users about idle licenses and can route the follow-up to Jira. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
+      de: "Fragt Personen nach ungenutzten Lizenzen und kann die nächsten Schritte an Jira übergeben. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
     },
   ],
   pickThemIf: [
@@ -55,8 +56,8 @@ export const zylo: Product = {
     },
   ],
   pricing: {
-    en: "Quote-based. Three plans (Core, Premium, Enterprise) with no published prices and no free plan.",
-    de: "Auf Anfrage. Drei Tarife (Core, Premium, Enterprise) ohne veröffentlichte Preise und ohne kostenlosen Tarif.",
+    en: "Quote-based. Zylo's pricing page lists three plans (Core, Premium, Enterprise) without prices and no free plan. Its AWS Marketplace listing shows $50,000 for 12 months and asks buyers to request a private offer.",
+    de: "Auf Anfrage. Die Preisseite von Zylo nennt drei Tarife (Core, Premium, Enterprise) ohne Preise und keinen kostenlosen Tarif. Der Eintrag im AWS Marketplace zeigt 50.000 $ für 12 Monate und bittet um Anfrage eines individuellen Angebots.",
   },
   features: {
     m365InactiveUsers: {
@@ -68,10 +69,10 @@ export const zylo: Product = {
       source: "https://zylo.com/blog/microsoft-365-license-management",
     },
     m365UnassignedSeats: {
-      value: "yes",
+      value: "partial",
       note: {
-        en: "Shows whether licenses are used, underused or unassigned, described for licenses in general.",
-        de: "Zeigt, ob Lizenzen genutzt, wenig genutzt oder nicht zugewiesen sind, beschrieben für Lizenzen allgemein.",
+        en: "Describes showing used, underused and unassigned licenses for SaaS in general. Microsoft 365 seats bought but not assigned are not named.",
+        de: "Beschreibt genutzte, wenig genutzte und nicht zugewiesene Lizenzen für SaaS allgemein. Gekaufte, aber nicht zugewiesene Microsoft-365-Lizenzen werden nicht genannt.",
       },
       source: "https://zylo.com/solutions/license-waste",
     },
@@ -169,12 +170,12 @@ export const zylo: Product = {
       source: PRICING,
     },
     publicPricing: {
-      value: "no",
+      value: "partial",
       note: {
-        en: "Plan features are published, prices are not.",
-        de: "Funktionen der Tarife sind veröffentlicht, Preise nicht.",
+        en: "No prices on Zylo's own site. Its AWS Marketplace listing shows $50,000 for 12 months and refers to private offers.",
+        de: "Keine Preise auf Zylos eigener Website. Der Eintrag im AWS Marketplace zeigt 50.000 $ für 12 Monate und verweist auf individuelle Angebote.",
       },
-      source: PRICING,
+      source: AWS,
     },
     mspMultiTenant: {
       value: "unknown",

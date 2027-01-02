@@ -19,8 +19,8 @@ export const zyloAlternatives: Roundup = {
     de: "Alternativen zu Zylo, wenn Sie vor allem Microsoft-365-Lizenzen optimieren wollen: LicenseMeter, CoreView, Syskit Point, Torii, BetterCloud und Vertice, mit belegten Funktionen, Hosting und Preisen.",
   },
   answer: {
-    en: `If you mostly need to optimize Microsoft 365 seats, compare LicenseMeter, CoreView and Syskit Point. LicenseMeter's Free plan uses read-only access to find licenses on inactive or disabled accounts, unassigned seats and unused Copilot licenses, and estimates what they cost per month, with no seat or tenant limit and the client portfolio view included. CoreView adds Microsoft 365 administration and automation. Syskit Point adds governance, and its license reports need a paid add-on. If you also manage many other SaaS apps, Torii and BetterCloud are closer to Zylo, and Vertice focuses on procurement and negotiation. LicenseMeter does not discover shadow IT and reads only ${n} other SaaS tools.`,
-    de: `Wenn Sie vor allem Microsoft-365-Lizenzen optimieren wollen, vergleichen Sie LicenseMeter, CoreView und Syskit Point. Der Free-Tarif von LicenseMeter findet mit reinem Lesezugriff Lizenzen auf inaktiven oder deaktivierten Konten, nicht zugewiesene Lizenzen und ungenutzte Copilot-Lizenzen und schätzt, was sie pro Monat kosten, ohne Nutzer- oder Tenant-Limit und einschließlich der Portfolio-Ansicht über Kunden-Tenants. CoreView ergänzt Administration und Automatisierung für Microsoft 365. Syskit Point ergänzt Governance, und seine Lizenzberichte brauchen ein kostenpflichtiges Zusatzmodul. Wenn Sie auch viele andere SaaS-Anwendungen verwalten, liegen Torii und BetterCloud näher an Zylo, und Vertice konzentriert sich auf Einkauf und Verhandlung. LicenseMeter erkennt keine Schatten-IT und liest nur ${n} weitere SaaS-Anwendungen.`,
+    en: `If you mostly need to optimize Microsoft 365 seats, compare LicenseMeter, CoreView and Syskit Point. LicenseMeter's Free plan uses read-only access to find licenses on inactive or disabled accounts, unassigned seats and unused Copilot licenses, with no seat or tenant limit and the client portfolio view included. It estimates the monthly cost where a price is available. CoreView adds Microsoft 365 administration and automation. Syskit Point adds governance, and its license reports need a paid add-on. If you also manage many other SaaS apps, Torii and BetterCloud are closer to Zylo, and Vertice focuses on procurement and negotiation. LicenseMeter does not discover shadow IT and reads only ${n} other SaaS tools.`,
+    de: `Wenn Sie vor allem Microsoft-365-Lizenzen optimieren wollen, vergleichen Sie LicenseMeter, CoreView und Syskit Point. Der Free-Tarif von LicenseMeter findet mit reinem Lesezugriff Lizenzen auf inaktiven oder deaktivierten Konten, nicht zugewiesene Lizenzen und ungenutzte Copilot-Lizenzen, ohne Nutzer- oder Tenant-Limit und einschließlich der Portfolio-Ansicht über Kunden-Tenants. Er schätzt die monatlichen Kosten, wenn ein Preis vorliegt. CoreView ergänzt Administration und Automatisierung für Microsoft 365. Syskit Point ergänzt Governance, und seine Lizenzberichte brauchen ein kostenpflichtiges Zusatzmodul. Wenn Sie auch viele andere SaaS-Anwendungen verwalten, liegen Torii und BetterCloud näher an Zylo, und Vertice konzentriert sich auf Einkauf und Verhandlung. LicenseMeter erkennt keine Schatten-IT und liest nur ${n} weitere SaaS-Anwendungen.`,
   },
   pricingTable: {
     title: {
@@ -28,8 +28,8 @@ export const zyloAlternatives: Roundup = {
       de: "Was die Zylo-Alternativen kosten",
     },
     note: {
-      en: "Zylo itself is quote-based, with no published prices and no free plan. Prices are as each vendor publishes them, in the vendor's own currency, and each row links its source.",
-      de: "Zylo selbst gibt es nur auf Anfrage, ohne veröffentlichte Preise und ohne kostenlosen Tarif. Die Preise stehen so da, wie jeder Anbieter sie veröffentlicht, in der Währung des Anbieters, und jede Zeile verlinkt ihre Quelle.",
+      en: "Zylo itself is quote-based: no prices on its own site and no free plan. Its AWS Marketplace listing shows $50,000 for 12 months and asks buyers to request a private offer. Prices are as each vendor publishes them, in the vendor's own currency, and each row links its source.",
+      de: "Zylo selbst gibt es nur auf Anfrage: keine Preise auf der eigenen Website und kein kostenloser Tarif. Der Eintrag im AWS Marketplace zeigt 50.000 $ für 12 Monate und bittet um Anfrage eines individuellen Angebots. Die Preise stehen so da, wie jeder Anbieter sie veröffentlicht, in der Währung des Anbieters, und jede Zeile verlinkt ihre Quelle.",
     },
   },
   intro: [
@@ -72,8 +72,8 @@ export const zyloAlternatives: Roundup = {
         de: "IT-Teams in Konzernen, die Administration, Automatisierung und Lizenzen für Microsoft 365 in einer Plattform wollen.",
       },
       verdict: {
-        en: "Does more than LicenseMeter: workflows that assign or remove licenses, cost reports per department and configuration backup. Check the price, which is quote-based with no free platform plan. It lists no license sources outside Microsoft 365 and on-premises Active Directory and Exchange.",
-        de: "Kann mehr als LicenseMeter: Workflows, die Lizenzen zuweisen oder entziehen, Kostenberichte je Abteilung und Konfigurationssicherung. Prüfen Sie den Preis, er gilt nur auf Anfrage, und es gibt keinen kostenlosen Tarif für die Plattform. Lizenzquellen außerhalb von Microsoft 365 und lokalem Active Directory und Exchange führt es nicht auf.",
+        en: "Adds Microsoft 365 administration and automation: workflows that assign or remove licenses, cost reports per department and configuration backup. The platform plans are quote-based. A separate read-only tool, Tenant Observer, is free. It lists no license sources outside Microsoft 365 and on-premises Active Directory and Exchange.",
+        de: "Ergänzt Administration und Automatisierung für Microsoft 365: Workflows, die Lizenzen zuweisen oder entziehen, Kostenberichte je Abteilung und Konfigurationssicherung. Die Tarife der Plattform gibt es auf Anfrage. Ein separates, nur lesendes Werkzeug, Tenant Observer, ist kostenlos. Lizenzquellen außerhalb von Microsoft 365 und lokalem Active Directory und Exchange führt es nicht auf.",
       },
     },
     {
@@ -83,8 +83,8 @@ export const zyloAlternatives: Roundup = {
         de: "Teams, die Governance für Microsoft 365 wollen, mit Lizenzberichten als einem Teil davon.",
       },
       verdict: {
-        en: "Adds permissions, external sharing and auditing. Its license reports can remove licenses from the report and split savings by department. Check that the License Optimization add-on, priced on request, is available for your plan. There is a 21-day trial and no free plan.",
-        de: "Ergänzt Berechtigungen, externe Freigaben und Auditing. Seine Lizenzberichte können Lizenzen direkt aus dem Bericht entziehen und Einsparungen nach Abteilung aufteilen. Klären Sie, ob das Zusatzmodul License Optimization, Preis auf Anfrage, für Ihren Tarif verfügbar ist. Es gibt eine Testphase von 21 Tagen und keinen kostenlosen Tarif.",
+        en: "Adds permissions, external sharing and auditing. Admins can revoke licenses directly from its license reports and split savings by department. Check that the License Optimization add-on, priced on request, is available for your plan. There is a 21-day trial and no free plan.",
+        de: "Ergänzt Berechtigungen, externe Freigaben und Auditing. Admins können Lizenzen direkt aus den Lizenzberichten entziehen und Einsparungen nach Abteilung aufteilen. Klären Sie, ob das Zusatzmodul License Optimization, Preis auf Anfrage, für Ihren Tarif verfügbar ist. Es gibt eine Testphase von 21 Tagen und keinen kostenlosen Tarif.",
       },
     },
     {
@@ -94,8 +94,8 @@ export const zyloAlternatives: Roundup = {
         de: "Erkennung von Schatten-IT und automatisierte Ein-, Wechsel- und Austritts-Workflows.",
       },
       verdict: {
-        en: "Hundreds of integrations, no-code workflows that reclaim seats, and Copilot reporting per person. Quote-based. Ask about the roadmap after the Freshworks acquisition.",
-        de: "Hunderte Integrationen, No-Code-Workflows zum Zurückholen von Lizenzen und Copilot-Berichte je Person. Preise auf Anfrage. Fragen Sie nach der Roadmap nach der Übernahme durch Freshworks.",
+        en: "Hundreds of integrations, no-code workflows that reclaim seats, and, with the AI module, reporting per person for paid Copilot seats. Quote-based. Ask about the roadmap after the Freshworks acquisition.",
+        de: "Hunderte Integrationen, No-Code-Workflows zum Zurückholen von Lizenzen und, mit dem KI-Modul, Berichte je Person zu bezahlten Copilot-Lizenzen. Preise auf Anfrage. Fragen Sie nach der Roadmap nach der Übernahme durch Freshworks.",
       },
     },
     {
@@ -105,8 +105,8 @@ export const zyloAlternatives: Roundup = {
         de: "Ein- und Austritte über Google Workspace und Microsoft 365 automatisieren.",
       },
       verdict: {
-        en: "Deep workflow automation and AI governance, with a free Spend Optimization Basic tier. Data is stored in the United States. Ask about the roadmap after the CoreStack acquisition.",
-        de: "Tiefe Workflow-Automatisierung und KI-Governance, mit kostenlosem Tarif Spend Optimization Basic. Daten liegen in den USA. Fragen Sie nach der Roadmap nach der Übernahme durch CoreStack.",
+        en: "Deep workflow automation and AI governance, with a free Spend Optimization Basic tier. Customer personal data is stored in the United States. Ask about the roadmap after the CoreStack acquisition.",
+        de: "Tiefe Workflow-Automatisierung und KI-Governance, mit kostenlosem Tarif Spend Optimization Basic. Personenbezogene Kundendaten liegen in den USA. Fragen Sie nach der Roadmap nach der Übernahme durch CoreStack.",
       },
     },
     {
@@ -116,8 +116,8 @@ export const zyloAlternatives: Roundup = {
         de: "Finanz- und Einkaufsteams, die Verhandlungen abgeben wollen.",
       },
       verdict: {
-        en: "Procurement workflows, a large pricing dataset and guaranteed negotiated savings, with EU-primary data storage. Usage comes from SSO data rather than per-app license connectors. Published starting prices begin at $20,000.",
-        de: "Beschaffungs-Workflows, ein großer Preisdatenbestand und garantierte Verhandlungsersparnisse, mit Datenhaltung vorrangig in der EU. Nutzung stammt aus SSO-Daten statt aus Lizenz-Konnektoren je Anwendung. Veröffentlichte Einstiegspreise beginnen bei 20.000 $.",
+        en: "Procurement workflows, a large pricing dataset and contractually guaranteed savings in the Spend Optimization plan, which starts at $40,000. Usage comes from SSO data rather than per-app license connectors. Vertice says it stores personal information primarily in the European Economic Area, so ask where your platform data is kept.",
+        de: "Beschaffungs-Workflows, ein großer Preisdatenbestand und vertraglich garantierte Einsparungen im Tarif Spend Optimization, der bei 40.000 $ beginnt. Nutzung stammt aus SSO-Daten statt aus Lizenz-Konnektoren je Anwendung. Vertice speichert personenbezogene Daten nach eigener Aussage vorrangig im Europäischen Wirtschaftsraum, fragen Sie daher, wo Ihre Plattformdaten liegen.",
       },
     },
   ],
