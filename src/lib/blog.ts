@@ -629,7 +629,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Does a lower assigned count reduce my bill?" },
-            " Not by itself. You also have to reduce the number of licenses in the subscription. Unassign enough seats for the planned reduction first. With a Microsoft Customer Agreement billing account, recurring billing must be on, and you have seven days after buying or renewing. Seats added in the middle of a term have their own seven days. If that window is closed, the subscription details page lists the date when the change takes effect, and the change appears on the first invoice after the renewal date ",
+            " Not by itself. You also have to reduce the number of licenses in the subscription. Check first that enough seats are free for the planned reduction. If not, unassign only licenses that people no longer need. With a Microsoft Customer Agreement billing account, recurring billing must be on, and you have seven days after buying or renewing. Seats added in the middle of a term have their own seven days. If that window is closed, the subscription details page lists the date when the change takes effect, and the change appears on the first invoice after the renewal date ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/buy-licenses?view=o365-worldwide",
