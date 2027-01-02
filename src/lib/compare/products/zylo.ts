@@ -19,8 +19,8 @@ export const zylo: Product = {
   },
   strengths: [
     {
-      en: "Sees paid apps across the whole portfolio: discovery from finance data, 61 direct integrations and a no-code connector for the rest.",
-      de: "Sieht bezahlte Anwendungen im gesamten Portfolio: Erkennung aus Finanzdaten, 61 direkte Integrationen und ein No-Code-Konnektor für den Rest.",
+      en: "Sees paid apps across the whole portfolio: discovery from finance data, 61 direct integrations (as of September 2026) and no-code import of usage data for other apps.",
+      de: "Sieht bezahlte Anwendungen im gesamten Portfolio: Erkennung aus Finanzdaten, 61 direkte Integrationen (Stand September 2026) und No-Code-Import von Nutzungsdaten für andere Anwendungen.",
     },
     {
       en: "Pricing benchmarks and a managed negotiation service for renewals.",
@@ -31,8 +31,8 @@ export const zylo: Product = {
       de: "Geht von tatsächlichen Zahlungen statt Anmeldeprotokollen aus und ordnet jede anstehende Verlängerung nach Sparpotenzial, mit Verlängerungskalender.",
     },
     {
-      en: "Asks users about idle licenses and can route the follow-up to Jira. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
-      de: "Fragt Personen nach ungenutzten Lizenzen und kann die nächsten Schritte an Jira übergeben. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
+      en: "Can survey users about idle licenses and route the follow-up to Jira. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on.",
+      de: "Kann Personen zu ungenutzten Lizenzen befragen und die nächsten Schritte an Jira übergeben. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen.",
     },
   ],
   pickThemIf: [
@@ -143,8 +143,8 @@ export const zylo: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "Automates finding unused seats and asking users. Zylo's offboarding guide says Okta or Microsoft Entra then carries out the removal, on Premium and Enterprise, for apps behind single sign-on. Ask Zylo whether it can remove a Microsoft 365 license itself.",
-        de: "Automatisiert das Finden ungenutzter Lizenzen und die Nachfrage bei den Personen. Laut Zylos Offboarding-Leitfaden führt danach Okta oder Microsoft Entra den Entzug aus, in Premium und Enterprise, für Anwendungen mit Single Sign-on. Fragen Sie Zylo, ob es eine Microsoft-365-Lizenz selbst entziehen kann.",
+        en: "Can survey users about idle licenses and open a Jira ticket. On Premium and Enterprise it can trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. Zylo's pages do not confirm that it can remove a Microsoft 365 license itself.",
+        de: "Kann Personen zu ungenutzten Lizenzen befragen und ein Jira-Ticket anlegen. In Premium und Enterprise kann es Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Dass es eine Microsoft-365-Lizenz selbst entziehen kann, bestätigen Zylos Seiten nicht.",
       },
       source: OFFBOARDING,
     },

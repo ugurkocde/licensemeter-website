@@ -49,8 +49,8 @@ export const CORE_FEATURES = {
   costPerFinding: {
     group: "waste",
     label: {
-      en: "Puts a cost on each finding",
-      de: "Beziffert jeden Fund in Geld",
+      en: "Puts a cost on individual findings",
+      de: "Beziffert einzelne Funde in Geld",
     },
   },
   customPrices: {

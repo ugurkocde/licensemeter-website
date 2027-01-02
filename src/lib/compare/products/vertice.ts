@@ -157,10 +157,10 @@ export const vertice: Product = {
       source: PRICING,
     },
     euHosting: {
-      value: "yes",
+      value: "unknown",
       note: {
-        en: "Personal data is primarily stored and processed in the European Economic Area.",
-        de: "Personenbezogene Daten werden vorrangig im Europäischen Wirtschaftsraum gespeichert und verarbeitet.",
+        en: "Vertice says it stores and processes personal information primarily in the European Economic Area, and partly elsewhere. Where platform data is hosted is not stated.",
+        de: "Vertice speichert und verarbeitet personenbezogene Daten nach eigener Aussage vorrangig im Europäischen Wirtschaftsraum, teils auch anderswo. Wo Plattformdaten gehostet werden, ist nicht angegeben.",
       },
       source: "https://www.vertice.one/legal",
     },

@@ -168,10 +168,10 @@ export const torii: Product = {
     freeTier: {
       value: "no",
       note: {
-        en: "Every offering leads to a demo request.",
-        de: "Jedes Angebot führt zu einer Demo-Anfrage.",
+        en: "No ongoing free plan is listed. Torii offers a free two-week proof of concept on request.",
+        de: "Kein dauerhaft kostenloser Tarif aufgeführt. Torii bietet auf Anfrage einen kostenlosen zweiwöchigen Test.",
       },
-      source: PRICING,
+      source: ENTRA,
     },
     publicPricing: {
       value: "partial",

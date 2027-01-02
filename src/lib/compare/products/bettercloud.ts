@@ -47,8 +47,8 @@ export const bettercloud: Product = {
   ],
   pickUsIf: [
     {
-      en: "You want unused Microsoft 365 Copilot licenses reported and priced with your own contract prices.",
-      de: "Sie wollen ungenutzte Microsoft-365-Copilot-Lizenzen mit Ihren Vertragspreisen beziffert sehen.",
+      en: "You want unused Microsoft 365 Copilot licenses reported, with your own contract prices for standalone Copilot licenses.",
+      de: "Sie wollen ungenutzte Microsoft-365-Copilot-Lizenzen sehen, mit Ihren Vertragspreisen für einzeln gekaufte Copilot-Lizenzen.",
     },
     {
       en: "You need EU hosting or a self-hosted install; BetterCloud stores customer personal data in US data centers on Google Cloud.",
