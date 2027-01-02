@@ -145,8 +145,8 @@ export const coreview: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Workflows, bulk actions and lifecycle templates assign or remove licenses. Reporting is read-only; management actions need an extra Graph consent.",
-        de: "Workflows, Massenaktionen und Vorlagen weisen Lizenzen zu oder entziehen sie. Berichte laufen nur lesend; Verwaltungsaktionen brauchen eine zusätzliche Graph-Zustimmung.",
+        en: "Workflows, bulk actions and lifecycle templates assign or remove licenses. Reporting is read-only; management actions that use Microsoft Graph need a separate consent.",
+        de: "Workflows, Massenaktionen und Vorlagen weisen Lizenzen zu oder entziehen sie. Berichte laufen nur lesend; Verwaltungsaktionen über Microsoft Graph brauchen eine separate Zustimmung.",
       },
       source: `${HELP}/onboarding-credentials-and-permissions-list`,
     },

@@ -95,10 +95,11 @@ export const zylo: Product = {
     customPrices: {
       value: "yes",
       note: {
-        en: "Starts from your actual payments rather than list prices, and shows cost per user.",
-        de: "Geht von Ihren tatsächlichen Zahlungen statt von Listenpreisen aus und zeigt Kosten je Person.",
+        en: "On Premium and Enterprise, Cost Allocation works out the cost per user from your contract data, and admins can enter or adjust it by hand.",
+        de: "In Premium und Enterprise berechnet Cost Allocation die Kosten je Person aus Ihren Vertragsdaten, und Admins können sie von Hand eingeben oder anpassen.",
       },
-      source: PRODUCT,
+      source:
+        "https://zylo.com/blog/zylo-tips-how-to-calculate-cost-per-user-and-showbacks",
     },
     nonMicrosoftSaas: {
       value: "yes",
