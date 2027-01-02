@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BillingRedirectButton } from "~/components/billing/BillingRedirectButton";
 import {
   billingHref,
+  enterpriseCardLines,
   planCardLines,
   type PlanCardLine,
 } from "~/components/billing/billingView";
@@ -11,6 +12,7 @@ import { Button, ButtonAnchor, Pill } from "~/components/ui";
 import { planName } from "~/lib/planLabel";
 import {
   BILLING_INTERVALS,
+  ENTERPRISE_PRICE_YEAR,
   formatPrice,
   intervalLabel,
   PLAN_PRICES,
@@ -18,6 +20,7 @@ import {
   type BillingInterval,
   type PricedPlan,
 } from "~/lib/pricing";
+import { ENTERPRISE_QUOTE_MAILTO } from "~/lib/support";
 import type { Feature } from "~/server/entitlement";
 
 const INTERVAL_NAME: Record<BillingInterval, string> = {
@@ -191,3 +194,80 @@ export const PlanCard = ({
     </section>
   );
 };
+
+/** Enterprise: one yearly price, by card or on a quote and invoice. */
+export const EnterpriseCard = ({
+  current,
+  canBuy,
+  cardCheckout,
+  checkoutBlockedReason,
+}: {
+  current: boolean;
+  canBuy: boolean;
+  /** Card checkout is open and the Enterprise product is configured. */
+  cardCheckout: boolean;
+  checkoutBlockedReason?: string;
+}) => (
+  <section
+    aria-labelledby="plan-enterprise"
+    className="border-line bg-card shadow-card min-w-0 rounded-2xl border p-5 md:col-span-2"
+  >
+    <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="flex min-w-0 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3
+            id="plan-enterprise"
+            className="font-display text-xl tracking-tight"
+          >
+            {planName("enterprise")}
+          </h3>
+          {current && <Pill tone="brand">Current plan</Pill>}
+        </div>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
+          <span className="text-ink-soft text-sm">from</span>
+          <span className="font-display text-3xl tracking-tight">
+            {formatPrice(ENTERPRISE_PRICE_YEAR)}
+          </span>
+          <span className="text-ink-soft text-sm">{intervalLabel("year")}</span>
+        </p>
+        <p className="text-ink-faint mt-1 text-xs">
+          Billed yearly. For tenants your organization owns.
+        </p>
+        {canBuy && !current && (
+          <div className="mt-6 flex flex-col gap-2.5">
+            <ButtonAnchor
+              href={ENTERPRISE_QUOTE_MAILTO}
+              variant="primary"
+              className="w-full text-center"
+            >
+              Request a quote
+              <span className="sr-only"> for Enterprise by email</span>
+            </ButtonAnchor>
+            {cardCheckout && !checkoutBlockedReason && (
+              <BillingRedirectButton
+                target={{
+                  kind: "checkout",
+                  plan: "enterprise",
+                  interval: "year",
+                }}
+                label="Pay by card"
+                srDetail="Enterprise plan"
+                variant="secondary"
+              />
+            )}
+            {cardCheckout && checkoutBlockedReason && (
+              <p className="text-ink-soft text-[13px] text-pretty">
+                {checkoutBlockedReason}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <ul className="flex flex-col gap-2.5">
+        {enterpriseCardLines().map((line) => (
+          <Line key={line.text} line={line} />
+        ))}
+      </ul>
+    </div>
+  </section>
+);

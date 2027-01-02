@@ -28,6 +28,15 @@ export const MSP_EXTRA_TENANT_PRICE: Record<BillingInterval, number> = {
   year: 250,
 };
 
+/** Enterprise: for organizations with several tenants of their own. Yearly only. */
+export const ENTERPRISE_PRICE_YEAR = 1990;
+
+/** Company tenants covered by the Enterprise base price. */
+export const ENTERPRISE_INCLUDED_TENANTS = 3;
+
+/** Each company tenant beyond the included ones, per year. */
+export const ENTERPRISE_EXTRA_TENANT_YEAR = 250;
+
 export const TRIAL_DAYS = 30;
 
 export const isBillingInterval = (v: unknown): v is BillingInterval =>
@@ -63,3 +72,9 @@ export const mspPriceFor = (
   const extra = Math.max(0, Math.floor(tenants) - MSP_INCLUDED_TENANTS);
   return PLAN_PRICES.msp[interval] + extra * MSP_EXTRA_TENANT_PRICE[interval];
 };
+
+/** The yearly Enterprise price for a number of company tenants. */
+export const enterprisePriceFor = (tenants: number): number =>
+  ENTERPRISE_PRICE_YEAR +
+  Math.max(0, Math.floor(tenants) - ENTERPRISE_INCLUDED_TENANTS) *
+    ENTERPRISE_EXTRA_TENANT_YEAR;

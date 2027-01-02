@@ -26,7 +26,7 @@ export const FEATURES = [
 
 export type Feature = (typeof FEATURES)[number];
 
-/** The single plan-to-features map. MSP includes everything in Pro. */
+/** The single plan-to-features map. MSP and Enterprise include everything in Pro. */
 const PRO_FEATURES: readonly Feature[] = [
   "signedDpa",
   "history24",
@@ -41,10 +41,18 @@ const PRO_FEATURES: readonly Feature[] = [
   "whiteLabel",
 ];
 
+/** MSP and Enterprise cover several workspaces and switch on the same features. */
+const ACCOUNT_FEATURES: readonly Feature[] = [
+  ...PRO_FEATURES,
+  "portfolioAlerts",
+  "mspTeam",
+];
+
 export const PLAN_FEATURES: Record<Plan, readonly Feature[]> = {
   free: [],
   pro: PRO_FEATURES,
-  msp: [...PRO_FEATURES, "portfolioAlerts", "mspTeam"],
+  msp: ACCOUNT_FEATURES,
+  enterprise: ACCOUNT_FEATURES,
 };
 
 /** The cheapest plan that includes a feature, for upgrade prompts. */

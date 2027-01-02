@@ -10,8 +10,9 @@ import {
   mspAccounts,
   tenants,
 } from "~/server/db/schema";
+import { syncTeam } from "~/server/billing/mspTeam";
 import { entitlementOf, type EntitlementState } from "~/server/entitlement";
-import type { EntitlementSource } from "~/server/types";
+import type { AccountPlan, EntitlementSource } from "~/server/types";
 
 /**
  * The MSP account of a signed-in user: one per owner, holding the MSP plan and
@@ -37,6 +38,8 @@ export type CoverageWorkspace = {
 
 export type MspCoverage = {
   account: MspAccountSummary | null;
+  /** The running account plan, or null when there is none. */
+  plan: AccountPlan | null;
   /** What the account's MSP plan grants right now; "free" when it has none. */
   state: EntitlementState;
   source: EntitlementSource | null;
@@ -133,7 +136,9 @@ const attachIfAllowed = async (
       ),
     )
     .returning({ id: tenants.id });
-  return updated.length > 0;
+  if (updated.length === 0) return false;
+  await syncTeam(accountId);
+  return true;
 };
 
 /** The caller's MSP account, or null when they never started one. */
@@ -204,7 +209,7 @@ export async function listCoverage(
     billingEnabled: billingEnabled(),
     now,
   });
-  const running = record !== undefined && granted.plan === "msp";
+  const running = record !== undefined && granted.plan !== "free";
   const quantity = running ? record.quantity : 0;
 
   const owned = await db
@@ -234,6 +239,7 @@ export async function listCoverage(
 
   return {
     account,
+    plan: running && record.plan !== "pro" ? record.plan : null,
     state: running ? granted.state : "free",
     source: running ? record.source : null,
     currentPeriodEnd: running ? record.currentPeriodEnd : null,
@@ -296,7 +302,8 @@ export async function attachWorkspace(
 /**
  * Releases a workspace from the caller's MSP account. Only the account owner
  * can, and only for a workspace that account holds. The workspace, its data
- * and its members stay exactly as they are; it falls back to its own plan.
+ * and its own members stay as they are; the account's shared team loses access
+ * and the workspace falls back to its own plan.
  */
 export async function detachWorkspace(
   ctx: AccessContext,
@@ -311,7 +318,9 @@ export async function detachWorkspace(
     .set({ mspAccountId: null })
     .where(and(eq(tenants.id, tenantId), eq(tenants.mspAccountId, account.id)))
     .returning({ id: tenants.id });
-  return updated.length > 0
-    ? { ok: true }
-    : { ok: false, reason: "notAttached" };
+  if (updated.length === 0) return { ok: false, reason: "notAttached" };
+  // Takes the shared team out of this workspace, and lets it into one that
+  // moves up into the covered quantity.
+  await syncTeam(account.id);
+  return { ok: true };
 }

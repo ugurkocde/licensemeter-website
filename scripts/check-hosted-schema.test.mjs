@@ -28,7 +28,7 @@ test("the production build stops on configuration errors without exposing creden
 
 const url = process.env.SCHEMA_TEST_DATABASE_URL;
 test(
-  "the hosted upgrade unblocks a production build only when both columns are ready",
+  "the hosted upgrade unblocks a production build only when every column is ready",
   { skip: !url },
   async () => {
     assert.equal(new URL(url).pathname, "/schema_guard_test");
@@ -36,7 +36,10 @@ test(
     try {
       await sql.begin(async (tx) => {
         await tx`CREATE TABLE public.tenant_skus (id integer)`;
-        await tx`CREATE TABLE public.tenants (id integer)`;
+        await tx`CREATE TABLE public.tenants (id uuid)`;
+        await tx`CREATE TABLE public.memberships (id uuid)`;
+        await tx`CREATE TABLE public.msp_accounts (id uuid PRIMARY KEY)`;
+        await tx`CREATE TABLE public.entitlements (plan text, tenant_id uuid, msp_account_id uuid, quantity integer)`;
       });
       try {
         assert.equal(check(url).status, 1);
@@ -47,11 +50,19 @@ test(
           "utf8",
         );
         await sql.unsafe(migration);
+        assert.equal(check(url).status, 1);
+        const team = await readFile(
+          "scripts/db-add-shared-team-and-enterprise.sql",
+          "utf8",
+        );
+        await sql.unsafe(team);
+        // Safe to rerun.
+        await sql.unsafe(team);
         assert.equal(check(url).status, 0);
         await sql`ALTER TABLE public.tenant_skus ALTER COLUMN renewing_seats TYPE text`;
         assert.equal(check(url).status, 1);
       } finally {
-        await sql`DROP TABLE public.tenant_skus, public.tenants`;
+        await sql`DROP TABLE IF EXISTS public.tenant_skus, public.tenants, public.memberships, public.entitlements, public.msp_team_members, public.msp_accounts`;
       }
     } finally {
       await sql.end();

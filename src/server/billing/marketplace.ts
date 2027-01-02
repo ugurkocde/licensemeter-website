@@ -50,8 +50,11 @@ const DAY_MS = 86_400_000;
 
 // --- plan mapping ------------------------------------------------------------
 
+/** Enterprise is not listed in the Marketplace offer. */
+export type MarketplacePlan = Exclude<PaidPlan, "enterprise">;
+
 /** Partner Center plan ids, from MARKETPLACE_PLAN_PRO and MARKETPLACE_PLAN_MSP. */
-export const marketplacePlanIds = (): Record<PaidPlan, string> => ({
+export const marketplacePlanIds = (): Record<MarketplacePlan, string> => ({
   pro: env.MARKETPLACE_PLAN_PRO ?? "pro",
   msp: env.MARKETPLACE_PLAN_MSP ?? "msp",
 });
@@ -90,7 +93,7 @@ export const unmappedMarketplaceAlert = (input: {
 /** The paid plan behind a Partner Center plan id, or null for one we do not sell. */
 export const planForMarketplaceId = (
   planId: string | null | undefined,
-): PaidPlan | null => {
+): MarketplacePlan | null => {
   if (!planId) return null;
   const ids = marketplacePlanIds();
   if (planId === ids.pro) return "pro";

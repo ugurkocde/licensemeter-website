@@ -110,11 +110,12 @@ describe("planCardLines", () => {
     expect(lines[0]!.text).toMatch(/unlimited users and devices/);
   });
 
-  it("lists Portfolio alerts and marks MSP team as coming soon", () => {
+  it("lists Portfolio alerts and the shared team as available", () => {
     const lines = planCardLines("msp", "month");
-    expect(lines.filter((l) => l.comingSoon).map((l) => l.text)).toEqual([
-      "MSP team",
-    ]);
+    expect(lines.filter((l) => l.comingSoon)).toEqual([]);
+    expect(lines.map((l) => l.text)).toContain(
+      "One team across all covered tenants",
+    );
     expect(
       lines.find((l) => l.text === "Portfolio alerts")?.comingSoon,
     ).toBeFalsy();

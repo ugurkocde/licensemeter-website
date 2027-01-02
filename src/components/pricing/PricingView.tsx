@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Building2,
   Infinity as InfinityIcon,
+  Landmark,
   MonitorSmartphone,
   ShieldCheck,
   Sparkles,
@@ -36,7 +37,8 @@ import {
 } from "~/lib/pricingContent";
 import { ANNOUNCED_POST } from "~/lib/blog";
 import { planName } from "~/lib/planLabel";
-import { SUPPORT_MAILTO } from "~/lib/support";
+import { ENTERPRISE_PRICE_YEAR } from "~/lib/pricing";
+import { ENTERPRISE_QUOTE_MAILTO, SUPPORT_MAILTO } from "~/lib/support";
 import { UPGRADE_PATH } from "~/lib/upgrade";
 
 /**
@@ -554,35 +556,82 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
                     ))}
                   </ul>
                 </div>
-
-                {plan.soon && (
-                  <div
-                    data-soon
-                    className="border-line mt-5 border-t border-dashed pt-5"
-                  >
-                    <h3 className="text-ink-soft text-xs font-medium tracking-[0.14em] uppercase">
-                      {c.soonTitle}
-                    </h3>
-                    <ul className="mt-3.5 grid gap-3">
-                      {plan.soon.map((text) => (
-                        <li
-                          key={text}
-                          className="text-ink-soft grid grid-cols-[18px_1fr] items-start gap-2.5 text-[15px] leading-snug"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="border-line-strong mt-1.5 ml-1 size-2.5 rounded-full border-2"
-                          />
-                          {text}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
               </details>
             </article>
           );
         })}
+      </section>
+
+      <section
+        data-plan="enterprise"
+        aria-labelledby="plan-enterprise"
+        className="bg-canvas mt-6 grid gap-8 rounded-[28px] p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-12"
+      >
+        <div className="flex min-w-0 flex-col">
+          <span className="shadow-card inline-flex size-11 items-center justify-center rounded-2xl bg-white text-blue-700">
+            <Landmark
+              aria-hidden="true"
+              className="size-5"
+              strokeWidth={1.75}
+            />
+          </span>
+          <h2
+            id="plan-enterprise"
+            className="font-display mt-6 text-3xl font-semibold tracking-tight"
+          >
+            {planName("enterprise")}
+          </h2>
+          <p className="text-ink-soft mt-2 text-sm">{c.enterprise.audience}</p>
+          <div className="mt-6 rounded-[20px] bg-white px-5 py-5">
+            <p className="tnum flex flex-wrap items-baseline gap-2">
+              <span className="text-ink-soft text-[15px]">
+                {c.enterprise.from}
+              </span>
+              <span className="text-[2.75rem] leading-none font-semibold tracking-[-0.04em]">
+                {formatEuro(ENTERPRISE_PRICE_YEAR, lang)}
+              </span>
+              <span className="text-ink-soft text-[15px]">{c.per.year}</span>
+            </p>
+            <p className="text-ink-soft mt-3 text-xs leading-relaxed">
+              {c.enterprise.note}
+            </p>
+          </div>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <a
+              href={ENTERPRISE_QUOTE_MAILTO}
+              className={PLAN_STYLE.msp.primary}
+            >
+              {c.enterprise.quote}
+            </a>
+            <DemoLink placement="pricing" className={PLAN_STYLE.msp.secondary}>
+              {c.cta.demo}
+            </DemoLink>
+          </div>
+        </div>
+        <div className="min-w-0">
+          <p className="text-base leading-relaxed text-pretty">
+            {c.enterprise.pitch}
+          </p>
+          <h3 className="text-ink-soft mt-6 text-xs font-medium tracking-[0.14em] uppercase">
+            {c.enterprise.includedTitle}
+          </h3>
+          <ul className="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            {c.enterprise.items.map((item) => (
+              <li
+                key={item.text}
+                className="grid grid-cols-[18px_1fr] items-start gap-2.5 text-[15px] leading-snug"
+              >
+                <CheckIcon className="mt-0.5 size-[18px] text-blue-700" />
+                <span>
+                  {item.text}
+                  <small className="text-ink-soft mt-0.5 block text-[13px]">
+                    {item.detail}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       <section
@@ -709,11 +758,7 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
             >
               <div
                 role="row"
-                className={`border-line border-b px-4 py-2.5 text-xs font-medium tracking-[0.14em] uppercase md:px-6 ${
-                  group.soon
-                    ? "bg-waste-soft text-waste-deep"
-                    : "bg-subtle text-ink-soft"
-                }`}
+                className="border-line bg-subtle text-ink-soft border-b px-4 py-2.5 text-xs font-medium tracking-[0.14em] uppercase md:px-6"
               >
                 <span role="cell">{group.label}</span>
               </div>
@@ -722,9 +767,7 @@ export const PricingView = ({ lang }: { lang: PricingLang }) => {
                   key={row.id}
                   role="row"
                   data-row={row.id}
-                  className={`border-line grid min-h-[3.25rem] grid-cols-3 items-center gap-x-1 gap-y-2 border-b px-4 py-2.5 text-[15px] leading-snug last:border-b-0 md:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] md:px-6 ${
-                    group.soon ? "text-ink-soft" : ""
-                  }`}
+                  className="border-line grid min-h-[3.25rem] grid-cols-3 items-center gap-x-1 gap-y-2 border-b px-4 py-2.5 text-[15px] leading-snug last:border-b-0 md:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] md:px-6"
                 >
                   <span role="cell" className="col-span-3 md:col-span-1">
                     {row.label}

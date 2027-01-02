@@ -309,6 +309,13 @@
       "when": 1798727031874,
       "tag": "0043_renewal_seats_and_copilot_coverage",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798802732539,
+      "tag": "0044_shared_team_and_enterprise",
+      "breakpoints": true
     }
   ]
 }

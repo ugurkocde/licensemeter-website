@@ -86,4 +86,18 @@ Keep an accessible Owner account before reducing Owner access. The application p
 | New user sees an empty workspace instead of company data | Verify email, membership, request state and active workspace. Do not connect the organization's Microsoft tenant to a second workspace. |
 | Microsoft tenant already connected elsewhere             | Ask an Admin of the existing workspace for an invitation.                                                                               |
 
+## One team across several workspaces
+
+On the hosted MSP and Enterprise plans, the person who bought the plan can invite a colleague once and give them every workspace the plan covers, including workspaces attached later.
+
+1. Open **Plan and billing** in a workspace you own and find **Shared team**.
+2. Enter the colleague's work email, choose **Viewer** or **Admin** and select **Invite to team**. The Owner role is never given through the team.
+3. The colleague signs in with that account. An invitation expires after 14 days and can be sent again.
+
+Changing a role or removing someone applies to every workspace at once. Removing them also revokes the MCP tokens they created in those workspaces. A member a workspace invited itself keeps that membership and its role.
+
+Team members show a **Shared team** label under **Settings**, **Members**. Any Owner of a workspace can select **Turn off team access** there, which removes the team from that workspace without detaching it from the plan. Detaching a workspace removes the team too.
+
+Scheduled emails start switched off for team members. Each person can turn them on per workspace. If the plan ends, nobody new can be invited, and people already on the team keep access until they are removed.
+
 Next: [Roles and access](/workspace/roles/) or [Sign in and find your workspace](/getting-started/sign-in/).

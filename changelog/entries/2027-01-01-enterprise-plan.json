@@ -1,0 +1,8 @@
+{
+  "title": "New Enterprise plan for companies with several tenants",
+  "summary": "Enterprise covers three Microsoft 365 tenants your organization owns from EUR 1,990 per year, excluding VAT. It includes everything in Pro, one shared team, priority support, guided onboarding and help with security questionnaires. Free, Pro and MSP keep their prices.",
+  "type": "new",
+  "publishedOn": "2027-01-01",
+  "idempotencyKey": "licensemeter:enterprise-plan-2027-01-01",
+  "sourceUrl": "https://www.licensemeter.com/pricing"
+}

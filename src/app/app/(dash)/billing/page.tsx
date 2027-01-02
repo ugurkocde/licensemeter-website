@@ -3,9 +3,11 @@ import {
   ConfirmationNotice,
   FeatureExplainer,
 } from "~/components/billing/BillingNotices";
+import { TeamSection } from "~/components/billing/TeamSection";
 import { CoverageSection } from "~/components/billing/CoverageSection";
 import {
   IntervalChoice,
+  EnterpriseCard,
   PlanCard,
   type PlanCardStatus,
 } from "~/components/billing/PlanCards";
@@ -23,13 +25,14 @@ import { billingEnabled, env, polarEnabled, reverseTrialEnabled } from "~/env";
 import { planBadge, planName } from "~/lib/planLabel";
 import { TRIAL_DAYS, type PricedPlan } from "~/lib/pricing";
 import { BILLING_EMAIL, INVOICE_MAILTO } from "~/lib/support";
-import { hasRole, requireAccess } from "~/server/access";
+import { hasRole, INVITE_TTL_DAYS, requireAccess } from "~/server/access";
 import {
   checkoutAllowsTrial,
   mspCheckoutBlocker,
 } from "~/server/billing/checkoutEligibility";
 import { entitlementRowOf, polarProductId } from "~/server/billing/polar";
 import { listCoverage } from "~/server/billing/mspAccount";
+import { listTeam } from "~/server/billing/mspTeam";
 import { downgradeChanges } from "~/server/downgrade";
 import { loadDowngradeSetup } from "~/server/downgradeStore";
 import { hasFeature, paidPlan } from "~/server/entitlement";
@@ -77,6 +80,7 @@ export default async function BillingPage({
   // The caller's own MSP account, never one they merely sit under.
   const coverage = canAct ? await listCoverage(ctx) : null;
   const accountPlanRunning = (coverage?.quantity ?? 0) > 0;
+  const team = coverage?.account ? await listTeam(coverage.account.id) : [];
 
   const badge = planBadge(entitlement);
   const dateLine = planDateLine(entitlement);
@@ -107,34 +111,45 @@ export default async function BillingPage({
     // A reverse trial is not a purchase: both plans stay on offer.
     const paid = paidPlan(entitlement);
     if (paid === plan) return "current";
-    if (plan === "msp" && accountPlanRunning) return "current";
-    if (plan === "pro" && paid === "msp") return "included";
+    if (plan === "msp" && coverage?.plan === "msp") return "current";
+    if (plan === "pro" && (paid === "msp" || paid === "enterprise"))
+      return "included";
     return "available";
   };
+  const enterpriseCurrent =
+    paidPlan(entitlement) === "enterprise" || coverage?.plan === "enterprise";
+  // An account has one plan at a time, so a running one has to end first.
+  const accountPlanBlocks =
+    accountPlanRunning && coverage?.source !== "marketplace"
+      ? `You have a running ${planName(coverage?.plan ?? "msp")} plan. Email us to switch without paying twice.`
+      : undefined;
   const mspBlocker =
-    canAct && statusOf("msp") === "available"
+    canAct && !accountPlanRunning && statusOf("msp") === "available"
       ? await mspCheckoutBlocker(ctx.tenant.id)
       : null;
-  let mspBlockedReason: string | undefined;
-  if (mspBlocker?.source === "polar") {
-    mspBlockedReason = mspBlocker.cancelAtPeriodEnd
-      ? "You can buy MSP by card once your Pro plan ends."
-      : "Cancel Pro in the billing portal. You can buy MSP once Pro ends.";
-  } else if (mspBlocker?.source === "comped") {
-    mspBlockedReason =
-      "Contact us to move from complimentary Pro to MSP by card.";
-  } else if (mspBlocker?.source === "marketplace") {
-    mspBlockedReason = marketplaceUrl
-      ? "MSP requires a separate Marketplace purchase. Cancel Pro in the Microsoft admin portal to avoid overlapping charges."
-      : "Cancel Pro in the Microsoft admin portal. You can buy MSP by card once Pro ends.";
-  }
+  const blockedReason = (name: "MSP" | "Enterprise"): string | undefined => {
+    switch (mspBlocker?.source) {
+      case "polar":
+        return mspBlocker.cancelAtPeriodEnd
+          ? `You can buy ${name} by card once your Pro plan ends.`
+          : `Cancel Pro in the billing portal. You can buy ${name} once Pro ends.`;
+      case "comped":
+        return `Contact us to move from complimentary Pro to ${name} by card.`;
+      case "marketplace":
+        return marketplaceUrl && name === "MSP"
+          ? "MSP requires a separate Marketplace purchase. Cancel Pro in the Microsoft admin portal to avoid overlapping charges."
+          : `Cancel Pro in the Microsoft admin portal. You can buy ${name} by card once Pro ends.`;
+      default:
+        return accountPlanBlocks;
+    }
+  };
   const trialFor = async (plan: PricedPlan) => {
     if (
       !canAct ||
       !cardCheckout ||
       statusOf(plan) !== "available" ||
       !polarProductId({ plan, interval }) ||
-      (plan === "msp" && mspBlocker)
+      (plan === "msp" && (mspBlocker || accountPlanRunning))
     ) {
       return false;
     }
@@ -224,7 +239,9 @@ export default async function BillingPage({
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="font-display text-2xl tracking-tight">
-                  {planName(overQuantity ? "msp" : entitlement.plan)}
+                  {overQuantity
+                    ? planName(coverage?.plan ?? "msp")
+                    : planName(entitlement.plan)}
                 </span>
                 {badge && entitlement.state !== "free" && (
                   <Pill tone={badge.tone}>{stateLabel(entitlement.state)}</Pill>
@@ -272,15 +289,14 @@ export default async function BillingPage({
               {overQuantity && (
                 <div className="border-gold-soft bg-gold-soft text-gold-text rounded-xl border px-4 py-3 text-sm">
                   <p className="font-medium">
-                    This workspace is not covered by the MSP plan it is attached
-                    to.
+                    This workspace is not covered by the plan it is attached to.
                   </p>
                   <p className="mt-1">
-                    The plan covers a set number of client tenants, oldest
-                    first, and this workspace is beyond that number, so it runs
-                    on Free. Nothing is locked or deleted. To cover it, the
-                    owner of the MSP plan adds a tenant to the subscription or
-                    detaches another workspace
+                    The plan covers a set number of tenants, oldest first, and
+                    this workspace is beyond that number, so it runs on Free.
+                    Nothing is locked or deleted. To cover it, the owner of the
+                    plan adds a tenant to the subscription or detaches another
+                    workspace
                     {coverage?.account ? " in the list below." : "."}
                   </p>
                 </div>
@@ -358,10 +374,20 @@ export default async function BillingPage({
                 marketplaceUrl={marketplaceUrl}
                 cardCheckout={cardCheckout}
                 checkoutBlockedReason={
-                  plan === "msp" ? mspBlockedReason : undefined
+                  plan === "msp" ? blockedReason("MSP") : undefined
                 }
               />
             ))}
+            <EnterpriseCard
+              current={enterpriseCurrent}
+              canBuy={canAct}
+              cardCheckout={
+                cardCheckout &&
+                polarProductId({ plan: "enterprise", interval: "year" }) !==
+                  null
+              }
+              checkoutBlockedReason={blockedReason("Enterprise")}
+            />
           </div>
 
           {!isDemo && (
@@ -412,12 +438,25 @@ export default async function BillingPage({
           (accountPlanRunning || coverage.attachedCount > 0) && (
             <CoverageSection coverage={coverage} interval={interval} />
           )}
-        {entitlement.plan === "msp" && !isDemo && !coverage?.account && (
-          <p className="text-ink-soft text-sm">
-            This workspace is covered by an MSP plan. The person who bought the
-            plan manages which client workspaces it covers.
-          </p>
+        {coverage?.account && (accountPlanRunning || team.length > 0) && (
+          <TeamSection
+            members={team}
+            planRunning={accountPlanRunning}
+            inviteTtlDays={INVITE_TTL_DAYS}
+          />
         )}
+        {(entitlement.plan === "msp" || entitlement.plan === "enterprise") &&
+          !isDemo &&
+          !coverage?.account && (
+            <p className="text-ink-soft text-sm">
+              This workspace is covered by{" "}
+              {entitlement.plan === "msp"
+                ? "an MSP plan"
+                : "an Enterprise plan"}
+              . The person who bought the plan manages which workspaces it
+              covers and who is on its shared team.
+            </p>
+          )}
       </div>
     </Shell>
   );

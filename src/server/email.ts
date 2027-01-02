@@ -115,6 +115,26 @@ not expect this invitation, you can ignore this email. Nothing is shared
 without signing in.`,
   });
 
+/** One invitation to the shared team of an MSP or Enterprise account. */
+export const teamInviteHtml = (args: {
+  inviterName: string;
+  role: string;
+  appUrl: string;
+}): string =>
+  emailShell({
+    baseUrl: args.appUrl,
+    title: "You are invited to a LicenseMeter team",
+    preheader: `${args.inviterName} added you to their LicenseMeter team.`,
+    body: `${emailHeading(`${escapeHtml(args.inviterName)} invited you to their LicenseMeter team`)}
+${emailText(`You have been added as ${emailStrong(args.role)}. One sign-in opens
+every workspace the team looks after. LicenseMeter shows which Microsoft 365
+licenses an organization pays for but nobody uses.`)}
+${emailButton(emailAppLink(args.appUrl, "/app"), "Sign in to LicenseMeter")}`,
+    footer: `Sign in with the account that uses this email address. If you did
+not expect this invitation, you can ignore this email. Nothing is shared
+without signing in.`,
+  });
+
 const noticeShell = (args: {
   appUrl: string;
   /** Plain text, for the document title. */

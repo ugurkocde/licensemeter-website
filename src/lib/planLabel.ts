@@ -5,6 +5,7 @@ const PLAN_NAMES: Record<Plan, string> = {
   free: "Free",
   pro: "Pro",
   msp: "MSP",
+  enterprise: "Enterprise",
 };
 
 export const planName = (plan: Plan): string => PLAN_NAMES[plan];
@@ -79,6 +80,10 @@ export function planBadge(
     case "pastDue":
       return { label, detail: "Payment due", tone: "danger" };
     case "overQuantity":
-      return { label, detail: "Not covered by your MSP plan", tone: "gold" };
+      return {
+        label,
+        detail: "Not covered by the plan it is attached to",
+        tone: "gold",
+      };
   }
 }

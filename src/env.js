@@ -110,6 +110,7 @@ export const env = createEnv({
     POLAR_PRODUCT_PRO_YEAR: z.string().optional(),
     POLAR_PRODUCT_MSP_MONTH: z.string().optional(),
     POLAR_PRODUCT_MSP_YEAR: z.string().optional(),
+    POLAR_PRODUCT_ENTERPRISE_YEAR: z.string().optional(),
     /**
      * Microsoft Marketplace transactable SaaS offer. The Entra app registered in
      * Partner Center for the SaaS Fulfillment API; see marketplaceEnabled().
@@ -219,6 +220,7 @@ export const env = createEnv({
     POLAR_PRODUCT_PRO_YEAR: process.env.POLAR_PRODUCT_PRO_YEAR,
     POLAR_PRODUCT_MSP_MONTH: process.env.POLAR_PRODUCT_MSP_MONTH,
     POLAR_PRODUCT_MSP_YEAR: process.env.POLAR_PRODUCT_MSP_YEAR,
+    POLAR_PRODUCT_ENTERPRISE_YEAR: process.env.POLAR_PRODUCT_ENTERPRISE_YEAR,
     MARKETPLACE_TENANT_ID: process.env.MARKETPLACE_TENANT_ID,
     MARKETPLACE_CLIENT_ID: process.env.MARKETPLACE_CLIENT_ID,
     MARKETPLACE_CLIENT_SECRET: process.env.MARKETPLACE_CLIENT_SECRET,

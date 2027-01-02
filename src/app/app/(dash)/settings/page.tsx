@@ -17,6 +17,7 @@ import { InactiveDaysForm } from "~/components/workspace/InactiveDaysForm";
 import { InviteForm } from "~/components/workspace/InviteForm";
 import { JoinRequestActions } from "~/components/workspace/JoinRequestActions";
 import { LeakAlertsToggle } from "~/components/workspace/LeakAlertsToggle";
+import { TeamAccessToggle } from "~/components/billing/TeamControls";
 import { MemberActions } from "~/components/workspace/MemberActions";
 import { OnPremisesLogonsForm } from "~/components/workspace/OnPremisesLogonsForm";
 import { MonthlyReportToggle } from "~/components/workspace/MonthlyReportToggle";
@@ -858,6 +859,11 @@ export default async function SettingsPage() {
                     {m.id === ctx.membership.id && (
                       <span className="text-ink-faint ml-2 text-xs">(you)</span>
                     )}
+                    {m.mspTeamMemberId && (
+                      <Pill tone="outline" className="ml-2">
+                        Shared team
+                      </Pill>
+                    )}
                   </div>
                   <div className="text-ink-faint truncate text-xs">
                     {m.email}
@@ -872,6 +878,7 @@ export default async function SettingsPage() {
                   {isAdmin &&
                   !ctx.tenant.isDemo &&
                   m.id !== ctx.membership.id &&
+                  !m.mspTeamMemberId &&
                   (m.role !== "owner" || isOwner) ? (
                     <RoleSelect
                       membershipId={m.id}
@@ -883,7 +890,7 @@ export default async function SettingsPage() {
                       {m.role}
                     </Pill>
                   )}
-                  {isAdmin && !ctx.tenant.isDemo && (
+                  {isAdmin && !ctx.tenant.isDemo && !m.mspTeamMemberId && (
                     <MemberActions
                       membershipId={m.id}
                       canResend={!m.oid}
@@ -894,6 +901,22 @@ export default async function SettingsPage() {
               </li>
             ))}
           </ul>
+
+          {ctx.tenant.mspAccountId && !ctx.tenant.isDemo && (
+            <div className="border-line mt-4 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h3 className="text-sm font-medium">Shared team access</h3>
+                <p className="text-ink-faint mt-0.5 text-xs">
+                  {ctx.tenant.mspTeamAccess
+                    ? "The team of the MSP or Enterprise plan this workspace is attached to can open it. Turning this off removes those people at once."
+                    : "The team of the MSP or Enterprise plan this workspace is attached to cannot open it."}
+                </p>
+              </div>
+              {isOwner && (
+                <TeamAccessToggle enabled={ctx.tenant.mspTeamAccess} />
+              )}
+            </div>
+          )}
 
           {joinRequests.length > 0 && (
             <div

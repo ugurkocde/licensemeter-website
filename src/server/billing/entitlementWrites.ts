@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 
+import { syncTeam } from "~/server/billing/mspTeam";
 import { db } from "~/server/db";
 import { billingEvents, entitlements } from "~/server/db/schema";
 import type {
@@ -7,8 +8,9 @@ import type {
   EntitlementStatus,
   PaidPlan,
 } from "~/server/types";
+import { logErrorText } from "~/server/opsError";
 
-/** Who a paid plan belongs to: one workspace (Pro) or one MSP account (MSP). */
+/** Who a paid plan belongs to: one workspace (Pro) or one account (MSP, Enterprise). */
 export type EntitlementOwner = { tenantId: string } | { mspAccountId: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,7 +73,7 @@ export async function applyEntitlementEvent(
 ): Promise<ApplyResult> {
   if (!planFitsOwner(event.plan, event.owner, event.quantity))
     return "rejected";
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx): Promise<ApplyResult> => {
     const ledger = await tx
       .insert(billingEvents)
       .values({
@@ -129,4 +131,15 @@ export async function applyEntitlementEvent(
     }
     return "applied";
   });
+  // New or additional coverage opens workspaces for the shared team. After the
+  // commit and never fatal: the plan is recorded, and the daily reconciliation
+  // and every team or coverage change run the same sync again.
+  if (result === "applied" && "mspAccountId" in event.owner) {
+    try {
+      await syncTeam(event.owner.mspAccountId);
+    } catch (err) {
+      console.error(`[billing] team sync failed: ${logErrorText(err)}`);
+    }
+  }
+  return result;
 }

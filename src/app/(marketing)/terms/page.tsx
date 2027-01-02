@@ -98,16 +98,16 @@ export default function TermsPage() {
           forms part of these Terms and is concluded together with them, in
           electronic form, when the Customer first uses the Service. In the
           event of a conflict regarding data processing, the DPA prevails over
-          these Terms. On the Pro and MSP plans the Provider also signs the DPA
-          with the Customer named as a party. Mailbox, file or message content
-          is not read; the core Service is technically limited to read-only
+          these Terms. On the paid plans the Provider also signs the DPA with
+          the Customer named as a party. Mailbox, file or message content is not
+          read; the core Service is technically limited to read-only
           permissions. The optional Software Metering module, if the Customer
           enables it, uses a separate application with one write permission,
           used solely for the Service&rsquo;s own Intune Remediation script.
-          Optional one-click reclaim on the Pro and MSP plans, if the Customer
-          connects it, uses another separate application with one write
-          permission, used solely to remove licenses assigned directly to a user
-          after an approved request and to restore them on undo.
+          Optional one-click reclaim on the paid plans, if the Customer connects
+          it, uses another separate application with one write permission, used
+          solely to remove licenses assigned directly to a user after an
+          approved request and to restore them on undo.
         </p>
       </Section>
 
@@ -125,9 +125,12 @@ export default function TermsPage() {
         <p>
           The Free plan is provided free of charge and without a time limit. It
           includes continuous monitoring, reports and exports, and requires no
-          payment method. The optional Pro and MSP plans add further features
-          for a fee, at the prices shown on the pricing page. When a paid plan
-          ends, the workspace returns to the Free plan and no data is deleted.
+          payment method. The optional Pro, MSP and Enterprise plans add further
+          features for a fee, at the prices shown on the pricing page. The MSP
+          plan is for service providers and covers tenants of their clients. The
+          Enterprise plan covers tenants of the Customer and its affiliated
+          companies. When a paid plan ends, the workspace returns to the Free
+          plan and no data is deleted.
         </p>
       </Section>
 
@@ -144,9 +147,10 @@ export default function TermsPage() {
           </Link>{" "}
           is such a separate agreement: it sets out the availability target,
           service credits, support hours and response times. Support by email at{" "}
-          {SUPPORT_EMAIL} is included in the Pro and MSP plans. The Free plan
-          comes without support; messages from Free workspaces are answered as
-          time allows, without any commitment.
+          {SUPPORT_EMAIL} is included in every paid plan; the Enterprise plan
+          adds support by phone and Microsoft Teams during the support hours set
+          out there. The Free plan comes without support; messages from Free
+          workspaces are answered as time allows, without any commitment.
         </p>
       </Section>
 

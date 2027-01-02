@@ -9,6 +9,7 @@ vi.mock("~/env", () => ({
     POLAR_PRODUCT_PRO_MONTH: "prod-pro-month",
     POLAR_PRODUCT_PRO_YEAR: "prod-pro-year",
     POLAR_PRODUCT_MSP_MONTH: "prod-msp-month",
+    POLAR_PRODUCT_ENTERPRISE_YEAR: "prod-enterprise-year",
     // POLAR_PRODUCT_MSP_YEAR deliberately unset.
   },
 }));
@@ -201,6 +202,13 @@ describe("entitlementEventOf", () => {
     });
     expect(mapped({ ...msp, seats: 3 }).quantity).toBe(10);
     expect(mapped({ ...msp, seats: null }).quantity).toBe(10);
+    const enterprise = { ...msp, product_id: "prod-enterprise-year" };
+    expect(mapped({ ...enterprise, seats: 5 })).toMatchObject({
+      owner: { mspAccountId: MSP_ID },
+      plan: "enterprise",
+      quantity: 5,
+    });
+    expect(mapped({ ...enterprise, seats: null }).quantity).toBe(3);
   });
 
   it("ignores seats on a Pro subscription", () => {

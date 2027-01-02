@@ -3,6 +3,10 @@ import { BLOG_POSTS } from "~/lib/blog";
 import { CONNECTOR_GUIDES } from "~/lib/connectorGuides";
 import { BACKUP_RETENTION_DAYS } from "~/lib/retention";
 import { SITE_DEFINITION } from "~/lib/site";
+import {
+  ENTERPRISE_INCLUDED_TENANTS,
+  ENTERPRISE_PRICE_YEAR,
+} from "~/lib/pricing";
 import { SLA_TERMS, formatPct } from "~/lib/sla";
 import { HEAD_TO_HEAD, ROUNDUPS } from "~/lib/compare/registry";
 
@@ -18,11 +22,11 @@ export function GET(): Response {
 Official website: ${base}/ (documentation at https://docs.licensemeter.com/). LicenseMeter is a hosted web application you sign in to with a Microsoft account, operated by Ugurlabs UG and maintained by Ugur Koc, Microsoft MVP for Intune and Security Copilot. An MIT-licensed self-hosted edition (Docker) is also available; this file describes the hosted service. Key facts:
 
 - Read-only core: the Microsoft 365 connector app holds only read permissions (User.Read.All, AuditLog.Read.All, Reports.Read.All, LicenseAssignment.Read.All, ReportSettings.Read.All, GroupMember.Read.All) and cannot change the tenant. On every plan, remediation can be a generated PowerShell script that admins review and run themselves. The optional Software Metering app is separate and can only create, assign or update LicenseMeter's own Intune collector package, after an Admin confirms.
-- One-click reclaim (Pro and MSP, off until a workspace Owner connects it): LicenseMeter can remove unused Microsoft 365 licenses itself, through a separate opt-in Microsoft app that holds exactly one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All. It removes only licenses assigned directly to a user, only after an approved request (approved by a different admin or owner by default, or by the requesting admin alone if the Owner chooses one-admin approval), re-reads each user from Microsoft right before removing, and every removal can be undone for 14 days while reclaim stays connected. It changes nothing without an approved request. Documentation: https://docs.licensemeter.com/findings/reclaim/
+- One-click reclaim (every paid plan, off until a workspace Owner connects it): LicenseMeter can remove unused Microsoft 365 licenses itself, through a separate opt-in Microsoft app that holds exactly one Microsoft Graph application permission, LicenseAssignment.ReadWrite.All. It removes only licenses assigned directly to a user, only after an approved request (approved by a different admin or owner by default, or by the requesting admin alone if the Owner chooses one-admin approval), re-reads each user from Microsoft right before removing, and every removal can be undone for 14 days while reclaim stays connected. It changes nothing without an approved request. Documentation: https://docs.licensemeter.com/findings/reclaim/
 - Never reads content: no mailboxes, files or messages. License assignments, sign-in activity and usage metadata only.
 - EU data residency (Postgres, Frankfurt); deleting a workspace removes all synced data from the live database immediately. Copies in the database provider's daily backups expire after ${BACKUP_RETENTION_DAYS} days.
 - AI seats and API spend: daily OpenAI and Anthropic API costs in USD through read-only use of an admin key, and ChatGPT and Claude subscription seats from a pasted member list, matched against Microsoft Entra ID and priced from the workspace price book. ChatGPT and Claude seats do not sync automatically, and prompts and responses are never read. Guide: ${base}/blog/track-chatgpt-claude-seats-api-spend
-- Free for every workspace: all connectors, waste rules, continuous monitoring, reports and exports, with no time limit. MSP portfolios are free too. The optional Pro and MSP plans add one-click reclaim, support by email, a signed DPA (AVV), an MCP server, Windows Software Metering through Intune and 24 months of waste history.
+- Free for every workspace: all connectors, waste rules, continuous monitoring, reports and exports, with no time limit. MSP portfolios are free too. The optional Pro and MSP plans add one-click reclaim, support by email, a signed DPA (AVV), an MCP server, Windows Software Metering through Intune and 24 months of waste history. MSP covers client tenants of a service provider. Enterprise covers tenants an organization owns itself (${ENTERPRISE_INCLUDED_TENANTS} included, from EUR ${ENTERPRISE_PRICE_YEAR} per year) and adds priority support and procurement help. On MSP and Enterprise, one shared team can open every covered tenant.
 - Renewal planning: every workspace can record contract dates and notice periods. When upcoming renewals have paid seats to cut and their decision deadline has not passed, the Free plan shows one combined number for them. The Pro and MSP plans add a renewal savings plan: the seats to renew and to cut for upcoming paid renewals with enough data, estimated yearly savings where prices allow it, a calendar export and reminder emails. Saving a renewal never changes a subscription. Guide: ${base}/blog/microsoft-365-license-review-before-renewal
 - Availability: paid plans carry a ${formatPct(SLA_TERMS.availabilityTargetPct, "en")} monthly availability target with service credits, set out in the Service Level Agreement (see below).
 - Works with and without Entra ID P1: detection falls back to Microsoft 365 usage reports when precise sign-in timestamps are unavailable.
@@ -31,7 +35,7 @@ Official website: ${base}/ (documentation at https://docs.licensemeter.com/). Li
 
 - [Home](${base}/): product overview, live demo entry and the free waste scan
 - [About](${base}/about): what LicenseMeter is (a hosted SaaS product with its official website at licensemeter.com), who operates it and what it changes in a tenant
-- [Pricing](${base}/pricing): the Free, Pro and MSP plans with prices, a feature comparison and the two ways to buy (German version at ${base}/de/pricing)
+- [Pricing](${base}/pricing): the Free, Pro, MSP and Enterprise plans with prices, a feature comparison and the two ways to buy (German version at ${base}/de/pricing)
 - [Blog](${base}/blog): product announcements (${BLOG_POSTS.map((p) => p.title).join("; ")})
 - [For MSPs](${base}/msp): portfolio view across client tenants, consultant consent flow, per-client price books and QBR-ready reports
 - [ROI calculator](${base}/roi): estimate the monthly license waste for a tenant by seat count and per-seat cost, computed entirely in the browser

@@ -40,6 +40,7 @@ import type {
   ReportRecipientKind,
   ShareLinkMode,
   PaidPlan,
+  TeamRole,
   PlanInterval,
   SaasProvider,
   SubscriptionStatus,
@@ -117,6 +118,47 @@ export const mspAccounts = pgTable(
 /** A full MSP account row, passed around by value. */
 export type MspAccountRow = typeof mspAccounts.$inferSelect;
 
+/**
+ * The shared team of an MSP or Enterprise account: one invitation that opens
+ * every workspace the plan covers. Each person is mirrored into `memberships`
+ * (msp_team_member_id) by server/billing/mspTeam.ts, so access checks, emails
+ * and approvals keep reading one table. Never an owner role: a team member
+ * must not be able to delete a client's workspace.
+ */
+export const mspTeamMembers = pgTable(
+  "msp_team_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mspAccountId: uuid("msp_account_id")
+      .notNull()
+      .references(() => mspAccounts.id, { onDelete: "cascade" }),
+    /** Always stored lower-case. */
+    email: text("email").notNull(),
+    name: text("name"),
+    role: text("role").$type<TeamRole>().notNull().default("viewer"),
+    /** Entra object id; null until the invited person signs in. */
+    oid: text("oid"),
+    /**
+     * Entra tenant of the account owner who sent the invitation. A colleague
+     * from the same tenant may claim it by UPN; anyone else needs an email
+     * Microsoft vouches for. Null when the owner uses a personal account.
+     */
+    homeTid: text("home_tid"),
+    /** Restarted by a resend; an unclaimed invitation expires. */
+    invitedAt: timestamp("invited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("msp_team_members_account_email_idx").on(
+      t.mspAccountId,
+      t.email,
+    ),
+    check("msp_team_members_role_check", sql`${t.role} in ('viewer', 'admin')`),
+    check("msp_team_members_email_lower", sql`${t.email} = lower(${t.email})`),
+  ],
+).enableRLS();
+
 /** One row per connected Microsoft 365 tenant (the unit of isolation everywhere). */
 export const tenants = pgTable(
   "tenants",
@@ -154,6 +196,11 @@ export const tenants = pgTable(
       .$type<DomainJoinMode>()
       .notNull()
       .default("approval"),
+    /**
+     * Whether the shared team of the attached MSP or Enterprise account may
+     * open this workspace. Any owner of the workspace can switch it off.
+     */
+    mspTeamAccess: boolean("msp_team_access").notNull().default(true),
     /** Capabilities discovered during sync; null until first sync. */
     concealedNames: boolean("concealed_names"),
     hasP1: boolean("has_p1"),
@@ -855,6 +902,14 @@ export const memberships = pgTable(
     email: text("email").notNull(),
     name: text("name"),
     role: text("role").$type<MembershipRole>().notNull().default("viewer"),
+    /**
+     * Set when the shared team of the MSP or Enterprise account put this
+     * person here. Leaving the team removes the row through the cascade.
+     */
+    mspTeamMemberId: uuid("msp_team_member_id").references(
+      () => mspTeamMembers.id,
+      { onDelete: "cascade" },
+    ),
     welcomeTourAt: timestamp("welcome_tour_at", { withTimezone: true }),
     dataTourAt: timestamp("data_tour_at", { withTimezone: true }),
     /**
@@ -875,6 +930,7 @@ export const memberships = pgTable(
   (t) => [
     uniqueIndex("memberships_tenant_email_idx").on(t.tenantId, t.email),
     index("memberships_oid_idx").on(t.oid),
+    index("memberships_msp_team_member_idx").on(t.mspTeamMemberId),
     check(
       "memberships_role_check",
       sql`${t.role} in ('viewer', 'admin', 'owner')`,
@@ -1568,7 +1624,10 @@ export const entitlements = pgTable(
       "entitlements_single_owner",
       sql`(${t.tenantId} is null) <> (${t.mspAccountId} is null)`,
     ),
-    check("entitlements_plan_valid", sql`${t.plan} in ('pro', 'msp')`),
+    check(
+      "entitlements_plan_valid",
+      sql`${t.plan} in ('pro', 'msp', 'enterprise')`,
+    ),
     check(
       "entitlements_source_valid",
       sql`${t.source} in ('marketplace', 'polar', 'comped')`,
@@ -1578,12 +1637,12 @@ export const entitlements = pgTable(
       sql`${t.status} in ('trialing', 'active', 'past_due', 'canceled', 'suspended')`,
     ),
     check("entitlements_quantity_positive", sql`${t.quantity} > 0`),
-    // A Pro plan belongs to one workspace and covers exactly it; an MSP plan
-    // belongs to an MSP account. The database refuses the other combinations
+    // A Pro plan belongs to one workspace and covers exactly it; MSP and
+    // Enterprise belong to an MSP account. The database refuses the other combinations
     // so no writer can grant MSP features to a single workspace by mistake.
     check(
       "entitlements_plan_owner",
-      sql`(${t.plan} = 'pro' and ${t.tenantId} is not null and ${t.quantity} = 1) or (${t.plan} = 'msp' and ${t.mspAccountId} is not null)`,
+      sql`(${t.plan} = 'pro' and ${t.tenantId} is not null and ${t.quantity} = 1) or (${t.plan} in ('msp', 'enterprise') and ${t.mspAccountId} is not null)`,
     ),
   ],
 ).enableRLS();

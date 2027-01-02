@@ -229,7 +229,7 @@ for (const { path, placement, label, heading } of [
     const triggers = page
       .locator("main")
       .getByRole("link", { name: label, exact: true });
-    await expect(triggers).toHaveCount(path === "/msp" ? 2 : 1);
+    await expect(triggers).toHaveCount(path === "/" ? 1 : 2);
     const dialog = page.getByRole("dialog", { name: heading });
     for (const trigger of await triggers.all()) {
       await expect(trigger).toHaveAttribute(
@@ -295,7 +295,7 @@ test("pricing page renders the three plans and is linked from the header", async
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "Finding the waste costs",
   );
-  for (const plan of ["Free", "Pro", "MSP"]) {
+  for (const plan of ["Free", "Pro", "MSP", "Enterprise"]) {
     await expect(
       page.getByRole("heading", { level: 2, name: plan, exact: true }),
     ).toBeVisible();
@@ -312,11 +312,15 @@ test("pricing page renders the three plans and is linked from the header", async
     portfolioAlerts.getByText("Included", { exact: true }),
   ).toHaveCount(1);
 
-  /* Unbuilt features sit in their own group and never carry a checkmark. */
-  const soon = page.locator('[data-group="soon"]');
-  await expect(soon).toContainText("Coming soon");
-  await expect(soon).toContainText("One team across all client tenants");
-  await expect(soon.getByText("Included", { exact: true })).toHaveCount(0);
+  const team = page
+    .locator('[data-group="msp"]')
+    .getByRole("row", { name: /One team across all client tenants/ });
+  await expect(team.getByText("Included", { exact: true })).toHaveCount(1);
+  const enterprise = page.locator('[data-plan="enterprise"]');
+  await expect(enterprise).toContainText("€1,990");
+  await expect(
+    enterprise.getByRole("link", { name: "Request a quote" }),
+  ).toHaveAttribute("href", /^mailto:.*Enterprise%20quote/);
   await expect(page.getByText("Team roles and delegation")).toHaveCount(0);
 
   await expect(
@@ -371,8 +375,8 @@ test("German pricing page is localized", async ({ page }) => {
   await expect(page.locator('[data-plan="msp"]')).toContainText(
     "AVV, der Ihre Kunden-Tenants abdeckt",
   );
-  await expect(page.locator('[data-group="soon"]')).toContainText(
-    "In Vorbereitung",
+  await expect(page.locator('[data-plan="enterprise"]')).toContainText(
+    "1.990\u00a0€",
   );
   await expect(
     page.locator("main").getByRole("link", { name: "English", exact: true }),

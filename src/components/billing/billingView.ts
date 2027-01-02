@@ -1,7 +1,10 @@
 import { FEATURE_COPY } from "~/lib/featureCopy";
 import { fmtDate } from "~/lib/format";
 import {
+  ENTERPRISE_EXTRA_TENANT_YEAR,
+  ENTERPRISE_INCLUDED_TENANTS,
   MSP_INCLUDED_TENANTS,
+  formatPrice,
   extraTenantPriceLabel,
   isBillingInterval,
   type BillingInterval,
@@ -26,7 +29,7 @@ export const SOURCE_LABEL: Record<EntitlementSource, string> = {
 };
 
 /** Paid features listed on the plan cards before they can be used. */
-export const COMING_SOON: readonly Feature[] = ["mspTeam"];
+export const COMING_SOON: readonly Feature[] = [];
 
 export const isComingSoon = (feature: Feature) => COMING_SOON.includes(feature);
 
@@ -158,6 +161,20 @@ export const planCardLines = (
     ...mspOnly.map(featureLine),
   ];
 };
+
+/** What Enterprise adds. The service lines are commitments, not app features. */
+export const enterpriseCardLines = (): PlanCardLine[] => [
+  { text: "Everything in Pro" },
+  {
+    text: `${ENTERPRISE_INCLUDED_TENANTS} company tenants included, each further tenant ${formatPrice(ENTERPRISE_EXTRA_TENANT_YEAR)} per year`,
+  },
+  ...PLAN_FEATURES.enterprise
+    .filter((f) => !PLAN_FEATURES.pro.includes(f))
+    .map(featureLine),
+  { text: "Priority support by phone, Microsoft Teams and email" },
+  { text: "Security questionnaires and vendor onboarding" },
+  { text: "Guided onboarding and a yearly renewal review" },
+];
 
 /** "3 of 10 covered", counting only what the plan covers right now. */
 export const coverageSummary = (
