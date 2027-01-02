@@ -15,8 +15,8 @@ export const torii: Product = {
   checkedOn: "2026-11-06",
   headToHead: true,
   summary: {
-    en: "A hosted SaaS and AI management platform that discovers the SaaS and AI stack, reclaims wasted spend and automates onboarding and offboarding, sold as SaaS management, identity governance and AI management. Freshworks agreed to acquire Torii on 12 October 2026; when we checked, the deal had not closed and Torii said it operates independently until then.",
-    de: "Eine gehostete Plattform für SaaS und KI, die den Anwendungsbestand aufspürt, verschwendete Ausgaben zurückholt und Ein- und Austritte automatisiert, angeboten als SaaS-Management, Identity Governance und KI-Management. Freshworks hat am 12. Oktober 2026 die Übernahme von Torii vereinbart; bei unserer Prüfung war sie noch nicht abgeschlossen, und Torii arbeitet bis dahin nach eigener Aussage eigenständig.",
+    en: "A hosted SaaS and AI management platform that discovers the SaaS and AI stack, reclaims wasted spend and automates onboarding and offboarding, sold as SaaS management, identity governance and AI management. Freshworks acquired Torii in October 2026.",
+    de: "Eine gehostete Plattform für SaaS und KI, die den Anwendungsbestand aufspürt, verschwendete Ausgaben zurückholt und Ein- und Austritte automatisiert, angeboten als SaaS-Management, Identity Governance und KI-Management. Freshworks hat Torii im Oktober 2026 übernommen.",
   },
   strengths: [
     {

@@ -60,8 +60,8 @@ export const licensemeter: Product = {
     costPerFinding: {
       value: "yes",
       note: {
-        en: "Every finding carries a monthly cost in the workspace currency.",
-        de: "Jeder Fund trägt monatliche Kosten in der Währung des Workspace.",
+        en: "Findings for paid seats carry an estimated monthly cost in the workspace currency. A few informational notices carry no price.",
+        de: "Funde zu bezahlten Lizenzen tragen geschätzte monatliche Kosten in der Währung des Workspace. Einige reine Hinweise haben keinen Preis.",
       },
       source: `${DOCS}/licenses-and-prices/`,
     },

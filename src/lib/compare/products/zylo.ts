@@ -3,13 +3,14 @@ import type { Product } from "../types";
 const PRICING = "https://zylo.com/pricing";
 const STACK = "https://zylo.com/blog/does-zylo-work-with-your-tech-stack";
 const PRODUCT = "https://zylo.com/product";
+const OFFBOARDING = "https://zylo.com/blog/saas-offboarding-automation";
 
 export const zylo: Product = {
   slug: "zylo",
   name: "Zylo",
   url: "https://zylo.com",
   category: "smp",
-  checkedOn: "2026-11-06",
+  checkedOn: "2027-01-02",
   headToHead: true,
   summary: {
     en: "A hosted SaaS and AI spend management platform for enterprises. It builds a system of record for software spend, usage, AI consumption and contracts, mainly from finance data and direct integrations, with license reclamation, renewal management and optional managed services for operations and negotiation.",
@@ -29,8 +30,8 @@ export const zylo: Product = {
       de: "Geht von tatsächlichen Zahlungen statt Anmeldeprotokollen aus und ordnet jede anstehende Verlängerung nach Sparpotenzial, mit Verlängerungskalender.",
     },
     {
-      en: "Acts on findings: removes or downgrades Office 365 licenses inside Zylo and runs reclamation workflows that survey users first.",
-      de: "Handelt bei Funden: entzieht oder verkleinert Office-365-Lizenzen direkt in Zylo und startet Rückhol-Workflows, die vorher bei den Personen nachfragen.",
+      en: "Runs reclamation workflows that ask users first, then opens a ticket or starts the removal through Okta or Microsoft Entra.",
+      de: "Startet Rückhol-Workflows, die zuerst bei den Personen nachfragen und dann ein Ticket anlegen oder den Entzug über Okta oder Microsoft Entra anstoßen.",
     },
   ],
   pickThemIf: [
@@ -83,10 +84,10 @@ export const zylo: Product = {
       source: STACK,
     },
     costPerFinding: {
-      value: "partial",
+      value: "yes",
       note: {
-        en: "Ranks renewals by savings potential and totals identified savings; a figure on each unused license is not shown.",
-        de: "Ordnet Verlängerungen nach Sparpotenzial und summiert erkannte Einsparungen; eine Zahl je ungenutzter Lizenz wird nicht gezeigt.",
+        en: "Shows who holds a license, who has used it and what each idle license costs, and ranks renewals by savings potential.",
+        de: "Zeigt, wer eine Lizenz hat, wer sie genutzt hat und was jede ungenutzte Lizenz kostet, und ordnet Verlängerungen nach Sparpotenzial.",
       },
       source: PRODUCT,
     },
@@ -139,12 +140,12 @@ export const zylo: Product = {
       source: "https://zylo.com/solutions/renewal-savings",
     },
     automatedRemediation: {
-      value: "yes",
+      value: "partial",
       note: {
-        en: "Removes or downgrades Office 365 licenses inside Zylo; Premium adds Okta and Entra actions.",
-        de: "Entzieht oder verkleinert Office-365-Lizenzen in Zylo; Premium ergänzt Aktionen für Okta und Entra.",
+        en: "Automates finding unused seats and asking users. Zylo's offboarding guide says Okta or Microsoft Entra then carries out the removal, on Premium and Enterprise, for apps behind single sign-on. Ask Zylo whether it can remove a Microsoft 365 license itself.",
+        de: "Automatisiert das Finden ungenutzter Lizenzen und die Nachfrage bei den Personen. Laut Zylos Offboarding-Leitfaden führt danach Okta oder Microsoft Entra den Entzug aus, in Premium und Enterprise, für Anwendungen mit Single Sign-on. Fragen Sie Zylo, ob es eine Microsoft-365-Lizenz selbst entziehen kann.",
       },
-      source: "https://zylo.com/blog/optimize-microsoft-office-365-licenses",
+      source: OFFBOARDING,
     },
     selfHost: {
       value: "unknown",

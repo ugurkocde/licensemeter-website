@@ -10,7 +10,7 @@ export const vertice: Product = {
   name: "Vertice",
   url: "https://www.vertice.one",
   category: "smp",
-  checkedOn: "2026-11-06",
+  checkedOn: "2027-01-02",
   headToHead: false,
   summary: {
     en: "A platform for finance and procurement teams: intake-to-procure workflows, vendor, risk and contract management, SaaS usage analytics, a software pricing dataset and negotiation with guaranteed savings, plus cloud and AI cost optimization. Vertice announced its acquisition of Vendr on 1 June 2026.",
@@ -18,8 +18,8 @@ export const vertice: Product = {
   },
   strengths: [
     {
-      en: "Negotiation as a service, with savings contractually guaranteed on the SaaS Purchasing plan.",
-      de: "Verhandlung als Dienstleistung, mit vertraglich garantierten Einsparungen im Tarif SaaS Purchasing.",
+      en: "Negotiation as a service, with savings contractually guaranteed on the Spend Optimization plan.",
+      de: "Verhandlung als Dienstleistung, mit vertraglich garantierten Einsparungen im Tarif Spend Optimization.",
     },
     {
       en: "Pricing intelligence on 32,000+ vendors, enlarged by the Vendr acquisition.",
@@ -33,8 +33,8 @@ export const vertice: Product = {
   pickThemIf: [],
   pickUsIf: [],
   pricing: {
-    en: "Published starting prices: Intake-to-Procure from $30,000, SaaS Purchasing from $40,000, Cloud Cost Optimization from $20,000. The page does not say per what period.",
-    de: "Veröffentlichte Einstiegspreise: Intake-to-Procure ab 30.000 $, SaaS Purchasing ab 40.000 $, Cloud Cost Optimization ab 20.000 $. Für welchen Zeitraum, sagt die Seite nicht.",
+    en: "Published starting prices: Intake-to-Procure from $30,000, Spend Optimization from $40,000, Cloud Cost Optimization from $20,000. The page does not say per what period.",
+    de: "Veröffentlichte Einstiegspreise: Intake-to-Procure ab 30.000 $, Spend Optimization ab 40.000 $, Cloud Cost Optimization ab 20.000 $. Für welchen Zeitraum, sagt die Seite nicht.",
   },
   features: {
     m365InactiveUsers: {
