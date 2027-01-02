@@ -192,8 +192,8 @@ export const torii: Product = {
     euHosting: {
       value: "yes",
       note: {
-        en: "The help center names an EU region for customer accounts (app.euc.toriihq.com). Ask about each module: AI module telemetry is stored in the US by default.",
-        de: "Das Hilfecenter nennt eine EU-Region für Kundenkonten (app.euc.toriihq.com). Fragen Sie je Modul nach: Telemetrie des KI-Moduls liegt standardmäßig in den USA.",
+        en: "The help center names an EU region for customer accounts (app.euc.toriihq.com). Telemetry from AI coding tools is stored in the US by default, so ask where data for the modules you use is kept.",
+        de: "Das Hilfecenter nennt eine EU-Region für Kundenkonten (app.euc.toriihq.com). Telemetrie aus KI-Programmierwerkzeugen liegt standardmäßig in den USA, fragen Sie daher, wo die Daten der genutzten Module liegen.",
       },
       source:
         "https://support.toriihq.com/hc/en-us/articles/5199815253787-Set-up-SSO-for-your-Torii-account",

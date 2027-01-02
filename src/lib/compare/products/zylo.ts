@@ -103,8 +103,8 @@ export const zylo: Product = {
     nonMicrosoftSaas: {
       value: "yes",
       note: {
-        en: "61 direct integrations plus a no-code Usage Connect option.",
-        de: "61 direkte Integrationen plus No-Code-Option Usage Connect.",
+        en: "61 direct integrations as of September 2026, plus no-code import of usage data with Usage Connect.",
+        de: "61 direkte Integrationen, Stand September 2026, plus No-Code-Import von Nutzungsdaten mit Usage Connect.",
       },
       source: STACK,
     },

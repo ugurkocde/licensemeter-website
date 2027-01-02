@@ -103,10 +103,10 @@ export const coreview: Product = {
       source: `${HELP}/subscription-center-understanding-warning-units-and-updating-price-per-unit`,
     },
     nonMicrosoftSaas: {
-      value: "no",
+      value: "unknown",
       note: {
-        en: "Microsoft 365 and on-premises Active Directory and Exchange; no other SaaS license sources are listed.",
-        de: "Microsoft 365 sowie lokales Active Directory und Exchange; andere SaaS-Lizenzquellen sind nicht aufgeführt.",
+        en: "Documents Microsoft 365 and an optional connector for on-premises Active Directory and Exchange; no other SaaS license sources found.",
+        de: "Dokumentiert sind Microsoft 365 und ein optionaler Konnektor für lokales Active Directory und Exchange; andere SaaS-Lizenzquellen haben wir nicht gefunden.",
       },
       source: PRICING,
     },

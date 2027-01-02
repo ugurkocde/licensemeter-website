@@ -143,10 +143,10 @@ export const bettercloud: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Workflows remove or reassign licenses after a configurable inactivity period.",
-        de: "Workflows entziehen oder verschieben Lizenzen nach einer einstellbaren Inaktivitätsdauer.",
+        en: "Workflows can remove or reassign licenses for supported apps. To reclaim licenses found by Spend Optimization, an admin starts the removal, which needs the BetterCloud Complete plan.",
+        de: "Workflows können Lizenzen unterstützter Anwendungen entziehen oder neu zuweisen. Um von Spend Optimization gefundene Lizenzen zurückzuholen, startet ein Admin den Entzug, und das setzt den Tarif BetterCloud Complete voraus.",
       },
-      source: M365,
+      source: "https://help.bettercloud.com/en/articles/1066",
     },
     selfHost: {
       value: "no",

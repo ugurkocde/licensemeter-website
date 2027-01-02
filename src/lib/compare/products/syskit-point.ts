@@ -65,7 +65,7 @@ export const syskitPoint: Product = {
       value: "yes",
       note: {
         en: "The Redundant Licenses report can show the price of each redundant license. Other reports show savings as totals.",
-        de: "Der Bericht Redundant Licenses kann den Preis jeder überlappenden Lizenz zeigen. Andere Berichte zeigen Einsparungen als Summen.",
+        de: "Der Bericht Redundant Licenses kann den Preis jeder redundanten Lizenz zeigen. Andere Berichte zeigen Einsparungen als Summen.",
       },
       source: REPORTS,
     },
