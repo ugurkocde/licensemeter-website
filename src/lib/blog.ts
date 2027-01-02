@@ -170,10 +170,15 @@ export const BLOG_POSTS: BlogPost[] = [
               'The activity "Changed user license". To see which licenses changed, Microsoft points to the corresponding Updated user activity.',
             ],
             [
-              "By default 180 days with Audit (Standard). With Audit (Premium), one year for Microsoft Entra records of users with Office 365 E5, Microsoft 365 E5 or a listed Purview add-on. Records made by apps or system processes are kept for a fixed year. Custom policies can change the period for user records, per the ",
+              "By default 180 days with Audit (Standard). With Audit (Premium), one year for Microsoft Entra records of users with Office 365 E5, Microsoft 365 E5 or a listed Purview add-on. For other users it is 180 days. Custom policies can change the period for user records, per the ",
               {
                 text: "retention policies page",
                 href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
+              },
+              ". Records made by apps or system processes are kept for a fixed year, per the ",
+              {
+                text: "auditing overview",
+                href: "https://learn.microsoft.com/en-us/purview/audit-solutions-overview",
               },
               ".",
             ],
@@ -466,12 +471,17 @@ export const BLOG_POSTS: BlogPost[] = [
             "Expect a stop in the first month with a new client. The compare script stops when the two files list different tenants, so that a client missing from one file does not look like a cancellation. For that month, compare copies of both files that contain only the clients in both. The script cannot notice a client that is missing from both files, or a product row that is missing for a client, so check your client list and the files separately.",
           ],
           [
-            "Seat counts are not an invoice. Compare with the ",
+            "Seat counts are not an invoice. If Microsoft bills you for the licenses of the client as a ",
+            {
+              text: "direct-bill partner or indirect provider",
+              href: "https://learn.microsoft.com/en-us/partner-center/billing/billing-basics",
+            },
+            ", compare with the ",
             {
               text: "reconciliation file",
               href: "https://learn.microsoft.com/en-us/partner-center/billing/use-the-reconciliation-files",
             },
-            " before you bill a client. If you are an indirect reseller, use the invoice or billing data from your provider.",
+            " before you bill a client. If you are an indirect reseller, use the invoice or billing data from your provider. If you only manage the tenant, ask the client to check its own billing records.",
           ],
           [
             "If you want a ready-made tool, Office Sentry is a free, open-source, self-hosted reporting tool for MSPs. Its README lists a report on licenses bought and assigned month by month and who was given or lost a license ",
@@ -542,7 +552,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and the Microsoft.Graph.Authentication module 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. A separate query of the Microsoft Entra audit log, which covered two test runs, returned two Change user license entries for the temporary users. We did not measure how long entries take to appear. The temporary users were removed.",
+          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and the Microsoft.Graph.Authentication module 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. A later query of the Microsoft Entra audit log returned a Change user license entry for each of the two temporary users. We did not measure how long entries take to appear. The temporary users were removed.",
         ],
       },
       {
@@ -593,10 +603,15 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "(retention)",
               href: "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention",
             },
-            ". The separate Purview log keeps records 180 days by default with Audit (Standard), and Microsoft Entra records one year with Audit (Premium) if the person who made the change has a qualifying license. Custom policies can change this for user records. Records made by apps or system processes are kept for a fixed year ",
+            ". The separate Purview log keeps records 180 days by default with Audit (Standard), and Microsoft Entra records one year with Audit (Premium) if the person who made the change has a qualifying license. Custom policies can change this for user records ",
             {
               text: "(retention policies)",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
+            },
+            ". Records made by apps or system processes are kept for a fixed year ",
+            {
+              text: "(auditing overview)",
+              href: "https://learn.microsoft.com/en-us/purview/audit-solutions-overview",
             },
             ". Your own monthly snapshot files stay as long as you keep them.",
           ],
@@ -709,7 +724,12 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Purview audit log retention policies",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-retention-policies",
             },
-            " supports the 180 day and one year retention.",
+            " supports the 180 day and one year retention for user records. The ",
+            {
+              text: "Purview auditing overview",
+              href: "https://learn.microsoft.com/en-us/purview/audit-solutions-overview",
+            },
+            " supports the fixed year for apps and system processes.",
           ],
           [
             {
