@@ -128,7 +128,7 @@ export const BLOG_POSTS: BlogPost[] = [
               "A licensing report with the count of users who were assigned each license type and the distribution for each month.",
             ],
             [
-              "End-of-month data for a rolling 12 months, per the ",
+              "A rolling 12-month window: month-end counts for completed months and partial data for the current month, per the ",
               {
                 text: "data model",
                 href: "https://learn.microsoft.com/en-us/microsoft-365/admin/usage-analytics/usage-analytics-data-model?view=o365-worldwide",
@@ -262,7 +262,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Sign-in." },
-            " The script connects to each tenant in $tenants in turn, so expect to sign in for each one. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
+            " The script connects to each tenant in $tenants in turn. Whether you see a sign-in prompt each time depends on your computer and the policies of the tenant. It uses -ContextScope Process, which limits the sign-in to the current PowerShell session ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/powershell/microsoftgraph/authentication-commands?view=graph-powershell-1.0",
@@ -275,7 +275,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Company-wide SKUs." },
-            " The script skips them. A SKU has appliesTo User or Company, and only User SKUs are assignable ",
+            " The script skips them, so each product in this guide means each product that you can assign to users. A SKU has appliesTo User or Company, and only User SKUs are assignable ",
             {
               text: "(subscribedSku)",
               href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
@@ -331,11 +331,11 @@ export const BLOG_POSTS: BlogPost[] = [
         type: "list",
         items: [
           [
-            "The script shows only products whose Enabled or Assigned changed. No output means that neither number changed.",
+            "The script shows only products whose Enabled or Assigned changed. No output means that it found no difference in either number.",
           ],
           ["A product missing from one file counts as 0 there."],
           [
-            "It stops if the two files do not cover the same tenants, if a file has no rows, or if the same tenant and product appear twice in one file. Use the snapshot files as they were saved.",
+            "It stops if the two files do not cover the same tenants, if a file has no rows, or if the same TenantId and SkuId appear twice in one file. It does not check edited files for other mistakes, so use the snapshot files as they were saved.",
           ],
           [
             "FreeNow is EnabledNow minus AssignedNow. It is a calculated number, not a billing field.",
@@ -463,7 +463,7 @@ export const BLOG_POSTS: BlogPost[] = [
             "Use an account with a role such as Global Reader or Directory Readers in each client tenant. Add only tenants you are allowed to read.",
           ],
           [
-            "Expect a stop in the first month with a new client. The compare script stops when the two files list different tenants, so that a missing client never looks like a cancellation. For that month, compare copies of both files that contain only the clients in both.",
+            "Expect a stop in the first month with a new client. The compare script stops when the two files list different tenants, so that a client missing from one file does not look like a cancellation. For that month, compare copies of both files that contain only the clients in both. The script cannot notice a client that is missing from both files, so check your client list separately.",
           ],
           [
             "Seat counts are not an invoice. Compare with the ",
@@ -504,18 +504,18 @@ export const BLOG_POSTS: BlogPost[] = [
         text: [
           "On Pro and MSP, the ",
           { text: "MCP server", href: "https://docs.licensemeter.com/mcp/" },
-          " returns monthly spend, waste, purchased seats and assigned seats as workspace totals. It uses the last recorded day of each calendar month. On the MSP plan, the portfolio flags a client when its estimated monthly waste is more than 20% higher than about 30 days earlier. The ",
+          " returns monthly spend, waste, purchased seats and assigned seats as workspace totals. By default it uses the last recorded day of each calendar month. On the MSP plan, the portfolio flags a client when its estimated monthly waste is more than 20% higher than about 30 days earlier. The ",
           {
             text: "license inventory CSV",
             href: "https://docs.licensemeter.com/exports/",
           },
-          " has current product quantities and prices.",
+          " has product quantities and prices from the latest data in the workspace. Refresh first if you need current numbers.",
         ],
       },
       {
         type: "p",
         text: [
-          "LicenseMeter does not have a report that compares purchased and assigned seats product by product between two months. Use the scripts above for that. For the wider routine, see ",
+          "LicenseMeter does not have a report that compares seats product by product between two months. Use the scripts above to compare enabled and assigned seats by product, and your billing records for purchased quantities. For the wider routine, see ",
           {
             text: "how to manage Microsoft 365 licenses",
             href: "/blog/manage-microsoft-365-licenses",
@@ -542,7 +542,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and the Microsoft.Graph.Authentication module 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. A few minutes later the Microsoft Entra audit log listed a Change user license entry for each temporary user. The temporary users were removed.",
+          "We tested on 2027-01-02 in our test tenant, with PowerShell 7.7.1 and the Microsoft.Graph.Authentication module 2.42.0. We saved a snapshot, assigned one free product to two temporary users and saved a second snapshot. The comparison showed Assigned +2 and Enabled +0 for that product. Comparing a file with itself returned no rows. Made-up files with two tenants and a new, a removed and a resized product gave the example table above. The stop checks worked. A separate query of the Microsoft Entra audit log, which covered two test runs, returned two Change user license entries for the temporary users. We did not measure how long entries take to appear. The temporary users were removed.",
         ],
       },
       {
@@ -584,7 +584,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Microsoft Purview audit log",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-activities",
             },
-            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed. If you find nothing, widen the search to other user and group license activities. An empty result does not prove that nothing changed.",
+            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed. Each record names the person or app that made the change. If you find nothing, widen the search to other user and group license activities. An empty result does not prove that nothing changed.",
           ],
           [
             { strong: "How long does Microsoft keep license changes?" },
@@ -614,7 +614,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           [
             { strong: "Does a lower assigned count reduce my bill?" },
-            " Not by itself. You also have to reduce the number of licenses in the subscription. With a Microsoft Customer Agreement billing account, you can do that within seven days of buying or renewing. Seats added in the middle of a term have their own seven days. Recurring billing must be on, and at least one license must be unassigned. After the seven days, the change appears on the first invoice after the renewal date ",
+            " Not by itself. You also have to reduce the number of licenses in the subscription. Unassign enough seats for the planned reduction first. With a Microsoft Customer Agreement billing account, recurring billing must be on, and you have seven days after buying or renewing. Seats added in the middle of a term have their own seven days. If that window is closed, the subscription details page lists the date when the change takes effect, and the change appears on the first invoice after the renewal date ",
             {
               text: "(Microsoft documentation)",
               href: "https://learn.microsoft.com/en-us/microsoft-365/commerce/buy-licenses?view=o365-worldwide",
@@ -772,7 +772,7 @@ export const BLOG_POSTS: BlogPost[] = [
     ],
     cta: {
       title: "Find seats you pay for but do not use",
-      body: "A monthly snapshot shows how counts move. LicenseMeter shows which licenses are unassigned today, using a read-only connection.",
+      body: "A monthly snapshot shows how counts move. LicenseMeter flags paid seats that nobody holds, based on the latest sync of its read-only Microsoft 365 connector.",
       primary: {
         label: "See unassigned Microsoft 365 licenses",
         href: "/waste/unassigned-microsoft-365-licenses",
@@ -7819,7 +7819,7 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       {
         type: "p",
         text: [
-          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments. Two scripts that save and compare enabled and assigned counts are in ",
+          "Keep one row per product and month: purchased, assigned and the status counts. A log turns a single number into a trend, so a sudden change gives you a reason to ask who changed assignments. Take the purchased number from your subscription or billing records. Two scripts that save and compare enabled and assigned counts are in ",
           {
             text: "how to track Microsoft 365 license changes month over month",
             href: "/blog/track-microsoft-365-license-changes",
