@@ -144,8 +144,8 @@ export const zylo: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "Can survey users about idle licenses. On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. Zylo's pages do not confirm that it can remove a Microsoft 365 license itself.",
-        de: "Kann Personen zu ungenutzten Lizenzen befragen. In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Dass es eine Microsoft-365-Lizenz selbst entziehen kann, bestätigen Zylos Seiten nicht.",
+        en: "On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. A 2020 article describes removing Office 365 licenses directly in Zylo, but its 2026 offboarding guide does not. Ask Zylo whether that still works.",
+        de: "In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Ein Artikel von 2020 beschreibt den direkten Entzug von Office-365-Lizenzen in Zylo, der Offboarding-Leitfaden von 2026 nicht. Fragen Sie Zylo, ob das noch geht.",
       },
       source: OFFBOARDING,
     },
@@ -189,10 +189,10 @@ export const zylo: Product = {
     euHosting: {
       value: "unknown",
       note: {
-        en: "Its privacy policy describes US processing of personal data Zylo collects; where customer data is hosted is not stated.",
-        de: "Die Datenschutzerklärung beschreibt die Verarbeitung von Daten, die Zylo erhebt, in den USA; wo Kundendaten gehostet werden, ist nicht angegeben.",
+        en: "Its Slack Marketplace listing names data centers in the United States on AWS. An EU hosting option is not documented.",
+        de: "Der Eintrag im Slack Marketplace nennt Rechenzentren in den USA auf AWS. Eine Hosting-Option in der EU ist nicht dokumentiert.",
       },
-      source: "https://zylo.com/privacy-policy",
+      source: "https://slack.com/marketplace/A37JHBS0G-zylo",
     },
   },
 };
