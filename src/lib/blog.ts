@@ -67,11 +67,11 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to track Microsoft 365 license changes month over month",
     seoTitle: "Track Microsoft 365 license changes month over month",
     seoDescription:
-      "Save a monthly snapshot of enabled and assigned Microsoft 365 seats for each product, then compare two files. Two PowerShell scripts for one or more tenants.",
+      "Save a monthly snapshot of enabled and assigned seats per user product in Microsoft 365, then compare two files. Two PowerShell scripts for any tenant list.",
     description:
       "A guide for Microsoft 365 admins and MSPs: save a monthly snapshot of enabled and assigned seats, compare two files, and read what changed.",
     excerpt:
-      "Save a snapshot of enabled and assigned seats for each product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns current counts, not history. Two PowerShell scripts do this for one tenant or a list of client tenants.",
+      "Save a snapshot of enabled and assigned seats for each user-assignable product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns current counts, not history. Two PowerShell scripts do this for one tenant or a list of client tenants.",
     publishedOn: "2027-01-02",
     author: UGUR,
     tag: "Guide",
@@ -79,7 +79,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "Save a snapshot of enabled and assigned seats for each product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns ",
+          "Save a snapshot of enabled and assigned seats for each user-assignable product on a fixed day each month, then compare two files. The subscribedSkus endpoint in Microsoft Graph returns ",
           {
             text: "current license counts",
             href: "https://learn.microsoft.com/en-us/graph/api/resources/subscribedsku?view=graph-rest-1.0",
@@ -316,7 +316,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "code",
         label: "Compare two license snapshots (read-only)",
-        code: 'param(\n  [Parameter(Mandatory)] [string] $Before,\n  [Parameter(Mandatory)] [string] $After\n)\n$ErrorActionPreference = "Stop"\n\nfunction Read-Snapshot($path) {\n  $map = @{}\n  foreach ($row in Import-Csv $path) {\n    $key = "$($row.TenantId)|$($row.SkuId)"\n    if ($map.ContainsKey($key)) { throw "Duplicate row in ${path}: $key" }\n    $map[$key] = $row\n  }\n  if ($map.Count -eq 0) { throw "No rows in $path" }\n  $map\n}\n\n$old = Read-Snapshot $Before\n$new = Read-Snapshot $After\n\n# A tenant that is missing from one file is a gap in the data, not a change\n$oldTenants = @($old.Values.TenantId | Sort-Object -Unique)\n$newTenants = @($new.Values.TenantId | Sort-Object -Unique)\nif (Compare-Object $oldTenants $newTenants) { throw "The files do not cover the same tenants" }\n\n@($old.Keys) + @($new.Keys) | Sort-Object -Unique | ForEach-Object {\n  $o = $old[$_]; $n = $new[$_]; $row = $n ?? $o\n  [pscustomobject]@{\n    Tenant         = $row.Tenant\n    Product        = $row.Product\n    EnabledBefore  = [int]$o.Enabled\n    EnabledNow     = [int]$n.Enabled\n    EnabledChange  = [int]$n.Enabled - [int]$o.Enabled\n    AssignedBefore = [int]$o.Assigned\n    AssignedNow    = [int]$n.Assigned\n    AssignedChange = [int]$n.Assigned - [int]$o.Assigned\n    FreeNow        = [int]$n.Enabled - [int]$n.Assigned\n  }\n} | Where-Object { $_.EnabledChange -or $_.AssignedChange } | Sort-Object Tenant, Product',
+        code: 'param(\n  [Parameter(Mandatory)] [string] $Before,\n  [Parameter(Mandatory)] [string] $After\n)\n$ErrorActionPreference = "Stop"\n\nfunction Read-Snapshot($path) {\n  $map = @{}\n  foreach ($row in Import-Csv $path) {\n    $key = "$($row.TenantId)|$($row.SkuId)"\n    if ($map.ContainsKey($key)) { throw "Duplicate row in ${path}: $key" }\n    $map[$key] = $row\n  }\n  if ($map.Count -eq 0) { throw "No rows in $path" }\n  $map\n}\n\n$old = Read-Snapshot $Before\n$new = Read-Snapshot $After\n\n# A tenant that is missing from one file is a gap in the data, not a change\n$oldTenants = @($old.Values.TenantId | Sort-Object -Unique)\n$newTenants = @($new.Values.TenantId | Sort-Object -Unique)\nif (Compare-Object $oldTenants $newTenants) { throw "The files contain different tenant IDs" }\n\n@($old.Keys) + @($new.Keys) | Sort-Object -Unique | ForEach-Object {\n  $o = $old[$_]; $n = $new[$_]; $row = $n ?? $o\n  [pscustomobject]@{\n    Tenant         = $row.Tenant\n    Product        = $row.Product\n    EnabledBefore  = [int]$o.Enabled\n    EnabledNow     = [int]$n.Enabled\n    EnabledChange  = [int]$n.Enabled - [int]$o.Enabled\n    AssignedBefore = [int]$o.Assigned\n    AssignedNow    = [int]$n.Assigned\n    AssignedChange = [int]$n.Assigned - [int]$o.Assigned\n    FreeNow        = [int]$n.Enabled - [int]$n.Assigned\n  }\n} | Where-Object { $_.EnabledChange -or $_.AssignedChange } | Sort-Object Tenant, Product',
       },
       {
         type: "p",
@@ -335,7 +335,7 @@ export const BLOG_POSTS: BlogPost[] = [
           ],
           ["A product missing from one file counts as 0 there."],
           [
-            "It stops if the two files do not cover the same tenants, if a file has no rows, or if the same TenantId and SkuId appear twice in one file. It does not check edited files for other mistakes, so use the snapshot files as they were saved.",
+            "It stops if the tenant IDs in the rows of the two files differ, if a file has no rows, or if the same TenantId and SkuId appear twice in one file. It does not check edited files for other mistakes, so use the snapshot files as they were saved.",
           ],
           [
             "FreeNow is EnabledNow minus AssignedNow. It is a calculated number, not a billing field.",
@@ -463,7 +463,7 @@ export const BLOG_POSTS: BlogPost[] = [
             "Use an account with a role such as Global Reader or Directory Readers in each client tenant. Add only tenants you are allowed to read.",
           ],
           [
-            "Expect a stop in the first month with a new client. The compare script stops when the two files list different tenants, so that a client missing from one file does not look like a cancellation. For that month, compare copies of both files that contain only the clients in both. The script cannot notice a client that is missing from both files, so check your client list separately.",
+            "Expect a stop in the first month with a new client. The compare script stops when the two files list different tenants, so that a client missing from one file does not look like a cancellation. For that month, compare copies of both files that contain only the clients in both. The script cannot notice a client that is missing from both files, or a product row that is missing for a client, so check your client list and the files separately.",
           ],
           [
             "Seat counts are not an invoice. Compare with the ",
@@ -515,7 +515,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         type: "p",
         text: [
-          "LicenseMeter does not have a report that compares seats product by product between two months. Use the scripts above to compare enabled and assigned seats by product, and your billing records for purchased quantities. For the wider routine, see ",
+          "The documented trend views show totals for the workspace, not a comparison of two months product by product. Use the scripts above to compare enabled and assigned seats by product, and your billing records for purchased quantities. For the wider routine, see ",
           {
             text: "how to manage Microsoft 365 licenses",
             href: "/blog/manage-microsoft-365-licenses",
@@ -584,7 +584,7 @@ export const BLOG_POSTS: BlogPost[] = [
               text: "Microsoft Purview audit log",
               href: "https://learn.microsoft.com/en-us/purview/audit-log-activities",
             },
-            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed. Each record names the person or app that made the change. If you find nothing, widen the search to other user and group license activities. An empty result does not prove that nothing changed.",
+            ". For the Purview log, Microsoft points to the corresponding Updated user activity to see which licenses changed. Check the initiator or actor fields of a record. They can show a user, an app or a system process, and sometimes only an ID. If you find nothing, widen the search to other user and group license activities. An empty result does not prove that nothing changed.",
           ],
           [
             { strong: "How long does Microsoft keep license changes?" },
@@ -7788,7 +7788,8 @@ $assignments | Export-Csv "licensed-users-$stamp.csv" -NoTypeInformation -Encodi
       },
       {
         type: "code",
-        label: "Microsoft Graph request for purchased and assigned units",
+        label:
+          "Microsoft Graph request for assigned seats and prepaid unit counts",
         code: "GET https://graph.microsoft.com/v1.0/subscribedSkus?$select=skuPartNumber,consumedUnits,prepaidUnits",
       },
       {
