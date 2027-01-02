@@ -144,8 +144,8 @@ export const zylo: Product = {
     automatedRemediation: {
       value: "partial",
       note: {
-        en: "On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra to remove access to apps behind single sign-on. A 2020 article describes removing Office 365 licenses directly in Zylo, but its 2026 offboarding guide does not. Ask Zylo whether that still works.",
-        de: "In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, den Zugriff auf Anwendungen mit Single Sign-on zu entziehen. Ein Artikel von 2020 beschreibt den direkten Entzug von Office-365-Lizenzen in Zylo, der Offboarding-Leitfaden von 2026 nicht. Fragen Sie Zylo, ob das noch geht.",
+        en: "On Premium and Enterprise it can open a Jira ticket or trigger Okta or Microsoft Entra, which then remove access to apps behind single sign-on. Zylo's 2026 offboarding guide says it does not remove or downgrade access natively, although a 2020 article described removing Office 365 licenses in Zylo.",
+        de: "In Premium und Enterprise kann es ein Jira-Ticket anlegen oder Okta oder Microsoft Entra anstoßen, die dann den Zugriff auf Anwendungen mit Single Sign-on entziehen. Laut Zylos Offboarding-Leitfaden von 2026 entzieht oder verkleinert es Zugriffe nicht selbst, obwohl ein Artikel von 2020 den Entzug von Office-365-Lizenzen in Zylo beschrieb.",
       },
       source: OFFBOARDING,
     },

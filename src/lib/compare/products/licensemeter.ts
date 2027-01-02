@@ -26,8 +26,8 @@ export const licensemeter: Product = {
   checkedOn: "2026-12-01",
   headToHead: false,
   summary: {
-    en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, estimates the monthly cost where a price is available, and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
-    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, bezahlte Lizenzen auf deaktivierten oder inaktiven Konten, nicht zugewiesene bezahlte Lizenzen und ungenutzte Copilot-Lizenzen findet, die monatlichen Kosten schätzt, wenn ein Preis vorliegt, und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
+    en: "A free, MIT-licensed product, hosted at licensemeter.com or self-hosted, that connects read-only to Microsoft 365, finds disabled, inactive and unassigned paid seats and unused Copilot licenses, estimates the monthly cost where a price is available (for Copilot only on supported standalone licenses), and cross-checks a handful of other SaaS tools against Entra ID. Built for Microsoft 365 admins and MSPs who want the waste number without buying a platform.",
+    de: "Ein kostenloses Produkt unter MIT-Lizenz, gehostet auf licensemeter.com oder selbst betrieben, das sich nur lesend mit Microsoft 365 verbindet, bezahlte Lizenzen auf deaktivierten oder inaktiven Konten, nicht zugewiesene bezahlte Lizenzen und ungenutzte Copilot-Lizenzen findet, die monatlichen Kosten schätzt, wenn ein Preis vorliegt (bei Copilot nur für unterstützte Einzellizenzen), und einige weitere SaaS-Anwendungen mit Entra ID abgleicht. Gebaut für Microsoft-365-Admins und MSPs, die die Verschwendung beziffern wollen, ohne eine Plattform zu kaufen.",
   },
   strengths: [],
   pickThemIf: [],

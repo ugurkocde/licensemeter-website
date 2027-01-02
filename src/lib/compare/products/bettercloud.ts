@@ -143,8 +143,8 @@ export const bettercloud: Product = {
     automatedRemediation: {
       value: "yes",
       note: {
-        en: "Workflows can remove or reassign licenses for supported apps. To reclaim licenses found by Spend Optimization, an admin starts the removal, which needs the BetterCloud Complete plan.",
-        de: "Workflows können Lizenzen unterstützter Anwendungen entziehen oder neu zuweisen. Um von Spend Optimization gefundene Lizenzen zurückzuholen, startet ein Admin den Entzug, und das setzt den Tarif BetterCloud Complete voraus.",
+        en: "Workflows can remove or reassign licenses for supported apps. Reclaiming licenses found by Spend Optimization is started by an admin and needs the BetterCloud Complete plan, an Okta integration and a supported app setup.",
+        de: "Workflows können Lizenzen unterstützter Anwendungen entziehen oder neu zuweisen. Das Zurückholen von Lizenzen, die Spend Optimization findet, startet ein Admin. Es setzt den Tarif BetterCloud Complete, eine Okta-Integration und eine unterstützte App-Konfiguration voraus.",
       },
       source: "https://help.bettercloud.com/en/articles/1066",
     },
